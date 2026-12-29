@@ -1,0 +1,203 @@
+// Smoke test of the built site in headless Chromium, over the DevTools protocol. No packages:
+// Node 22 (fetch, WebSocket), python3 for the server, the runner's own browser.
+//   node shell/web/smoke.mjs <site dir> <screenshot dir>
+
+import { spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { networkInterfaces, tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+const [site, shots] = process.argv.slice(2).map((p) => resolve(p));
+mkdirSync(shots, { recursive: true });
+
+// Not 127.0.0.1: that is a "secure context", and the real page is plain HTTP on a private network.
+const ip = Object.values(networkInterfaces()).flat()
+  .find((i) => i.family === 'IPv4' && !i.internal)?.address ?? '127.0.0.1';
+const url = `http://${ip}:8000/`;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const children = [
+  spawn('python3', ['-m', 'http.server', '8000', '--bind', ip, '--directory', site], { stdio: 'ignore' }),
+  spawn(process.env.CHROMIUM_BIN || 'chromium', [
+    '--headless=new', '--no-sandbox', '--remote-debugging-port=9222', '--window-size=1400,1400',
+    '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-first-run',
+    `--user-data-dir=${mkdtempSync(join(tmpdir(), 'pt-chrome-'))}`, 'about:blank',
+  ], { stdio: 'inherit' }),
+];
+
+const errors = [];
+let ws, nextId = 1;
+const pending = new Map();
+
+function send(method, params = {}) {
+  const id = nextId++;
+  ws.send(JSON.stringify({ id, method, params }));
+  return new Promise((res, rej) => {
+    const timer = setTimeout(() => rej(new Error(`${method}: no answer in 30 s`)), 30000);
+    pending.set(id, { res, rej, timer });
+  });
+}
+
+async function evaluate(expression) {
+  const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+  if (r.exceptionDetails) throw new Error(`evaluate ${expression}: ${r.exceptionDetails.text}`);
+  return r.result.value;
+}
+
+async function until(what, expression, ms = 60000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (errors.length) throw new Error(`page error while waiting for ${what}`);
+    try {
+      if (await evaluate(expression)) return;
+    } catch { /* the page is between documents */ }
+    await sleep(250);
+  }
+  throw new Error(`timed out: ${what}`);
+}
+
+const KEYS = {
+  d: ['KeyD', 'd', 68], i: ['KeyI', 'i', 73], j: ['KeyJ', 'j', 74], a: ['KeyA', 'a', 65],
+  k: ['KeyK', 'k', 75], space: ['Space', ' ', 32],
+};
+async function key(name, down) {
+  const [code, k, vk] = KEYS[name];
+  await send('Input.dispatchKeyEvent',
+    { type: down ? 'rawKeyDown' : 'keyUp', code, key: k, windowsVirtualKeyCode: vk });
+  await sleep(150);   // the app polls every 16 ms at most
+}
+const tap = async (name) => { await key(name, true); await key(name, false); };
+
+async function capture(clip) {
+  const r = await send('Page.captureScreenshot', { format: 'png', ...(clip ? { clip: { ...clip, scale: 1 } } : {}) });
+  return r.data;
+}
+const canvasRect = () => evaluate(`(() => { const r = document.getElementById('canvas').getBoundingClientRect();
+  return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`);
+const shootCanvas = async () => capture(await canvasRect());
+
+// Distinct colours in a screenshot: 1 is a blank canvas.
+const colours = (png) => evaluate(`new Promise((res) => { const img = new Image(); img.onload = () => {
+  const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+  const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+  const d = new Uint32Array(g.getImageData(0, 0, c.width, c.height).data.buffer);
+  res(new Set(d).size); }; img.src = 'data:image/png;base64,${png}'; })`);
+
+async function waitForApp() {
+  await until('the app to start', `window.ptLog && window.ptLog.some((l) => l.startsWith('PocketTracker '))`);
+  const end = Date.now() + 60000;
+  while (await colours(await shootCanvas()) < 4) {
+    if (Date.now() > end || errors.length) throw new Error('the canvas is blank');
+    await sleep(500);
+  }
+}
+
+function check(ok, what) {
+  if (!ok) throw new Error(what);
+  console.log(`ok: ${what}`);
+}
+
+async function run() {
+  let target;
+  for (let n = 0; n < 100 && !target; n++) {
+    await sleep(200);
+    try {
+      target = (await (await fetch('http://127.0.0.1:9222/json/list')).json()).find((t) => t.type === 'page');
+    } catch { /* not listening yet */ }
+  }
+  if (!target) throw new Error('Chromium did not start');
+  ws = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+  ws.onmessage = (m) => {
+    const msg = JSON.parse(m.data);
+    if (msg.id) {
+      const p = pending.get(msg.id);
+      if (!p) return;
+      pending.delete(msg.id);
+      clearTimeout(p.timer);
+      if (msg.error) p.rej(new Error(msg.error.message));
+      else p.res(msg.result);
+    } else if (msg.method === 'Runtime.exceptionThrown') {
+      const d = msg.params.exceptionDetails;
+      errors.push(d.exception?.description ?? d.text);
+    } else if (msg.method === 'Inspector.targetCrashed') {
+      errors.push('the page crashed');
+    } else if (msg.method === 'Runtime.consoleAPICalled') {
+      console.log('page:', msg.params.args.map((a) => a.value ?? a.description).join(' '));
+    }
+  };
+  await send('Runtime.enable');
+  await send('Page.enable');
+  await send('Page.navigate', { url });
+  await waitForApp();
+  check(true, 'the page loads and the canvas is not blank');
+
+  // A click: the gesture the browser wants before sound.
+  const r = await canvasRect();
+  const at = { x: r.x + r.width / 2, y: r.y + r.height / 2, button: 'left', clickCount: 1 };
+  await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...at });
+  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...at });
+  await tap('j');   // B: answers "no" to a first-run question, if one is up
+  await sleep(1000);
+
+  await key('k', true);
+  check(await evaluate(`document.querySelector('kbd[data-code="KeyK"]').classList.contains('on')`), 'a held key is lit');
+  await key('k', false);
+  check(!await evaluate(`document.querySelector('kbd[data-code="KeyK"]').classList.contains('on')`), 'a released key is not lit');
+  await tap('j');
+
+  // R+RIGHT leaves the screen, R+LEFT returns.
+  const before = await shootCanvas();
+  await key('i', true); await tap('d'); await key('i', false);
+  await sleep(500);
+  check(await shootCanvas() !== before, 'R+RIGHT changes the screen');
+  await key('i', true); await tap('a'); await key('i', false);
+  await sleep(500);
+
+  await until('the audio context to run', `Module.SDL2.audioContext.state === 'running'`, 10000);
+  await evaluate(`(() => { window.ptPeak = 0; const node = Module.SDL2.audio.scriptProcessorNode;
+    const feed = node.onaudioprocess; node.onaudioprocess = (e) => { feed(e);
+      for (const v of e.outputBuffer.getChannelData(0)) window.ptPeak = Math.max(window.ptPeak, Math.abs(v)); }; })()`);
+  await tap('space');   // START
+  await until('sound from the demo song', `window.ptPeak > 0.001`, 15000);
+  check(true, 'the demo song makes sound');
+  writeFileSync(join(shots, 'playing.png'), Buffer.from(await capture(), 'base64'));
+  await tap('space');
+
+  // Files survive a reload.
+  await evaluate(`Module.FS.writeFile('/pt/smoke.txt', 'kept')`);
+  await sleep(2000);
+  await send('Page.reload', { ignoreCache: true });
+  await sleep(1000);
+  await waitForApp();
+  check(await evaluate(`Module.FS.readFile('/pt/smoke.txt', { encoding: 'utf8' })`) === 'kept', 'a saved file survives a reload');
+
+  // A new build.json brings up the button.
+  const path = join(site, 'build.json');
+  const original = readFileSync(path, 'utf8');
+  writeFileSync(path, JSON.stringify({ ...JSON.parse(original), commit: 'smoke-new-commit' }));
+  try {
+    await until('the reload button', `!document.getElementById('reload').hidden`, 30000);
+    check(true, 'a new commit shows the reload button');
+  } finally {
+    writeFileSync(path, original);
+  }
+
+  check(await evaluate('window.ptError') === null, 'the app did not abort');
+  check(errors.length === 0, 'no page error');
+}
+
+try {
+  await run();
+} catch (e) {
+  console.error(`FAIL: ${e.message}`);
+  for (const err of errors) console.error(`page error: ${err}`);
+  try {
+    console.error((await evaluate('(window.ptLog || []).join("\\n")')));
+    writeFileSync(join(shots, 'failure.png'), Buffer.from(await capture(), 'base64'));
+  } catch { /* no page to ask */ }
+  process.exitCode = 1;
+} finally {
+  ws?.close();
+  for (const c of children) c.kill();
+}

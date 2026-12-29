@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TranceTracker preview</title>
+<style>
+  body { margin: 0; padding: 16px; background: #101014; color: #ddd; font: 14px/1.4 system-ui, sans-serif; }
+  h1, h2 { font-size: 16px; margin: 16px 0 8px; }
+  h1 { margin-top: 0; }
+  #top { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+  #canvas { width: 960px; max-width: 100%; aspect-ratio: 4 / 3; background: #000; image-rendering: pixelated; }
+  table { border-collapse: collapse; }
+  th, td { border: 1px solid #333; padding: 3px 8px; text-align: left; }
+  kbd { display: inline-block; min-width: 20px; padding: 1px 6px; margin-right: 3px; border: 1px solid #555;
+        border-radius: 4px; text-align: center; background: #1c1c22; font: 12px ui-monospace, monospace; }
+  kbd.on { background: #ffd84d; border-color: #ffd84d; color: #000; }
+  #reload { margin-left: 12px; }
+  #state { color: #999; }
+</style>
+</head>
+<body>
+<h1>TranceTracker preview</h1>
+<p><span id="build">Build: unknown</span><button id="reload" hidden>New build: reload</button></p>
+<p id="state">Loading…</p>
+
+<div id="top">
+  <canvas id="canvas" width="640" height="480" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+  <div>
+    <h2>Keyboard</h2>
+    <p>Click the page to start the sound.</p>
+    <table id="legend">
+      <tr><th>D-pad</th><td><kbd data-code="KeyW">W</kbd><kbd data-code="KeyA">A</kbd><kbd data-code="KeyS">S</kbd><kbd data-code="KeyD">D</kbd><br>
+        <kbd data-code="ArrowUp">↑</kbd><kbd data-code="ArrowLeft">←</kbd><kbd data-code="ArrowDown">↓</kbd><kbd data-code="ArrowRight">→</kbd></td></tr>
+      <tr><th>A</th><td><kbd data-code="KeyK">K</kbd><kbd data-code="Enter">Enter</kbd></td></tr>
+      <tr><th>B</th><td><kbd data-code="KeyJ">J</kbd><kbd data-code="Escape">Esc</kbd></td></tr>
+      <tr><th>L</th><td><kbd data-code="KeyU">U</kbd></td></tr>
+      <tr><th>R</th><td><kbd data-code="KeyI">I</kbd></td></tr>
+      <tr><th>SELECT</th><td><kbd data-code="ShiftLeft">Left Shift</kbd></td></tr>
+      <tr><th>START</th><td><kbd data-code="Space">Space</kbd></td></tr>
+    </table>
+    <p>R + D-pad changes the screen.<br>A + D-pad edits. A + B clears.</p>
+  </div>
+</div>
+
+<h2>Which original platforms can and cannot run it</h2>
+<p id="status-updated">No status.json.</p>
+<table id="platforms" hidden><thead><tr><th>Platform</th><th>Build</th><th>Tests</th><th>Device</th><th>Note</th></tr></thead><tbody></tbody></table>
+<h2>Bench</h2>
+<p id="bench-none">No bench data.</p>
+<table id="bench" hidden><thead><tr><th>Device</th><th>Load</th><th>CPU %</th><th>Basis</th></tr></thead><tbody></tbody></table>
+
+<p>Source and licence (GPL-3.0-or-later): <a href="https://github.com/one-2/TranceTracker">one-2/TranceTracker</a>, <a href="LICENSE.txt">LICENSE</a>, <a href="THIRD-PARTY-NOTICES.md">third-party notices</a>.</p>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const canvas = $('canvas');
+
+// The app's keys (KEY_DEFAULTS in shell/sdl/sdl-input.cpp). The browser must not act on them;
+// SDL still receives them, as only the default action is cancelled.
+const codes = new Set([...document.querySelectorAll('kbd[data-code]')].map((k) => k.dataset.code));
+function light(code, on) {
+  document.querySelectorAll('kbd[data-code="' + code + '"]').forEach((k) => k.classList.toggle('on', on));
+}
+function resumeAudio() {
+  const ctx = window.Module && Module.SDL2 && Module.SDL2.audioContext;
+  if (ctx && ctx.state === 'suspended') ctx.resume();
+}
+for (const type of ['keydown', 'keyup']) {
+  window.addEventListener(type, (e) => {
+    if (!codes.has(e.code)) return;
+    if (!e.ctrlKey && !e.metaKey && !e.altKey) e.preventDefault();
+    light(e.code, type === 'keydown');
+    if (type === 'keydown') resumeAudio();
+  }, true);
+}
+window.addEventListener('pointerdown', resumeAudio, true);
+window.addEventListener('blur', () => codes.forEach((c) => light(c, false)));
+
+// ── The app ──
+let ready = false;
+window.ptLog = [];
+window.ptError = null;
+window.Module = {
+  canvas,
+  print: (line) => { window.ptLog.push(line); console.log(line); },
+  printErr: (line) => { window.ptLog.push(line); console.warn(line); },
+  onRuntimeInitialized: () => { ready = true; $('state').textContent = ''; },
+  onAbort: (what) => { window.ptError = String(what); $('state').textContent = 'The tracker stopped: ' + what; },
+  onExit: () => { $('state').textContent = 'The tracker quit. Reload the page to start it again.'; },
+};
+function visibility() {
+  if (!ready) return;
+  if (document.visibilityState === 'hidden') Module._ptweb_hide();
+  else Module._ptweb_show();
+}
+document.addEventListener('visibilitychange', visibility);
+
+// ── build.json and status.json: both may be absent ──
+async function getJson(name) {
+  try {
+    const r = await fetch('./' + name, { cache: 'no-store' });
+    return r.ok ? await r.json() : null;
+  } catch (e) {
+    return null;
+  }
+}
+let loadedCommit = null;
+function showBuild(b) {
+  if (!b || !b.commit) return;
+  if (loadedCommit === null) {
+    loadedCommit = b.commit;
+    $('build').textContent = 'Build: ' + String(b.commit).slice(0, 10) + ' · ' + (b.branch || '?') + ' · ' + (b.built_at || '?');
+  } else if (b.commit !== loadedCommit) {
+    $('reload').hidden = false;
+  }
+}
+function fill(table, rows, keys) {
+  const body = table.querySelector('tbody');
+  body.textContent = '';
+  for (const row of rows) {
+    const tr = body.insertRow();
+    for (const k of keys) tr.insertCell().textContent = row && row[k] != null ? String(row[k]) : '';
+  }
+  table.hidden = rows.length === 0;
+}
+function showStatus(s) {
+  const platforms = s && Array.isArray(s.platforms) ? s.platforms : [];
+  const bench = s && Array.isArray(s.bench) ? s.bench : [];
+  $('status-updated').textContent = s ? 'Updated: ' + (s.updated || '?') : 'No status.json.';
+  fill($('platforms'), platforms, ['name', 'build', 'tests', 'device', 'note']);
+  fill($('bench'), bench, ['device', 'load', 'cpu_pct', 'basis']);
+  $('bench-none').hidden = bench.length > 0;
+}
+async function poll() {
+  showBuild(await getJson('build.json'));
+  showStatus(await getJson('status.json'));
+}
+
+$('reload').addEventListener('click', () => {
+  if (!ready) { location.reload(); return; }
+  Module._ptweb_hide();   // autosave and settings, before the page goes
+  // The app acts on the next tick; then what it wrote goes to IndexedDB.
+  setTimeout(() => Module.FS.syncfs(false, () => location.reload()), 200);
+});
+
+(async () => {
+  const b = await getJson('build.json');
+  showBuild(b);
+  showStatus(await getJson('status.json'));
+  setInterval(poll, 20000);
+  // The commit in the URL, so a reload never takes the last build's files from the cache.
+  const v = b && b.commit ? '?v=' + encodeURIComponent(b.commit) : '';
+  Module.locateFile = (path, dir) => dir + path + v;
+  const script = document.createElement('script');
+  script.src = 'tracker.js' + v;
+  script.onerror = () => { window.ptError = 'tracker.js did not load'; $('state').textContent = window.ptError; };
+  document.body.appendChild(script);
+})();
+</script>
+</body>
+</html>

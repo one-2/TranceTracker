@@ -192,3 +192,8 @@ else()
     target_include_directories(pockettracker-sdl PRIVATE ${SDL2_INCLUDE_DIRS})
     target_link_libraries(pockettracker-sdl PRIVATE ${SDL2_LIBRARIES})
 endif()
+
+# The browser preview: web/ replaces the entry point and adds the link settings.
+if(EMSCRIPTEN)
+    include(web/web.cmake)
+endif()

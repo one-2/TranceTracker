@@ -1223,7 +1223,12 @@ void FrameLoop::pace_tick() {
     // ⚠️ Off the screen `nextFrameMs` stays in the past and would stop the loop sleeping.
     if (bg.backgrounded) due = lastPollMs + (state.isPlaying ? POLL_IDLE_MS : BACKGROUND_IDLE_MS);
     else if (nextFrameMs < due) due = nextFrameMs;
+#ifdef __EMSCRIPTEN__
+    // The browser gets keys, paint and audio only while this sleeps (ASYNCIFY): every tick sleeps.
+    SDL_Delay(due > t ? static_cast<Uint32>(due - t) : 0);
+#else
     if (due > t) SDL_Delay(static_cast<Uint32>(due - t));
+#endif
     lastPollMs = SDL_GetTicks64();
 }
 
