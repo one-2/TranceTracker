@@ -2238,6 +2238,11 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "the program by number and name."},
      {"A+←/→ change a cell",
       "A+B reset"}},
+    /* SET_SYNTH_ART */    {"SYNTH ART", "A drawing of the old synth,", "on the INSTRUMENT screen.",
+     {"A synth instrument shows the old",
+      "machine it copies. It moves",
+      "while the instrument plays."},
+     {"A+D-PAD on/off"}},
 };
 
 // ─── The guide's own lines (ui/guide.h) ──────────────────────────────────────────────────────────

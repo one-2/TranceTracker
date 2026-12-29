@@ -165,6 +165,9 @@ public:
     // Each track's sounding note as octave*12+pitch, or -1. Reads both voice pools.
     void getTrackActiveNotes(int* out, int trackCount);
 
+    // Does a sampler-pool voice (a synth instrument plays on one) of this instrument sound?
+    bool isInstrumentSounding(int instrId);
+
     int getSampleRate();
 
     // ===================================
