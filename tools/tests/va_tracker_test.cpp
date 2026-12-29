@@ -114,6 +114,33 @@ int main() {
     va_set(synthIns, hoover, 0, 0x46);
     CHECK(va_value(synthIns, hoover, 0) == 0x50);
 
+    // A preset and a project saved when SUCKER was called HOOVER. The text is what that build wrote.
+    const InstrumentPreset old = parse_instrument_preset(nlohmann::json::parse(
+        R"({"instrument":{"id":0,"name":"HOOVER BEND","instrumentType":"HOOVER",)"
+        R"("va":{"HOOVER":{"preset":2,"params":{"CUTOFF":33}}}}})"));
+    CHECK(old.instrument.instrumentType == InstrumentType::HOOVER);
+    CHECK(va_preset(old.instrument, hoover) == 2);
+    CHECK(va_value(old.instrument, hoover, 5) == 33 && std::strcmp(hoover.params[5].name, "CUTOFF") == 0);
+    CHECK(old.instrument.name == "SUCKER BEND");   // the name it took from the preset
+
+    Rig oldRig;
+    CHECK(oldRig.host.push_project(
+        R"({"version":3,"name":"OLD","instruments":[{"id":0,"name":"MY HOOVER","instrumentType":"HOOVER",)"
+        R"("va":{"HOOVER":{"preset":1}}},{"id":1,"name":"HOOVERISH","instrumentType":"POLY",)"
+        R"("va":{"POLY":{"preset":5}}}]})"));
+    const Project& loadedOld = oldRig.host.project();
+    CHECK(loadedOld.instruments[0].instrumentType == InstrumentType::HOOVER);
+    CHECK(va_preset(loadedOld.instruments[0], hoover) == 1);
+    CHECK(loadedOld.instruments[0].name == "MY HOOVER");   // a typed name stays
+    CHECK(loadedOld.instruments[1].name == "SUCKERISH");
+
+    // Screens say SUCKER. The file keeps the old word, so that an older build still opens it.
+    CHECK(std::string(instrument_type_label(InstrumentType::HOOVER)) == "SUCKER");
+    CHECK(std::string(hoover.presets[0].name) == "SUCKER");
+    preset.instrument = old.instrument;
+    CHECK(serialize_instrument_preset(preset).find("\"instrumentType\": \"HOOVER\"") != std::string::npos ||
+          serialize_instrument_preset(preset).find("\"instrumentType\":\"HOOVER\"") != std::string::npos);
+
     std::puts("va tracker ok");
     return 0;
 }

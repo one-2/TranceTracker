@@ -297,9 +297,12 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
         }
     }
 
-    // The slot: a free one first, so the faded voice's tail plays out…
-    int targetSlot = -1;
-    for (int v = 0; v < MAX_VOICES; v++) {
+    // The slot. The last one is the audition's alone, so it sounds over 8 held track notes.
+    const bool audition = note.trackId == PREVIEW_LANE;
+    const int  pool     = audition ? MAX_VOICES : TRACK_VOICES;
+    // A free one first, so the faded voice's tail plays out…
+    int targetSlot = audition && !voices[TRACK_VOICES].isActive ? TRACK_VOICES : -1;
+    for (int v = 0; targetSlot == -1 && v < pool; v++) {
         if (!voices[v].isActive) {
             targetSlot = v;
             break;
@@ -308,7 +311,7 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
 
     // …else this track's own fading voice (trackId survives startFadeOut for this)…
     if (targetSlot == -1) {
-        for (int v = 0; v < MAX_VOICES; v++) {
+        for (int v = 0; v < pool; v++) {
             if (voices[v].trackId == note.trackId && voices[v].isFadingOut) {
                 targetSlot = v;
                 break;
@@ -318,7 +321,7 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
 
     // …else any fading voice: a ~1 ms click beats silence.
     if (targetSlot == -1) {
-        for (int v = 0; v < MAX_VOICES; v++) {
+        for (int v = 0; v < pool; v++) {
             if (voices[v].isFadingOut) {
                 targetSlot = v;
                 LOGT("⚠️ Voice pool tight: preempting fading slot %d for track %d", v, note.trackId);
@@ -411,7 +414,7 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
             }
         }
     } else {
-        LOGT("⚠️ No free voice (all 8 fully active) for note at frame %lld, sample=%d", (long long)currentFrame, note.sampleId);
+        LOGT("⚠️ No free voice (all fully active) for note at frame %lld, sample=%d", (long long)currentFrame, note.sampleId);
     }
 }
 

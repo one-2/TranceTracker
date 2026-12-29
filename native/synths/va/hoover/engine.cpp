@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// HOOVER: a Roland Alpha Juno voice. The sound engine is DCO-2's (dco2/, README.md): the OS tick makes every control
+// SUCKER, saved as HOOVER: a Roland Alpha Juno voice. The sound engine is DCO-2's (dco2/, README.md): the OS tick makes every control
 // value, the DCO, VCF, VCA and HPF models make the sound. This file runs one voice of it, without the chorus (the
 // tracker has a bus chorus), at twice the output rate with DCO-2's half-band decimator.
 // The voice's control and render loop is DCO-2's aj_voice.c, cut to one voice (Copyright (c) 2026 Conte Audio Lab).
@@ -19,7 +19,7 @@ namespace {
 using namespace dco2;
 
 enum { WAVE, SUB, HPF_NOISE, PW, PWM, CUTOFF, RESO, DEPTH, LFO, T1, L1, T2, L2, T3, L3, T4, COUNT };
-static_assert(COUNT == PARAMS, "HOOVER uses every parameter");
+static_assert(COUNT == PARAMS, "SUCKER uses every parameter");
 
 // ⚠️ Append only: a project file stores the number. The nibbles of WAVE, SUB, HPF.NS, DEPTH and LFO: README.md.
 const Param HOOVER_PARAMS[COUNT] = {
@@ -31,8 +31,8 @@ const Param HOOVER_PARAMS[COUNT] = {
 
 const Preset HOOVER_PRESETS[] = {
     //               WAVE  SUB   HPF.N PW    PWM   CUT   RESO  DEPTH LFO   T1    L1    T2    L2    T3    L3    T4
-    {"HOOVER",      {0x43, 0x63, 0x00, 0x60, 0x50, 0x7F, 0x00, 0x06, 0x00, 0x00, 0x7F, 0x2C, 0x00, 0x00, 0x00, 0x18}},
-    {"HOOVER BEND", {0x43, 0x63, 0x00, 0x68, 0x58, 0x74, 0x10, 0x09, 0xA3, 0x00, 0x7F, 0x3A, 0x00, 0x00, 0x00, 0x20}},
+    {"SUCKER",      {0x43, 0x63, 0x00, 0x60, 0x50, 0x7F, 0x00, 0x06, 0x00, 0x00, 0x7F, 0x2C, 0x00, 0x00, 0x00, 0x18}},
+    {"SUCKER BEND", {0x43, 0x63, 0x00, 0x68, 0x58, 0x74, 0x10, 0x09, 0xA3, 0x00, 0x7F, 0x3A, 0x00, 0x00, 0x00, 0x20}},
     {"PWM STRINGS", {0x03, 0x02, 0x02, 0x58, 0x38, 0x5C, 0x00, 0x00, 0x93, 0x30, 0x7F, 0x00, 0x7F, 0x00, 0x7F, 0x38}},
     {"RAVE STAB",   {0x33, 0x02, 0x01, 0x48, 0x48, 0x30, 0x28, 0xA0, 0x00, 0x00, 0x7F, 0x30, 0x00, 0x00, 0x00, 0x28}},
     {"SAW BASS",    {0x01, 0x03, 0x01, 0x00, 0x00, 0x2C, 0x20, 0x70, 0x00, 0x00, 0x7F, 0x2C, 0x40, 0x30, 0x40, 0x18}},
@@ -316,8 +316,8 @@ private:
 }  // namespace
 
 const Engine& hoover_engine() {
-    static const Engine e{"HOOVER", HOOVER_PARAMS, COUNT, HOOVER_PRESETS, HOOVER_PRESET_COUNT,
-                          []() -> std::unique_ptr<Voice> { return std::make_unique<Hoover>(); }};
+    static const Engine e{"SUCKER", HOOVER_PARAMS, COUNT, HOOVER_PRESETS, HOOVER_PRESET_COUNT,
+                          []() -> std::unique_ptr<Voice> { return std::make_unique<Hoover>(); }, "HOOVER"};
     return e;
 }
 

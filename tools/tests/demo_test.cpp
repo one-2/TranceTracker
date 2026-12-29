@@ -27,7 +27,7 @@ int main(int argc, char** argv) {
             const int index = va_engine_index(ins.instrumentType);
             CHECK(index >= 0);
             const synth::va::Engine& e = synth::va::engine(index);
-            CHECK(patch.first == e.name);
+            CHECK(patch.first == e.key());
             for (const auto& param : patch.second.params) {
                 int i = 0;
                 while (i < e.paramCount && param.first != e.params[i].name) ++i;
