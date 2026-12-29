@@ -32,7 +32,7 @@ The comments in the copied files name `docs/` and `tools/` paths. Those are in t
 | `sh101/lfo.h` | no | `ae9e6a8d1a9c76b9bc34d64e09331bcb6e98cfb3ad0d9e07bb6926cb1478d814` |
 | `sh101/lines.h` | yes | `3759a87fdf13864c3f36ada065cbd534f0990264918f8109b2e28b0eb7ed4516` |
 | `sh101/osc.cpp` | yes | `ac06086695e39c589e7d4b00d1ac4b02bb7a17b8487adf6e8c0e1db7f3ad207e` |
-| `sh101/osc.h` | no | `ca93dcff5d479e3a5ad5a020723e0c33eed2066a808413019a6141e6dd8a007c` |
+| `sh101/osc.h` | yes | `ca93dcff5d479e3a5ad5a020723e0c33eed2066a808413019a6141e6dd8a007c` |
 | `sh101/osc_circuit.cpp` | yes | `23a17450ba0296769f22f775a745dba603f7f375b546b33ecb913e954c0a04ae` |
 | `sh101/osc_circuit.h` | yes | `00892bc438103ee7ede19f6687fd3ae45bfa7f24fd7ed4d3a4d924b9ad33dd2f` |
 | `sh101/oversampler.cpp` | yes | `80fdfb101a502e55d362710cc51b9ebd145f6b2101841ff1d8dde3a21fb60f09` |
@@ -43,7 +43,7 @@ The comments in the copied files name `docs/` and `tools/` paths. Those are in t
 | `sh101/vcf_ir3109.cpp` | yes | `7aca1df6e476c3a2f41be9e2af3adf93cbc5690addfd641bfaf11a4ff469e5ec` |
 | `sh101/vcf_ir3109.h` | no | `cc59167189a718e6af593ca2335369f4a5da89a276156719e6dd7a1b1bf3461c` |
 | `sh101/voice.cpp` | yes | `ca26ac0bfec5b9b0065f125f678e2495c23e3ef043e7e593783a4abfaf99ba88` |
-| `sh101/voice.h` | no | `ce03a56ccfd1549e247a6923227c6b3e004c6e2c7d9d75afde7bd5bc26903b08` |
+| `sh101/voice.h` | yes | `ce03a56ccfd1549e247a6923227c6b3e004c6e2c7d9d75afde7bd5bc26903b08` |
 | `sh101/LICENSE` (the repo's root `LICENSE`) | no | `0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0` |
 
 Each changed file says what changed in its first line.
@@ -81,8 +81,10 @@ not legal advice.
   not connected.
 - The voice reports finished when the gate is off, the ENV is down and the output stays under -90 dBFS for
   0.1 s. The model's VCA leaks about -115 dBFS at rest.
-- For 0.2 s after a reset the model charges its coupling capacitors faster, as upstream does. The first
-  note after a reset can differ a little from later notes.
+- Each note that is not legato resets the model. For 0.2 s after a reset the model charges its coupling
+  capacitors faster, as upstream does, so this applies to each such note.
+- The LFO, the RANDOM wave and the noise source carry on from the track's last note. They do not run
+  while no note sounds on the track.
 
 ## Parameters
 

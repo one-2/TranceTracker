@@ -139,8 +139,39 @@ static void test_acid_carry() {
     CHECK(accent_after(*next, e, carry, false) == alone, "ACID carry");
 }
 
+// MONO's RANDOM wave and noise go on from the last note; without a carry each note repeats them.
+static void test_mono_carry() {
+    const Engine& e = mono_engine();
+    auto first = e.make(), next = e.make();
+    first->prepare(RATE);
+    next->prepare(RATE);
+    // NOISE HIT for the noise; a saw swept by the RANDOM wave for the LFO.
+    uint8_t random[PARAMS] = {};
+    for (int i = 0; i < e.paramCount; ++i) random[i] = e.params[i].def;
+    random[8] = 0xFF;    // MOD: the LFO on the cutoff
+    random[9] = 0xC0;    // LFO rate
+    random[15] = 0x20;   // SW: the RANDOM wave
+    for (const uint8_t* value : {e.presets[4].value, static_cast<const uint8_t*>(random)}) {
+        const auto play_note = [&e, value](Voice& v, const Carry& carry) {
+            std::vector<float> out(RATE / 2);
+            v.reset();
+            for (int i = 0; i < e.paramCount; ++i) v.set(i, value[i]);
+            v.load(carry, false);
+            v.noteOn(48.0f, 100, false);
+            v.render(out.data(), static_cast<int>(out.size()), 48.0f);
+            return out;
+        };
+        const std::vector<float> alone = play_note(*first, Carry{});
+        Carry carry;
+        first->save(carry);
+        CHECK(play_note(*next, Carry{}) == alone, "MONO reset");
+        CHECK(play_note(*next, carry) != alone, "MONO carry");
+    }
+}
+
 int main() {
     test_acid_carry();
+    test_mono_carry();
     for (int i = 0; i < ENGINES; ++i) {
         const Engine& e = engine(i);
         if (e.paramCount == 0) std::printf("%s not built\n", e.name);

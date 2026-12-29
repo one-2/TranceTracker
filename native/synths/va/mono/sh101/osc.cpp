@@ -197,6 +197,9 @@ void OscSection::reset()
 	m->modNoiseOut = kVref;
 }
 
+void OscSection::noiseState(uint64_t (&out)[2]) const { m->noise.state(out); }
+void OscSection::setNoiseState(const uint64_t (&in)[2]) { m->noise.setState(in); }
+
 void OscSection::setControls(const Controls &c)
 {
 	m->c = c;

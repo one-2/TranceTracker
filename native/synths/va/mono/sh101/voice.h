@@ -1,3 +1,4 @@
+// Changed for TranceTracker, 2026-12-29 (AGPL-3.0, see README.md): the noise generator's state can be read and set.
 #pragma once
 
 #include "filter.h"
@@ -40,6 +41,8 @@ public:
 	const Calibration &calibration() const;
 	void setPerformance(const Performance &p);
 	void setLines(const CpuLines &lines);
+	void noiseState(uint64_t (&out)[2]) const;
+	void setNoiseState(const uint64_t (&in)[2]);
 	// Jack board A's mute (core/jack_board.h). powerOn(): switched on now, so the output is shunted
 	// for about a second and opens over the next half. settlePower(): switched on long ago (a new
 	// Voice is). Neither touches the rest of the voice; reset() leaves the mute alone.
