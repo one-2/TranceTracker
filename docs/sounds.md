@@ -10,11 +10,6 @@ TranceTracker includes none of these files. Get each file from its own page. Do 
 | E-mu Proteus 1, 2, 3 (SF2), official | [Digital Sound Factory](https://digitalsoundfactory.com/product/e-mu-proteus-2/) | USD 29.95 each, pack USD 99 (2026-12-29) | paid licence |
 | Roland JD-800 recordings (WAV) | [Legowelt samples](https://legowelt.org/samples) | free, donations asked | no licence text found |
 
-Not checked:
-
-- Whether the person who uploaded the free Proteus files had permission from E-mu or Creative.
-- The terms of Legowelt for music that you release.
-
 ## Use them
 
 | Device | Put SF2 files in | Put WAV files in |
