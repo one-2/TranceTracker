@@ -270,7 +270,7 @@ static void test_mono_sound() {
         check_near("level, dBFS rms, OSC/SUB", l.osc | l.sub, db, l.db, std::fabs(db - l.db) <= 3.0);
     }
 
-    // Self-oscillation, within a quarter octave: CUTOFF, then KYBD FF over three notes.
+    // Self-oscillation, within 0.08 octave (one semitone): CUTOFF, then KYBD FF over three notes.
     struct Osc { int cutoff, kybd, note; double hz; };
     for (const Osc& o : {Osc{0x40, 0x00, 60, 32.2}, Osc{0x60, 0x00, 60, 83}, Osc{0x80, 0x00, 60, 208},
                          Osc{0xA0, 0x00, 60, 532}, Osc{0xC0, 0x00, 60, 1442}, Osc{0x80, 0xFF, 48, 416},
@@ -283,7 +283,7 @@ static void test_mono_sound() {
         p[KYBD] = static_cast<uint8_t>(o.kybd);
         const double f = frequency(mono_note(p, o.note, 5.0), 3.5);
         check_near(o.kybd ? "self-oscillation with KYBD FF, Hz, note" : "self-oscillation, Hz, CUTOFF",
-             o.kybd ? o.note : o.cutoff, f, o.hz, f > 0 && std::fabs(std::log2(f / o.hz)) <= 0.25);
+             o.kybd ? o.note : o.cutoff, f, o.hz, f > 0 && std::fabs(std::log2(f / o.hz)) <= 0.08);
     }
 
     // Envelope times, within 20 %.

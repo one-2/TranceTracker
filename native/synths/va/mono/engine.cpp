@@ -159,9 +159,10 @@ private:
         s.noise = 8.77f * unit(NOISE);
         // CUTOFF: the former pot's law, as octaves on Mz101's 10 Hz..20 kHz slider. KYBD: the former keyboard
         // voltage was zero at note 36, Mz101's is zero at note 60, so KYBD also raises the cutoff by up to 2 octaves.
+        // The constant term is trimmed by the measured self-oscillation (the computed one was 0.156 octave low).
         const float w = unit(FREQ);
         const float microamps = (14.87f * w - 5.0f) / (0.2f + 0.1f * w * (1.0f - w));
-        s.cutoff = 2.3875f + 0.14652f * microamps + 1.824f * unit(KYBD);
+        s.cutoff = 2.529f + 0.14652f * microamps + 1.824f * unit(KYBD);
         s.res = 10.0f * unit(RES);
         const float env = unit(ENV);
         s.vcfEnv = 7.39f * env / (1.0f + env * (1.0f - env));  // octaves
