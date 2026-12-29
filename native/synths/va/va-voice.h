@@ -76,6 +76,7 @@ struct Engine {
     const Preset* presets;
     int           presetCount;
     std::unique_ptr<Voice> (*make)();
+    bool          chords = false;   // the hardware is polyphonic: a chord takes an instance a note
 };
 
 // Each defined in its folder's engine.cpp. ⚠️ Append only: a project file stores the number.

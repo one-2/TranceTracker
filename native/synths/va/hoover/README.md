@@ -1,6 +1,6 @@
 # HOOVER
 
-A Roland Alpha Juno-1/2 (MKS-50) voice. The sound engine is DCO-2's. `engine.cpp` runs one voice of it, without the chorus.
+A Roland Alpha Juno-1/2 (MKS-50) voice. The sound engine is DCO-2's. `engine.cpp` runs one voice of it, without the chorus. A chord (CHD) runs one instance for each of its notes, up to 4.
 
 ## Licence
 

@@ -322,6 +322,11 @@ note ends it. FM alone also ends itself — its carriers' envelopes falling sile
 takes an OFF as a key-up for the patch's own release. FM's settings travel per instrument in
 `InstrumentParams::synth`; a note keeps the patch it started with.
 
+A virtual-analog engine (`synths/va/`) is a mono source behind `synth::va::Voice`, one instance to a voice.
+An engine with `Engine::chords` (POLY, HOOVER) has four to a voice, one a chord note, all made on the control
+thread when a project first uses the engine. `renderVaSource` strums and sums them; a note off, a retrigger,
+a legato note and a parameter edit reach each one. A note without a chord runs the first instance only.
+
 MACRO has four oscillators per voice (a chord takes all four), allocated once with the engine. They run at
 twice the engine rate, the rate they were written for, and are decimated by two; a 10 Hz high-pass ahead
 of the chain removes the DC several models carry.

@@ -317,7 +317,8 @@ private:
 
 const Engine& hoover_engine() {
     static const Engine e{"HOOVER", HOOVER_PARAMS, COUNT, HOOVER_PRESETS, HOOVER_PRESET_COUNT,
-                          []() -> std::unique_ptr<Voice> { return std::make_unique<Hoover>(); }};
+                          []() -> std::unique_ptr<Voice> { return std::make_unique<Hoover>(); },
+                          true};
     return e;
 }
 

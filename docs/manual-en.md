@@ -868,7 +868,13 @@ ROOT, DETUNE, TIC, VOL, TSP, PAN, DRIVE, FILTER, CRUSH, FREQ, DWNSMPL, RES, REV,
 modulation slots and the pitch commands work as on the other synths. **INST PRESET** saves the settings
 in a `.pti` file.
 
-- A track plays one note of the engine at a time. A chord command plays the note of the row only.
+- A track plays one note of the engine at a time. A chord counts as one note.
+- **CHD on POLY and HOOVER** plays a chord, as on a sample. Each note of the chord is a whole voice of the
+  synth, with its own envelopes and filter. Inversions, strums, slides and the level are the same as
+  CHD's elsewhere. Four notes cost about four times the CPU of one note.
+- **CHD on ACID and MONO** does nothing: the hardware plays one note. The row's note plays.
+- **Older projects:** a CHD on a POLY or HOOVER note did nothing before. It now plays the chord. Delete the
+  CHD to get the single note again.
 - A note that slides in with `LEG` or `PSL`, while a note of the same instrument sounds, does not
   restart the envelopes.
 - The note's volume goes to the engine as velocity. The engine decides what velocity does.
@@ -2197,7 +2203,7 @@ Persists across steps. Configure with **ARC**.
 
 The row's note plays as a chord of four notes, on its own track and through the instrument's one
 filter and effects. `X` picks the chord, `Y` how its notes are laid out. Hold **A** on the value to
-see the chord's name and notes in the top panel.
+see the chord's name and notes in the top panel. ACID and MONO instruments play the row's note only.
 
 | X | Chord | X | Chord |
 |---|---|---|---|
