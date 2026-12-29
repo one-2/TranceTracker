@@ -211,7 +211,8 @@ inline bool map_dest_present(const Project& p, const MidiMapping& m) {
     return false;
 }
 
-// Write `value` into the song; false if the destination is gone. Only writes: hearing it is
+// Write `value` into the song; false if the destination is gone, or if a send of that level would
+// close a loop between the buses. Only writes: hearing it is
 // `push_mapped_dest`, marking the song modified the dispatcher's.
 inline bool write_mapped(Project& p, const MidiMapping& m, int value) {
     const MapDest* d = map_dest(m.dest);
@@ -239,7 +240,7 @@ inline bool write_mapped(Project& p, const MidiMapping& m, int value) {
         case MapDestId::DLY_WET:    p.delayWet = v;            return true;
         case MapDestId::DLY_TONE:   p.delay.tone = v;           return true;
         case MapDestId::DLY_WOBL:   p.delay.wobble = v;         return true;
-        case MapDestId::DLY_SEND:   p.delay.reverbSend = v;     return true;
+        case MapDestId::DLY_SEND:   return set_bus_send(p, BUS_DEL, BUS_REV, v);
 
         case MapDestId::OTT_DEPTH:  p.ottDepth = v;            return true;
         case MapDestId::DUST_DEPTH: p.dustDepth = v;           return true;

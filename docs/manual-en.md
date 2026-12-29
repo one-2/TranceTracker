@@ -1550,9 +1550,9 @@ There are eight send buses. Bus 1 is the reverb (REV) and bus 2 is the delay (DE
 empty until you add them. Each bus holds one effect: a reverb or a delay.
 
 - **Add:** move to the `+` right of the last return and press **A**. Choose **REVERB** or **DELAY**.
-  The return is named `RV3` or `DL3` (effect and bus number).
+  The return is named `R3` (reverb) or `D3` (delay): effect and bus number.
 - **Edit:** press **A** on a return. **B** closes the editor.
-- **Feed from an instrument:** in the bus editor or its EFFECTS section, set **INST xx**, the send of
+- **Feed from an instrument:** in the bus editor or its EFFECTS section, set **INS xx**, the send of
   the current instrument (the one shown on INSTRUMENT).
 - **Feed from one note:** `SN3`–`SN8` (§23).
 - **Feed another bus:** the **TO** cells. A send that would close a loop is refused and its cell is
@@ -1635,7 +1635,7 @@ The delay return volume is set on the MIXER screen (DEL row in master column).
 ### Buses 3–8
 
 Each added bus has its own section below DELAY. It has the reverb or delay cells above (without the
-preset line, SAVE and LOAD), its **TO** sends, **INST xx** and **REMOVE**. MIDI mapping does not reach
+preset line, SAVE and LOAD), its **TO** sends, **INS xx** and **REMOVE**. MIDI mapping does not reach
 these cells. The EQ EDITOR shows no spectrum for a bus 3–8 input.
 
 The REV and DEL sections also list their **TO** sends to other buses.

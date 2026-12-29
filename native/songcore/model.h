@@ -681,6 +681,15 @@ inline bool set_bus_send(Project& p, int from, int to, int level) {
     return true;
 }
 
+/** Turns off every send that is on a loop, and no other: for a file no editor wrote. */
+inline void cut_bus_loops(Project& p) {
+    const BusMatrix m = bus_matrix(p);   // as loaded, so every send of a loop is found
+    for (int i = 0; i < BUS_COUNT; ++i)
+        for (int j = 0; j < BUS_COUNT; ++j)
+            if (m[static_cast<size_t>(i)][static_cast<size_t>(j)] != 0 && bus_send_makes_loop(m, i, j))
+                set_bus_send(p, i, j, 0);
+}
+
 /** Takes an optional bus away, with every send to and from it. The other numbers do not move. */
 inline void remove_bus(Project& p, int bus) {
     if (bus < BUS_EXTRA_FIRST || bus >= BUS_COUNT) return;

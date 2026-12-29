@@ -40,8 +40,8 @@ inline bool bus_send_makes_loop(const BusMatrix& m, int from, int to) {
     return false;
 }
 
-/** Every bus once, sources before what they feed. A loop (a hand-edited file, a mapped knob) is cut:
- *  the engine drops a send to a bus that already ran. */
+/** Every bus once, sources before what they feed. Loading and editing let no loop in; should one
+ *  arrive, the engine drops a send to a bus that already ran. */
 inline BusOrder bus_order(const BusMatrix& m) {
     BusOrder order{};
     bool     done[BUS_COUNT] = {};

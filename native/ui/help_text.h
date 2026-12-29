@@ -2152,7 +2152,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
      {"←/→ pick red, green, blue",
       "A+←/→ by 1, A+↑/↓ by 16"}},
     /* MIXER_BUS_RETURN */    {"BUS VOLUME", "How loud this send bus is.", "R+B mutes it, R+A solos it.",
-     {"RV is a reverb, DL is a delay.",
+     {"R is a reverb, D is a delay.",
       "The number is the bus."},
      {"A open bus settings, B close",
       "A+←/→ by 1, A+↑/↓ by 16",

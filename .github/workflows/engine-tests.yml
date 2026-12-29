@@ -16,20 +16,23 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-          fetch-depth: 0   # origin/main, for the render comparison
+          fetch-depth: 0   # the upstream commit, for the render comparison
 
       - name: Build this tree, warnings as errors
         run: |
           cmake -S tools/tests -B build/head -DCMAKE_BUILD_TYPE=Release -DPT_WERROR=ON
           cmake --build build/head -j "$(nproc)"
 
-      - name: Build the render tool against origin/main
+      # A fixed commit, not a branch: origin/main takes these changes in and would compare them with themselves.
+      - name: Build the render tool against upstream v0.9.9.5 + 4 (7eb13e43)
         run: |
-          git worktree add --detach build/base-src origin/main
+          git worktree add --detach build/base-src 7eb13e431647383f69fac60d3ce94f04c145192f
           cmake -S tools/tests -B build/base -DCMAKE_BUILD_TYPE=Release -DPT_NATIVE_DIR="$PWD/build/base-src/native"
           cmake --build build/base -j "$(nproc)" --target render_ptp
 
-      - name: A version-2 project renders the same bytes as on origin/main
+      # Every fixture has notes on tracks 1 and 2 and feeds REV and DEL, so every mode here must sound:
+      # two silent files would compare equal and prove nothing.
+      - name: A version-2 project renders the same bytes as on 7eb13e43
         run: |
           mkdir -p build/wav
           for project in tools/tests/fixtures/*.ptp; do
@@ -38,6 +41,10 @@ jobs:
               build/base/render_ptp "$project" "build/wav/$name-$mode-base.wav" "$mode"
               build/head/render_ptp "$project" "build/wav/$name-$mode-head.wav" "$mode"
               cmp "build/wav/$name-$mode-base.wav" "build/wav/$name-$mode-head.wav"
+              if [ "$(tail -c +45 "build/wav/$name-$mode-head.wav" | tr -d '\0' | head -c 1 | wc -c)" -eq 0 ]; then
+                echo "::error::$name stem mode $mode is silent"
+                exit 1
+              fi
             done
           done
 

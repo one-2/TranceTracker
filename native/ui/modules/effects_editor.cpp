@@ -243,7 +243,7 @@ void draw_cells(Canvas& c, int x, int line1_y, const EffectsLines& lines,
                                      t.textParam, t);
                     break;
                 case EFFECTS_FIELD_INST_SEND: {
-                    const std::string name = "INST " + hex2(s.instrument);
+                    const std::string name = "INS " + hex2(s.instrument);
                     const int level = p.instruments[static_cast<size_t>(s.instrument)]
                                           .fxSends[static_cast<size_t>(bus - songcore::BUS_EXTRA_FIRST)];
                     param(name.c_str(), row, hex2(level));
