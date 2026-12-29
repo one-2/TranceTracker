@@ -340,7 +340,7 @@ it adapted from Odin 2's `Korg35Filter`. sst-filters: copyright 2019-2025 the Su
   `native/synths/va/poly/README.md`
 - The half-band resampler coefficients are the same as Laurent de Soras' HIIR library (WTFPL).
 
-## DCO-2 (HOOVER synth engine)
+## DCO-2 (SUCKER synth engine)
 
 - Where: `native/synths/va/hoover/` (files and SHA-256 sums: its `README.md`).
 - Source: https://github.com/fredconte-code/dco-2, commit `3233613cd16d1dfc1f2a41ed6660c9133c16fdc4`.

@@ -88,6 +88,8 @@ void InputDispatcher::browser_back() {
     }
 
     close_file_browser();
+    // The sample editor's LOAD keeps `previousScreen` for the editor's own way out: B goes back to the editor.
+    if (s_.browserPurpose == AppState::BrowserPurpose::LOAD_SAMPLE_EDITOR) s_.currentScreen = ScreenType::SAMPLE_EDITOR;
 }
 
 void InputDispatcher::browser_audition() {
