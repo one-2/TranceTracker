@@ -454,10 +454,19 @@ HelpTopic theme_cell_topic(int row, int channel) {
 }
 
 
-// TABLETOP: the drum machine's pads and steps.
+// TABLETOP: the place under the table's cursor, or the row of a panel.
 HelpTopic tabletop_topic(const pt::tabletop::State& t) {
     namespace tt = pt::tabletop;
-    if (t.desk) {
+    if (t.screen == tt::Screen::SHELF) return HelpTopic::SCREEN_TT_SHELF;
+    if (t.screen == tt::Screen::TABLE || (t.screen == tt::Screen::DEVICE && !t.panel())) {
+        switch (tt::table_item(t.rig, t.cell)) {
+            case tt::Item::DEVICE: return HelpTopic::TT_TABLE_DEVICE;
+            case tt::Item::MIXER:  return HelpTopic::TT_TABLE_MIXER;
+            case tt::Item::ADD:    break;
+        }
+        return HelpTopic::TT_TABLE_ADD;
+    }
+    if (t.desk()) {
         if (t.desk_row() == tt::DeskRow::MUTE) return HelpTopic::TT_DESK_MUTE;
         return t.desk_row() == tt::DeskRow::FADER ? HelpTopic::TT_DESK_FADER : HelpTopic::TT_DESK_KNOB;
     }
@@ -470,13 +479,16 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t) {
         case tt::Row::SLIDE:  return HelpTopic::TT_SLIDE;
         case tt::Row::STEPS:  break;
     }
-    return tt::KINDS[t.device].kind == tt::DeviceKind::DRUM ? HelpTopic::TT_DRUM_STEP : HelpTopic::TT_NOTE_STEP;
+    return t.rig.device[t.device].kind == tt::DeviceKind::DRUM ? HelpTopic::TT_DRUM_STEP : HelpTopic::TT_NOTE_STEP;
 }
 
 HelpTopic tabletop_screen(const pt::tabletop::State& t) {
-    if (t.desk) return HelpTopic::SCREEN_TT_DESK;
-    return pt::tabletop::KINDS[t.device].kind == pt::tabletop::DeviceKind::DRUM ? HelpTopic::SCREEN_TT_DRUM
-                                                                                : HelpTopic::SCREEN_TT_SYNTH;
+    namespace tt = pt::tabletop;
+    if (t.screen == tt::Screen::SHELF) return HelpTopic::SCREEN_TT_SHELF;
+    if (t.desk()) return HelpTopic::SCREEN_TT_DESK;
+    if (!t.panel()) return HelpTopic::SCREEN_TT_TABLE;
+    return t.rig.device[t.device].kind == tt::DeviceKind::DRUM ? HelpTopic::SCREEN_TT_DRUM
+                                                              : HelpTopic::SCREEN_TT_SYNTH;
 }
 
 // The sample editor. SLICE's second cell is SENS or BY by slice method; FILE's CHOP exists only with

@@ -15,21 +15,28 @@ namespace tt = pt::tabletop;
 void InputDispatcher::open_tabletop() {
     tt::State& t = s_.tabletop;
     t.open       = true;
+    t.screen     = tt::Screen::TABLE;
     t.rig        = tt::read_rig(host_.project());
     t.liveBefore = host_.live_mode();
     t.stash      = tt::Stash{};
-    t.desk       = false;
+    // A view stays where it was while the same kind of device stands there.
+    for (int i = 0; i < t.rig.count; ++i)
+        if (t.view[i].kind != static_cast<int>(t.rig.device[i].kind))
+            t.view[i] = tt::fresh_view(t.rig.device[i].kind, t.view[0].pattern);
+    t.cell   = std::clamp(t.cell, 0, tt::table_count(t.rig) - 1);
+    t.device = std::clamp(t.cell, 0, std::max(t.rig.count - 1, 0));
     // While the song plays, each panel shows the pattern its tracks are on.
-    for (int i = 0; host_.playing_song() && i < tt::DEVICES; ++i) {
+    for (int i = 0; host_.playing_song() && i < t.rig.count; ++i) {
         if (t.rig.device[i].trackCount == 0) continue;
         const int row = host_.playheads(t.rig.device[i].tracks[0]).songRow;
         if (row >= 0 && row < tt::PATTERNS) t.view[i].pattern = row;
     }
-    for (int i = 0; i < tt::DEVICES; ++i) tabletop_clamp_page(i);
+    for (int i = 0; i < t.rig.count; ++i) tabletop_clamp_page(i);
 }
 
 // A page the pattern still has.
 void InputDispatcher::tabletop_clamp_page(int device) {
+    if (device >= s_.tabletop.rig.count) return;
     tt::DeviceView& v      = s_.tabletop.view[device];
     const int       length = tt::pattern_length(host_.project(), s_.tabletop.rig.device[device], v.pattern);
     v.page = std::clamp(v.page, 0, std::max(0, (length - 1) / tt::BLOCK));
@@ -41,31 +48,87 @@ void InputDispatcher::close_tabletop() {
     if (!host_.is_playing()) host_.set_live_mode(s_.tabletop.liveBefore);
 }
 
-// The track that R+B and R+A act on: the device's, and on BOOM the one the drum under the cursor
-// plays on.
+// The track that R+B and R+A act on: the desk's strip, or the device's. On BOOM's panel it is the one
+// the drum under the cursor plays on. -1: none.
 int InputDispatcher::tabletop_track() const {
-    const tt::State&  t = s_.tabletop;
+    const tt::State& t = s_.tabletop;
+    if (t.desk()) return t.strip < tt::STRIPS ? t.strip : -1;
+    if (t.screen == tt::Screen::TABLE) {
+        if (tt::table_item(t.rig, t.cell) != tt::Item::DEVICE) return -1;
+        return t.rig.device[t.cell].trackCount > 0 ? t.rig.device[t.cell].tracks[0] : -1;
+    }
+    if (!t.panel()) return -1;
     const tt::Device& d = t.rig.device[t.device];
-    if (t.desk) return t.strip < tt::STRIPS ? t.strip : -1;
     if (d.kind == tt::DeviceKind::DRUM) return tt::drum_track(d, tt::PAD_VOICE[t.cursor().pad]);
     return d.trackCount > 0 ? d.tracks[0] : -1;
 }
 
+// The table, with its cursor on the device that was open.
+void InputDispatcher::tabletop_to_table() {
+    tt::State& t = s_.tabletop;
+    t.screen     = tt::Screen::TABLE;
+    if (t.device < t.rig.count) t.cell = t.device;
+}
+
+void InputDispatcher::tabletop_open_desk() {
+    s_.tabletop.deskFrom = s_.tabletop.screen;
+    s_.tabletop.screen   = tt::Screen::DESK;
+}
+
 void InputDispatcher::tabletop_device(int by) {
-    s_.tabletop.device = step_wrapping(s_.tabletop.device, by, tt::DEVICES);
+    s_.tabletop.device = step_wrapping(s_.tabletop.device, by, s_.tabletop.rig.count);
+    s_.tabletop.cell   = s_.tabletop.device;
     tabletop_clamp_page(s_.tabletop.device);
+}
+
+// Puts the shelf's device on the table.
+void InputDispatcher::tabletop_place(tt::DeviceKind kind) {
+    tt::State& t = s_.tabletop;
+    switch (tt::place_device(host_.project(), t.rig, kind)) {
+        case tt::PlaceError::TABLE_FULL: set_status(s_, "THE TABLE IS FULL", false); return;
+        case tt::PlaceError::NO_TRACKS: {
+            const int need = tt::kind_def(kind).tracks;
+            set_status(s_, need == 1 ? std::string("NO FREE TRACK")
+                                     : "NEEDS " + std::to_string(need) + " FREE TRACKS", false);
+            return;
+        }
+        case tt::PlaceError::NONE: break;
+    }
+    const int at = t.rig.count - 1;
+    int       pattern = t.cursor().pattern;
+    const tt::Device& d = t.rig.device[at];
+    if (host_.playing_song()) {
+        const int row = host_.playheads(d.tracks[0]).songRow;
+        if (row >= 0 && row < tt::PATTERNS) pattern = row;
+    }
+    t.view[at] = tt::fresh_view(kind, pattern);
+    t.device   = at;
+    tabletop_clamp_page(at);
+    tabletop_to_table();
+}
+
+// Takes the device under the table's cursor off it. Its steps stay in the song.
+void InputDispatcher::tabletop_remove() {
+    tt::State& t = s_.tabletop;
+    if (tt::table_item(t.rig, t.cell) != tt::Item::DEVICE) return;
+    for (int i = t.cell; i + 1 < t.rig.count; ++i) t.view[i] = t.view[i + 1];
+    t.view[t.rig.count - 1] = tt::DeviceView{};
+    t.view[t.rig.count - 1].pattern = t.cursor().pattern;
+    tt::remove_device(t.rig, t.cell);
+    t.device = std::clamp(t.cell, 0, std::max(t.rig.count - 1, 0));
+    set_status(s_, "OFF THE TABLE. STEPS STAY", true);
 }
 
 // The device's instrument, taking a free slot and making it one where there is none. -1: none free.
 int InputDispatcher::tabletop_instrument() {
     tt::Device& d = s_.tabletop.rig.device[s_.tabletop.device];
     if (d.instrument >= 0) return d.instrument;
-    const int slot = tt::free_instrument(host_.project());
+    const int slot = tt::free_instrument(host_.project(), s_.tabletop.rig);
     if (slot < 0) {
         set_status(s_, "NO FREE INSTRUMENT", false);
         return -1;
     }
-    const tt::KindDef& kind = tt::KINDS[s_.tabletop.device];
+    const tt::KindDef& kind = tt::kind_def(d.kind);
     host_.set_instrument_type(slot, kind.type, /*keepSettings=*/true);
     host_.edit_project().instruments[static_cast<size_t>(slot)].name = kind.name;
     host_.push_instrument(slot);
@@ -85,7 +148,8 @@ void InputDispatcher::tabletop_hear() {
         const songcore::PhraseStep* own = tabletop_own_note();
         note = own ? own->note : songcore::note_from_midi(v.note);
     }
-    host_.set_preview_track(songcore::chain_at(host_.project(), track, v.pattern) >= 0 ? track : -1);
+    const bool cell = track >= 0 && songcore::chain_at(host_.project(), track, v.pattern) >= 0;
+    host_.set_preview_track(cell ? track : -1);
     host_.preview_note(id, note, /*durationFrames=*/0);
 }
 
@@ -146,7 +210,7 @@ void InputDispatcher::tabletop_toggle(bool remove) {
         set_status(s_, "STEP IS PAST THE END", false);
         return;
     }
-    const int id = d.instrument >= 0 ? d.instrument : tt::free_instrument(p);
+    const int id = d.instrument >= 0 ? d.instrument : tt::free_instrument(p, s_.tabletop.rig);
     if (id < 0) {
         set_status(s_, "NO FREE INSTRUMENT", false);
         return;
@@ -172,7 +236,7 @@ void InputDispatcher::tabletop_toggle(bool remove) {
     if (!host_.is_playing()) tabletop_hear();
 }
 
-// ─── ACID and MONO ───────────────────────────────────────────────────────────────────────────────
+// ─── The synths ──────────────────────────────────────────────────────────────────────────────────
 
 songcore::PhraseStep* InputDispatcher::tabletop_own_note() {
     const tt::Device&     d = s_.tabletop.rig.device[s_.tabletop.device];
@@ -212,7 +276,7 @@ void InputDispatcher::tabletop_note() {
             set_status(s_, "STEP HAS ANOTHER SOUND", false);
             return;
         }
-    if (d.instrument < 0 && tt::free_instrument(p) < 0) {
+    if (d.instrument < 0 && tt::free_instrument(p, s_.tabletop.rig) < 0) {
         set_status(s_, "NO FREE INSTRUMENT", false);
         return;
     }
@@ -283,22 +347,30 @@ void InputDispatcher::tabletop_slide() {
     else set_status(s_, "STEP FULL, NO FREE FX COLUMN", false);
 }
 
-// One knob of the engine: `by` up or down, or back to its default. The first turn makes the instrument.
+// The knob under the cursor: `by` up or down, or back to its default. The first turn makes the
+// instrument.
 void InputDispatcher::tabletop_knob(int by, bool reset) {
-    const tt::Device& d = s_.tabletop.rig.device[s_.tabletop.device];
-    const synth::va::Engine& e =
-        synth::va::engine(songcore::va_engine_index(tt::KINDS[s_.tabletop.device].type));
+    const tt::Device&          d    = s_.tabletop.rig.device[s_.tabletop.device];
     const int                  knob = s_.tabletop.cursor().knob;
     const songcore::Instrument fresh;
     const songcore::Instrument& ins =
         d.instrument >= 0 ? host_.project().instruments[static_cast<size_t>(d.instrument)] : fresh;
-    const int was = songcore::va_value(ins, e, knob);
-    const int now = reset ? e.params[knob].def
-                          : synth::va::snap(was, std::clamp(was + by, 0, 255), e.params[knob].top);
-    if (now == was) return;
+    const tt::Knob k = tt::knob_at(ins, d.kind, knob);
+    if (k.field >= tt::Field::CC_A && tt::knob_cc(ins, k.field) < 0) {
+        set_status(s_, "SET THE CC ON INSTRUMENT", false);
+        return;
+    }
+    if (!reset && (k.field == tt::Field::CUT || k.field == tt::Field::RES) && ins.filterType == "off") {
+        set_status(s_, "TURN FILT UP FIRST", false);
+        return;
+    }
+    int now = reset ? k.def : std::clamp(k.value + by, std::min(k.def, 0), k.top);
+    if (!reset && k.field == tt::Field::VA)
+        now = synth::va::snap(k.value, std::clamp(k.value + by, 0, 255), static_cast<uint8_t>(k.top));
+    if (now == k.value) return;
     const int id = tabletop_instrument();
     if (id < 0) return;
-    songcore::va_set(host_.edit_project().instruments[static_cast<size_t>(id)], e, knob, now);
+    tt::set_knob(host_.edit_project().instruments[static_cast<size_t>(id)], d.kind, knob, now);
     host_.push_instrument(id);
     mark_modified();
 }
@@ -363,16 +435,10 @@ void InputDispatcher::tabletop_desk_gesture(Gesture g) {
         case Gesture::A_B:     tabletop_desk_turn(0, true); break;
 
         case Gesture::B:
-        case Gesture::R_UP:    t.desk = false; break;
-        case Gesture::START:   tabletop_start(); break;
-        case Gesture::L_START: tabletop_queue_row(); break;
-        case Gesture::SELECT:  s_.helpFull = true; break;
-
-        case Gesture::R_A: toggle_mute_solo(/*solo=*/true); break;
-        case Gesture::R_B: toggle_mute_solo(/*solo=*/false); break;
-        case Gesture::L_R: restore_full_playback(); break;
-
-        default: break;
+        case Gesture::R_UP:
+            t.screen = t.deskFrom;
+            break;
+        default: tabletop_common(g); break;
     }
 }
 
@@ -438,6 +504,11 @@ void InputDispatcher::tabletop_set_length(int length) {
 
 // ─── Patterns and the transport ──────────────────────────────────────────────────────────────────
 
+void InputDispatcher::tabletop_all_show(int pattern) {
+    for (tt::DeviceView& v : s_.tabletop.view) v.pattern = pattern;
+    for (int i = 0; i < s_.tabletop.rig.count; ++i) tabletop_clamp_page(i);
+}
+
 // Puts `pattern` on the panel. While the song plays, the device's tracks queue it: it starts when
 // their pattern ends, or at the next bar when it is already queued.
 void InputDispatcher::tabletop_pattern(int pattern) {
@@ -447,10 +518,7 @@ void InputDispatcher::tabletop_pattern(int pattern) {
     tabletop_clamp_page(s_.tabletop.device);
     // Stopped, the pattern is every panel's: START plays one SONG row.
     if (!host_.playing_song()) {
-        for (int i = 0; i < tt::DEVICES; ++i) {
-            s_.tabletop.view[i].pattern = v.pattern;
-            tabletop_clamp_page(i);
-        }
+        tabletop_all_show(v.pattern);
         return;
     }
     if (d.trackCount == 0) return;
@@ -463,8 +531,7 @@ void InputDispatcher::tabletop_pattern(int pattern) {
 // L+START: every track goes to the pattern on the panel; stopped, it starts there.
 void InputDispatcher::tabletop_queue_row() {
     const int pattern = s_.tabletop.cursor().pattern;
-    for (tt::DeviceView& v : s_.tabletop.view) v.pattern = pattern;
-    for (int i = 0; i < tt::DEVICES; ++i) tabletop_clamp_page(i);
+    tabletop_all_show(pattern);
     if (!host_.playing_song()) {
         if (host_.is_playing()) host_.stop();   // a chain or a phrase on its own
         host_.play_song_live(pattern, 0xFF);
@@ -482,23 +549,99 @@ void InputDispatcher::tabletop_start() {
         return;
     }
     const int pattern = s_.tabletop.cursor().pattern;
-    for (int i = 0; i < tt::DEVICES; ++i) {
-        s_.tabletop.view[i].pattern = pattern;
-        tabletop_clamp_page(i);
-    }
+    tabletop_all_show(pattern);
     host_.play_song_live(pattern, 0xFF);
 }
 
-GestureResult InputDispatcher::tabletop_layer(Gesture g) {
-    if (s_.tabletop.desk) {
-        tabletop_desk_gesture(g);
-        return GestureResult::TAKEN;
+// ─── The screens' buttons ────────────────────────────────────────────────────────────────────────
+
+// What every screen but the shelf does with the transport and the mutes.
+bool InputDispatcher::tabletop_common(Gesture g) {
+    switch (g) {
+        case Gesture::START:   tabletop_start(); return true;
+        case Gesture::L_START: tabletop_queue_row(); return true;
+        case Gesture::SELECT:  s_.helpFull = true; return true;
+        case Gesture::R_A:     toggle_mute_solo(/*solo=*/true); return true;
+        case Gesture::R_B:     toggle_mute_solo(/*solo=*/false); return true;
+        case Gesture::L_R:     restore_full_playback(); return true;
+        default:               return false;
     }
+}
+
+void InputDispatcher::tabletop_table_gesture(Gesture g) {
+    tt::State& t     = s_.tabletop;
+    const int  count = tt::table_count(t.rig);
+    const auto onto  = [&](int cell) {
+        t.cell = cell;
+        if (cell < t.rig.count) t.device = cell;
+    };
+    switch (g) {
+        case Gesture::DPAD_LEFT:  onto(step_wrapping(t.cell, -1, count)); break;
+        case Gesture::DPAD_RIGHT: onto(step_wrapping(t.cell, +1, count)); break;
+        case Gesture::DPAD_UP:
+            if (t.cell >= tt::TABLE_COLUMNS) onto(t.cell - tt::TABLE_COLUMNS);
+            break;
+        case Gesture::DPAD_DOWN:
+            if (t.cell + tt::TABLE_COLUMNS < count) onto(t.cell + tt::TABLE_COLUMNS);
+            break;
+        case Gesture::A:
+        case Gesture::A_A:
+            switch (tt::table_item(t.rig, t.cell)) {
+                case tt::Item::DEVICE:
+                    t.device = t.cell;
+                    t.screen = tt::Screen::DEVICE;
+                    tabletop_clamp_page(t.device);
+                    break;
+                case tt::Item::MIXER: tabletop_open_desk(); break;
+                case tt::Item::ADD:   t.screen = tt::Screen::SHELF; break;
+            }
+            break;
+        case Gesture::A_B:    tabletop_remove(); break;
+        case Gesture::R_DOWN: tabletop_open_desk(); break;
+        case Gesture::B:      close_tabletop(); break;
+        default:              tabletop_common(g); break;
+    }
+}
+
+void InputDispatcher::tabletop_shelf_gesture(Gesture g) {
+    tt::State&     t = s_.tabletop;
+    tt::DeviceKind list[tt::KIND_COUNT];
+    const int      n = tt::shelf_list(t.tab, s_.caps.midi, list);
+    switch (g) {
+        case Gesture::DPAD_UP:   t.item = step_wrapping(t.item, -1, n); break;
+        case Gesture::DPAD_DOWN: t.item = step_wrapping(t.item, +1, n); break;
+        case Gesture::DPAD_LEFT:
+        case Gesture::DPAD_RIGHT:
+            t.tab  = step_wrapping(t.tab, g == Gesture::DPAD_LEFT ? -1 : 1, tt::SHELF_KINDS);
+            t.item = 0;
+            break;
+        case Gesture::A:
+        case Gesture::A_A:    tabletop_place(list[std::min(t.item, n - 1)]); break;
+        case Gesture::B:      t.screen = tt::Screen::TABLE; break;
+        case Gesture::START:  tabletop_start(); break;
+        case Gesture::SELECT: s_.helpFull = true; break;
+        default:              break;
+    }
+}
+
+GestureResult InputDispatcher::tabletop_layer(Gesture g) {
+    switch (s_.tabletop.screen) {
+        case tt::Screen::TABLE: tabletop_table_gesture(g); break;
+        case tt::Screen::SHELF: tabletop_shelf_gesture(g); break;
+        case tt::Screen::DESK:  tabletop_desk_gesture(g); break;
+        case tt::Screen::DEVICE:
+            if (s_.tabletop.panel()) tabletop_panel_gesture(g);
+            else s_.tabletop.screen = tt::Screen::TABLE;
+            break;
+    }
+    return GestureResult::TAKEN;   // nothing reaches the screen behind
+}
+
+void InputDispatcher::tabletop_panel_gesture(Gesture g) {
     tt::DeviceView&   v    = s_.tabletop.cursor();
     const tt::Device& d    = s_.tabletop.rig.device[s_.tabletop.device];
     const bool        drum = d.kind == tt::DeviceKind::DRUM;
-    const int         knobs =
-        drum ? 0 : synth::va::engine(songcore::va_engine_index(tt::KINDS[s_.tabletop.device].type)).paramCount;
+    const int         knobs = drum ? 0 : tt::knob_count(d.kind);
     const int  perRow = tt::knobs_per_row(knobs);
     const auto length = [&] { return tt::pattern_length(host_.project(), d, v.pattern); };
     const auto move   = [&](int by) {
@@ -528,7 +671,7 @@ GestureResult InputDispatcher::tabletop_layer(Gesture g) {
             else v.row = tt::row_beside(d.kind, v.row, -1);
             break;
         case Gesture::DPAD_DOWN:
-            if (onKnob && v.knob < perRow) v.knob = std::min(v.knob + perRow, knobs - 1);
+            if (onKnob && v.knob < perRow && knobs > perRow) v.knob = std::min(v.knob + perRow, knobs - 1);
             else v.row = tt::row_beside(d.kind, v.row, +1);
             break;
 
@@ -578,20 +721,13 @@ GestureResult InputDispatcher::tabletop_layer(Gesture g) {
             break;
         case Gesture::R_LEFT:  tabletop_device(-1); break;
         case Gesture::R_RIGHT: tabletop_device(+1); break;
-        case Gesture::R_DOWN:  s_.tabletop.desk = true; break;
+        case Gesture::R_DOWN:  tabletop_open_desk(); break;
 
-        case Gesture::B:       close_tabletop(); break;
-        case Gesture::START:   tabletop_start(); break;
-        case Gesture::L_START: tabletop_queue_row(); break;
-        case Gesture::SELECT:  s_.helpFull = true; break;
+        case Gesture::R_UP:
+        case Gesture::B:       tabletop_to_table(); break;
 
-        case Gesture::R_A: toggle_mute_solo(/*solo=*/true); break;
-        case Gesture::R_B: toggle_mute_solo(/*solo=*/false); break;
-        case Gesture::L_R: restore_full_playback(); break;
-
-        default: break;   // nothing reaches the screen behind
+        default:               tabletop_common(g); break;
     }
-    return GestureResult::TAKEN;
 }
 
 }  // namespace pt::ui

@@ -367,12 +367,24 @@ void add_buses(Rig& r) {
     r.host.push_params();
 }
 
-// TABLETOP, opened from PROJECT.
+// TABLETOP, opened from PROJECT: the table.
 void open_tabletop(Rig& r) {
     r.s.currentScreen = ScreenType::PROJECT;
     r.s.projectCursor = {static_cast<int>(ProjectRow::TABLETOP), 1};
     r.a();
 }
+
+// The table's cursor on a place, and what A there opens: a device's panel, the mixer or the shelf.
+void open_place(Rig& r, int cell) {
+    open_tabletop(r);
+    r.s.tabletop.cell = cell;
+    if (cell < r.s.tabletop.rig.count) r.s.tabletop.device = cell;
+    r.a();
+}
+// A new song's table: BOOM, ACID, MONO, the mixer and ADD.
+void open_panel(Rig& r, int device) { open_place(r, device); }
+void open_desk(Rig& r) { open_place(r, 3); }
+void open_shelf(Rig& r) { open_place(r, 4); }
 
 // Every cursor position the tests know, in order; the first that reads as a topic is its place.
 std::vector<Setup> candidates() {
@@ -444,12 +456,12 @@ std::vector<Setup> candidates() {
             });
     for (const pt::tabletop::Row row : {pt::tabletop::Row::PADS, pt::tabletop::Row::STEPS})
         out.push_back([=](Rig& r) {
-            open_tabletop(r);
+            open_panel(r, 0);
             r.s.tabletop.cursor().row = row;
         });
     for (const int slot : {0, pt::tabletop::SLOT_LENGTH})
         out.push_back([=](Rig& r) {
-            open_tabletop(r);
+            open_panel(r, 0);
             r.s.tabletop.cursor().row  = pt::tabletop::Row::PATTERN;
             r.s.tabletop.cursor().slot = slot;
         });
@@ -457,16 +469,20 @@ std::vector<Setup> candidates() {
     for (const pt::tabletop::DeskRow row : {pt::tabletop::DeskRow::REV, pt::tabletop::DeskRow::MUTE,
                                             pt::tabletop::DeskRow::FADER})
         out.push_back([=](Rig& r) {
-            open_tabletop(r);
-            r.s.tabletop.desk    = true;
+            open_desk(r);
             r.s.tabletop.deskRow = row;
+        });
+    // The table's places.
+    for (const int cell : {0, 3, 4})
+        out.push_back([=](Rig& r) {
+            open_tabletop(r);
+            r.s.tabletop.cell = cell;
         });
     // ACID's panel.
     for (const pt::tabletop::Row row : {pt::tabletop::Row::KNOBS, pt::tabletop::Row::STEPS,
                                         pt::tabletop::Row::ACCENT, pt::tabletop::Row::SLIDE})
         out.push_back([=](Rig& r) {
-            open_tabletop(r);
-            r.s.tabletop.device       = 1;
+            open_panel(r, 1);
             r.s.tabletop.cursor().row = row;
         });
     for (int col = 0; col < 5; ++col)
@@ -625,13 +641,19 @@ bool screen_place(HelpTopic t, Setup& out) {
             };
             return true;
         case HelpTopic::SCREEN_TT_DRUM:
-            out = [](Rig& r) { open_tabletop(r); };
+            out = [](Rig& r) { open_panel(r, 0); };
             return true;
         case HelpTopic::SCREEN_TT_DESK:
-            out = [](Rig& r) { open_tabletop(r); r.s.tabletop.desk = true; };
+            out = [](Rig& r) { open_desk(r); };
             return true;
         case HelpTopic::SCREEN_TT_SYNTH:
-            out = [](Rig& r) { open_tabletop(r); r.s.tabletop.device = 1; };
+            out = [](Rig& r) { open_panel(r, 1); };
+            return true;
+        case HelpTopic::SCREEN_TT_TABLE:
+            out = [](Rig& r) { open_tabletop(r); };
+            return true;
+        case HelpTopic::SCREEN_TT_SHELF:
+            out = [](Rig& r) { open_shelf(r); };
             return true;
         case HelpTopic::SCREEN_SONG:       screen = ScreenType::SONG; break;
         case HelpTopic::SCREEN_CHAIN:      screen = ScreenType::CHAIN; break;
@@ -1950,7 +1972,7 @@ void check_desk(const Line& line) {
             EXPECT(value == def + way);
             if (t == "A+B reset to default") {
                 r->aB();
-                EXPECT(value == def && d.open && d.desk);
+                EXPECT(value == def && d.open && d.desk());
             } else {
                 r->chord(Button::A, way > 0 ? Button::DPAD_UP : Button::DPAD_DOWN);
                 EXPECT(value == def + 17 * way);
@@ -1969,7 +1991,7 @@ void check_desk(const Line& line) {
         EXPECT(muted_tracks(*r) == 2);
         r->latch(Button::B);
         r->latch(Button::A);
-        EXPECT(muted_tracks(*r) == (0xFF & ~2) && d.open && d.desk);
+        EXPECT(muted_tracks(*r) == (0xFF & ~2) && d.open && d.desk());
     } else if (t == "L+R unmute all") {
         r->latch(Button::A);
         EXPECT(muted_tracks(*r) != 0);
@@ -1977,19 +1999,141 @@ void check_desk(const Line& line) {
         EXPECT(muted_tracks(*r) == 0);
     } else if (t == "START play, again stop") {
         r->start(); r->run(30);
-        EXPECT(r->host.playing_song() && d.open && d.desk);
+        EXPECT(r->host.playing_song() && d.open && d.desk());
         r->start(); r->run(30);
         EXPECT(!r->host.is_playing());
     } else if (t == "L+START all tracks play it") {
         r->chord(Button::L_SHIFT, Button::START);
         r->run(30);
-        EXPECT(r->host.playing_song() && r->host.live_mode() && d.desk);
-    } else if (t == "R+\u2191 back to the device") {
-        r->chord(Button::R_SHIFT, Button::DPAD_UP);
-        EXPECT(!d.desk && d.open);
-    } else if (t == "B back to the device") {
+        EXPECT(r->host.playing_song() && r->host.live_mode() && d.desk());
+    } else if (t == "B or R+\u2191 go back") {
+        // From the table to the table, from a panel to that panel.
+        for (const bool byB : {true, false}) {
+            const auto back = [&] {
+                if (byB) r->b();
+                else r->chord(Button::R_SHIFT, Button::DPAD_UP);
+            };
+            if (!d.desk()) r->chord(Button::R_SHIFT, Button::DPAD_DOWN);
+            back();
+            EXPECT(d.open && d.screen == d.deskFrom && !d.desk());
+            r->b();   // out, and in again by a panel
+            open_panel(*r, 1);
+            r->chord(Button::R_SHIFT, Button::DPAD_DOWN);
+            back();
+            EXPECT(d.open && d.panel() && d.device == 1);
+            r->b();
+            r->b();
+            open_desk(*r);
+        }
+    } else {
+        std::printf("NO CHECK topic %d \"%s\"\n", static_cast<int>(tp), t.c_str());
+        ++g_failures;
+    }
+}
+
+void check_table(const Line& line) {
+    const std::string& t  = line.text;
+    const HelpTopic    tp = line.topic;
+    auto               r  = at(tp);
+    tt::State&         d  = r->s.tabletop;
+    const auto song = [&] { return songcore::serialize_project(r->p()); };
+    if (t == "A open a device or the mixer" || t == "A open this device") {
+        r->a();
+        EXPECT(d.panel() && d.device == 0);
+        if (t == "A open this device") return;
         r->b();
-        EXPECT(!d.desk && d.open);
+        d.cell = d.rig.count;
+        r->a();
+        EXPECT(d.desk() && d.open);
+    } else if (t == "A open the mixer") {
+        r->a();
+        EXPECT(d.desk() && d.open);
+    } else if (t == "A open the shelf") {
+        r->a();
+        EXPECT(d.screen == tt::Screen::SHELF && d.open);
+    } else if (t == "A+B take a device off") {
+        d.cell = 0;
+        r->a();   // a kick, then back: taking the machine off leaves it in the song
+        d.cursor().step = 0;
+        r->a();
+        r->b();
+        const std::string before = song();
+        const int         count  = d.rig.count;
+        r->aB();
+        EXPECT(d.open && d.rig.count == count - 1 && d.rig.device[0].kind == tt::DeviceKind::ACID);
+        EXPECT(song() == before);
+        d.cell = d.rig.count;   // the mixer stays
+        r->aB();
+        EXPECT(d.rig.count == count - 1);
+    } else if (t == "\u2190/\u2192/\u2191/\u2193 pick a place") {
+        const int n = tt::table_count(d.rig);
+        d.cell = 0;
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(d.cell == 1);
+        r->tap(Button::DPAD_LEFT);
+        r->tap(Button::DPAD_LEFT);
+        EXPECT(d.cell == n - 1);
+        d.cell = 0;
+        r->tap(Button::DPAD_DOWN);
+        EXPECT(d.cell == tt::TABLE_COLUMNS);
+        r->tap(Button::DPAD_UP);
+        EXPECT(d.cell == 0);
+    } else if (t == "R+B mute, R+A solo device") {
+        d.cell = 0;   // BOOM: its three tracks
+        int mine = 0;
+        for (int i = 0; i < d.rig.device[0].trackCount; ++i) mine |= 1 << d.rig.device[0].tracks[i];
+        EXPECT(d.rig.device[0].trackCount == 3);
+        r->latch(Button::B);
+        EXPECT(muted_tracks(*r) == mine);
+        r->latch(Button::B);
+        EXPECT(muted_tracks(*r) == 0);
+        r->latch(Button::A);
+        EXPECT(muted_tracks(*r) == (0xFF & ~mine));
+        r->latch(Button::A);
+        EXPECT(muted_tracks(*r) == 0 && d.open);
+    } else if (t == "L+R unmute all") {
+        d.cell = 0;
+        r->latch(Button::B);
+        r->chord(Button::L_SHIFT, Button::R_SHIFT);
+        EXPECT(muted_tracks(*r) == 0 && d.open);
+    } else if (t == "R+\u2193 mixer") {
+        r->chord(Button::R_SHIFT, Button::DPAD_DOWN);
+        EXPECT(d.desk() && d.open);
+    } else if (t == "START play, again stop") {
+        r->start(); r->run(30);
+        EXPECT(r->host.playing_song() && r->host.live_mode() && d.open);
+        r->start(); r->run(30);
+        EXPECT(!r->host.is_playing());
+    } else if (t == "L+START all tracks play it") {
+        r->chord(Button::L_SHIFT, Button::START);
+        r->run(30);
+        EXPECT(r->host.playing_song() && r->host.live_mode() && d.open);
+    } else if (t == "B back to PROJECT") {
+        r->b();
+        EXPECT(!d.open && r->s.currentScreen == ScreenType::PROJECT);
+    } else if (t == "A put it on the table") {
+        const std::string before = song();
+        const int         count  = d.rig.count;
+        r->tap(Button::DPAD_RIGHT);
+        r->a();   // ACID
+        EXPECT(d.screen == tt::Screen::TABLE && d.rig.count == count + 1 && d.cell == count);
+        EXPECT(d.rig.device[count].kind == tt::DeviceKind::ACID && d.rig.device[count].trackCount == 1);
+        EXPECT(song() == before);
+    } else if (t == "\u2191/\u2193 pick a device") {
+        r->tap(Button::DPAD_RIGHT);
+        r->tap(Button::DPAD_DOWN);
+        EXPECT(d.item == 1);
+        r->tap(Button::DPAD_UP);
+        r->tap(Button::DPAD_UP);
+        EXPECT(d.item > 1);
+    } else if (t == "\u2190/\u2192 drums or synths") {
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(d.tab == 1);
+        r->tap(Button::DPAD_LEFT);
+        EXPECT(d.tab == 0);
+    } else if (t == "B back to the table") {
+        r->b();
+        EXPECT(d.open && d.screen == tt::Screen::TABLE);
     } else {
         std::printf("NO CHECK topic %d \"%s\"\n", static_cast<int>(tp), t.c_str());
         ++g_failures;
@@ -2000,7 +2144,7 @@ bool check_tabletop(const Line& line) {
     const std::string& t  = line.text;
     const HelpTopic    tp = line.topic;
     using T = HelpTopic;
-    if (tp != T::PROJECT_TABLETOP && (tp < T::SCREEN_TT_DRUM || tp > T::TT_DESK_FADER)) return false;
+    if (tp != T::PROJECT_TABLETOP && (tp < T::SCREEN_TT_DRUM || tp > T::SCREEN_TT_SHELF)) return false;
 
     if (t == "A open TABLETOP") {
         auto r = at(tp);
@@ -2029,6 +2173,10 @@ bool check_tabletop(const Line& line) {
 
     if (tp >= T::SCREEN_TT_DESK && tp <= T::TT_DESK_FADER) {
         check_desk(line);
+        return true;
+    }
+    if (tp >= T::SCREEN_TT_TABLE) {
+        check_table(line);
         return true;
     }
 
@@ -2071,8 +2219,11 @@ bool check_tabletop(const Line& line) {
         for (const bool live : {false, true}) {
             auto r = at(tp);
             r->b();
+            r->b();
             r->host.set_live_mode(live);
-            open_tabletop(*r);
+            open_panel(*r, tp == T::SCREEN_TT_DRUM || tp == T::TT_DRUM_PAD || tp == T::TT_DRUM_STEP ||
+                                   tp == T::TT_PATTERN || tp == T::TT_LENGTH
+                               ? 0 : 1);
             step(*r, 0);
             r->a();
             r->quiet();
@@ -2106,10 +2257,14 @@ bool check_tabletop(const Line& line) {
         EXPECT(muted_tracks(*r) != 0);
         r->chord(Button::L_SHIFT, Button::R_SHIFT);
         EXPECT(muted_tracks(*r) == 0);
-    } else if (t == "B back to PROJECT") {
-        auto r = at(tp);
-        r->b();
-        EXPECT(!r->s.tabletop.open && r->s.currentScreen == ScreenType::PROJECT);
+    } else if (t == "B or R+\u2191 back to table") {
+        for (const bool byB : {true, false}) {
+            auto r = at(tp);
+            if (byB) r->b();
+            else r->chord(Button::R_SHIFT, Button::DPAD_UP);
+            EXPECT(r->s.tabletop.open && r->s.tabletop.screen == tt::Screen::TABLE);
+            EXPECT(r->s.tabletop.cell == r->s.tabletop.device);
+        }
     } else if (t == "\u2191/\u2193 drums or steps" || t == "\u2191 pick another drum" ||
                t == "\u2193 go to its steps") {
         auto r = at(tp);
@@ -2240,11 +2395,11 @@ bool check_tabletop(const Line& line) {
         auto r = at(tp);
         const int was = r->s.tabletop.device;
         r->chord(Button::R_SHIFT, Button::DPAD_RIGHT);
-        EXPECT(r->s.tabletop.device == (was + 1) % tt::DEVICES && r->s.tabletop.open);
+        EXPECT(r->s.tabletop.device == (was + 1) % r->s.tabletop.rig.count && r->s.tabletop.open);
         r->chord(Button::R_SHIFT, Button::DPAD_LEFT);
         EXPECT(r->s.tabletop.device == was && r->s.tabletop.open);
         r->chord(Button::R_SHIFT, Button::DPAD_DOWN);
-        EXPECT(r->s.tabletop.desk && r->s.tabletop.open);
+        EXPECT(r->s.tabletop.desk() && r->s.tabletop.open);
     } else if (t == "A on a step: note on or off" || t == "A note on or off") {
         auto r = at(tp);
         step(*r, 4);
@@ -2381,9 +2536,12 @@ void check_tabletop_held() {
         {HelpTopic::TT_NOTE_STEP, {Button::A, "A+\u2190/\u2192 1 semitone"}},
         {HelpTopic::TT_NOTE_STEP, {Button::R_SHIFT, "R+\u2190/\u2192 device, R+\u2193 mixer"}},
         {HelpTopic::TT_KNOB, {Button::A, "A+B reset to default"}},
-        {HelpTopic::TT_DESK_KNOB, {Button::R_SHIFT, "R+\u2191 back to the device"}},
+        {HelpTopic::TT_DESK_KNOB, {Button::R_SHIFT, "R+B mute, R+A solo track"}},
         {HelpTopic::TT_DESK_FADER, {Button::A, "A+B reset to default"}},
-        {HelpTopic::TT_DESK_MUTE, {Button::B, "B back to the device"}}};
+        {HelpTopic::TT_DESK_MUTE, {Button::B, "B or R+\u2191 go back"}},
+        {HelpTopic::TT_TABLE_DEVICE, {Button::A, "A+B take a device off"}},
+        {HelpTopic::TT_TABLE_DEVICE, {Button::R_SHIFT, "R+B mute, R+A solo device"}},
+        {HelpTopic::TT_TABLE_MIXER, {Button::START, "START play, again stop"}}};
     for (const auto& row : rows) {
         auto r = at(row.first);
         r->s.statusMessage.clear();

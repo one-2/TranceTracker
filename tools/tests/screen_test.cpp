@@ -68,8 +68,21 @@ const struct { const char* name; void (*open)(ui::AppState&); } POPUPS[] = {
      }},
     {"tabletop-desk", [](ui::AppState& s) {
          s.currentScreen = ui::ScreenType::PROJECT;
-         s.tabletop.open = true;
-         s.tabletop.desk = true;
+         s.tabletop.open   = true;
+         s.tabletop.screen = pt::tabletop::Screen::DESK;
+     }},
+    {"tabletop-shelf", [](ui::AppState& s) {
+         s.currentScreen   = ui::ScreenType::PROJECT;
+         s.tabletop.open   = true;
+         s.tabletop.screen = pt::tabletop::Screen::SHELF;
+         s.tabletop.tab    = 1;
+     }},
+    {"tabletop-device", [](ui::AppState& s) {
+         s.currentScreen             = ui::ScreenType::PROJECT;
+         s.tabletop.open             = true;
+         s.tabletop.screen           = pt::tabletop::Screen::DEVICE;
+         s.tabletop.rig.count        = 1;
+         s.tabletop.rig.device[0].kind = pt::tabletop::DeviceKind::SUCKER;
      }},
 };
 

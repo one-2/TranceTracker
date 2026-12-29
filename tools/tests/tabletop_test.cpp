@@ -7,11 +7,14 @@
 #include <cstring>
 #include <filesystem>
 #include <random>
+#include <set>
 
 #include "songcore/drum_steps.h"
 #include "songcore/project_io.h"
 #include "tabletop/pattern_view.h"
 #include "tabletop/rig.h"
+#include "tabletop/synth.h"
+#include "tabletop/state.h"
 #include "ui/button_mapper.h"
 #include "ui/engine_feed.h"
 #include "ui/input_dispatcher.h"
@@ -75,15 +78,43 @@ struct App {
     }
     void a() { now += 1000; tap(Button::A); }
 
-    void open() {
+    // The table.
+    void open_table() {
         s.currentScreen = ScreenType::PROJECT;
         s.projectCursor = {static_cast<int>(ProjectRow::TABLETOP), 1};
         a();
-        CHECK(s.tabletop.open);
+        CHECK(s.tabletop.open && s.tabletop.screen == tt::Screen::TABLE);
     }
+    // The table's first device: the drum machine, where the song has room for one.
+    void open() {
+        open_table();
+        s.tabletop.cell = s.tabletop.device = 0;
+        a();
+        CHECK(s.tabletop.panel());
+    }
+    // B to the table, B out.
     void close() {
-        tap(Button::B);
+        for (int i = 0; i < 3 && s.tabletop.open; ++i) tap(Button::B);
         CHECK(!s.tabletop.open);
+    }
+    // A on the table's ADD place, then on the shelf's device.
+    bool place(tt::DeviceKind kind) {
+        while (s.tabletop.screen != tt::Screen::TABLE) tap(Button::B);
+        s.tabletop.cell = tt::table_count(s.tabletop.rig) - 1;
+        a();
+        CHECK(s.tabletop.screen == tt::Screen::SHELF);
+        const int tab = kind == tt::DeviceKind::DRUM ? 0 : 1;
+        while (s.tabletop.tab != tab) tap(Button::DPAD_RIGHT);
+        tt::DeviceKind list[tt::KIND_COUNT];
+        const int      n = tt::shelf_list(tab, this->s.caps.midi, list);
+        int            want = -1;
+        for (int i = 0; i < n; ++i)
+            if (list[i] == kind) want = i;
+        CHECK(want >= 0);
+        while (s.tabletop.item != want) tap(Button::DPAD_DOWN);
+        const int count = s.tabletop.rig.count;
+        a();
+        return s.tabletop.rig.count == count + 1;
     }
     // A hit of the drum on pad `pad` on step `i`, by the buttons.
     void hit(int pad, int i) {
@@ -111,7 +142,8 @@ bool fx_equal(const FxSlot& a, const FxSlot& b) { return a.type == b.type && a.v
 
 // Copies into `expected` (the song as it was) every change TABLETOP may make, and says whether what is
 // left equals the song as it is.
-bool only_shown_changed(const Project& before, const Project& after, const tt::Rig& rig) {
+bool only_shown_changed(const Project& before, const Project& after, const tt::Rig& rig,
+                        const std::vector<tt::Device>& devices) {
     Project expected = before;
     bool ok = true;
     const auto fail = [&](const char* why, int a, int b) {
@@ -128,27 +160,32 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
     // The desk: every track's fader and MIX, and REV, DEL and PAN of each strip's instrument.
     for (size_t t = 0; t < after.tracks.size(); ++t) expected.tracks[t].volume = after.tracks[t].volume;
     expected.masterVolume = after.masterVolume;
+    std::vector<int> strips;
     for (int t = 0; t < tt::STRIPS; ++t)
-        for (const Project* song : {&before, &after}) {
-            const int id = tt::strip_instrument(*song, rig, t);
-            if (id < 0) continue;
-            const size_t i = static_cast<size_t>(id);
-            expected.instruments[i].reverbSend = after.instruments[i].reverbSend;
-            expected.instruments[i].delaySend  = after.instruments[i].delaySend;
-            expected.instruments[i].pan        = after.instruments[i].pan;
-        }
+        for (const Project* song : {&before, &after})
+            for (const tt::Rig& table : {rig, tt::Rig{}}) strips.push_back(tt::strip_instrument(*song, table, t));
+    for (const tt::Device& d : devices) strips.push_back(d.instrument);
+    for (const int id : strips) {
+        if (id < 0) continue;
+        const size_t i = static_cast<size_t>(id);
+        expected.instruments[i].reverbSend = after.instruments[i].reverbSend;
+        expected.instruments[i].delaySend  = after.instruments[i].delaySend;
+        expected.instruments[i].pan        = after.instruments[i].pan;
+    }
 
-    // Which panels show each phrase: bit n = device n. A phrase no chain had may be taken by any,
-    // written and, by a shorter length, let go again.
-    std::vector<unsigned> shown(after.phrases.size(), (1u << tt::DEVICES) - 1);
+    // Which panels show each phrase. A phrase no chain had may be taken by any, written and, by a
+    // shorter length, let go again.
+    std::vector<std::set<size_t>> shown(after.phrases.size());
+    std::vector<bool>             unused(after.phrases.size(), true);
     for (const songcore::Chain& c : before.chains)
         for (const int ref : c.phraseRefs)
-            if (ref >= 0) shown[static_cast<size_t>(ref)] = 0;
+            if (ref >= 0) unused[static_cast<size_t>(ref)] = false;
     for (size_t id = 0; id < shown.size(); ++id)
-        if (!tt::phrase_is_fresh(before.phrases[id])) shown[id] = 0;
+        if (unused[id] && tt::phrase_is_fresh(before.phrases[id]))
+            for (size_t k = 0; k < devices.size(); ++k) shown[id].insert(k);
 
-    for (int k = 0; k < tt::DEVICES; ++k) {
-        const tt::Device& d = rig.device[k];
+    for (size_t k = 0; k < devices.size(); ++k) {
+        const tt::Device& d = devices[k];
         for (int i = 0; i < d.trackCount; ++i) {
             const size_t t = static_cast<size_t>(d.tracks[i]);
             const std::vector<int>&was = before.tracks[t].chainRefs, &is = after.tracks[t].chainRefs;
@@ -169,8 +206,8 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
                     if (cw.phraseRefs[row] != cn.phraseRefs[row] && cw.phraseRefs[row] != -1 &&
                         cn.phraseRefs[row] != -1)
                         fail("chain row", c, static_cast<int>(row));
-                    if (cn.phraseRefs[row] >= 0) shown[static_cast<size_t>(cn.phraseRefs[row])] |= 1u << k;
-                    if (cw.phraseRefs[row] >= 0) shown[static_cast<size_t>(cw.phraseRefs[row])] |= 1u << k;
+                    if (cn.phraseRefs[row] >= 0) shown[static_cast<size_t>(cn.phraseRefs[row])].insert(k);
+                    if (cw.phraseRefs[row] >= 0) shown[static_cast<size_t>(cw.phraseRefs[row])].insert(k);
                 }
                 expected.chains[static_cast<size_t>(c)].phraseRefs = cn.phraseRefs;
             }
@@ -178,14 +215,13 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
     }
 
     for (size_t id = 0; id < after.phrases.size(); ++id) {
-        if (!shown[id]) continue;
-        // BOOM's panel shows HIT; ACID's and MONO's show LEG (the slide) and OFF. All show HOP 00.
+        if (shown[id].empty()) continue;
+        // BOOM's panel shows HIT; a synth's shows LEG (the slide) and OFF. All show HOP 00.
         bool drum = false, synth = false;
         std::vector<int> instruments;
-        for (int k = 0; k < tt::DEVICES; ++k) {
-            if (!(shown[id] >> k & 1)) continue;
-            (rig.device[k].kind == tt::DeviceKind::DRUM ? drum : synth) = true;
-            instruments.push_back(rig.device[k].instrument);
+        for (const size_t k : shown[id]) {
+            (devices[k].kind == tt::DeviceKind::DRUM ? drum : synth) = true;
+            instruments.push_back(devices[k].instrument);
         }
         const auto mine = [&](int instrument) {
             return std::find(instruments.begin(), instruments.end(), instrument) != instruments.end();
@@ -219,31 +255,36 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
         }
     }
 
-    // A new device: a free slot becomes its type. A knob sets a parameter of its own engine.
-    for (int k = 0; k < tt::DEVICES; ++k) {
-        const tt::Device& d = rig.device[k];
+    // A new device: a free slot becomes its type. A knob sets a value of its own kind.
+    for (const tt::Device& d : devices) {
         if (d.instrument < 0) continue;
         const size_t i = static_cast<size_t>(d.instrument);
         const songcore::Instrument& was = before.instruments[i];
-        const InstrumentType type = tt::KINDS[k].type;
-        if (was.instrumentType != type && after.instruments[i].instrumentType == type) {
-            if (!songcore::instrument_is_free(was) || !songcore::instrument_has_default_name(was))
-                fail("a slot in use", d.instrument, 0);
-            expected.instruments[i].instrumentType   = type;
-            expected.instruments[i].name             = after.instruments[i].name;
-            expected.instruments[i].transposeEnabled = after.instruments[i].transposeEnabled;
+        const songcore::Instrument& is  = after.instruments[i];
+        const InstrumentType type = tt::kind_def(d.kind).type;
+        const bool made = tt::instrument_in_use(is) && !tt::instrument_in_use(was);
+        if (made) {
+            if (is.instrumentType != type) fail("a slot of the wrong type", d.instrument, 0);
+            expected.instruments[i].instrumentType   = is.instrumentType;
+            expected.instruments[i].name             = is.name;
+            expected.instruments[i].transposeEnabled = is.transposeEnabled;
+        } else if (was.instrumentType != is.instrumentType) {
+            fail("a slot in use", d.instrument, 0);
         }
-        const int engine = songcore::va_engine_index(type);
-        if (engine < 0) continue;
-        const std::string key = synth::va::engine(engine).key();
-        const auto patch = after.instruments[i].va.find(key);
-        if (patch == after.instruments[i].va.end()) expected.instruments[i].va.erase(key);
-        else {
-            const auto had = was.va.find(key);
-            if (patch->second.preset != (had == was.va.end() ? 0 : had->second.preset))
-                fail("preset", d.instrument, 0);
-            expected.instruments[i].va[key] = patch->second;
+        if (const synth::va::Engine* e = tt::engine_of(d.kind)) {
+            const std::string key = e->key();
+            const auto patch = is.va.find(key);
+            if (patch == is.va.end()) expected.instruments[i].va.erase(key);
+            else {
+                const auto had = was.va.find(key);
+                if (patch->second.preset != (had == was.va.end() ? 0 : had->second.preset))
+                    fail("preset", d.instrument, 0);
+                expected.instruments[i].va[key] = patch->second;
+            }
+            continue;
         }
+        for (int k = 0; k < tt::knob_count(d.kind); ++k)
+            tt::set_knob(expected.instruments[i], d.kind, k, tt::knob_at(is, d.kind, k).value);
     }
 
     if (songcore::serialize_project(expected) != songcore::serialize_project(after)) {
@@ -262,25 +303,46 @@ void test_checker() {
     Project bad = before;
     bad.tempo = 99;
     std::printf("(four refusals expected)\n");
-    CHECK(!only_shown_changed(before, bad, a.s.tabletop.rig));
+    const std::vector<tt::Device> on(a.s.tabletop.rig.device, a.s.tabletop.rig.device + a.s.tabletop.rig.count);
+    CHECK(!only_shown_changed(before, bad, a.s.tabletop.rig, on));
     bad = before;
     bad.phrases[200].steps[3].volume = 1;
-    CHECK(!only_shown_changed(before, bad, a.s.tabletop.rig));
+    CHECK(!only_shown_changed(before, bad, a.s.tabletop.rig, on));
     bad = before;
     bad.phrases[0].steps[3].fx[0] = FxSlot{songcore::FX_HOP, 4, false};
-    CHECK(!only_shown_changed(before, bad, a.s.tabletop.rig));
+    CHECK(!only_shown_changed(before, bad, a.s.tabletop.rig, on));
     bad = before;
     bad.instruments[50].pan = 1;   // no strip has it
-    CHECK(!only_shown_changed(before, bad, a.s.tabletop.rig));
+    CHECK(!only_shown_changed(before, bad, a.s.tabletop.rig, on));
     std::printf("ok: the checker sees a change the tabletop may not make\n");
 }
 
+// Every device that has been on the table, with the tracks and the instrument it had.
+void remember(const tt::Rig& rig, std::vector<tt::Device>& seen) {
+    for (int k = 0; k < rig.count; ++k) {
+        const tt::Device& d = rig.device[k];
+        const bool had = std::any_of(seen.begin(), seen.end(), [&](const tt::Device& o) {
+            return o.kind == d.kind && o.instrument == d.instrument && o.trackCount == d.trackCount &&
+                   std::equal(o.tracks, o.tracks + tt::MAX_DEVICE_TRACKS, d.tracks);
+        });
+        if (!had) seen.push_back(d);
+    }
+}
+
 // Every button the popup takes, pressed at random.
-void mash(App& a, unsigned seed, int presses) {
+void mash(App& a, unsigned seed, int presses, std::vector<tt::Device>& seen) {
     std::mt19937 rng(seed);
     const Button way[] = {Button::DPAD_UP, Button::DPAD_DOWN, Button::DPAD_LEFT, Button::DPAD_RIGHT};
     for (int i = 0; i < presses; ++i) {
         a.now += rng() % 400;
+        remember(a.s.tabletop.rig, seen);
+        // The table's places are few: now and then, jump to a screen.
+        if (rng() % 60 == 0) {
+            while (a.s.tabletop.screen != tt::Screen::TABLE) a.tap(Button::B);
+            a.s.tabletop.cell = static_cast<int>(rng() % static_cast<unsigned>(tt::table_count(a.s.tabletop.rig)));
+            a.a();
+        }
+        if (rng() % 25 == 0 && a.s.tabletop.screen != tt::Screen::TABLE) a.tap(Button::B);
         switch (rng() % 12) {
             case 0: case 1: case 2: a.tap(way[rng() % 4]); break;
             case 3: case 4: case 5: a.tap(Button::A); break;
@@ -295,6 +357,7 @@ void mash(App& a, unsigned seed, int presses) {
             default: if (rng() % 4 == 0) a.tap(Button::START); a.run(2); break;
         }
         CHECK(a.s.tabletop.open);
+        remember(a.s.tabletop.rig, seen);
     }
 }
 
@@ -346,17 +409,21 @@ void test_only_shown(const std::vector<std::string>& songs) {
     }
     for (const auto& song : all) {
         int changed = 0;
-        for (unsigned seed = 1; seed <= 4; ++seed) {
+        size_t most = 0;
+        for (unsigned seed = 1; seed <= 6; ++seed) {
             App a(&song.second);
             const std::string start = a.blob();
-            a.open();
+            a.open_table();
             CHECK(a.blob() == start);   // opening writes nothing
             const Project before = a.p();
-            mash(a, seed, 1500);
-            CHECK(only_shown_changed(before, a.p(), a.s.tabletop.rig));
+            std::vector<tt::Device> seen;
+            mash(a, seed, 2500, seen);
+            CHECK(only_shown_changed(before, a.p(), a.s.tabletop.rig, seen));
             changed += a.blob() != start;
+            most = std::max(most, seen.size());
         }
-        std::printf("ok: %s: only what the panel shows changed (%d of 4 runs wrote)\n", song.first.c_str(), changed);
+        std::printf("ok: %s: only what the panel shows changed (%d of 6 runs wrote, up to %zu devices)\n",
+                    song.first.c_str(), changed, most);
     }
 }
 
@@ -380,6 +447,7 @@ void test_new_song() {
     CHECK(a.blob() == empty);
 
     a.open();
+    CHECK(a.s.tabletop.rig.count == 3 && a.drum().kind == tt::DeviceKind::DRUM);
     CHECK(a.drum().instrument < 0 && a.drum().trackCount == 3);   // tracks, no instrument yet
     a.close();
 }
@@ -436,16 +504,25 @@ void test_refusals() {
     a.hit(PAD_CH + 1, 3);   // the open hat would need a HIT
     CHECK(a.blob() == before && a.s.statusMessage == "STEP FULL, NO FREE FX COLUMN");
 
-    // No free track: every track plays the synth, none the drum machine.
+    // No free track: every track plays the synth, so there is no drum machine and none can be added.
     Project full = busy_song(8, 7);
     for (songcore::Phrase& ph : full.phrases)
         for (PhraseStep& step : ph.steps)
             if (songcore::step_has_note(step)) step.instrument = 1;
     App b(&full);
-    b.open();
+    b.open_table();
     before = b.blob();
+    // The pool's BOOM stands there with no track; ACID has the one it plays.
+    CHECK(b.s.tabletop.rig.count == 2 && b.drum().trackCount == 0);
+    CHECK(b.s.tabletop.rig.device[1].kind == tt::DeviceKind::ACID && b.s.tabletop.rig.device[1].trackCount == 1);
+    b.a();
+    CHECK(b.s.tabletop.panel());
     for (int i = 0; i < 16; ++i) b.hit(PAD_CH, i);
-    CHECK(b.drum().trackCount == 0 && b.blob() == before && b.s.statusMessage == "NO FREE TRACK");
+    CHECK(b.blob() == before && b.s.statusMessage == "NO FREE TRACK");
+    b.tap(Button::B);
+    CHECK(!b.place(tt::DeviceKind::DRUM) && b.s.statusMessage == "NEEDS 3 FREE TRACKS");
+    CHECK(!b.place(tt::DeviceKind::MONO) && b.s.statusMessage == "NO FREE TRACK");
+    CHECK(b.blob() == before);
     std::printf("ok: a refused step writes nothing\n");
 }
 
@@ -730,7 +807,7 @@ void test_desk() {
     const auto way = [&](Button d) { a.chord(Button::A, d); };
 
     a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
-    CHECK(a.s.tabletop.desk && a.s.tabletop.open && a.s.tabletop.strip == 0);
+    CHECK(a.s.tabletop.desk() && a.s.tabletop.open && a.s.tabletop.strip == 0);
     // Up from the fader: MUTE, PAN, DEL, REV.
     for (int i = 0; i < 6; ++i) a.tap(Button::DPAD_UP);
     CHECK(a.s.tabletop.deskRow == tt::DeskRow::REV);
@@ -784,18 +861,156 @@ void test_desk() {
     a.tap(Button::START);
 
     a.tap(Button::B);
-    CHECK(!a.s.tabletop.desk && a.s.tabletop.open);
+    CHECK(a.s.tabletop.panel() && a.s.tabletop.open);
     a.close();
     std::printf("ok: the desk turns REV, DEL, PAN, MUTE, the faders and MIX\n");
 }
 
-// What a song leaves for the three devices: the tracks each gets.
+// The table: add, take off and get back.
+void test_table() {
+    App a;
+    const std::string empty = a.blob();
+    a.open_table();
+    CHECK(a.s.tabletop.rig.count == 3);
+    CHECK(a.place(tt::DeviceKind::POLY));
+    CHECK(a.s.tabletop.rig.count == 4 && a.s.tabletop.cell == 3 && a.s.tabletop.rig.device[3].tracks[0] == 5);
+    CHECK(a.blob() == empty);   // a device on the table is not yet in the song
+    // A note on it makes its instrument.
+    a.a();
+    CHECK(a.s.tabletop.panel());
+    on(a, tt::Row::STEPS, 0);
+    a.a();
+    const int poly = a.s.tabletop.rig.device[3].instrument;
+    CHECK(poly >= 0 && a.p().instruments[static_cast<size_t>(poly)].instrumentType == InstrumentType::POLY);
+    CHECK(a.p().instruments[static_cast<size_t>(poly)].name == "POLY");
+    // Taken off, its step stays; added again, it gets its track and its sound back.
+    a.tap(Button::B);
+    const std::string with = a.blob();
+    a.chord(Button::A, Button::B);
+    CHECK(a.s.tabletop.rig.count == 3 && a.blob() == with);
+    CHECK(a.place(tt::DeviceKind::POLY));
+    CHECK(a.s.tabletop.rig.device[3].instrument == poly && a.s.tabletop.rig.device[3].tracks[0] == 5);
+    CHECK(a.blob() == with);
+    // Two tracks are left: no drum machine, two more synths, then none.
+    CHECK(!a.place(tt::DeviceKind::DRUM) && a.s.statusMessage == "NEEDS 3 FREE TRACKS");
+    CHECK(a.place(tt::DeviceKind::ACID) && a.place(tt::DeviceKind::FM));
+    CHECK(!a.place(tt::DeviceKind::MACRO) && a.s.statusMessage == "NO FREE TRACK");
+    CHECK(a.s.tabletop.rig.count == 6 && a.blob() == with);
+    // Two of one kind keep apart: the second ACID takes a slot of its own.
+    int acids[2], n = 0;
+    for (int k = 0; k < a.s.tabletop.rig.count; ++k)
+        if (a.s.tabletop.rig.device[k].kind == tt::DeviceKind::ACID) {
+            while (a.s.tabletop.screen != tt::Screen::TABLE) a.tap(Button::B);
+            a.s.tabletop.cell = k;
+            a.a();
+            on(a, tt::Row::STEPS, 2);
+            a.a();
+            acids[n++] = a.s.tabletop.rig.device[k].instrument;
+        }
+    CHECK(n == 2 && acids[0] >= 0 && acids[1] >= 0 && acids[0] != acids[1]);
+    std::printf("ok: devices go on the table and off it, and the song keeps their steps\n");
+}
+
+// Each kind of device: every knob and every lane, and nothing else of the song.
+void test_every_kind() {
+    for (int k = 0; k < tt::KIND_COUNT; ++k) {
+        const tt::DeviceKind kind = static_cast<tt::DeviceKind>(k);
+        App a;
+        a.open_table();
+        while (a.s.tabletop.rig.count > 0) {   // an empty table
+            a.s.tabletop.cell = 0;
+            a.chord(Button::A, Button::B);
+        }
+        const Project before = a.p();
+        CHECK(a.place(kind));
+        const int at = a.s.tabletop.rig.count - 1;
+        a.a();
+        CHECK(a.s.tabletop.panel() && a.s.tabletop.device == at);
+        const tt::Device& d = a.s.tabletop.rig.device[at];
+        if (kind == tt::DeviceKind::DRUM) {
+            a.hit(PAD_BD, 0);
+        } else {
+            on(a, tt::Row::STEPS, 0);
+            a.a();
+            a.chord(Button::A, Button::DPAD_UP);
+            on(a, tt::Row::SLIDE, 0);
+            a.a();
+        }
+        CHECK(d.instrument >= 0);
+        const songcore::Instrument& ins = a.p().instruments[static_cast<size_t>(d.instrument)];
+        CHECK(ins.instrumentType == tt::kind_def(kind).type && ins.name == tt::kind_def(kind).name);
+        int turned = 0;
+        for (int i = 0; kind != tt::DeviceKind::DRUM && i < tt::knob_count(kind); ++i) {
+            a.view().row  = tt::Row::KNOBS;
+            a.view().knob = i;
+            const int was = tt::knob_at(ins, kind, i).value;
+            const tt::Field field = tt::knob_at(ins, kind, i).field;
+            a.s.statusMessage.clear();
+            a.chord(Button::A, Button::DPAD_RIGHT);
+            if (tt::knob_at(ins, kind, i).value == was) a.chord(Button::A, Button::DPAD_LEFT);
+            if (kind == tt::DeviceKind::MIDI) {
+                // No CC picked: the knob says so and writes nothing.
+                CHECK(tt::knob_at(ins, kind, i).value == was && a.s.statusMessage == "SET THE CC ON INSTRUMENT");
+                continue;
+            }
+            CHECK(tt::knob_at(ins, kind, i).value != was);
+            ++turned;
+            if (field == tt::Field::FILTER) continue;   // CUT and RES need it on
+            a.chord(Button::A, Button::B);
+            CHECK(tt::knob_at(ins, kind, i).value == tt::knob_at(ins, kind, i).def);
+        }
+        std::vector<tt::Device> seen;
+        remember(a.s.tabletop.rig, seen);
+        CHECK(only_shown_changed(before, a.p(), a.s.tabletop.rig, seen));
+        std::printf("ok: %s: a step and %d knobs, nothing else\n", tt::kind_def(kind).name, turned);
+    }
+
+    // CUT with the filter off writes nothing; a CC knob turns once INSTRUMENT has picked its CC.
+    App a;
+    a.open_table();
+    CHECK(a.place(tt::DeviceKind::MACRO));
+    a.a();
+    a.view().row  = tt::Row::KNOBS;
+    a.view().knob = 3;
+    const std::string before = a.blob();
+    a.chord(Button::A, Button::DPAD_UP);
+    CHECK(a.blob() == before && a.s.statusMessage == "TURN FILT UP FIRST");
+    a.view().knob = 2;
+    a.chord(Button::A, Button::DPAD_RIGHT);
+    const int id = a.s.tabletop.rig.device[a.s.tabletop.device].instrument;
+    CHECK(a.p().instruments[static_cast<size_t>(id)].filterType == "lp");
+    a.view().knob = 3;
+    a.chord(Button::A, Button::DPAD_UP);
+    CHECK(a.p().instruments[static_cast<size_t>(id)].filterCut == 16);
+
+    App m;
+    m.p().instruments[7].instrumentType   = InstrumentType::EXTERNAL;
+    m.p().instruments[7].name             = "GEAR";
+    m.p().instruments[7].midiCC[0].cc     = 74;
+    m.open_table();
+    CHECK(m.place(tt::DeviceKind::MIDI));
+    CHECK(m.s.tabletop.rig.device[m.s.tabletop.device].instrument == 7);
+    m.a();
+    m.view().row  = tt::Row::KNOBS;
+    m.view().knob = 0;
+    m.chord(Button::A, Button::DPAD_RIGHT);
+    CHECK(m.p().instruments[7].midiCC[0].value == 0);
+    for (int i = 0; i < 9; ++i) m.chord(Button::A, Button::DPAD_UP);
+    CHECK(m.p().instruments[7].midiCC[0].value == 127);
+    m.chord(Button::A, Button::B);
+    CHECK(m.p().instruments[7].midiCC[0].value == -1);
+    std::printf("ok: a filter off and a CC not picked write nothing\n");
+}
+
+// The devices a song's table has, and the tracks each gets.
 void report_tracks(const std::string& path) {
     App a;
     const Project song = a.r.open(path);
     const tt::Rig rig  = tt::read_rig(song);
-    std::printf("tracks in %s: BOOM %d, ACID %d, MONO %d\n", path.c_str(), rig.device[0].trackCount,
-                rig.device[1].trackCount, rig.device[2].trackCount);
+    std::printf("table of %s:", path.c_str());
+    for (int k = 0; k < rig.count; ++k)
+        std::printf(" %s (%d)", tt::kind_def(rig.device[k].kind).name, rig.device[k].trackCount);
+    std::printf("\n");
 }
 
 // ─── Screens ─────────────────────────────────────────────────────────────────────────────────────
@@ -841,7 +1056,10 @@ void shots() {
     a.s.currentScreen = ScreenType::PROJECT;
     a.s.projectCursor = {static_cast<int>(ProjectRow::TABLETOP), 1};
     shot(a, "01-project-row");
-    a.open();
+    a.open_table();
+    shot(a, "17-table-new");
+    a.a();
+    CHECK(a.s.tabletop.panel());
     shot(a, "02-drum-empty");
     beat(a);
     a.view().pad = PAD_BD;
@@ -960,6 +1178,50 @@ void synth_shots() {
     shot(a, "13-mono-knob-help");
 }
 
+// A full table, the shelf, and the new kinds' panels.
+void table_shots() {
+    App a;
+    a.open();
+    beat(a);
+    a.chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+    for (int i = 0; i < 16; i += 3) {
+        on(a, tt::Row::STEPS, i);
+        a.a();
+    }
+    CHECK(a.place(tt::DeviceKind::POLY));
+    CHECK(a.place(tt::DeviceKind::SAMPLER));
+    a.tap(Button::DPAD_LEFT);
+    a.tap(Button::DPAD_LEFT);
+    a.run(400);
+    a.tap(Button::START);
+    a.run(150);
+    shot(a, "18-table");
+    a.tap(Button::START);
+    a.s.helpFull = true;
+    shot(a, "19-table-help");
+    a.s.helpFull = false;
+    a.s.tabletop.cell = tt::table_count(a.s.tabletop.rig) - 1;
+    a.a();
+    a.tap(Button::DPAD_DOWN);
+    shot(a, "20-shelf-synths");
+    a.a();
+    a.tap(Button::B);
+    a.s.tabletop.cell = 4;
+    a.a();
+    on(a, tt::Row::STEPS, 0);
+    a.a();
+    a.view().row  = tt::Row::KNOBS;
+    a.view().knob = 0;
+    shot(a, "21-sampler");
+    a.tap(Button::B);
+    CHECK(a.place(tt::DeviceKind::MACRO));
+    a.a();
+    a.view().row  = tt::Row::KNOBS;
+    a.view().knob = 2;
+    for (int i = 0; i < 1; ++i) a.chord(Button::A, Button::DPAD_RIGHT);
+    shot(a, "22-macro");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -985,12 +1247,15 @@ int main(int argc, char** argv) {
     test_queue();
     test_synth();
     test_desk();
+    test_table();
+    test_every_kind();
     for (int i = 2; i < argc; ++i) report_tracks(argv[i]);
     test_only_shown(std::vector<std::string>(argv + 2, argv + argc));
     if (!g_shots.empty()) {
         shots();
         synth_shots();
         desk_shots();
+        table_shots();
     }
     std::filesystem::remove_all(g_dir);
     return 0;

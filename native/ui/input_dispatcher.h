@@ -1059,6 +1059,15 @@ class InputDispatcher {
     void          tabletop_knob(int by, bool reset);
     songcore::PhraseStep* tabletop_own_note();     // the cursor's step when it has the device's note
     void          tabletop_device(int by);
+    void          tabletop_place(tabletop::DeviceKind kind);   // from the shelf onto the table
+    void          tabletop_remove();                 // the device under the table's cursor
+    void          tabletop_to_table();
+    void          tabletop_open_desk();
+    void          tabletop_all_show(int pattern);
+    bool          tabletop_common(Gesture g);        // START, SELECT, the mutes
+    void          tabletop_table_gesture(Gesture g);
+    void          tabletop_shelf_gesture(Gesture g);
+    void          tabletop_panel_gesture(Gesture g);
     void          tabletop_desk_turn(int by, bool reset);   // the knob or fader under the cursor
     void          tabletop_desk_gesture(Gesture g);
     void          tabletop_start();

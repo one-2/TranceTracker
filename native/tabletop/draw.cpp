@@ -23,7 +23,7 @@ constexpr int LEN_X = 494, LEN_W = 130;
 constexpr int PAD_Y = 72, PAD_H = 28, PAD_W = 52, PAD_X = 14, PAD_STEP = 56;
 constexpr int INFO_Y = 140;
 constexpr int LANE_Y = 222, LANE_H = 9;
-// ACID and MONO: two rows of knobs, a line, the accent and slide lanes, the note names.
+// The synths: two rows of knobs, a line, the accent and slide lanes, the note names.
 constexpr int KNOB_Y = 92, KNOB_ROW_H = 72, KNOB_R = 16, KNOBS_X = 8, KNOBS_W = 624;
 constexpr int SYNTH_INFO_Y = 226, ACCENT_Y = 258, SLIDE_Y = 280, FLAG_H = 14, NAME_Y = 306;
 constexpr int LED_Y = 325, STEP_Y = 338, STEP_H = 56, STEP_W = 33, NUMBER_Y = STEP_Y + STEP_H + 8;
@@ -31,10 +31,18 @@ constexpr int LED_Y = 325, STEP_Y = 338, STEP_H = 56, STEP_W = 33, NUMBER_Y = ST
 constexpr int STRIP_X = 86, STRIP_W = 58, MIX_X = 590, STRIP_NAME_Y = 46;
 constexpr int SEND_Y = 86, SEND_STEP = 54, SEND_R = 16, MUTE_Y = 224, MUTE_H = 22;
 constexpr int FADER_TOP = 256, FADER_H = 142, VALUE_Y = 406;
+// The table: twelve places, four across.
+constexpr int CELL_X = 14, CELL_Y = 42, CELL_W = 148, CELL_H = 122, CELL_GAP = 6;
+// The shelf: two tabs, then a row for each device.
+constexpr int TAB_Y = 44, TAB_W = 140, SHELF_Y = 74, SHELF_ROW = 38;
 constexpr int step_x(int i) { return 20 + i * 37 + (i / 4) * 5; }
 static_assert(PAT_X + (PATTERNS - 1) * PAT_STEP + PAT_W < LEN_X, "LENGTH sits right of the patterns");
 static_assert(step_x(15) + STEP_W <= PANEL_X + PANEL_W, "sixteen steps fit");
 static_assert(PAD_X + (PADS - 1) * PAD_STEP + PAD_W <= PANEL_X + PANEL_W, "the pads fit");
+static_assert(CELL_X + TABLE_COLUMNS * (CELL_W + CELL_GAP) - CELL_GAP <= PANEL_X + PANEL_W &&
+                  CELL_Y + TABLE_PLACES / TABLE_COLUMNS * (CELL_H + CELL_GAP) - CELL_GAP <= PANEL_Y + PANEL_H,
+              "the table's places fit");
+static_assert(SHELF_Y + (KIND_COUNT - 1) * SHELF_ROW <= PANEL_Y + PANEL_H, "the shelf's rows fit");
 
 // A drum's name in words, and that of the sound its switch selects.
 constexpr const char* LONG_NAMES[synth::drums::VOICES][2] = {
@@ -46,24 +54,54 @@ void centred(Canvas& c, const std::string& text, int cx, int y, Argb ink, TextSi
     c.text(text, cx - c.text_width(text, size) / 2, y, ink, size);
 }
 
-void draw_title(Canvas& c, const DrawState& s) {
-    const Theme&  t = s.theme;
-    const Device& d = s.state.rig.device[s.state.device];
-    c.text(c.cased(KINDS[s.state.device].name), 10, 7, t.textTitle);
-    if (d.instrument >= 0) c.text(c.cased("INST ") + songcore::hex2(d.instrument), 150, 7, t.textParam);
-    if (d.kind != DeviceKind::DRUM) {
-        // Its one track, or MUTE; SHARED when other tracks play the instrument and hear the knobs.
-        const int  track = d.trackCount > 0 ? d.tracks[0] : -1;
-        const bool mute  = track >= 0 && s.project.tracks[static_cast<size_t>(track)].mute;
-        c.text(track < 0 ? std::string("---") : mute ? c.cased("MUTE") : "T" + std::to_string(track + 1), 286,
-               7, mute ? t.meterHigh : t.textParam);
-        if (d.instrument >= 0 && track >= 0 && (tracks_playing(s.project, d.instrument) & ~(1u << track)))
-            c.text(c.cased("SHARED"), 362, 7, t.textTitle);
-    }
+// The right of every title: playing or not, and the tempo. Then the line under it.
+void draw_tempo(Canvas& c, const DrawState& s) {
+    const Theme& t = s.theme;
     if (s.playing) c.text(">", 470, 7, t.textPlayhead);
     c.text(std::to_string(s.tempo), 492, 7, t.textValue);
     c.label("BPM", 560, 7, t.textParam);
     c.fill_rect(0, 29, pt::ui::DESIGN_W, 2, t.textEmpty);
+}
+
+void draw_title(Canvas& c, const DrawState& s) {
+    const Theme&  t = s.theme;
+    const Device& d = s.state.rig.device[s.state.device];
+    const std::string name = c.cased(kind_def(d.kind).name);
+    c.text(name, 10, 7, t.textTitle);
+    int x = 10 + c.text_width(name) + 12;
+    if (d.instrument >= 0) {
+        const std::string inst = c.cased("INST ") + songcore::hex2(d.instrument);
+        x = std::max(x, 150);
+        c.text(inst, x, 7, t.textParam);
+        x += c.text_width(inst) + 12;
+    }
+    if (d.kind != DeviceKind::DRUM) {
+        // Its one track, or MUTE; SHARED when other tracks play the instrument and hear the knobs.
+        const int  track = d.trackCount > 0 ? d.tracks[0] : -1;
+        const bool mute  = track >= 0 && s.project.tracks[static_cast<size_t>(track)].mute;
+        const std::string at = track < 0 ? std::string("---") : mute ? c.cased("MUTE") : "T" + std::to_string(track + 1);
+        x = std::max(x, 286);
+        c.text(at, x, 7, mute ? t.meterHigh : t.textParam);
+        x = std::max(x + c.text_width(at) + 12, 362);
+        if (d.instrument >= 0 && track >= 0 && (tracks_playing(s.project, d.instrument) & ~(1u << track)))
+            c.text(c.cased("SHARED"), x, 7, t.textTitle);
+    }
+    draw_tempo(c, s);
+}
+
+// The table's and the shelf's title: a message, else the name and how many tracks are taken.
+void draw_table_title(Canvas& c, const DrawState& s, const char* name) {
+    const Theme& t = s.theme;
+    if (!s.status.empty()) {
+        c.text(s.status, 10, 7, t.textTitle);
+    } else {
+        const int tracks = static_cast<int>(s.project.tracks.size());
+        c.text(c.cased(name), 10, 7, t.textTitle);
+        c.text(c.cased("TRACKS ") + std::to_string(tracks - free_tracks(s.project, s.state.rig)) + "/" +
+                   std::to_string(tracks),
+               270, 7, t.textParam);
+    }
+    draw_tempo(c, s);
 }
 
 void draw_hints(Canvas& c, const DrawState& s) {
@@ -175,23 +213,32 @@ void draw_knobs(Canvas& c, const DrawState& s) {
     const Theme&      t = s.theme;
     const Device&     d = s.state.rig.device[s.state.device];
     const DeviceView& v = s.state.cursor();
-    const synth::va::Engine& e = synth::va::engine(songcore::va_engine_index(KINDS[s.state.device].type));
     const songcore::Instrument fresh;
     const songcore::Instrument& ins =
         d.instrument >= 0 ? s.project.instruments[static_cast<size_t>(d.instrument)] : fresh;
 
-    const int perRow = knobs_per_row(e.paramCount), w = KNOBS_W / perRow;
-    for (int i = 0; i < e.paramCount; ++i) {
+    const int count = knob_count(d.kind), perRow = knobs_per_row(count), w = KNOBS_W / perRow;
+    for (int i = 0; i < count; ++i) {
         const int  cx     = KNOBS_X + (i % perRow) * w + w / 2, cy = KNOB_Y + (i / perRow) * KNOB_ROW_H;
         const bool cursor = v.row == Row::KNOBS && v.knob == i;
-        const int  value  = songcore::va_value(ins, e, i);
-        pt::ui::draw_knob(c, cx, cy, KNOB_R, static_cast<double>(value) / e.params[i].top,
-                          value == e.params[i].def && e.params[i].def == 0x80, t);
-        centred(c, c.cased(e.params[i].name), cx, cy + KNOB_R + 7, cursor ? t.textValue : t.textParam,
-                TextSize::SMALL);
-        centred(c, songcore::hex2(value), cx, cy + KNOB_R + 23, t.textValue, TextSize::SMALL);
+        const Knob k      = knob_at(ins, d.kind, i);
+        pt::ui::draw_knob(c, cx, cy, KNOB_R, static_cast<double>(std::max(k.value, 0)) / k.top,
+                          k.value == k.def && k.def == 0x80, t);
+        centred(c, c.cased(k.name), cx, cy + KNOB_R + 7, cursor ? t.textValue : t.textParam, TextSize::SMALL);
+        const std::string value = k.field == Field::FILTER ? c.cased(pt::ui::filter_types()[static_cast<size_t>(k.value)])
+                                  : k.value < 0            ? std::string("--")
+                                                           : songcore::hex2(k.value);
+        centred(c, value, cx, cy + KNOB_R + 23, t.textValue, TextSize::SMALL);
         if (cursor) c.stroke_rect(cx - 37, cy - KNOB_R - 5, 74, 2 * KNOB_R + 43, t.rowCursor, 3);
     }
+
+    // A sampler and a SoundFont player are silent with no file.
+    if (d.kind == DeviceKind::SAMPLER && !ins.sampleFilePath)
+        centred(c, c.cased("NO SAMPLE: ADD IT ON INSTRUMENT"), pt::ui::DESIGN_W / 2, KNOB_Y + KNOB_ROW_H + 20,
+                t.textTitle, TextSize::SMALL);
+    if (d.kind == DeviceKind::SOUNDFONT && !ins.soundfontPath)
+        centred(c, c.cased("NO SOUNDFONT: ADD IT ON INSTRUMENT"), pt::ui::DESIGN_W / 2, KNOB_Y + KNOB_ROW_H,
+                t.textTitle, TextSize::SMALL);
 }
 
 void draw_synth(Canvas& c, const DrawState& s) {
@@ -332,10 +379,13 @@ void draw_drums(Canvas& c, const DrawState& s) {
 // What a strip is called: the drum group, the synth, else the start of its instrument's type.
 std::string strip_name(const DrawState& s, int track, int instrument) {
     static const char* const GROUPS[MAX_DEVICE_TRACKS] = {"BD", "SD", "HH"};
-    for (const Device& d : s.state.rig.device)
+    static const char* const SHORT[KIND_COUNT] = {"", "ACD", "MON", "PLY", "SCK", "FM", "MCR", "SMP", "SF", "MID"};
+    for (int k = 0; k < s.state.rig.count; ++k) {
+        const Device& d = s.state.rig.device[k];
         for (int i = 0; i < d.trackCount; ++i)
             if (d.tracks[i] == track)
-                return d.kind == DeviceKind::DRUM ? GROUPS[i] : d.kind == DeviceKind::ACID ? "ACD" : "MON";
+                return d.kind == DeviceKind::DRUM ? GROUPS[i] : SHORT[static_cast<int>(d.kind)];
+    }
     if (instrument < 0) return "---";
     return std::string(
                songcore::instrument_type_label(s.project.instruments[static_cast<size_t>(instrument)].instrumentType))
@@ -415,24 +465,152 @@ void draw_desk_title(Canvas& c, const DrawState& s) {
             if (i != s.state.strip && strip_instrument(s.project, s.state.rig, i) == id) note = c.cased("SHARED");
     }
     c.text(note, 140, 7, t.textTitle);
-    if (s.playing) c.text(">", 470, 7, t.textPlayhead);
-    c.text(std::to_string(s.tempo), 492, 7, t.textValue);
-    c.label("BPM", 560, 7, t.textParam);
-    c.fill_rect(0, 29, pt::ui::DESIGN_W, 2, t.textEmpty);
+    draw_tempo(c, s);
+}
+
+// ─── The table ───────────────────────────────────────────────────────────────────────────────────
+
+// A device's face: a box with a screw in each corner.
+void draw_face(Canvas& c, const Theme& t, int x, int y, int w, int h, bool cursor) {
+    c.fill_rect(x, y, w, h, t.background);
+    c.stroke_rect(x, y, w, h, t.textEmpty, 2);
+    for (const int sx : {x + 5, x + w - 9})
+        for (const int sy : {y + 5, y + h - 9}) c.fill_rect(sx, sy, 4, 4, t.textEmpty);
+    if (cursor) c.stroke_rect(x - 3, y - 3, w + 6, h + 6, t.rowCursor, 3);
+}
+
+// Small knobs for the first five; the drum machine shows its pads.
+void draw_cell_knobs(Canvas& c, const DrawState& s, const Device& d, int x, int y) {
+    const Theme& t = s.theme;
+    if (d.kind == DeviceKind::DRUM) {
+        for (int i = 0; i < PADS; ++i)
+            c.stroke_rect(x + 12 + (i % 6) * 21, y - 12 + (i / 6) * 14, 16, 10, t.textParam, 2);
+        return;
+    }
+    const songcore::Instrument fresh;
+    const songcore::Instrument& ins =
+        d.instrument >= 0 ? s.project.instruments[static_cast<size_t>(d.instrument)] : fresh;
+    const int count = std::min(knob_count(d.kind), 5);
+    for (int i = 0; i < count; ++i) {
+        const Knob k = knob_at(ins, d.kind, i);
+        pt::ui::draw_knob(c, x + 22 + i * 26, y, 9, static_cast<double>(std::max(k.value, 0)) / k.top, false, t);
+    }
+}
+
+void draw_cell_device(Canvas& c, const DrawState& s, int index, int x, int y, bool cursor) {
+    const Theme&      t = s.theme;
+    const Device&     d = s.state.rig.device[index];
+    const DeviceView& v = s.state.view[index];
+    const std::string name = c.cased(kind_def(d.kind).name);
+    c.text(name, x + 14, y + 10, cursor ? t.textValue : t.textTitle,
+           c.text_width(name) > CELL_W - 24 ? TextSize::SMALL : TextSize::NORMAL);
+
+    std::string tracks;
+    bool        mute = d.trackCount > 0;
+    for (int i = 0; i < d.trackCount; ++i) {
+        tracks += (i ? " T" : "T") + std::to_string(d.tracks[i] + 1);
+        mute = mute && s.project.tracks[static_cast<size_t>(d.tracks[i])].mute;
+    }
+    c.text(tracks.empty() ? std::string("---") : tracks, x + 14, y + 34, t.textParam, TextSize::SMALL);
+    if (mute) c.text(c.cased("MUTE"), x + CELL_W - 56, y + 34, t.meterHigh, TextSize::SMALL);
+    draw_cell_knobs(c, s, d, x, y + 70);
+
+    // The first sixteen steps of its page, lit where it plays.
+    bool on[BLOCK] = {};
+    int  head      = -1;
+    for (int i = 0; i < d.trackCount; ++i) {
+        for (int at = 0; d.instrument >= 0 && at < BLOCK; ++at) {
+            const songcore::PhraseStep* st = find_step(s.project, d.tracks[i], v.pattern, v.page * BLOCK + at);
+            on[at] = on[at] || (st && songcore::step_has_note(*st) && st->instrument == d.instrument);
+        }
+        head = std::max(head, playing_step(s, d.tracks[i], v.pattern));
+    }
+    for (int at = 0; at < BLOCK; ++at)
+        c.fill_rect(x + 10 + at * 8 + at / 4 * 2, y + 98, 6, 12,
+                    head == v.page * BLOCK + at ? t.textPlayhead : on[at] ? t.textValue : t.textEmpty);
+}
+
+void draw_cell_mixer(Canvas& c, const DrawState& s, int x, int y, bool cursor) {
+    const Theme& t = s.theme;
+    c.text(c.cased("DESK 8"), x + 14, y + 10, cursor ? t.textValue : t.textTitle);
+    c.text(c.cased("MIXER"), x + 14, y + 34, t.textParam, TextSize::SMALL);
+    for (int i = 0; i < STRIPS; ++i) {
+        const songcore::Track& track = s.project.tracks[static_cast<size_t>(i)];
+        const int fx = x + 16 + i * 16;
+        c.fill_rect(fx + 3, y + 54, 2, 56, t.textEmpty);
+        c.fill_rect(fx, y + 54 + 50 * (255 - std::clamp(track.volume, 0, 255)) / 255, 9, 6,
+                    track.mute ? t.meterHigh : t.textValue);
+    }
+}
+
+void draw_table(Canvas& c, const DrawState& s) {
+    const Theme& t = s.theme;
+    for (int cell = 0; cell < table_count(s.state.rig); ++cell) {
+        const int  x      = CELL_X + (cell % TABLE_COLUMNS) * (CELL_W + CELL_GAP);
+        const int  y      = CELL_Y + (cell / TABLE_COLUMNS) * (CELL_H + CELL_GAP);
+        const bool cursor = cell == s.state.cell;
+        draw_face(c, t, x, y, CELL_W, CELL_H, cursor);
+        switch (table_item(s.state.rig, cell)) {
+            case Item::DEVICE: draw_cell_device(c, s, cell, x, y, cursor); break;
+            case Item::MIXER:  draw_cell_mixer(c, s, x, y, cursor); break;
+            case Item::ADD:
+                centred(c, "+", x + CELL_W / 2, y + 36, cursor ? t.textValue : t.textParam, TextSize::LARGE);
+                centred(c, c.cased("ADD"), x + CELL_W / 2, y + 80, cursor ? t.textValue : t.textParam);
+                break;
+        }
+    }
+}
+
+// ─── The shelf ───────────────────────────────────────────────────────────────────────────────────
+
+void draw_shelf(Canvas& c, const DrawState& s) {
+    const Theme& t = s.theme;
+    for (int i = 0; i < SHELF_KINDS; ++i) {
+        const int  x   = 20 + i * (TAB_W + 10);
+        const bool lit = i == s.state.tab;
+        c.fill_rect(x, TAB_Y, TAB_W, 22, lit ? t.rowSelection : t.background);
+        c.stroke_rect(x, TAB_Y, TAB_W, 22, t.textParam, 2);
+        centred(c, c.cased(SHELF_NAMES[i]), x + TAB_W / 2, TAB_Y + 4, lit ? t.background : t.textParam);
+    }
+    DeviceKind list[KIND_COUNT];
+    const int  n     = shelf_list(s.state.tab, s.midi, list);
+    const int  free  = free_tracks(s.project, s.state.rig);
+    for (int i = 0; i < n; ++i) {
+        const KindDef& k      = kind_def(list[i]);
+        const bool     cursor = i == std::min(s.state.item, n - 1);
+        const int      y      = SHELF_Y + i * SHELF_ROW;
+        draw_face(c, t, 20, y, 600, SHELF_ROW - 6, cursor);
+        c.text(c.cased(k.name), 38, y + 8, cursor ? t.textValue : t.textTitle);
+        c.text(c.cased(k.words), 210, y + 11, t.textParam, TextSize::SMALL);
+        c.text(std::to_string(k.tracks) + c.cased(k.tracks == 1 ? " TRACK" : " TRACKS"), 500, y + 11,
+               k.tracks > free ? t.textEmpty : t.textValue, TextSize::SMALL);
+    }
 }
 
 }  // namespace
 
 void draw(Canvas& c, const DrawState& s) {
     const Theme& t = s.theme;
+    // A panel with no device behind it is the table.
+    const Screen screen = s.state.screen == Screen::DEVICE && !s.state.panel() ? Screen::TABLE : s.state.screen;
     c.fill_rect(0, 0, pt::ui::DESIGN_W, pt::ui::DESIGN_H, t.background);
-    if (s.state.desk) draw_desk_title(c, s);
-    else draw_title(c, s);
+    switch (screen) {
+        case Screen::TABLE:  draw_table_title(c, s, "TABLETOP"); break;
+        case Screen::SHELF:  draw_table_title(c, s, "ADD DEVICE"); break;
+        case Screen::DESK:   draw_desk_title(c, s); break;
+        case Screen::DEVICE: draw_title(c, s); break;
+    }
     c.fill_rect(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, t.rowEvery4th);
     c.stroke_rect(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, t.textEmpty, 2);
-    if (s.state.desk) draw_desk(c, s);
-    else if (s.state.rig.device[s.state.device].kind == DeviceKind::DRUM) draw_drums(c, s);
-    else draw_synth(c, s);
+    switch (screen) {
+        case Screen::TABLE: draw_table(c, s); break;
+        case Screen::SHELF: draw_shelf(c, s); break;
+        case Screen::DESK:  draw_desk(c, s); break;
+        case Screen::DEVICE:
+            if (s.state.rig.device[s.state.device].kind == DeviceKind::DRUM) draw_drums(c, s);
+            else draw_synth(c, s);
+            break;
+    }
     draw_hints(c, s);
 }
 

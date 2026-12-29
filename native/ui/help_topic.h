@@ -419,6 +419,12 @@ enum class HelpTopic {
     TT_DESK_KNOB,
     TT_DESK_MUTE,
     TT_DESK_FADER,
+    // The table and the shelf.
+    SCREEN_TT_TABLE,
+    TT_TABLE_DEVICE,
+    TT_TABLE_MIXER,
+    TT_TABLE_ADD,
+    SCREEN_TT_SHELF,
     COUNT
 };
 
