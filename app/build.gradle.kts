@@ -194,6 +194,15 @@ val stageDemoAsset = tasks.register<StageDemoAsset>("stageDemoAsset") {
 }
 
 androidComponents {
+    // Phone test builds (mobile-test.yml): a new number for each build, so that an updater sees it.
+    // The literal versionCode above stays; `-PptTestBuild=N` overrides it in the debug build.
+    onVariants(selector().withBuildType("debug")) { variant ->
+        val n = providers.gradleProperty("ptTestBuild").orNull ?: return@onVariants
+        variant.outputs.forEach {
+            it.versionCode.set(100000 + n.toInt())
+            it.versionName.set("mobile-test-$n")
+        }
+    }
     onVariants(selector().withBuildType("debug")) { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(stageDemoAsset, StageDemoAsset::outputDir)
     }
