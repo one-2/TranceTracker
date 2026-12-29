@@ -1050,6 +1050,11 @@ class InputDispatcher {
     void          tabletop_hear();           // the drum under the cursor
     void          tabletop_toggle(bool remove);
     void          tabletop_start();
+    void          tabletop_clamp_page(int device);
+    bool          tabletop_length_fits(int track, int length);   // false says why on the status line
+    void          tabletop_set_length(int length);
+    void          tabletop_pattern(int pattern);   // show it, and queue it while the song plays
+    void          tabletop_queue_row();            // L+START
 
     // ── BOOM's panel (ui/dispatch/screens/drums.cpp) ─────────────────────────────────────────────
     void          open_drum_panel();   // INSTRUMENT's PANEL button

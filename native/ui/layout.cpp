@@ -449,7 +449,7 @@ void TrackerLayout::draw_overlays(Canvas& c, const AppState& s) {
             case Overlay::TABLETOP:
                 tabletop::draw(c, {*s.project, s.tabletop, t, s.playheads, s.isPlaying,
                                    songcore::tempo_in_force(*s.project),
-                                   status_text(c, s.statusMessage, s.statusNameAt), guide_lines(c, s)});
+                                   status_text(c, s.statusMessage, s.statusNameAt), guide_lines(c, s), s.liveQueue, s.blinkPhaseMs});
                 break;
             default: break;
         }

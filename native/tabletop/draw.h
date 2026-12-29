@@ -23,6 +23,8 @@ struct DrawState {
     int                          tempo   = 0;
     std::string                  status;      // the status message, or empty
     pt::ui::GuideLines           hints;       // lines 1 and 2 are drawn at the bottom
+    const pt::ui::LiveQueue*     queue        = nullptr;   // 8, one per track
+    int                          blinkPhaseMs = 0;
 };
 
 void draw(pt::ui::Canvas& c, const DrawState& s);

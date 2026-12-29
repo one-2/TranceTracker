@@ -125,7 +125,13 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
     expected.reverbMute = after.reverbMute;
     expected.delayMute = after.delayMute;
 
-    std::vector<bool> shownPhrase(after.phrases.size(), false);
+    // A phrase no chain had may be taken, written and, by a shorter length, let go again.
+    std::vector<bool> shownPhrase(after.phrases.size(), true);
+    for (const songcore::Chain& c : before.chains)
+        for (const int ref : c.phraseRefs)
+            if (ref >= 0) shownPhrase[static_cast<size_t>(ref)] = false;
+    for (size_t id = 0; id < shownPhrase.size(); ++id)
+        shownPhrase[id] = shownPhrase[id] && tt::phrase_is_fresh(before.phrases[id]);
     for (int i = 0; i < d.trackCount; ++i) {
         const size_t t = static_cast<size_t>(d.tracks[i]);
         const std::vector<int>&was = before.tracks[t].chainRefs, &is = after.tracks[t].chainRefs;
@@ -140,9 +146,11 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
             if (c < 0) continue;
             const songcore::Chain &cw = before.chains[static_cast<size_t>(c)], &cn = after.chains[static_cast<size_t>(c)];
             for (size_t row = 0; row < cn.phraseRefs.size(); ++row) {
-                if (cw.phraseRefs[row] != cn.phraseRefs[row] && cw.phraseRefs[row] != -1)
+                // Length adds rows and takes rows off; it does not swap the phrase of one.
+                if (cw.phraseRefs[row] != cn.phraseRefs[row] && cw.phraseRefs[row] != -1 && cn.phraseRefs[row] != -1)
                     fail("chain row", c, static_cast<int>(row));
                 if (cn.phraseRefs[row] >= 0) shownPhrase[static_cast<size_t>(cn.phraseRefs[row])] = true;
+                if (cw.phraseRefs[row] >= 0) shownPhrase[static_cast<size_t>(cw.phraseRefs[row])] = true;
             }
             expected.chains[static_cast<size_t>(c)].phraseRefs = cn.phraseRefs;
         }
@@ -153,15 +161,21 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
         for (size_t i = 0; i < after.phrases[id].steps.size(); ++i) {
             const PhraseStep &w = before.phrases[id].steps[i], &n = after.phrases[id].steps[i];
             const int at = static_cast<int>(i), pid = static_cast<int>(id);
-            // Only HIT commands come and go.
+            // Only HIT commands, and the HOP 00 that ends a short pattern, come and go.
+            const auto shownFx = [](const FxSlot& f) {
+                return f.type == songcore::FX_NONE || f.type == songcore::FX_HIT ||
+                       (f.type == songcore::FX_HOP && f.value == 0 && !f.off);
+            };
             for (size_t k = 0; k < w.fx.size(); ++k)
-                if (!fx_equal(w.fx[k], n.fx[k]) && ((w.fx[k].type != songcore::FX_NONE && w.fx[k].type != songcore::FX_HIT) ||
-                                                   (n.fx[k].type != songcore::FX_NONE && n.fx[k].type != songcore::FX_HIT)))
-                    fail("command", pid, at);
+                if (!fx_equal(w.fx[k], n.fx[k]) && (!shownFx(w.fx[k]) || !shownFx(n.fx[k]))) fail("command", pid, at);
             // The note is the drum machine's or nobody's.
             if (w.note != n.note || w.instrument != n.instrument || w.volume != n.volume) {
                 if (songcore::step_has_note(w) && w.instrument != d.instrument) fail("another sound's note", pid, at);
                 if (songcore::step_has_note(n) && n.instrument != d.instrument) fail("note of no device", pid, at);
+                const PhraseStep none;
+                if (!songcore::step_has_note(n) &&
+                    (n.note != none.note || n.instrument != none.instrument || n.volume != none.volume))
+                    fail("values without a note", pid, at);
             }
             expected.phrases[id].steps[i] = n;
         }
@@ -196,10 +210,13 @@ void test_checker() {
     const Project before = a.p();
     Project bad = before;
     bad.tempo = 99;
-    std::printf("(two refusals expected)\n");
+    std::printf("(three refusals expected)\n");
     CHECK(!only_shown_changed(before, bad, a.s.tabletop.rig));
     bad = before;
     bad.phrases[200].steps[3].volume = 1;
+    CHECK(!only_shown_changed(before, bad, a.s.tabletop.rig));
+    bad = before;
+    bad.phrases[0].steps[3].fx[0] = FxSlot{songcore::FX_HOP, 4, false};
     CHECK(!only_shown_changed(before, bad, a.s.tabletop.rig));
     std::printf("ok: the checker sees a change the tabletop may not make\n");
 }
@@ -422,6 +439,144 @@ void test_playing() {
     std::printf("ok: START, mute and STOP\n");
 }
 
+// ─── Patterns and length ─────────────────────────────────────────────────────────────────────────
+
+void on_length(App& a) {
+    a.view().row  = tt::Row::PATTERN;
+    a.view().slot = tt::SLOT_LENGTH;
+}
+void shorter(App& a) { a.chord(Button::A, Button::DPAD_LEFT); }
+void longer(App& a) { a.chord(Button::A, Button::DPAD_RIGHT); }
+void longer16(App& a) { a.chord(Button::A, Button::DPAD_UP); }
+void shorter16(App& a) { a.chord(Button::A, Button::DPAD_DOWN); }
+
+int length_of(App& a, int track, int pattern) { return tt::cell_length(a.p(), track, pattern); }
+
+void test_length() {
+    App a;
+    a.open();
+    a.hit(PAD_BD, 0);
+    a.hit(PAD_BD, 4);
+    CHECK(length_of(a, 0, 0) == 16);
+    on_length(a);
+    shorter(a);
+    CHECK(length_of(a, 0, 0) == 15);
+    CHECK(tt::find_step(a.p(), 0, 0, 15)->fx[0].type == songcore::FX_HOP);
+    CHECK(songcore::chain_at(a.p(), 1, 0) < 0);   // a track with no hit gets no chain
+    longer16(a);
+    CHECK(length_of(a, 0, 0) == 31);
+    CHECK(tt::find_step(a.p(), 0, 0, 15)->fx[0].type == songcore::FX_NONE);
+    shorter16(a);
+    shorter16(a);
+    CHECK(length_of(a, 0, 0) == 1);
+    shorter(a);
+    CHECK(length_of(a, 0, 0) == 1);
+    for (int i = 0; i < 5; ++i) longer16(a);
+    CHECK(length_of(a, 0, 0) == 64);
+    longer(a);
+    CHECK(length_of(a, 0, 0) == 64);
+
+    // A hit on the last page stays through a shorter length.
+    for (int i = 0; i < 4; ++i) a.chord(Button::B, Button::DPAD_RIGHT);
+    CHECK(a.view().page == 3 && a.s.tabletop.open);
+    a.hit(PAD_BD, 5);
+    CHECK(mask_at(a, 53) == 1 << drums::BD);
+    on_length(a);
+    a.chord(Button::A, Button::B);
+    CHECK(length_of(a, 0, 0) == 16 && a.view().page == 0);
+    for (int i = 0; i < 3; ++i) longer16(a);
+    CHECK(length_of(a, 0, 0) == 64 && mask_at(a, 53) == 1 << drums::BD);
+
+    // Past the end, nothing is written.
+    a.chord(Button::A, Button::B);
+    for (int i = 0; i < 8; ++i) shorter(a);
+    std::string before = a.blob();
+    a.hit(PAD_BD, 10);
+    CHECK(a.blob() == before && a.s.statusMessage == "STEP IS PAST THE END");
+
+    // The pattern loops at its length: eight steps play, never the ninth.
+    a.run(400);
+    a.tap(Button::START);
+    int top = 0;
+    for (int i = 0; i < 600; ++i) {
+        a.run(1);
+        top = std::max(top, a.r.host.playheads(0).phraseStep);
+    }
+    CHECK(top == 7);
+    a.tap(Button::START);
+
+    // A new chain takes the machine's length.
+    a.chord(Button::B, Button::DPAD_UP);
+    CHECK(a.view().pattern == 1);
+    on_length(a);
+    longer16(a);
+    CHECK(length_of(a, 0, 1) == 32);
+    a.hit(PAD_SD, 4);
+    CHECK(length_of(a, 1, 1) == 32 && mask_at(a, 4) == 1 << drums::SD);
+
+    // A HOP of the user's own is left alone, and so is a full step.
+    PhraseStep* s = tt::make_step(a.p(), 0, 2, 9);
+    s->fx[0] = FxSlot{songcore::FX_HOP, 4, false};
+    a.chord(Button::B, Button::DPAD_UP);
+    on_length(a);
+    before = a.blob();
+    shorter(a);
+    CHECK(a.blob() == before && a.s.statusMessage == "PHRASE HAS ITS OWN HOP");
+    s = tt::make_step(a.p(), 0, 3, 15);
+    for (FxSlot& f : s->fx) f = FxSlot{songcore::FX_VOLUME, 0x40, false};
+    a.chord(Button::B, Button::DPAD_UP);
+    on_length(a);
+    before = a.blob();
+    shorter(a);
+    CHECK(a.blob() == before && a.s.statusMessage == "STEP FULL, NO FREE FX COLUMN");
+    std::printf("ok: length 1 to 64, HOP 00 ends it, a shorter one keeps the notes\n");
+}
+
+// Runs until `track` plays SONG row `row`; returns the last step track 1 played before that.
+int run_to_row(App& a, int track, int row) {
+    int last = -1;
+    for (int i = 0; i < 4000; ++i) {
+        if (a.r.host.playheads(track).songRow == row) return last;
+        const songcore::PlaybackPosition at = a.r.host.playheads(0);
+        if (at.songRow == 0 && at.phraseStep >= 0) last = at.phraseStep;
+        a.run(1);
+    }
+    CHECK(!"the queued pattern never started");
+    return -1;
+}
+
+void test_queue() {
+    App a;
+    a.open();
+    a.hit(PAD_BD, 0);
+    a.chord(Button::B, Button::DPAD_UP);
+    a.hit(PAD_CH, 2);
+    a.chord(Button::B, Button::DPAD_DOWN);
+    CHECK(a.view().pattern == 0 && a.s.tabletop.open && !a.r.host.is_playing());
+
+    // Queued: it starts when the pattern ends.
+    a.run(400);
+    a.tap(Button::START);
+    a.run(100);
+    a.view().row  = tt::Row::PATTERN;
+    a.view().slot = 1;
+    a.a();
+    CHECK(a.view().pattern == 1 && a.r.host.playheads(0).songRow == 0);
+    CHECK(run_to_row(a, 2, 1) == 15);
+    a.close();
+
+    // Opened while the song plays, the panel shows the pattern that plays.
+    a.open();
+    CHECK(a.view().pattern == 1);
+    a.tap(Button::START);
+
+    // Stopped, START plays the pattern on the panel.
+    a.tap(Button::START);
+    a.run(100);
+    CHECK(a.r.host.playheads(2).songRow == 1);
+    std::printf("ok: a queued pattern waits for the end of this one\n");
+}
+
 // ─── Screens ─────────────────────────────────────────────────────────────────────────────────────
 
 std::string g_shots;
@@ -480,6 +635,25 @@ void shots() {
     shot(a, "04-drum-pad-muted");
     a.s.helpFull = true;
     shot(a, "05-drum-help");
+    a.s.helpFull = false;
+
+    // Pattern 2 queued while pattern 1 plays, and a pattern of 24 steps, on its second page.
+    a.view().row  = tt::Row::PATTERN;
+    a.view().slot = 1;
+    a.a();
+    a.s.blinkPhaseMs = 0;
+    shot(a, "06-pattern-queued");
+    a.tap(Button::START);
+    on_length(a);
+    longer16(a);
+    for (int i = 0; i < 8; ++i) shorter(a);
+    a.hit(PAD_BD, 0);
+    on_length(a);
+    a.chord(Button::B, Button::DPAD_RIGHT);
+    shot(a, "07-length-24-page-2");
+    a.view().row = tt::Row::STEPS;
+    a.view().step = 3;
+    shot(a, "08-steps-past-end");
 }
 
 }  // namespace
@@ -503,6 +677,8 @@ int main(int argc, char** argv) {
     test_groups();
     test_refusals();
     test_playing();
+    test_length();
+    test_queue();
     test_only_shown(std::vector<std::string>(argv + 2, argv + argc));
     if (!g_shots.empty()) shots();
     std::filesystem::remove_all(g_dir);

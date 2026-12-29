@@ -98,6 +98,15 @@ inline int free_instrument(const songcore::Project& p) {
     return -1;
 }
 
+// The device's pattern length: its longest track's, 16 where it has no chain.
+inline int pattern_length(const songcore::Project& p, const Device& d, int pattern) {
+    int length = -1;
+    for (int i = 0; i < d.trackCount; ++i)
+        if (songcore::chain_at(p, d.tracks[i], pattern) >= 0)
+            length = std::max(length, cell_length(p, d.tracks[i], pattern));
+    return length < 0 ? BLOCK : length;
+}
+
 inline Rig read_rig(const songcore::Project& p) {
     Rig            rig;
     const int      tracks = static_cast<int>(p.tracks.size());

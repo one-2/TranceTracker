@@ -456,7 +456,13 @@ HelpTopic theme_cell_topic(int row, int channel) {
 
 // TABLETOP: the drum machine's pads and steps.
 HelpTopic tabletop_topic(const pt::tabletop::State& t) {
-    return t.cursor().row == pt::tabletop::Row::PADS ? HelpTopic::TT_DRUM_PAD : HelpTopic::TT_DRUM_STEP;
+    switch (t.cursor().row) {
+        case pt::tabletop::Row::PATTERN:
+            return t.cursor().slot == pt::tabletop::SLOT_LENGTH ? HelpTopic::TT_LENGTH : HelpTopic::TT_PATTERN;
+        case pt::tabletop::Row::PADS:  return HelpTopic::TT_DRUM_PAD;
+        case pt::tabletop::Row::STEPS: break;
+    }
+    return HelpTopic::TT_DRUM_STEP;
 }
 
 // The sample editor. SLICE's second cell is SENS or BY by slice method; FILE's CHOP exists only with

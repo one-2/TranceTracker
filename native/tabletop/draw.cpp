@@ -15,11 +15,14 @@ namespace {
 
 constexpr int PANEL_X = 8, PANEL_Y = 36, PANEL_W = 624, PANEL_H = 392;
 constexpr int HINT_Y  = PANEL_Y + PANEL_H + 4;
+constexpr int PAT_Y = 44, PAT_H = 20, PAT_W = 40, PAT_X = 116, PAT_STEP = 46;
+constexpr int LEN_X = 494, LEN_W = 130;
 constexpr int PAD_Y = 72, PAD_H = 28, PAD_W = 52, PAD_X = 14, PAD_STEP = 56;
 constexpr int INFO_Y = 140;
 constexpr int LANE_Y = 222, LANE_H = 9;
 constexpr int LED_Y = 325, STEP_Y = 338, STEP_H = 56, STEP_W = 33, NUMBER_Y = STEP_Y + STEP_H + 8;
 constexpr int step_x(int i) { return 20 + i * 37 + (i / 4) * 5; }
+static_assert(PAT_X + (PATTERNS - 1) * PAT_STEP + PAT_W < LEN_X, "LENGTH sits right of the patterns");
 static_assert(step_x(15) + STEP_W <= PANEL_X + PANEL_W, "sixteen steps fit");
 static_assert(PAD_X + (PADS - 1) * PAD_STEP + PAD_W <= PANEL_X + PANEL_W, "the pads fit");
 
@@ -79,17 +82,57 @@ int playing_step(const DrawState& s, int track, int pattern) {
     return -1;
 }
 
-// One of the sixteen step buttons.
-void draw_step(Canvas& c, const Theme& t, int i, bool on, bool taken, bool cursor, bool playhead) {
+// The eight patterns and the length. A ">" marks the pattern playing; a blinking one, the queued.
+void draw_patterns(Canvas& c, const DrawState& s, int length) {
+    const Theme&      t = s.theme;
+    const Device&     d = s.state.rig.device[s.state.device];
+    const DeviceView& v = s.state.cursor();
+    c.text(c.cased("PATTERN"), 20, PAT_Y + 4, t.textParam, TextSize::SMALL);
+
+    for (int i = 0; i < PATTERNS; ++i) {
+        const int  x     = PAT_X + i * PAT_STEP;
+        const bool shown = i == v.pattern;
+        bool filled = false, playing = false, queued = false, fast = false;
+        for (int k = 0; k < d.trackCount; ++k) {
+            const int track = d.tracks[k];
+            for (int at = 0; !filled && at < ALL_STEPS; ++at) {
+                const songcore::PhraseStep* st = find_step(s.project, track, i, at);
+                filled = st && d.instrument >= 0 && songcore::step_has_note(*st) && st->instrument == d.instrument;
+            }
+            playing = playing || (s.playing && s.playheads[track].songRow == i);
+            if (s.queue && !s.queue[track].stop && s.queue[track].row == i) {
+                queued = true;
+                fast   = s.queue[track].immediate;
+            }
+        }
+        c.fill_rect(x, PAT_Y, PAT_W, PAT_H, shown ? t.rowSelection : t.background);
+        c.stroke_rect(x, PAT_Y, PAT_W, PAT_H, filled ? t.textValue : t.textEmpty, 2);
+        const Argb ink = shown ? t.background : filled ? t.textValue : t.textParam;
+        centred(c, std::to_string(i + 1), x + PAT_W / 2 + 4, PAT_Y + 3, ink);
+        if (queued ? pt::ui::blink_on(s.blinkPhaseMs, fast) : playing)
+            c.text(">", x + 3, PAT_Y + 3, shown ? t.background : t.textPlayhead, TextSize::SMALL);
+        if (v.row == Row::PATTERN && v.slot == i)
+            c.stroke_rect(x - 3, PAT_Y - 3, PAT_W + 6, PAT_H + 6, t.rowCursor, 3);
+    }
+
+    c.stroke_rect(LEN_X, PAT_Y, LEN_W, PAT_H, t.textParam, 2);
+    centred(c, c.cased("LEN ") + std::to_string(length), LEN_X + LEN_W / 2, PAT_Y + 3, t.textValue);
+    if (v.row == Row::PATTERN && v.slot == SLOT_LENGTH)
+        c.stroke_rect(LEN_X - 3, PAT_Y - 3, LEN_W + 6, PAT_H + 6, t.rowCursor, 3);
+}
+
+// One of the sixteen step buttons; `past` is a step after the pattern's end.
+void draw_step(Canvas& c, const Theme& t, int i, int number, bool on, bool taken, bool past, bool cursor,
+               bool playhead) {
     const int x = step_x(i);
     c.fill_rect(x + 13, LED_Y, 8, 8, playhead ? t.textValue : t.background);
     c.stroke_rect(x + 13, LED_Y, 8, 8, t.textEmpty);
-    c.fill_rect(x, STEP_Y, STEP_W, STEP_H, on ? t.rowSelection : t.background);
-    c.stroke_rect(x, STEP_Y, STEP_W, STEP_H, i % 4 == 0 ? t.textValue : t.textParam, 2);
+    c.fill_rect(x, STEP_Y, STEP_W, STEP_H, on && !past ? t.rowSelection : t.background);
+    c.stroke_rect(x, STEP_Y, STEP_W, STEP_H, past ? t.textEmpty : i % 4 == 0 ? t.textValue : t.textParam, 2);
     if (taken) centred(c, "/", x + STEP_W / 2, STEP_Y + 20, t.textEmpty);
     if (cursor) c.stroke_rect(x - 3, STEP_Y - 3, STEP_W + 6, STEP_H + 6, t.rowCursor, 3);
-    centred(c, std::to_string(i + 1), x + STEP_W / 2, NUMBER_Y, cursor ? t.textValue : t.textParam,
-            TextSize::SMALL);
+    centred(c, std::to_string(number), x + STEP_W / 2, NUMBER_Y,
+            cursor ? t.textValue : past ? t.textEmpty : t.textParam, TextSize::SMALL);
 }
 
 void draw_drums(Canvas& c, const DrawState& s) {
@@ -101,7 +144,9 @@ void draw_drums(Canvas& c, const DrawState& s) {
     const synth::drums::Patch& patch =
         d.instrument >= 0 ? s.project.instruments[static_cast<size_t>(d.instrument)].drum : fresh;
 
-    c.text(c.cased("PATTERN ") + std::to_string(v.pattern + 1), 20, 46, t.textValue);
+    const int length = pattern_length(s.project, d, v.pattern);
+    const int first  = v.page * BLOCK;   // the step on the left button
+    draw_patterns(c, s, length);
 
     for (int i = 0; i < PADS; ++i) {
         const int  x   = PAD_X + i * PAD_STEP;
@@ -114,16 +159,16 @@ void draw_drums(Canvas& c, const DrawState& s) {
     }
 
     // Under each group, its track: MUTE while the track is muted.
-    for (int group = 0, first = 0; group < 3; ++group) {
-        int last = first;
+    for (int group = 0, left = 0; group < 3; ++group) {
+        int last = left;
         while (last + 1 < PADS && drum_group(PAD_VOICE[last + 1]) == group) ++last;
-        const int x = PAD_X + first * PAD_STEP, w = (last - first) * PAD_STEP + PAD_W;
-        const int track = drum_track(d, PAD_VOICE[first]);
+        const int x = PAD_X + left * PAD_STEP, w = (last - left) * PAD_STEP + PAD_W;
+        const int track = drum_track(d, PAD_VOICE[left]);
         const bool mute = track >= 0 && s.project.tracks[static_cast<size_t>(track)].mute;
         c.fill_rect(x, PAD_Y + PAD_H + 5, w, 2, mute ? t.meterHigh : t.textParam);
         centred(c, track < 0 ? std::string("---") : mute ? c.cased("MUTE") : "T" + std::to_string(track + 1),
                 x + w / 2, PAD_Y + PAD_H + 11, mute ? t.meterHigh : t.textParam, TextSize::SMALL);
-        first = last + 1;
+        left = last + 1;
     }
 
     // The line in the middle: a message, else the drum and the step.
@@ -131,32 +176,43 @@ void draw_drums(Canvas& c, const DrawState& s) {
     if (info.empty()) {
         const bool other = (patch.other >> voice & 1) && LONG_NAMES[voice][1];
         info = c.cased(LONG_NAMES[voice][other ? 1 : 0]);
-        if (v.row == Row::STEPS) info += c.cased(", STEP ") + std::to_string(v.step + 1);
+        if (v.row == Row::STEPS) info += c.cased(", STEP ") + std::to_string(v.at() + 1);
     }
     c.text(info, 20, INFO_Y, s.status.empty() ? t.textValue : t.textTitle);
+    // A phrase that more than one SONG cell plays: an edit changes them all.
+    if (const int track = drum_track(d, voice); s.status.empty() && track >= 0) {
+        const int id   = step_phrase(s.project, track, v.pattern, v.at());
+        const int uses = id < 0 ? 0 : phrase_uses(s.project, id);
+        if (uses > 1) c.text(c.cased("X") + std::to_string(uses), 560, INFO_Y, t.textTitle);
+    }
 
     // Every drum's steps at once, the pad's lane framed.
     bool taken[BLOCK] = {};
     int  mask[BLOCK]  = {};
     for (int i = 0; i < BLOCK; ++i) {
         for (int track = 0; track < d.trackCount; ++track)
-            if (const songcore::PhraseStep* st = find_step(s.project, d.tracks[track], v.pattern, i))
+            if (const songcore::PhraseStep* st = find_step(s.project, d.tracks[track], v.pattern, first + i))
                 mask[i] |= songcore::drum_step_mask(*st, d.instrument);
         const int track = drum_track(d, voice);
-        if (const songcore::PhraseStep* st = track < 0 ? nullptr : find_step(s.project, track, v.pattern, i))
+        if (const songcore::PhraseStep* st = track < 0 ? nullptr
+                                                       : find_step(s.project, track, v.pattern, first + i))
             taken[i] = songcore::step_has_note(*st) && st->instrument != d.instrument;
     }
     for (int lane = 0; lane < PADS; ++lane) {
         const int y = LANE_Y + lane * LANE_H;
         for (int i = 0; i < BLOCK; ++i)
             c.fill_rect(step_x(i) + 4, y, 25, LANE_H - 2,
-                        mask[i] >> PAD_VOICE[lane] & 1 ? (lane == v.pad ? t.textValue : t.textParam) : t.background);
+                        !(mask[i] >> PAD_VOICE[lane] & 1) ? t.background
+                        : first + i >= length             ? t.textEmpty
+                        : lane == v.pad                   ? t.textValue
+                                                          : t.textParam);
     }
     c.stroke_rect(16, LANE_Y + v.pad * LANE_H - 2, 610, LANE_H + 2, t.rowCursor);
 
     const int head = playing_step(s, drum_track(d, voice), v.pattern);
     for (int i = 0; i < BLOCK; ++i)
-        draw_step(c, t, i, mask[i] >> voice & 1, taken[i], v.row == Row::STEPS && v.step == i, head == i);
+        draw_step(c, t, i, first + i + 1, mask[i] >> voice & 1, taken[i], first + i >= length,
+                  v.row == Row::STEPS && v.step == i, head == first + i);
 }
 
 }  // namespace

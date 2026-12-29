@@ -447,6 +447,12 @@ std::vector<Setup> candidates() {
             open_tabletop(r);
             r.s.tabletop.cursor().row = row;
         });
+    for (const int slot : {0, pt::tabletop::SLOT_LENGTH})
+        out.push_back([=](Rig& r) {
+            open_tabletop(r);
+            r.s.tabletop.cursor().row  = pt::tabletop::Row::PATTERN;
+            r.s.tabletop.cursor().slot = slot;
+        });
     for (int col = 0; col < 5; ++col)
         out.push_back([=](Rig& r) { r.s.currentScreen = ScreenType::INST_POOL; r.s.poolCursorColumn = col; });
     for (int type = 0; type < 8; ++type)
@@ -1891,7 +1897,7 @@ bool check_tabletop(const Line& line) {
     const std::string& t  = line.text;
     const HelpTopic    tp = line.topic;
     using T = HelpTopic;
-    if (tp != T::PROJECT_TABLETOP && (tp < T::SCREEN_TT_DRUM || tp > T::TT_DRUM_STEP)) return false;
+    if (tp != T::PROJECT_TABLETOP && (tp < T::SCREEN_TT_DRUM || tp > T::TT_LENGTH)) return false;
 
     if (t == "A open TABLETOP") {
         auto r = at(tp);
@@ -1997,6 +2003,117 @@ bool check_tabletop(const Line& line) {
         r->tap(Button::DPAD_LEFT);
         r->tap(Button::DPAD_LEFT);
         EXPECT(view(*r).pad == tt::PADS - 1);
+    } else if (t == "\u2191 go to the patterns") {
+        auto r = at(tp);
+        r->tap(Button::DPAD_UP);
+        EXPECT(view(*r).row == tt::Row::PATTERN);
+    } else if (t == "\u2193 go to the drums") {
+        auto r = at(tp);
+        r->tap(Button::DPAD_DOWN);
+        EXPECT(view(*r).row == tt::Row::PADS);
+    } else if (t == "\u2190/\u2192 pick a pattern") {
+        auto r = at(tp);
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(view(*r).slot == 1);
+        r->tap(Button::DPAD_LEFT);
+        r->tap(Button::DPAD_LEFT);
+        EXPECT(view(*r).slot == tt::SLOT_LENGTH);
+    } else if (t == "\u2190/\u2192 go to the patterns") {
+        auto r = at(tp);
+        r->tap(Button::DPAD_LEFT);
+        EXPECT(view(*r).slot == tt::PATTERNS - 1);
+        r->tap(Button::DPAD_RIGHT);
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(view(*r).slot == 0);
+    } else if (t == "B+\u2191/\u2193 next or last pattern") {
+        auto r = at(tp);
+        r->chord(Button::B, Button::DPAD_UP);
+        EXPECT(view(*r).pattern == 1 && r->s.tabletop.open);
+        r->chord(Button::B, Button::DPAD_DOWN);
+        EXPECT(view(*r).pattern == 0 && r->s.tabletop.open);
+    } else if (t == "B+\u2190/\u2192 next or last 16 steps") {
+        auto r = at(tp);
+        r->chord(Button::B, Button::DPAD_RIGHT);
+        EXPECT(view(*r).page == 0);   // 16 steps are one page
+        const tt::Row row = view(*r).row;
+        const int     slot = view(*r).slot;
+        view(*r).row  = tt::Row::PATTERN;
+        view(*r).slot = tt::SLOT_LENGTH;
+        r->chord(Button::A, Button::DPAD_UP);
+        view(*r).row  = row;
+        view(*r).slot = slot;
+        r->chord(Button::B, Button::DPAD_RIGHT);
+        EXPECT(view(*r).page == 1 && r->s.tabletop.open);
+        r->chord(Button::B, Button::DPAD_LEFT);
+        EXPECT(view(*r).page == 0 && r->s.tabletop.open);
+    } else if (t == "L+START all tracks play it") {
+        auto r = at(tp);
+        r->chord(Button::B, Button::DPAD_UP);
+        const tt::Row row = view(*r).row;
+        view(*r).row  = tt::Row::STEPS;
+        view(*r).step = 0;
+        r->a();   // a kick in pattern 2
+        view(*r).row = row;
+        r->quiet();
+        r->chord(Button::L_SHIFT, Button::START);
+        r->run(30);
+        const int kick = r->s.tabletop.rig.device[0].tracks[0];
+        EXPECT(r->host.playing_song() && r->host.live_mode() && r->s.tabletop.open);
+        EXPECT(r->host.playheads(kick).songRow == 1);
+        r->chord(Button::B, Button::DPAD_DOWN);   // queues the drum machine back to pattern 1
+        r->chord(Button::L_SHIFT, Button::START);
+        // The whole row: track 1 has a chain on it, and the tracks without one are queued to stop.
+        EXPECT(r->host.live_queue(0).targetRow == 0);
+        for (int track = 1; track < 8; ++track) {
+            const songcore::LiveSlot q = r->host.live_queue(track);
+            EXPECT(q.stop || q.targetRow == 0);
+        }
+    } else if (t == "A show it, playing: queue it" || t == "A again: start it next bar") {
+        auto r = at(tp);
+        view(*r).row  = tt::Row::STEPS;
+        view(*r).step = 0;
+        r->a();   // a hit, so pattern 1 sounds
+        view(*r).row  = tt::Row::PATTERN;
+        view(*r).slot = 1;
+        r->a();
+        EXPECT(view(*r).pattern == 1 && !r->host.is_playing());
+        view(*r).slot = 0;
+        r->a();
+        r->start(); r->run(30);
+        view(*r).slot = 2;
+        r->a();
+        const tt::Device& d = r->s.tabletop.rig.device[0];
+        for (int i = 0; i < d.trackCount; ++i) {
+            const songcore::LiveSlot q = r->host.live_queue(d.tracks[i]);
+            EXPECT(view(*r).pattern == 2 && q.targetRow == 2 && !q.immediate);
+        }
+        if (t == "A again: start it next bar") {
+            r->a();
+            for (int i = 0; i < d.trackCount; ++i) {
+                const songcore::LiveSlot q = r->host.live_queue(d.tracks[i]);
+                EXPECT(q.targetRow == 2 && q.immediate);
+            }
+        }
+    } else if (t == "A+\u2190/\u2192 1 step less or more") {
+        auto r = at(tp);
+        const auto length = [&] { return tt::pattern_length(r->p(), r->s.tabletop.rig.device[0], 0); };
+        r->chord(Button::A, Button::DPAD_LEFT);
+        EXPECT(length() == 15);
+        r->chord(Button::A, Button::DPAD_RIGHT);
+        EXPECT(length() == 16);
+    } else if (t == "A+\u2191/\u2193 16 steps more or less") {
+        auto r = at(tp);
+        const auto length = [&] { return tt::pattern_length(r->p(), r->s.tabletop.rig.device[0], 0); };
+        r->chord(Button::A, Button::DPAD_UP);
+        EXPECT(length() == 32);
+        r->chord(Button::A, Button::DPAD_DOWN);
+        EXPECT(length() == 16);
+    } else if (t == "A+B back to 16 steps") {
+        auto r = at(tp);
+        const auto length = [&] { return tt::pattern_length(r->p(), r->s.tabletop.rig.device[0], 0); };
+        r->chord(Button::A, Button::DPAD_LEFT);
+        r->aB();
+        EXPECT(length() == 16 && r->s.tabletop.open);
     } else {
         std::printf("NO CHECK topic %d \"%s\"\n", static_cast<int>(tp), t.c_str());
         ++g_failures;
@@ -2014,7 +2131,7 @@ void check_tabletop_held() {
         return g.line[1].text + "\n" + g.line[2].text;
     };
     const std::pair<Button, const char*> held[] = {
-        {Button::A, "A+B take the hit off"},          {Button::B, "B back to PROJECT"},
+        {Button::A, "A+B take the hit off"},          {Button::B, "B+\u2190/\u2192 next or last 16 steps"},
         {Button::L_SHIFT, "L+R unmute all"},     {Button::R_SHIFT, "R+B mute, R+A solo track"},
         {Button::START, "START play, again stop"}};
     for (const auto& h : held) {
@@ -2027,6 +2144,20 @@ void check_tabletop_held() {
             std::printf("held over TABLETOP: \"%s\" not in \"%s\"\n", h.second, hints(*r).c_str());
         EXPECT(hints(*r).find(h.second) != std::string::npos);
         r->up(h.first);
+    }
+    const std::pair<HelpTopic, std::pair<Button, const char*>> rows[] = {
+        {HelpTopic::TT_PATTERN, {Button::L_SHIFT, "L+START all tracks play it"}},
+        {HelpTopic::TT_PATTERN, {Button::B, "B+\u2191/\u2193 next or last pattern"}},
+        {HelpTopic::TT_LENGTH, {Button::A, "A+\u2190/\u2192 1 step less or more"}},
+        {HelpTopic::TT_LENGTH, {Button::B, "B+\u2190/\u2192 next or last 16 steps"}}};
+    for (const auto& row : rows) {
+        auto r = at(row.first);
+        r->s.statusMessage.clear();
+        r->down(row.second.first);
+        if (hints(*r).find(row.second.second) == std::string::npos)
+            std::printf("held over TABLETOP: \"%s\" not in \"%s\"\n", row.second.second, hints(*r).c_str());
+        EXPECT(hints(*r).find(row.second.second) != std::string::npos);
+        r->up(row.second.first);
     }
 }
 

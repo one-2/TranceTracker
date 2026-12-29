@@ -408,6 +408,8 @@ enum class HelpTopic {
     SCREEN_TT_DRUM,
     TT_DRUM_PAD,
     TT_DRUM_STEP,
+    TT_PATTERN,
+    TT_LENGTH,
     COUNT
 };
 
