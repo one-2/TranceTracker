@@ -74,14 +74,14 @@ int InputDispatcher::tabletop_track() const {
         if (tt::table_item(t.rig, t.cell) != tt::Item::DEVICE) return -1;
         return t.rig.device[t.cell].trackCount > 0 ? t.rig.device[t.cell].tracks[0] : -1;
     }
-    if (t.screen == tt::Screen::SEQ) {
-        const int device = t.rig.seq[t.seq].part[t.seqView[t.seq].part];
-        return device >= 0 && t.rig.device[device].trackCount > 0 ? t.rig.device[device].tracks[0] : -1;
-    }
-    if (!t.panel()) return -1;
-    const tt::Device& d = t.rig.device[t.device];
-    if (d.kind == tt::DeviceKind::DRUM) return tt::drum_track(d, tt::PAD_VOICE[t.cursor().pad]);
-    if (d.kind == tt::DeviceKind::CRATE) return tt::crate_track(d, t.cursor().pad);
+    // The device on screen: a panel's, or the one the sequencer's part is cabled to.
+    const int device = t.screen == tt::Screen::SEQ ? t.rig.seq[t.seq].part[t.seqView[t.seq].part]
+                       : t.panel()                 ? t.device
+                                                   : -1;
+    if (device < 0) return -1;
+    const tt::Device& d = t.rig.device[device];
+    if (d.kind == tt::DeviceKind::DRUM) return tt::drum_track(d, tt::PAD_VOICE[t.view[device].pad]);
+    if (d.kind == tt::DeviceKind::CRATE) return tt::crate_track(d, t.view[device].pad);
     return d.trackCount > 0 ? d.tracks[0] : -1;
 }
 
@@ -96,6 +96,9 @@ void InputDispatcher::tabletop_to_table() {
 // Every button of the device's panel works on a sequencer's part too, on the device it is cabled to.
 void InputDispatcher::tabletop_seq_sync() {
     tt::State& t      = s_.tabletop;
+    tt::SeqRow& row   = t.seqView[t.seq].row;
+    // ORBIT has no steps to stand on: its cursor starts on a ring.
+    if (!tt::seq_has_row(static_cast<tt::SeqKind>(t.seq), row)) row = tt::SeqRow::KNOBS;
     const int  device = t.rig.seq[t.seq].part[t.seqView[t.seq].part];
     if (device < 0) {
         // Nothing under the parts to stand on: QUADKEY's cursor goes to them.
@@ -155,6 +158,10 @@ void InputDispatcher::tabletop_place(tt::DeviceKind kind) {
 
 void InputDispatcher::tabletop_place_seq(tt::SeqKind kind) {
     tt::State& t = s_.tabletop;
+    if (!t.rig.seq[static_cast<int>(kind)].placed && tt::table_full(t.rig)) {
+        set_status(s_, "THE TABLE IS FULL", false);
+        return;
+    }
     if (!tt::place_seq(t.rig, kind)) {
         set_status(s_, "ALREADY ON THE TABLE", false);
         return;
@@ -1176,11 +1183,18 @@ void InputDispatcher::tabletop_midi_gesture(Gesture g) {
         t.midiHeld = -1;
         tabletop_save_layout();
     };
+    const auto fits = [&](int part, int device) {
+        return tt::seq_takes(parts[part].seq, t.rig.device[device].kind);
+    };
     switch (g) {
         case Gesture::DPAD_UP:
         case Gesture::DPAD_DOWN: {
             const int by = g == Gesture::DPAD_UP ? -1 : 1;
-            if (t.midiHeld >= 0) t.target = step_wrapping(t.target, by, m);
+            if (t.midiHeld >= 0)
+                for (int i = 0; i < m; ++i) {
+                    t.target = step_wrapping(t.target, by, m);
+                    if (fits(t.midiHeld, targets[t.target])) break;
+                }
             else if (n > 0) t.plug = step_wrapping(t.plug, by, n);
             break;
         }
@@ -1191,12 +1205,15 @@ void InputDispatcher::tabletop_midi_gesture(Gesture g) {
                 plug(targets[std::min(t.target, m - 1)]);
                 break;
             }
-            if (m == 0) {
-                set_status(s_, "NO SYNTH ON THE TABLE", false);
+            int first = 0;
+            while (first < m && !fits(t.plug, targets[first])) ++first;
+            if (first == m) {
+                set_status(s_, parts[t.plug].seq == tt::SeqKind::ORBIT ? "NO DRUM MACHINE ON THE TABLE"
+                                                                       : "NO SYNTH ON THE TABLE", false);
                 break;
             }
             t.midiHeld = t.plug;
-            t.target   = 0;
+            t.target   = first;
             const int device = t.rig.seq[static_cast<int>(parts[t.plug].seq)].part[parts[t.plug].part];
             for (int i = 0; i < m; ++i)
                 if (targets[i] == device) t.target = i;
@@ -1493,6 +1510,10 @@ void InputDispatcher::tabletop_seq_gesture(Gesture g) {
     }
     tt::SeqView& sv = t.seqView[t.seq];
     tabletop_seq_sync();
+    if (kind == tt::SeqKind::ORBIT) {
+        tabletop_orbit_gesture(g);
+        return;
+    }
     const bool mini  = kind == tt::SeqKind::MINIKEY;
     const bool wired = seq.part[sv.part] >= 0;
     tt::DeviceView& v = t.cursor();

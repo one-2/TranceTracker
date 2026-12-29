@@ -604,6 +604,7 @@ inline void parse_tabletop(const json& j, Project& p) {
             s.type  = get_str(e, "type", s.type);
             s.parts = parse_int_array(e, "parts", {});
             if (static_cast<int>(s.parts.size()) > TABLE_PARTS) s.parts.resize(TABLE_PARTS);
+            s.voices = parse_int_array(e, "voices", {});
             t.seqs.push_back(s);
         }
 }
@@ -1426,6 +1427,7 @@ inline std::string serialize_project(const Project& p) {
                 w.begin_object();
                 w.field_string("type", s.type);
                 ints("parts", s.parts);
+                if (!s.voices.empty()) ints("voices", s.voices);
                 w.end_object();
             }
             w.end_array();

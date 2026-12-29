@@ -440,6 +440,8 @@ enum class HelpTopic {
     TT_REC,
     // The rack of effect boxes, and one box.
     SCREEN_TT_RACK, TT_RACK_BOX, TT_RACK_FIXED, TT_RACK_EMPTY, SCREEN_TT_BOX, TT_BOX_KNOB, TT_BOX_SEND,
+    // ORBIT, the ring sequencer.
+    SCREEN_TT_ORBIT, TT_ORBIT_VOICE, TT_ORBIT_KNOB, TT_ORBIT_NO_CABLE,
     COUNT
 };
 

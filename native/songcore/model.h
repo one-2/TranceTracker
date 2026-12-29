@@ -747,13 +747,14 @@ struct TableDevice {
     }
 };
 
-constexpr int TABLE_SEQS = 2, TABLE_PARTS = 4;
+constexpr int TABLE_SEQS = 3, TABLE_PARTS = 4;
 
 struct TableSeq {
-    std::string type;              // "MINIKEY" or "QUADKEY"
+    std::string type;              // "MINIKEY", "QUADKEY" or "ORBIT"
     std::vector<int> parts;        // the index in `devices` each part's cable goes to; -1: none
+    std::vector<int> voices;       // ORBIT: the drum of each lane, when not the first three
 
-    bool operator==(const TableSeq& o) const { return type == o.type && parts == o.parts; }
+    bool operator==(const TableSeq& o) const { return type == o.type && parts == o.parts && voices == o.voices; }
 };
 
 // An instrument's own filter, while the LIVE 4 mixer's FILTER knob has it.

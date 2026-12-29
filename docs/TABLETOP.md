@@ -111,6 +111,16 @@ REC is the last button of the pattern row. R+START flips it from anywhere on a d
   after an empty row. A pass muted for more than half of it gets a silent chain.
 - L+B, or A+B on REC, undoes the last take. The tabletop keeps 32 takes until another song is loaded.
 
+### ORBIT
+
+ORBIT has one cable, to BOOM or CRATE. It has three rings. Each ring has one drum of the machine.
+
+- PULSES, ROTATE and STEPS (1 to 16) make the ring. A turn writes that drum's hits over the whole pattern.
+- The song holds the hits only. ORBIT reads the ring back from them.
+- Hits that no ring makes show `--`. The first turn asks `OVERWRITE?`.
+- A step that another sound has stays as it is. The ring shows an empty circle there.
+- CRATE plays one pad at a time on each of its 2 tracks. Two rings on one track cannot share a step.
+
 ### Related branches
 
 I did not read these branches. They are not in this clone. The notes on the board name them.

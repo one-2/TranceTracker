@@ -5,6 +5,7 @@
 #include "songcore/arp.h"
 #include "tabletop/boxes.h"
 #include "tabletop/live.h"
+#include "tabletop/orbit.h"
 #include "tabletop/record.h"
 #include "tabletop/rig.h"
 
@@ -78,8 +79,9 @@ struct DeviceView {
 
 enum class SeqRow { PATTERN, PARTS, KNOBS, KEYS, STEPS };
 
-// QUADKEY has parts, MINIKEY keys.
+// QUADKEY has parts, MINIKEY keys. ORBIT's lanes are its knobs, and it has no step row.
 inline bool seq_has_row(SeqKind kind, SeqRow row) {
+    if (kind == SeqKind::ORBIT) return row == SeqRow::PATTERN || row == SeqRow::KNOBS;
     if (row == SeqRow::PARTS) return kind == SeqKind::QUADKEY;
     if (row == SeqRow::KEYS) return kind == SeqKind::MINIKEY;
     return true;
@@ -144,14 +146,7 @@ struct SeqView {
 // one.
 
 enum class Item { DEVICE, SEQ, MIXER, ADD };
-inline constexpr int TABLE_COLUMNS = 4, TABLE_PLACES = 12;
-static_assert(MAX_DEVICES + SEQ_KINDS + 2 <= TABLE_PLACES, "a full table has a place for everything");
-
-inline int seq_count(const Rig& rig) {
-    int n = 0;
-    for (const Seq& s : rig.seq) n += s.placed;
-    return n;
-}
+inline constexpr int TABLE_COLUMNS = 4;
 inline int table_count(const Rig& rig) { return rig.count + seq_count(rig) + 2; }
 inline Item table_item(const Rig& rig, int cell) {
     if (cell < rig.count) return Item::DEVICE;
@@ -190,11 +185,12 @@ inline int part_list(const Rig& rig, PartRef (&out)[SEQ_KINDS * MAX_PARTS]) {
     return n;
 }
 
-// The devices a cable can go to.
+// The devices a cable of a sequencer on the table can go to.
 inline int midi_targets(const Rig& rig, int (&out)[MAX_DEVICES]) {
-    int n = 0;
+    const bool drums = rig.seq[static_cast<int>(SeqKind::ORBIT)].placed;
+    int        n     = 0;
     for (int k = 0; k < rig.count; ++k)
-        if (takes_midi(rig.device[k].kind)) out[n++] = k;
+        if (takes_midi(rig.device[k].kind) || drums) out[n++] = k;
     return n;
 }
 
@@ -240,6 +236,9 @@ struct State {
     int        target    = 0;      // where that cable is, in midi_targets
     int        seq       = 0;      // the sequencer on screen, a SeqKind
     SeqView    seqView[SEQ_KINDS];
+    // ORBIT: the rings as they were last turned, by pattern and lane, and the turn that waits for a yes.
+    Ring       ring[PATTERNS][ORBIT_LANES];
+    Ring       ringAsked;
     bool       arp    = false;     // MINIKEY arpeggiates, else it steps
     int        octave = 3;         // of MINIKEY's keys
     songcore::ArpSettings chord = mini_arp();   // and its arpeggio

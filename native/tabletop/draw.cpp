@@ -1,5 +1,7 @@
 #include "tabletop/draw.h"
 
+#include <cmath>
+
 #include "songcore/drum_steps.h"
 #include "tabletop/crate.h"
 #include "tabletop/step_edit.h"
@@ -63,6 +65,14 @@ constexpr const char* LONG_NAMES[synth::drums::VOICES][2] = {
 
 void centred(Canvas& c, const std::string& text, int cx, int y, Argb ink, TextSize size = TextSize::NORMAL) {
     c.text(text, cx - c.text_width(text, size) / 2, y, ink, size);
+}
+
+// A filled circle.
+void disc(Canvas& c, int cx, int cy, int r, Argb ink) {
+    for (int y = -r, x = 0; y <= r; ++y) {
+        for (x = r; x > 0 && x * x + y * y > r * r + r / 2; --x) {}
+        c.fill_rect(cx - x, cy + y, 2 * x + 1, 1, ink);
+    }
 }
 
 // The right of every title: playing or not, and the tempo. Then the line under it.
@@ -805,7 +815,13 @@ void draw_cell_seq(Canvas& c, const DrawState& s, SeqKind kind, int x, int y, bo
                                   cable_name(c, s, seq.part[part]);
         c.text(label, x + 14, y + 34 + part * 14, t.textParam, TextSize::SMALL);
     }
-    if (parts == 1) draw_keys_icon(c, t, x + 26, y + 66);
+    if (kind == SeqKind::MINIKEY) draw_keys_icon(c, t, x + 26, y + 66);
+    if (kind == SeqKind::ORBIT)
+        for (int i = 0; i < 12; ++i) {   // a ring of dots
+            const double a = i * 6.283185307179586 / 12;
+            disc(c, x + CELL_W / 2 + static_cast<int>(std::lround(std::cos(a) * 24)),
+                 y + 74 + static_cast<int>(std::lround(std::sin(a) * 18)), i % 3 ? 2 : 4, t.textParam);
+        }
     const int device = seq.part[s.state.seqView[static_cast<int>(kind)].part];
     if (device >= 0) draw_cell_steps(c, s, device, x, y + 98);
 }
@@ -1366,6 +1382,83 @@ void draw_minikey(Canvas& c, const DrawState& s, const Device& d, int length, bo
                     t.textTitle, TextSize::SMALL);
 }
 
+// ORBIT: the three rings, one inside the other, and beside them each ring's drum and values.
+constexpr int ORB_CX = 196, ORB_CY = 270, ORB_R = 128, ORB_GAP = 34;
+constexpr int SIDE_X = 388, SIDE_Y = 146, SIDE_H = 92, SIDE_W = 150, SIDE_KNOB = 82;
+static_assert(ORB_CY + ORB_R + 10 <= PANEL_Y + PANEL_H && SIDE_Y + ORBIT_LANES * SIDE_H <= PANEL_Y + PANEL_H,
+              "the rings fit");
+
+void draw_orbit(Canvas& c, const DrawState& s, const Device& d, int length) {
+    const Theme&      t      = s.theme;
+    const DeviceView& v      = s.state.view[s.state.device];
+    const SeqView&    sv     = s.state.seqView[s.state.seq];
+    const Seq&        seq    = s.state.rig.seq[s.state.seq];
+    const bool        crate  = d.kind == DeviceKind::CRATE;
+    const bool        lanes  = sv.row != SeqRow::PATTERN;
+    const int         head   = playing_step(s, d.tracks[0], v.pattern);
+    const Argb        ink[ORBIT_LANES] = {t.rowSelection, t.textValue, t.meterMid};
+    const synth::drums::Patch fresh;
+    const synth::drums::Patch& patch =
+        d.instrument >= 0 ? s.project.instruments[static_cast<size_t>(d.instrument)].drum : fresh;
+
+    std::string info = s.status;
+    static constexpr const char* HEADS[3] = {"PULSES", "ROTATE", "STEPS"};
+    for (int i = 0; i < 3; ++i) centred(c, c.cased(HEADS[i]), SIDE_X + 26 + i * SIDE_KNOB, 122, t.textParam, TextSize::SMALL);
+
+    for (int lane = 0; lane < ORBIT_LANES; ++lane) {
+        const int  pad   = seq.voice[lane] % (crate ? CRATE_PADS : PADS);
+        const int  voice = crate ? pad : PAD_VOICE[pad];
+        const LaneSteps now = lane_steps(s.project, d, voice, v.pattern, length);
+        Ring       ring;
+        const bool made = ring_of(now, s.state.ring[v.pattern][lane], ring);
+        const bool here = lanes && sv.key == lane;
+        const std::string name = crate ? c.cased(crate_label(s.project, d, pad))
+                                       : std::string(synth::drums::voice_name(patch, voice));
+
+        // The ring: a big dot where the drum plays, a hollow one where another sound has the step.
+        const int steps  = made ? ring.steps : std::min(ORBIT_STEPS, std::max(length, 1));
+        const int radius = ORB_R - lane * ORB_GAP;
+        for (int i = 0; i < steps; ++i) {
+            const double a = i * 6.283185307179586 / steps - 1.5707963267948966;
+            const int    x = ORB_CX + static_cast<int>(std::lround(std::cos(a) * radius));
+            const int    y = ORB_CY + static_cast<int>(std::lround(std::sin(a) * radius));
+            const bool   wanted = made && ring_on(ring, i);
+            if (now.hit[i]) {
+                disc(c, x, y, 10, ink[lane]);
+            } else if (wanted && now.blocked[i]) {
+                disc(c, x, y, 8, ink[lane]);
+                disc(c, x, y, 5, t.background);
+            } else {
+                disc(c, x, y, 4, t.textEmpty);
+            }
+            if (head >= 0 && head % steps == i) disc(c, x, y, 3, t.textPlayhead);
+        }
+        if (here) centred(c, std::to_string(steps), ORB_CX, ORB_CY - 8, t.textValue);
+
+        // Its drum and values.
+        const int y = SIDE_Y + lane * SIDE_H;
+        c.fill_rect(SIDE_X, y, SIDE_W, 26, here ? t.rowSelection : t.background);
+        c.stroke_rect(SIDE_X, y, SIDE_W, 26, t.textParam, 2);
+        centred(c, name, SIDE_X + SIDE_W / 2, y + 6, here ? t.background : t.textValue);
+        c.fill_rect(SIDE_X + SIDE_W + 12, y + 7, 12, 12, ink[lane]);
+        if (here && sv.knob == static_cast<int>(OrbitColumn::VOICE))
+            c.stroke_rect(SIDE_X - 3, y - 3, SIDE_W + 6, 32, t.rowCursor, 3);
+        const int values[3] = {ring.pulses, ring.rotate, ring.steps};
+        const int tops[3]   = {ring.steps, std::max(ring.steps - 1, 1), ORBIT_STEPS};
+        for (int i = 0; i < 3; ++i) {
+            const int  cx     = SIDE_X + 26 + i * SIDE_KNOB;
+            const bool cursor = here && sv.knob == i + 1;
+            pt::ui::draw_knob(c, cx, y + 48, 14, made ? static_cast<double>(values[i]) / tops[i] : 0.0,
+                              /*centre_mark=*/false, t);
+            if (cursor) c.stroke_rect(cx - 19, y + 29, 38, 38, t.rowCursor, 3);
+            centred(c, made ? std::to_string(values[i]) : std::string("--"), cx, y + 68,
+                    cursor ? t.textValue : t.textParam, TextSize::SMALL);
+        }
+    }
+    if (info.empty()) info = c.cased(length > ORBIT_STEPS ? "THE FIRST 16 OF " + std::to_string(length) : "");
+    c.text(info, 20, SEQ_INFO_Y - 4, s.status.empty() ? t.textParam : t.textTitle, TextSize::SMALL);
+}
+
 void draw_seq(Canvas& c, const DrawState& s) {
     const Theme&   t      = s.theme;
     const SeqKind  kind   = static_cast<SeqKind>(s.state.seq);
@@ -1395,6 +1488,10 @@ void draw_seq(Canvas& c, const DrawState& s) {
     const int         length = pattern_length(s.project, d, v.pattern);
     const int         first  = v.page * BLOCK;
     draw_patterns(c, s, length, sv.row == SeqRow::PATTERN ? v.slot : -1);
+    if (kind == SeqKind::ORBIT) {
+        draw_orbit(c, s, d, length);
+        return;
+    }
 
     // The line under the parts: a message, else the step and how full its command columns are.
     std::string info = s.status;

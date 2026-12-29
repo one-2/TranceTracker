@@ -463,6 +463,7 @@ HelpTopic tabletop_unwired(const pt::tabletop::State& t) {
         return HelpTopic::TT_MIDI_NONE;
     if (t.screen == tt::Screen::SEQ && t.rig.seq[t.seq].part[t.seqView[t.seq].part] < 0)
         return t.seq == static_cast<int>(tt::SeqKind::MINIKEY) ? HelpTopic::TT_MINI_NO_CABLE
+               : t.seq == static_cast<int>(tt::SeqKind::ORBIT) ? HelpTopic::TT_ORBIT_NO_CABLE
                                                               : HelpTopic::TT_SEQ_NO_CABLE;
     return HelpTopic::NONE;
 }
@@ -493,6 +494,9 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
                                                                              : HelpTopic::TT_SEQ_PATTERN;
             case tt::SeqRow::PARTS: return HelpTopic::TT_SEQ_PART;
             case tt::SeqRow::KNOBS:
+                if (t.seq == static_cast<int>(tt::SeqKind::ORBIT))
+                    return sv.knob == static_cast<int>(tt::OrbitColumn::VOICE) ? HelpTopic::TT_ORBIT_VOICE
+                                                                              : HelpTopic::TT_ORBIT_KNOB;
                 if (t.seq != static_cast<int>(tt::SeqKind::MINIKEY)) return HelpTopic::TT_SEQ_KNOB;
                 if (sv.knob == static_cast<int>(tt::MiniKnob::TYPE)) return HelpTopic::TT_MINI_TYPE;
                 return t.arp ? HelpTopic::TT_ARP_KNOB : HelpTopic::TT_SEQ_KNOB;
@@ -568,6 +572,8 @@ HelpTopic tabletop_screen(const pt::tabletop::State& t) {
         return t.cablePage == 1 ? HelpTopic::SCREEN_TT_MIDI
                : t.live()       ? HelpTopic::SCREEN_TT_LIVE_CABLES
                                 : HelpTopic::SCREEN_TT_CABLES;
+    if (t.screen == tt::Screen::SEQ && t.seq == static_cast<int>(tt::SeqKind::ORBIT))
+        return HelpTopic::SCREEN_TT_ORBIT;
     if (t.screen == tt::Screen::SEQ)
         return t.seq == static_cast<int>(tt::SeqKind::MINIKEY) ? HelpTopic::SCREEN_TT_MINIKEY
                                                               : HelpTopic::SCREEN_TT_QUADKEY;

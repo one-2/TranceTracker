@@ -124,10 +124,22 @@ inline void undo_take(songcore::Project& p, const Take& take) {
         if (row >= refs.size() || refs[row] != c->to) continue;
         // A take to SONG names a pattern's chain: taking the name away loses nothing.
         const bool made = c->from < 0 && row < static_cast<size_t>(PATTERNS);
-        if (c->kind == Change::CHAIN ? c->from < 0 && phrase_has_note(p, c->to)
+        // A chain ends at its first empty row: one under a row that stays, stays too.
+        const bool under = row + 1 < refs.size() && refs[row + 1] >= 0;
+        if (c->kind == Change::CHAIN ? c->from < 0 && (under || phrase_has_note(p, c->to))
                                      : made && chain_has_note(p, c->to))
             continue;
         refs[row] = c->from;
+    }
+    // A chain the take made that now holds no note and stands in no cell is emptied whole, with the rows
+    // a longer length gave it since.
+    for (const Change& c : take) {
+        if (c.kind != Change::CHAIN || c.row != 0 || c.from >= 0 || chain_has_note(p, c.at)) continue;
+        bool used = false;
+        for (const songcore::Track& t : p.tracks)
+            used = used || std::count(t.chainRefs.begin(), t.chainRefs.end(), c.at) > 0;
+        if (!used && c.at < static_cast<int>(p.chains.size()))
+            for (int& ref : p.chains[static_cast<size_t>(c.at)].phraseRefs) ref = -1;
     }
 }
 

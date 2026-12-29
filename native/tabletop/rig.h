@@ -34,22 +34,29 @@ static_assert(CRATE_PADS == songcore::TABLE_PADS, "the file holds CRATE's pads")
 inline constexpr int INPUTS = 8;   // the mixer's
 
 // The sequencers. Each part has a MIDI cable to a sound device, and shows and writes its steps.
-enum class SeqKind { MINIKEY, QUADKEY };
-inline constexpr int SEQ_KINDS = 2;
+enum class SeqKind { MINIKEY, QUADKEY, ORBIT };
+inline constexpr int SEQ_KINDS = 3;
 inline constexpr int MAX_PARTS = 4;
+inline constexpr int ORBIT_LANES = 3;
+// The drum each of ORBIT's lanes starts on, a pad by its place: KICK, CHH, CLAP on both machines.
+inline constexpr int ORBIT_FIRST[ORBIT_LANES] = {0, 4, 2};
+// The places on the table: the devices, the sequencers, the mixer and ADD.
+inline constexpr int TABLE_PLACES = 12;
 struct SeqDef {
     const char* name;
     const char* words;   // on the shelf
     int         parts;
 };
 inline constexpr SeqDef SEQS[SEQ_KINDS] = {{"MINIKEY", "SEQUENCER WITH ARPEGGIO", 1},
-                                           {"QUADKEY", "SEQUENCER, STEP EDIT", 4}};
+                                           {"QUADKEY", "SEQUENCER, STEP EDIT", 4},
+                                           {"ORBIT", "RINGS FOR A DRUM MACHINE", 1}};
 inline const SeqDef& seq_def(SeqKind kind) { return SEQS[static_cast<int>(kind)]; }
 static_assert(SEQ_KINDS == songcore::TABLE_SEQS && MAX_PARTS == songcore::TABLE_PARTS, "the file holds them");
 
 struct Seq {
     bool placed = false;
     int  part[MAX_PARTS] = {-1, -1, -1, -1};   // the device each part's cable goes to; -1: none
+    int  voice[ORBIT_LANES] = {ORBIT_FIRST[0], ORBIT_FIRST[1], ORBIT_FIRST[2]};   // ORBIT's drums
 };
 
 // The mixers: DESK 8 has a strip a track, LIVE 4 four channels, each a group of tracks.
@@ -73,6 +80,13 @@ struct Rig {
     int filter[CHANNELS] = {FILTER_MID, FILTER_MID, FILTER_MID, FILTER_MID};
     std::vector<songcore::TableFilter> kept;
 };
+
+inline int seq_count(const Rig& rig) {
+    int n = 0;
+    for (const Seq& s : rig.seq) n += s.placed;
+    return n;
+}
+inline bool table_full(const Rig& rig) { return rig.count + seq_count(rig) + 2 >= TABLE_PLACES; }
 
 // Plugs the cable of input `from` into input `to`; the one that was there goes to `from`.
 inline void move_cable(Rig& rig, int from, int to) {
@@ -297,7 +311,7 @@ enum class PlaceError { NONE, TABLE_FULL, NO_TRACKS };
 // Puts a device of `kind` last on the table. It gets back an instrument of its kind that is off the
 // table, with the tracks that play it; else it takes free tracks, all the kind needs or nothing.
 inline PlaceError place_device(const songcore::Project& p, Rig& rig, DeviceKind kind) {
-    if (rig.count >= MAX_DEVICES) return PlaceError::TABLE_FULL;
+    if (rig.count >= MAX_DEVICES || table_full(rig)) return PlaceError::TABLE_FULL;
     Device d;
     d.kind = kind;
     if (kind == DeviceKind::CRATE) {
@@ -334,6 +348,9 @@ inline void remove_device(Rig& rig, int index) {
 // The drum machines have steps of their own, and no notes for a sequencer to give.
 inline bool takes_midi(DeviceKind kind) { return !is_drum(kind); }
 
+// What a sequencer's cable goes into: ORBIT plays drum machines, the others play notes.
+inline bool seq_takes(SeqKind seq, DeviceKind kind) { return seq == SeqKind::ORBIT ? is_drum(kind) : takes_midi(kind); }
+
 inline bool device_cabled(const Rig& rig, int device) {
     for (const Seq& s : rig.seq)
         for (const int at : s.part)
@@ -344,12 +361,12 @@ inline bool device_cabled(const Rig& rig, int device) {
 // Plugs the part's cable into `device`; -1 pulls it out.
 inline void cable_part(Rig& rig, SeqKind kind, int part, int device) {
     if (part < 0 || part >= seq_def(kind).parts || device >= rig.count) return;
-    if (device >= 0 && !takes_midi(rig.device[device].kind)) return;
+    if (device >= 0 && !seq_takes(kind, rig.device[device].kind)) return;
     rig.seq[static_cast<int>(kind)].part[part] = device;
 }
 
-// Puts the sequencer on the table, its parts cabled to the synths no sequencer plays. False: it is
-// there already.
+// Puts the sequencer on the table, its parts cabled to the devices it plays that no sequencer does.
+// False: it is there already.
 inline bool place_seq(Rig& rig, SeqKind kind) {
     Seq& s = rig.seq[static_cast<int>(kind)];
     if (s.placed) return false;
@@ -357,7 +374,7 @@ inline bool place_seq(Rig& rig, SeqKind kind) {
     s.placed = true;
     int part = 0;
     for (int k = 0; k < rig.count && part < seq_def(kind).parts; ++k)
-        if (takes_midi(rig.device[k].kind) && !device_cabled(rig, k)) s.part[part++] = k;
+        if (seq_takes(kind, rig.device[k].kind) && !device_cabled(rig, k)) s.part[part++] = k;
     return true;
 }
 
@@ -409,6 +426,9 @@ inline songcore::TableLayout to_layout(const Rig& rig) {
         songcore::TableSeq s;
         s.type = SEQS[k].name;
         s.parts.assign(rig.seq[k].part, rig.seq[k].part + SEQS[k].parts);
+        const int* voice = rig.seq[k].voice;
+        if (static_cast<SeqKind>(k) == SeqKind::ORBIT && !std::equal(voice, voice + ORBIT_LANES, ORBIT_FIRST))
+            s.voices.assign(voice, voice + ORBIT_LANES);
         out.seqs.push_back(s);
     }
     if (rig.mixer == MixerKind::LIVE) out.mixer = MIXER_NAMES[static_cast<int>(MixerKind::LIVE)];
@@ -486,8 +506,10 @@ inline Rig layout_rig(const songcore::Project& p) {
     for (const songcore::TableSeq& t : p.tabletop.seqs) {
         int k = 0;
         while (k < SEQ_KINDS && t.type != SEQS[k].name) ++k;
-        if (k == SEQ_KINDS || rig.seq[k].placed) continue;
+        if (k == SEQ_KINDS || rig.seq[k].placed || table_full(rig)) continue;
         rig.seq[k].placed = true;
+        for (size_t lane = 0; lane < t.voices.size() && lane < ORBIT_LANES; ++lane)
+            if (t.voices[lane] >= 0 && t.voices[lane] < synth::drums::VOICES) rig.seq[k].voice[lane] = t.voices[lane];
         for (size_t part = 0; part < t.parts.size(); ++part) {
             const int saved = t.parts[part];
             if (saved >= 0 && saved < static_cast<int>(builtAs.size()))

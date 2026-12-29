@@ -1125,6 +1125,8 @@ class InputDispatcher {
     void          tabletop_mini_knob(int by, bool reset);
     void          tabletop_mini_key();                   // A on MINIKEY's keys
     void          tabletop_arp_write(bool confirmed);
+    void          tabletop_orbit_gesture(Gesture g);
+    void          tabletop_orbit_write(int lane, pt::tabletop::Ring ring, bool confirmed);
 
     // ── BOOM's panel (ui/dispatch/screens/drums.cpp) ─────────────────────────────────────────────
     void          open_drum_panel();   // INSTRUMENT's PANEL button

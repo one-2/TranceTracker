@@ -145,6 +145,12 @@ const struct { const char* name; void (*open)(ui::AppState&); } POPUPS[] = {
          s.tabletop.screen = pt::tabletop::Screen::BOX;
          s.tabletop.rack   = songcore::BUS_DEL;
      }},
+    {"tabletop-orbit", [](ui::AppState& s) {
+         s.currentScreen = ui::ScreenType::PROJECT;
+         sequencer_table(s, pt::tabletop::SeqKind::ORBIT);
+         s.tabletop.rig.device[0].kind = pt::tabletop::DeviceKind::DRUM;
+         s.tabletop.seqView[s.tabletop.seq].row = pt::tabletop::SeqRow::KNOBS;
+     }},
     {"tabletop-cables", [](ui::AppState& s) {
          s.currentScreen   = ui::ScreenType::PROJECT;
          s.tabletop.open   = true;

@@ -272,6 +272,36 @@ void test_record_step() {
     CHECK(a.music() == first && !a.s.tabletop.rec.armed);
     a.chord(Button::L_SHIFT, Button::B);
     CHECK(a.music() == before);
+
+    // A longer length after the take: undo leaves no empty chain behind. With a note under the second
+    // bar, the first stays in front of it.
+    for (const bool note : {false, true}) {
+        a.chord(Button::B, Button::DPAD_UP);   // an empty pattern
+        const std::string empty   = a.music();
+        const int         pattern = a.view().pattern;
+        a.view().row  = tt::Row::STEPS;
+        a.view().step = 0;
+        a.chord(Button::R_SHIFT, Button::START);
+        pad_tap(a, PAD_BD);
+        a.chord(Button::R_SHIFT, Button::START);
+        a.view().row  = tt::Row::PATTERN;
+        a.view().slot = tt::SLOT_LENGTH;
+        a.chord(Button::A, Button::DPAD_UP);
+        if (note) {
+            a.chord(Button::B, Button::DPAD_RIGHT);
+            a.hit(PAD_BD, 0);
+        }
+        a.chord(Button::L_SHIFT, Button::B);
+        const tt::Device& d     = a.s.tabletop.rig.device[0];
+        const int         track = tt::drum_track(d, synth::drums::BD);
+        const int         chain = songcore::chain_at(a.p(), track, pattern);
+        if (!note) {
+            CHECK(chain < 0 && a.music() == empty);
+        } else {
+            CHECK(chain >= 0 && a.p().chains[static_cast<size_t>(chain)].phraseRefs[0] >= 0 &&
+                  a.p().chains[static_cast<size_t>(chain)].phraseRefs[1] >= 0);
+        }
+    }
     std::printf("ok: step record writes the pads, stops after one loop, and undo restores the song\n");
 }
 
@@ -867,6 +897,158 @@ bool mash(App& a, unsigned seed, int presses, std::vector<tt::Device>& seen, boo
     return sequencers || tt::seq_count(a.s.tabletop.rig) > 0;
 }
 
+// ORBIT: rings onto the drum machines' steps, and read back from them.
+void test_orbit() {
+    App a;
+    a.open_table();
+    CHECK(a.place_seq(tt::SeqKind::ORBIT));
+    tt::Rig&  rig  = a.s.tabletop.rig;
+    tt::Seq&  seq  = rig.seq[static_cast<int>(tt::SeqKind::ORBIT)];
+    CHECK(seq.part[0] == 0 && rig.device[0].kind == tt::DeviceKind::DRUM);   // the drum machine, no synth
+    a.open_seq(tt::SeqKind::ORBIT);
+    CHECK(a.seq_view().row == tt::SeqRow::KNOBS && a.seq_view().key == 0);
+    CHECK(help_topic(a.s) == HelpTopic::TT_ORBIT_VOICE);
+
+    const auto hits = [&](int pad, int length = tt::BLOCK) {
+        const tt::Device& d = rig.device[seq.part[0]];
+        std::string out;
+        for (int i = 0; i < length; ++i) {
+            const bool crate = d.kind == tt::DeviceKind::CRATE;
+            out += tt::orbit_hit(a.p(), d, crate ? pad : tt::PAD_VOICE[pad], 0, i) ? 'x' : '.';
+        }
+        return out;
+    };
+    const auto turn = [&](int lane, tt::OrbitColumn column, Button way, int times = 1) {
+        a.seq_view().row  = tt::SeqRow::KNOBS;
+        a.seq_view().key  = lane;
+        a.seq_view().knob = static_cast<int>(column);
+        for (int i = 0; i < times; ++i) a.chord(Button::A, way);
+    };
+
+    const Project before = a.p();
+    turn(0, tt::OrbitColumn::PULSES, Button::DPAD_UP);
+    CHECK(hits(0) == "x...x...x...x..." && !a.s.confirm.is_open());
+    turn(1, tt::OrbitColumn::PULSES, Button::DPAD_UP);
+    turn(1, tt::OrbitColumn::ROTATE, Button::DPAD_RIGHT, 2);
+    CHECK(hits(4) == "..x...x...x...x.");
+    turn(2, tt::OrbitColumn::STEPS, Button::DPAD_DOWN, 2);
+    turn(2, tt::OrbitColumn::PULSES, Button::DPAD_RIGHT);
+    turn(2, tt::OrbitColumn::ROTATE, Button::DPAD_UP);
+    CHECK(hits(2) == "....x.......x...");
+    CHECK(hits(0) == "x...x...x...x..." && hits(4) == "..x...x...x...x.");
+    CHECK(only_shown_changed(before, a.p(), rig, {rig.device[0]}));
+
+    // It plays.
+    a.tap(Button::START);
+    CHECK(a.run(400) > 0.01f);
+    a.tap(Button::START);
+
+    // The rings come back from the song: the same table opened again knows nothing of the turns.
+    {
+        App b(&a.p());
+        b.open_table();
+        b.open_seq(tt::SeqKind::ORBIT);
+        const tt::Device& d = b.s.tabletop.rig.device[0];
+        tt::Ring ring;
+        CHECK(tt::ring_of(tt::lane_steps(b.p(), d, tt::PAD_VOICE[0], 0, tt::BLOCK), tt::Ring{}, ring) &&
+              ring == (tt::Ring{16, 4, 0}));
+        CHECK(tt::ring_of(tt::lane_steps(b.p(), d, tt::PAD_VOICE[4], 0, tt::BLOCK), tt::Ring{}, ring) &&
+              ring == (tt::Ring{16, 4, 2}));
+    }
+
+    // A hit put by hand is in no ring: the turn asks first.
+    const int kick_track = tt::drum_track(rig.device[0], tt::PAD_VOICE[0]);
+    CHECK(tt::make_step(a.p(), kick_track, 0, 1) != nullptr);
+    songcore::drum_step_set(*tt::make_step(a.p(), kick_track, 0, 1), rig.device[0].instrument, 1 << tt::PAD_VOICE[0]);
+    const std::string hand = a.music();
+    turn(0, tt::OrbitColumn::PULSES, Button::DPAD_RIGHT);
+    CHECK(a.s.confirm.is_open() && a.music() == hand);
+    a.tap(Button::B);
+    CHECK(!a.s.confirm.is_open() && a.music() == hand);
+    turn(0, tt::OrbitColumn::PULSES, Button::DPAD_RIGHT);
+    a.tap(Button::A);
+    CHECK(!a.s.confirm.is_open() && hits(0).substr(0, 4) == "x..x");
+
+    // Another sound's step is left as it is.
+    turn(0, tt::OrbitColumn::VOICE, Button::DPAD_LEFT, 0);
+    const int hat_track = tt::drum_track(rig.device[0], tt::PAD_VOICE[4]);
+    songcore::PhraseStep* other = tt::make_step(a.p(), hat_track, 0, 3);
+    other->note       = songcore::Note{0, 4};
+    other->instrument = 40;
+    a.s.statusMessage.clear();
+    turn(1, tt::OrbitColumn::PULSES, Button::DPAD_UP, 3);   // every step
+    CHECK(hits(4) == "xxx.xxxxxxxxxxxx" && a.s.statusMessage == "SOME STEPS ARE TAKEN");
+    other = tt::make_step(a.p(), hat_track, 0, 3);
+    CHECK(other->instrument == 40);
+    other->note       = songcore::Note::EMPTY();
+    other->instrument = 0;
+
+    // A+B takes a lane's hits off; the drum of another lane is skipped.
+    a.seq_view().key  = 1;
+    a.seq_view().knob = 0;
+    a.tap(Button::DPAD_LEFT);
+    a.tap(Button::DPAD_RIGHT);
+    turn(1, tt::OrbitColumn::PULSES, Button::DPAD_DOWN, 4);
+    CHECK(hits(4) == std::string(tt::BLOCK, '.'));
+    turn(2, tt::OrbitColumn::VOICE, Button::DPAD_LEFT);
+    CHECK(seq.voice[2] == 1);
+    turn(2, tt::OrbitColumn::VOICE, Button::DPAD_LEFT);
+    CHECK(seq.voice[2] == tt::PADS - 1);   // 0 is the first lane's
+    CHECK(a.p().tabletop.seqs.size() == 1 && a.p().tabletop.seqs[0].voices == std::vector<int>({0, 4, tt::PADS - 1}));
+
+    // A longer pattern: the ring goes round again.
+    a.seq_view().row = tt::SeqRow::PATTERN;
+    a.view().slot    = tt::SLOT_LENGTH;
+    a.chord(Button::A, Button::DPAD_UP);
+    CHECK(tt::pattern_length(a.p(), rig.device[0], 0) == 32);
+    turn(1, tt::OrbitColumn::PULSES, Button::DPAD_UP);
+    CHECK(hits(4, 32) == "..x...x...x...x...x...x...x...x.");   // ROTATE as it was
+
+    // The MIDI cables: ORBIT's goes to a drum machine only, and CRATE is one.
+    while (a.s.tabletop.screen != tt::Screen::TABLE) a.tap(Button::B);
+    CHECK(a.place(tt::DeviceKind::CRATE));
+    while (a.s.tabletop.screen != tt::Screen::TABLE) a.tap(Button::B);
+    a.chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+    a.tap(Button::DPAD_RIGHT);
+    CHECK(a.s.tabletop.cablePage == 1 && help_topic(a.s) == HelpTopic::SCREEN_TT_MIDI);
+    a.a();
+    CHECK(a.s.tabletop.midiHeld == 0);
+    int       targets[tt::MAX_DEVICES];
+    const int m = tt::midi_targets(rig, targets);
+    for (int i = 0; i < 2 * m; ++i) {
+        a.tap(Button::DPAD_DOWN);
+        CHECK(tt::is_drum(rig.device[targets[a.s.tabletop.target]].kind));
+    }
+    if (rig.device[targets[a.s.tabletop.target]].kind != tt::DeviceKind::CRATE) a.tap(Button::DPAD_DOWN);
+    a.a();
+    CHECK(rig.device[seq.part[0]].kind == tt::DeviceKind::CRATE);
+
+    // CRATE's track plays one pad at a time: a ring puts nothing on another pad's step.
+    a.open_seq(tt::SeqKind::ORBIT);
+    seq.voice[0] = 0;
+    seq.voice[1] = 4;
+    seq.voice[2] = 2;   // CLAP, on KICK's track
+    turn(0, tt::OrbitColumn::PULSES, Button::DPAD_UP);
+    CHECK(hits(0) == "x...x...x...x...");
+    turn(2, tt::OrbitColumn::PULSES, Button::DPAD_UP, 4);
+    CHECK(hits(2) == ".xxx.xxx.xxx.xxx" && hits(0) == "x...x...x...x...");
+    CHECK(a.p().instruments[static_cast<size_t>(rig.device[seq.part[0]].pads[2])].instrumentType ==
+          InstrumentType::SAMPLER);
+
+    // A table with every place taken takes no more.
+    App full;
+    full.open_table();
+    CHECK(full.place_seq(tt::SeqKind::MINIKEY) && full.place_seq(tt::SeqKind::QUADKEY) &&
+          full.place_seq(tt::SeqKind::ORBIT));
+    for (const tt::DeviceKind kind : {tt::DeviceKind::DRUM, tt::DeviceKind::DRUM, tt::DeviceKind::DRUM,
+                                      tt::DeviceKind::DRUM, tt::DeviceKind::DRUM, tt::DeviceKind::DRUM}) {
+        while (full.s.tabletop.screen != tt::Screen::TABLE) full.tap(Button::B);
+        full.place(kind);
+        CHECK(tt::table_count(full.s.tabletop.rig) <= tt::TABLE_PLACES);
+    }
+    std::printf("ok: ORBIT: rings on BOOM and CRATE, read back from the song, hand-made hits asked about\n");
+}
+
 // The sequencers' writes seen in random runs, so that the check of them is not empty.
 struct Written {
     int lat = 0, cha = 0, kil = 0, off = 0, arps = 0;
@@ -886,15 +1068,17 @@ void mash_seq(App& a, unsigned seed, int presses, std::vector<tt::Device>& seen,
             continue;
         }
         if (a.s.tabletop.screen != tt::Screen::SEQ || any(200) == 0)
-            a.open_seq(any(2) ? tt::SeqKind::QUADKEY : tt::SeqKind::MINIKEY);
+            a.open_seq(static_cast<tt::SeqKind>(any(tt::SEQ_KINDS)));
+        const bool orbit = a.s.tabletop.seq == static_cast<int>(tt::SeqKind::ORBIT);
         const bool mini = a.s.tabletop.seq == static_cast<int>(tt::SeqKind::MINIKEY);
         if (any(3) == 0) {
             tt::SeqView& sv = a.seq_view();
             sv.row          = static_cast<tt::SeqRow>(any(5));
             while (!tt::seq_has_row(static_cast<tt::SeqKind>(a.s.tabletop.seq), sv.row))
                 sv.row = static_cast<tt::SeqRow>(any(5));
-            sv.knob = any(mini ? (a.s.tabletop.arp ? tt::MINI_KNOBS : tt::MINI_SEQ_KNOBS) : tt::STEP_KNOBS);
-            sv.key  = any(a.s.tabletop.arp ? tt::PIANO_KEYS + 1 : tt::PIANO_KEYS);
+            sv.knob = any(orbit ? tt::ORBIT_COLUMNS
+                          : mini ? (a.s.tabletop.arp ? tt::MINI_KNOBS : tt::MINI_SEQ_KNOBS) : tt::STEP_KNOBS);
+            sv.key  = any(orbit ? tt::ORBIT_LANES : a.s.tabletop.arp ? tt::PIANO_KEYS + 1 : tt::PIANO_KEYS);
             a.view().slot = any(tt::SLOTS);
             if (any(2)) a.view().step = any(tt::BLOCK);
         }
@@ -990,6 +1174,7 @@ void test_only_shown(const std::vector<std::string>& songs) {
             if (seed > 6) {
                 a.place_seq(tt::SeqKind::MINIKEY);
                 a.place_seq(tt::SeqKind::QUADKEY);
+                a.place_seq(tt::SeqKind::ORBIT);
             }
             if (seed > 9) {
                 a.s.tabletop.arp         = true;
@@ -1098,12 +1283,16 @@ void test_only_shown(const std::vector<std::string>& songs) {
             remember(a.s.tabletop.rig, seen);
             a.place_seq(tt::SeqKind::MINIKEY);
             a.place_seq(tt::SeqKind::QUADKEY);
+            a.place_seq(tt::SeqKind::ORBIT);   // cabled to the drum machine, where the table has one
             // Every part onto a synth: the ones a new sequencer left out, too. A busy song can have none.
             int       targets[tt::MAX_DEVICES];
-            const int synths = tt::midi_targets(a.s.tabletop.rig, targets);
+            int       synths = tt::midi_targets(a.s.tabletop.rig, targets);
+            synths           = static_cast<int>(std::remove_if(targets, targets + synths, [&](int d) {
+                         return tt::is_drum(a.s.tabletop.rig.device[d].kind);
+                     }) - targets);
             if (synths == 0) break;
             for (int k = 0, n = 0; k < tt::SEQ_KINDS; ++k)
-                for (int part = 0; part < tt::SEQS[k].parts; ++part)
+                for (int part = 0; k != static_cast<int>(tt::SeqKind::ORBIT) && part < tt::SEQS[k].parts; ++part)
                     tt::cable_part(a.s.tabletop.rig, static_cast<tt::SeqKind>(k), part, targets[n++ % synths]);
             mash_seq(a, seed, 4000, seen, written);
             CHECK(only_shown_changed(before, a.p(), a.s.tabletop.rig, seen, /*sequencers=*/true));
@@ -2573,6 +2762,35 @@ void record_shots() {
     shot(a, "52-rec-help");
 }
 
+void orbit_shots() {
+    install_kit();
+    App a;
+    a.open_table();
+    a.place_seq(tt::SeqKind::ORBIT);
+    a.a();
+    shot(a, "70-shelf-orbit");
+    while (a.s.tabletop.screen != tt::Screen::TABLE) a.tap(Button::B);
+    shot(a, "71-table-orbit");
+    a.open_seq(tt::SeqKind::ORBIT);
+    shot(a, "72-orbit-empty");
+    a.chord(Button::A, Button::DPAD_RIGHT);   // no change of drum: KICK's ring
+    a.chord(Button::A, Button::DPAD_LEFT);
+    a.tap(Button::DPAD_RIGHT);
+    a.chord(Button::A, Button::DPAD_UP);
+    a.tap(Button::DPAD_DOWN);
+    a.chord(Button::A, Button::DPAD_UP);
+    a.tap(Button::DPAD_RIGHT);
+    a.chord(Button::A, Button::DPAD_RIGHT);
+    a.chord(Button::A, Button::DPAD_RIGHT);
+    a.tap(Button::DPAD_LEFT);
+    a.tap(Button::DPAD_DOWN);
+    for (int i = 0; i < 3; ++i) a.chord(Button::A, Button::DPAD_RIGHT);
+    a.tap(Button::START);
+    a.run(150);
+    shot(a, "73-orbit-playing");
+    a.tap(Button::START);
+}
+
 void box_shots() {
     App a;
     a.open();
@@ -2755,6 +2973,7 @@ int main(int argc, char** argv) {
     test_record_midi();
     test_record_song();
     test_boxes();
+    test_orbit();
     test_sequencers();
     test_minikey();
     test_sequencer_sound();
@@ -2771,6 +2990,7 @@ int main(int argc, char** argv) {
         crate_shots();
         record_shots();
         box_shots();
+        orbit_shots();
     }
     std::filesystem::remove_all(g_dir);
     return 0;
