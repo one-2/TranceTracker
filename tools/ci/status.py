@@ -31,6 +31,7 @@ PLATFORMS = [
 CHECKS = [
     ("android-emulator-start", "Android x86_64"),
     ("android-emulator-audio", "Android x86_64"),
+    ("android-emulator-demo", "Android x86_64"),
     ("linux-x64-maxload", "Linux desktop x86-64"),
     ("portmaster-qemu-128mb", "Linux handheld PortMaster aarch64"),
     ("miyoo-qemu-128mb", "Miyoo Mini / Mini+ (armhf)"),

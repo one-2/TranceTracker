@@ -205,6 +205,7 @@ jobs:
           WHY="download=${{ steps.download.outcome }} generator=${{ steps.generator.outcome }} emulator=${{ steps.emulator.outcome }}"
           python3 tools/ci/check.py out-checks android-emulator-start "not run" "$WHY"
           python3 tools/ci/check.py out-checks android-emulator-audio "not run" "$WHY"
+          python3 tools/ci/check.py out-checks android-emulator-demo "not run" "$WHY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

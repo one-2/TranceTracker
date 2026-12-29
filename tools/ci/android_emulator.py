@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Install the APK on a running emulator, start it, play the maximum-load project, record the result.
+The first start must also open the bundled demo song (debug builds).
 
   android_emulator.py <app.apk> <pt-maxload (host build)> <out-checks dir> <artifact dir>
 
@@ -79,6 +80,10 @@ def main():
             record(checks, "android-emulator-audio", "not run", "the app did not stay up")
             return
         record(checks, "android-emulator-start", "pass", "installed, started, same process after 40 s")
+        opened = "demo:    opened from the APK" in log and "project: demo.ptp (in the APK)" in log
+        record(checks, "android-emulator-demo", "pass" if opened else "fail",
+               ("first start opened the bundled demo" if opened else "first start did not open the bundled demo")
+               + "; no folder is granted here, so the install as Projects/DEMO.ptp is not tested")
 
         stage = "load the project"
         adb("shell", "am", "force-stop", PKG)
