@@ -458,6 +458,7 @@ HelpTopic theme_cell_topic(int row, int channel) {
 HelpTopic tabletop_topic(const pt::tabletop::State& t) {
     namespace tt = pt::tabletop;
     if (t.screen == tt::Screen::SHELF) return HelpTopic::SCREEN_TT_SHELF;
+    if (t.screen == tt::Screen::CABLES) return t.held < 0 ? HelpTopic::SCREEN_TT_CABLES : HelpTopic::TT_CABLE_HELD;
     if (t.screen == tt::Screen::TABLE || (t.screen == tt::Screen::DEVICE && !t.panel())) {
         switch (tt::table_item(t.rig, t.cell)) {
             case tt::Item::DEVICE: return HelpTopic::TT_TABLE_DEVICE;
@@ -485,6 +486,7 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t) {
 HelpTopic tabletop_screen(const pt::tabletop::State& t) {
     namespace tt = pt::tabletop;
     if (t.screen == tt::Screen::SHELF) return HelpTopic::SCREEN_TT_SHELF;
+    if (t.screen == tt::Screen::CABLES) return HelpTopic::SCREEN_TT_CABLES;
     if (t.desk()) return HelpTopic::SCREEN_TT_DESK;
     if (!t.panel()) return HelpTopic::SCREEN_TT_TABLE;
     return t.rig.device[t.device].kind == tt::DeviceKind::DRUM ? HelpTopic::SCREEN_TT_DRUM

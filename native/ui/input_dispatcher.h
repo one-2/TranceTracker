@@ -1067,6 +1067,8 @@ class InputDispatcher {
     bool          tabletop_common(Gesture g);        // START, SELECT, the mutes
     void          tabletop_table_gesture(Gesture g);
     void          tabletop_shelf_gesture(Gesture g);
+    void          tabletop_cable_gesture(Gesture g);
+    void          tabletop_save_layout();            // the table into the song, when it differs
     void          tabletop_panel_gesture(Gesture g);
     void          tabletop_desk_turn(int by, bool reset);   // the knob or fader under the cursor
     void          tabletop_desk_gesture(Gesture g);

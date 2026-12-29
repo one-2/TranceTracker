@@ -6,8 +6,9 @@
 
 namespace pt::tabletop {
 
-// What fills the screen: the table, the shelf of devices to add, one device's panel, or the mixer.
-enum class Screen { TABLE, SHELF, DEVICE, DESK };
+// What fills the screen: the table, the shelf of devices to add, one device's panel, the mixer, or the
+// cables.
+enum class Screen { TABLE, SHELF, DEVICE, DESK, CABLES };
 
 // The rows of a device panel, top to bottom.
 enum class Row { PATTERN, PADS, KNOBS, STEPS, ACCENT, SLIDE };
@@ -98,7 +99,9 @@ struct State {
     int        device = 0;         // the panel on screen, and the one START plays the pattern of
     DeviceView view[MAX_DEVICES];
     Stash      stash;              // phrases a shorter length took off
-    int        strip = 0;          // the desk's cursor: a track, or STRIP_MIX
+    int        strip = 0;          // the desk's cursor: an input, or STRIP_MIX
+    int        jack  = 0;          // the cables' cursor: a mixer input
+    int        held  = -1;         // the input whose cable is in the hand, or -1
     DeskRow    deskRow  = DeskRow::FADER;
     Screen     deskFrom = Screen::TABLE;   // where B on the desk goes back to
     bool       liveBefore = false;         // SONG's LIVE mode as the popup found it
@@ -110,6 +113,8 @@ struct State {
     bool    desk() const { return screen == Screen::DESK; }
     // A panel with a device behind it.
     bool    panel() const { return screen == Screen::DEVICE && device < rig.count; }
+    // The track of the desk's strip under the cursor, or -1 on MIX.
+    int     strip_track() const { return strip < STRIPS ? rig.input[strip] : -1; }
 };
 
 // A view as a device of `kind` first shows it.

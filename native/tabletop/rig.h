@@ -24,11 +24,27 @@ struct Device {
     int        trackCount = 0;    // 0: the song had no free track
 };
 
-// The devices in the order they stand on the table.
+static_assert(MAX_DEVICES == songcore::TABLE_DEVICES, "the file holds a whole table");
+inline constexpr int INPUTS = 8;   // the mixer's
+
+// The devices in the order they stand on the table, and the mixer's cables.
 struct Rig {
     Device device[MAX_DEVICES];
     int    count = 0;
+    int    input[INPUTS] = {0, 1, 2, 3, 4, 5, 6, 7};   // the track on each input, every track once
 };
+
+// Plugs the cable of input `from` into input `to`; the one that was there goes to `from`.
+inline void move_cable(Rig& rig, int from, int to) {
+    if (from >= 0 && from < INPUTS && to >= 0 && to < INPUTS) std::swap(rig.input[from], rig.input[to]);
+}
+
+// The input the track is cabled to.
+inline int input_of(const Rig& rig, int track) {
+    for (int i = 0; i < INPUTS; ++i)
+        if (rig.input[i] == track) return i;
+    return -1;
+}
 
 // What each kind plays, how many tracks it takes, which it takes first and the note a first step takes.
 struct KindDef {
@@ -244,5 +260,70 @@ inline Rig read_rig(const songcore::Project& p) {
         if (rig.device[k].trackCount == 0 && rig.device[k].instrument < 0) remove_device(rig, k);
     return rig;
 }
+
+// ─── The saved layout ────────────────────────────────────────────────────────────────────────────
+
+inline songcore::TableLayout to_layout(const Rig& rig) {
+    songcore::TableLayout out;
+    out.present = true;
+    for (int k = 0; k < rig.count; ++k) {
+        const Device& d = rig.device[k];
+        songcore::TableDevice t;
+        t.type       = songcore::instrument_type_name(kind_def(d.kind).type);
+        t.instrument = d.instrument;
+        t.tracks.assign(d.tracks, d.tracks + d.trackCount);
+        out.devices.push_back(t);
+    }
+    bool own = true;   // every track on its own input
+    for (int i = 0; i < INPUTS; ++i) own = own && rig.input[i] == i;
+    if (!own) out.inputs.assign(rig.input, rig.input + INPUTS);
+    return out;
+}
+
+// The saved table, made to fit the song as it is now: the tracker's screens may have changed it.
+inline Rig layout_rig(const songcore::Project& p) {
+    Rig rig;
+    const int tracks = static_cast<int>(p.tracks.size());
+    for (const songcore::TableDevice& t : p.tabletop.devices) {
+        int k = 0;
+        while (k < KIND_COUNT && t.type != songcore::instrument_type_name(KINDS[k].type)) ++k;
+        if (k == KIND_COUNT || rig.count >= MAX_DEVICES) continue;
+        Device d;
+        d.kind = static_cast<DeviceKind>(k);
+        const unsigned owned = owned_tracks(rig);
+        unsigned       mine  = 0;
+        for (const int track : t.tracks)
+            if (track >= 0 && track < tracks && track < INPUTS && !((owned | mine) >> track & 1) &&
+                d.trackCount < KINDS[k].tracks) {
+                take_track(d, track);
+                mine |= 1u << track;
+            }
+        const bool kept = t.instrument >= 0 && t.instrument < static_cast<int>(p.instruments.size()) &&
+                          p.instruments[static_cast<size_t>(t.instrument)].instrumentType == KINDS[k].type &&
+                          !device_has_instrument(rig, t.instrument);
+        if (kept) {
+            d.instrument = t.instrument;
+        } else {
+            // Gone or changed, or none yet: one of its type that plays on its tracks.
+            for (int i = 0; d.instrument < 0 && i < static_cast<int>(p.instruments.size()); ++i)
+                if (p.instruments[static_cast<size_t>(i)].instrumentType == KINDS[k].type &&
+                    !device_has_instrument(rig, i) && (tracks_playing(p, i) & mine))
+                    d.instrument = i;
+        }
+        rig.device[rig.count++] = d;
+    }
+    // The cables, when each track is on one input.
+    if (static_cast<int>(p.tabletop.inputs.size()) == INPUTS) {
+        unsigned seen = 0;
+        for (const int track : p.tabletop.inputs)
+            if (track >= 0 && track < INPUTS) seen |= 1u << track;
+        if (seen == (1u << INPUTS) - 1)
+            for (int i = 0; i < INPUTS; ++i) rig.input[i] = p.tabletop.inputs[static_cast<size_t>(i)];
+    }
+    return rig;
+}
+
+// The table of the song: as saved, else read from its patterns.
+inline Rig song_rig(const songcore::Project& p) { return p.tabletop.present ? layout_rig(p) : read_rig(p); }
 
 }  // namespace pt::tabletop

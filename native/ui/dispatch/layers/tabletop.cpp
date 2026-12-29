@@ -16,7 +16,8 @@ void InputDispatcher::open_tabletop() {
     tt::State& t = s_.tabletop;
     t.open       = true;
     t.screen     = tt::Screen::TABLE;
-    t.rig        = tt::read_rig(host_.project());
+    t.rig        = tt::song_rig(host_.project());
+    t.held       = -1;
     t.liveBefore = host_.live_mode();
     t.stash      = tt::Stash{};
     // A view stays where it was while the same kind of device stands there.
@@ -52,7 +53,7 @@ void InputDispatcher::close_tabletop() {
 // the drum under the cursor plays on. -1: none.
 int InputDispatcher::tabletop_track() const {
     const tt::State& t = s_.tabletop;
-    if (t.desk()) return t.strip < tt::STRIPS ? t.strip : -1;
+    if (t.desk()) return t.strip_track();
     if (t.screen == tt::Screen::TABLE) {
         if (tt::table_item(t.rig, t.cell) != tt::Item::DEVICE) return -1;
         return t.rig.device[t.cell].trackCount > 0 ? t.rig.device[t.cell].tracks[0] : -1;
@@ -81,6 +82,14 @@ void InputDispatcher::tabletop_device(int by) {
     tabletop_clamp_page(s_.tabletop.device);
 }
 
+// The table into the song.
+void InputDispatcher::tabletop_save_layout() {
+    const songcore::TableLayout layout = tt::to_layout(s_.tabletop.rig);
+    if (host_.project().tabletop == layout) return;
+    host_.edit_project().tabletop = layout;
+    mark_modified();
+}
+
 // Puts the shelf's device on the table.
 void InputDispatcher::tabletop_place(tt::DeviceKind kind) {
     tt::State& t = s_.tabletop;
@@ -105,6 +114,7 @@ void InputDispatcher::tabletop_place(tt::DeviceKind kind) {
     t.device   = at;
     tabletop_clamp_page(at);
     tabletop_to_table();
+    tabletop_save_layout();
 }
 
 // Takes the device under the table's cursor off it. Its steps stay in the song.
@@ -116,6 +126,7 @@ void InputDispatcher::tabletop_remove() {
     t.view[t.rig.count - 1].pattern = t.cursor().pattern;
     tt::remove_device(t.rig, t.cell);
     t.device = std::clamp(t.cell, 0, std::max(t.rig.count - 1, 0));
+    tabletop_save_layout();
     set_status(s_, "OFF THE TABLE. STEPS STAY", true);
 }
 
@@ -133,6 +144,7 @@ int InputDispatcher::tabletop_instrument() {
     host_.edit_project().instruments[static_cast<size_t>(slot)].name = kind.name;
     host_.push_instrument(slot);
     d.instrument = slot;
+    if (host_.project().tabletop.present) tabletop_save_layout();
     mark_modified();
     return slot;
 }
@@ -388,9 +400,9 @@ void InputDispatcher::tabletop_desk_turn(int by, bool reset) {
     int  def   = 0xFF;
     int  instrument = -1;
     if (row == tt::DeskRow::FADER) {
-        value = t.strip == tt::STRIP_MIX ? &p.masterVolume : &p.tracks[static_cast<size_t>(t.strip)].volume;
+        value = t.strip == tt::STRIP_MIX ? &p.masterVolume : &p.tracks[static_cast<size_t>(t.strip_track())].volume;
     } else {
-        instrument = tt::strip_instrument(p, t.rig, t.strip);
+        instrument = tt::strip_instrument(p, t.rig, t.strip_track());
         if (instrument < 0) {
             set_status(s_, "NO SOUND HERE", false);
             return;
@@ -597,6 +609,10 @@ void InputDispatcher::tabletop_table_gesture(Gesture g) {
             }
             break;
         case Gesture::A_B:    tabletop_remove(); break;
+        case Gesture::R_RIGHT:
+            t.screen = tt::Screen::CABLES;
+            t.held   = -1;
+            break;
         case Gesture::R_DOWN: tabletop_open_desk(); break;
         case Gesture::B:      close_tabletop(); break;
         default:              tabletop_common(g); break;
@@ -624,11 +640,54 @@ void InputDispatcher::tabletop_shelf_gesture(Gesture g) {
     }
 }
 
+// The cables from the tracks into the mixer. A takes one up and plugs it in elsewhere.
+void InputDispatcher::tabletop_cable_gesture(Gesture g) {
+    tt::State& t = s_.tabletop;
+    switch (g) {
+        case Gesture::DPAD_UP:   t.jack = step_wrapping(t.jack, -1, tt::INPUTS); break;
+        case Gesture::DPAD_DOWN: t.jack = step_wrapping(t.jack, +1, tt::INPUTS); break;
+        case Gesture::A:
+        case Gesture::A_A:
+            if (t.held < 0) {
+                t.held = t.jack;
+            } else {
+                tt::move_cable(t.rig, t.held, t.jack);
+                t.held = -1;
+                tabletop_save_layout();
+            }
+            break;
+        // The cable here, or the one in the hand, back to its own input.
+        case Gesture::A_B: {
+            const int at = t.held >= 0 ? t.held : t.jack;
+            tt::move_cable(t.rig, at, t.rig.input[at]);
+            t.held = -1;
+            tabletop_save_layout();
+            break;
+        }
+        case Gesture::B:
+            if (t.held >= 0) t.held = -1;
+            else tabletop_to_table();
+            break;
+        case Gesture::R_LEFT:
+            t.held = -1;
+            tabletop_to_table();
+            break;
+        case Gesture::R_DOWN:
+            t.held = -1;
+            tabletop_open_desk();
+            break;
+        case Gesture::START:  tabletop_start(); break;
+        case Gesture::SELECT: s_.helpFull = true; break;
+        default:              break;
+    }
+}
+
 GestureResult InputDispatcher::tabletop_layer(Gesture g) {
     switch (s_.tabletop.screen) {
         case tt::Screen::TABLE: tabletop_table_gesture(g); break;
         case tt::Screen::SHELF: tabletop_shelf_gesture(g); break;
         case tt::Screen::DESK:  tabletop_desk_gesture(g); break;
+        case tt::Screen::CABLES: tabletop_cable_gesture(g); break;
         case tt::Screen::DEVICE:
             if (s_.tabletop.panel()) tabletop_panel_gesture(g);
             else s_.tabletop.screen = tt::Screen::TABLE;

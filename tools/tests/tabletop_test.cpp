@@ -55,6 +55,12 @@ struct App {
 
     Project&    p() { return r.host.edit_project(); }
     std::string blob() { return songcore::serialize_project(p()); }
+    // The song without the table.
+    std::string music() {
+        Project copy  = p();
+        copy.tabletop = {};
+        return songcore::serialize_project(copy);
+    }
     tt::DeviceView& view() { return s.tabletop.cursor(); }
     tt::Device&     drum() { return s.tabletop.rig.device[0]; }
 
@@ -153,6 +159,7 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
 
     // Mutes are on the panel, and R+A moves all of them.
     for (size_t t = 0; t < after.tracks.size(); ++t) expected.tracks[t].mute = after.tracks[t].mute;
+    expected.tabletop = after.tabletop;   // the table and its cables
     expected.dryMute = after.dryMute;
     expected.reverbMute = after.reverbMute;
     expected.delayMute = after.delayMute;
@@ -874,7 +881,7 @@ void test_table() {
     CHECK(a.s.tabletop.rig.count == 3);
     CHECK(a.place(tt::DeviceKind::POLY));
     CHECK(a.s.tabletop.rig.count == 4 && a.s.tabletop.cell == 3 && a.s.tabletop.rig.device[3].tracks[0] == 5);
-    CHECK(a.blob() == empty);   // a device on the table is not yet in the song
+    CHECK(a.music() == empty && a.p().tabletop.present);   // on the table, not yet in the music
     // A note on it makes its instrument.
     a.a();
     CHECK(a.s.tabletop.panel());
@@ -885,17 +892,17 @@ void test_table() {
     CHECK(a.p().instruments[static_cast<size_t>(poly)].name == "POLY");
     // Taken off, its step stays; added again, it gets its track and its sound back.
     a.tap(Button::B);
-    const std::string with = a.blob();
+    const std::string with = a.music();
     a.chord(Button::A, Button::B);
-    CHECK(a.s.tabletop.rig.count == 3 && a.blob() == with);
+    CHECK(a.s.tabletop.rig.count == 3 && a.music() == with);
     CHECK(a.place(tt::DeviceKind::POLY));
     CHECK(a.s.tabletop.rig.device[3].instrument == poly && a.s.tabletop.rig.device[3].tracks[0] == 5);
-    CHECK(a.blob() == with);
+    CHECK(a.music() == with);
     // Two tracks are left: no drum machine, two more synths, then none.
     CHECK(!a.place(tt::DeviceKind::DRUM) && a.s.statusMessage == "NEEDS 3 FREE TRACKS");
     CHECK(a.place(tt::DeviceKind::ACID) && a.place(tt::DeviceKind::FM));
     CHECK(!a.place(tt::DeviceKind::MACRO) && a.s.statusMessage == "NO FREE TRACK");
-    CHECK(a.s.tabletop.rig.count == 6 && a.blob() == with);
+    CHECK(a.s.tabletop.rig.count == 6 && a.music() == with);
     // Two of one kind keep apart: the second ACID takes a slot of its own.
     int acids[2], n = 0;
     for (int k = 0; k < a.s.tabletop.rig.count; ++k)
@@ -1000,6 +1007,86 @@ void test_every_kind() {
     m.chord(Button::A, Button::B);
     CHECK(m.p().instruments[7].midiCC[0].value == -1);
     std::printf("ok: a filter off and a CC not picked write nothing\n");
+}
+
+// The cables, and the table kept in the song.
+void test_layout() {
+    App a;
+    a.open_table();
+    CHECK(a.blob().find("\"tabletop\"") == std::string::npos);
+    CHECK(a.place(tt::DeviceKind::FM));
+    CHECK(a.p().tabletop.present && a.p().tabletop.devices.size() == 4 && a.p().tabletop.inputs.empty());
+    CHECK(a.p().tabletop.devices[3].type == "FM" && a.p().tabletop.devices[3].instrument == -1);
+
+    // FM's cable to input 1: the strips swap, and the notes stay where they are.
+    a.chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+    CHECK(a.s.tabletop.screen == tt::Screen::CABLES);
+    for (int i = 0; i < 5; ++i) a.tap(Button::DPAD_DOWN);
+    a.a();
+    for (int i = 0; i < 5; ++i) a.tap(Button::DPAD_UP);
+    a.a();
+    CHECK(a.s.tabletop.rig.input[0] == 5 && a.s.tabletop.rig.input[5] == 0);
+    CHECK(a.p().tabletop.inputs == (std::vector<int>{5, 1, 2, 3, 4, 0, 6, 7}));
+    // The desk's first strip is that track now.
+    a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
+    a.s.tabletop.strip = 0;
+    for (int i = 0; i < 4; ++i) a.tap(Button::DPAD_DOWN);
+    a.chord(Button::A, Button::DPAD_DOWN);
+    CHECK(a.p().tracks[5].volume == 0xEF && a.p().tracks[0].volume == 0xFF);
+    a.a();
+    a.tap(Button::DPAD_UP);
+    a.a();
+    CHECK(a.p().tracks[5].mute && !a.p().tracks[0].mute);
+    a.close();
+
+    // The file, read again, has the same table.
+    const std::string blob = a.blob();
+    const Project     back = songcore::parse_project(nlohmann::json::parse(blob));
+    CHECK(back.tabletop == a.p().tabletop);
+    App b(&back);
+    b.open_table();
+    CHECK(b.s.tabletop.rig.count == 4 && b.s.tabletop.rig.input[0] == 5 && b.s.tabletop.rig.input[5] == 0);
+    CHECK(b.s.tabletop.rig.device[3].kind == tt::DeviceKind::FM && b.s.tabletop.rig.device[3].tracks[0] == 5);
+
+    // An empty table stays empty.
+    while (b.s.tabletop.rig.count > 0) {
+        b.s.tabletop.cell = 0;
+        b.chord(Button::A, Button::B);
+    }
+    b.close();
+    b.open_table();
+    CHECK(b.s.tabletop.rig.count == 0 && b.p().tabletop.present);
+
+    // A song changed on the tracker's screens: the instrument is another type, a cable list is broken.
+    App c;
+    c.open();
+    c.a();   // a kick on the step under the cursor
+    c.close();
+    Project p = c.p();
+    p.tabletop = tt::to_layout(c.s.tabletop.rig);
+    const int boom = p.tabletop.devices[0].instrument;
+    CHECK(boom >= 0);
+    p.instruments[static_cast<size_t>(boom)].instrumentType = InstrumentType::SAMPLER;
+    p.tabletop.inputs = {0, 0, 0, 0, 0, 0, 0, 0};
+    p.tabletop.devices.push_back({"THEREMIN", 3, {7}});
+    p.tabletop.devices.push_back({"ACID", 500, {0, 99, -1}});
+    const tt::Rig rig = tt::layout_rig(p);
+    CHECK(rig.count == 4 && rig.device[0].instrument < 0 && rig.input[3] == 3);
+    CHECK(rig.device[3].kind == tt::DeviceKind::ACID && rig.device[3].trackCount == 0);
+    std::printf("ok: the cables set the desk, and the song keeps the table\n");
+}
+
+// The layout changes no rendered byte.
+void test_sound_unchanged(const std::string& path) {
+    Rig r;
+    const Project song  = r.open(path);
+    const std::string plain = r.render(song);
+    Project with = song;
+    with.tabletop = tt::to_layout(tt::read_rig(song));
+    with.tabletop.inputs = {7, 6, 5, 4, 3, 2, 1, 0};
+    CHECK(songcore::serialize_project(with).find("\"tabletop\"") != std::string::npos);
+    CHECK(audible(plain) && r.render(with) == plain);
+    std::printf("ok: %s renders the same with a layout (%zu bytes)\n", path.c_str(), plain.size());
 }
 
 // The devices a song's table has, and the tracks each gets.
@@ -1204,7 +1291,6 @@ void table_shots() {
     a.a();
     a.tap(Button::DPAD_DOWN);
     shot(a, "20-shelf-synths");
-    a.a();
     a.tap(Button::B);
     a.s.tabletop.cell = 4;
     a.a();
@@ -1220,6 +1306,17 @@ void table_shots() {
     a.view().knob = 2;
     for (int i = 0; i < 1; ++i) a.chord(Button::A, Button::DPAD_RIGHT);
     shot(a, "22-macro");
+    a.tap(Button::B);
+    a.chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+    shot(a, "23-cables");
+    for (int i = 0; i < 3; ++i) a.tap(Button::DPAD_DOWN);
+    a.a();
+    for (int i = 0; i < 4; ++i) a.tap(Button::DPAD_DOWN);
+    shot(a, "24-cable-in-hand");
+    a.a();
+    shot(a, "25-cables-crossed");
+    a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
+    shot(a, "26-desk-cabled");
 }
 
 }  // namespace
@@ -1249,6 +1346,8 @@ int main(int argc, char** argv) {
     test_desk();
     test_table();
     test_every_kind();
+    test_layout();
+    for (int i = 2; i < argc; ++i) test_sound_unchanged(argv[i]);
     for (int i = 2; i < argc; ++i) report_tracks(argv[i]);
     test_only_shown(std::vector<std::string>(argv + 2, argv + argc));
     if (!g_shots.empty()) {

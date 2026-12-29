@@ -425,6 +425,9 @@ enum class HelpTopic {
     TT_TABLE_MIXER,
     TT_TABLE_ADD,
     SCREEN_TT_SHELF,
+    // The cables: with a free hand, and holding one.
+    SCREEN_TT_CABLES,
+    TT_CABLE_HELD,
     COUNT
 };
 

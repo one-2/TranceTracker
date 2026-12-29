@@ -28,13 +28,15 @@ constexpr int KNOB_Y = 92, KNOB_ROW_H = 72, KNOB_R = 16, KNOBS_X = 8, KNOBS_W = 
 constexpr int SYNTH_INFO_Y = 226, ACCENT_Y = 258, SLIDE_Y = 280, FLAG_H = 14, NAME_Y = 306;
 constexpr int LED_Y = 325, STEP_Y = 338, STEP_H = 56, STEP_W = 33, NUMBER_Y = STEP_Y + STEP_H + 8;
 // The desk: eight strips and MIX.
-constexpr int STRIP_X = 86, STRIP_W = 58, MIX_X = 590, STRIP_NAME_Y = 46;
+constexpr int STRIP_X = 86, STRIP_W = 58, MIX_X = 590, STRIP_NAME_Y = 41;
 constexpr int SEND_Y = 86, SEND_STEP = 54, SEND_R = 16, MUTE_Y = 224, MUTE_H = 22;
 constexpr int FADER_TOP = 256, FADER_H = 142, VALUE_Y = 406;
 // The table: twelve places, four across.
 constexpr int CELL_X = 14, CELL_Y = 42, CELL_W = 148, CELL_H = 122, CELL_GAP = 6;
 // The shelf: two tabs, then a row for each device.
 constexpr int TAB_Y = 44, TAB_W = 140, SHELF_Y = 74, SHELF_ROW = 38;
+// The cables: a row for each output and each input.
+constexpr int JACK_Y = 76, JACK_ROW = 43, OUT_X = 214, IN_X = 496;
 constexpr int step_x(int i) { return 20 + i * 37 + (i / 4) * 5; }
 static_assert(PAT_X + (PATTERNS - 1) * PAT_STEP + PAT_W < LEN_X, "LENGTH sits right of the patterns");
 static_assert(step_x(15) + STEP_W <= PANEL_X + PANEL_W, "sixteen steps fit");
@@ -43,6 +45,7 @@ static_assert(CELL_X + TABLE_COLUMNS * (CELL_W + CELL_GAP) - CELL_GAP <= PANEL_X
                   CELL_Y + TABLE_PLACES / TABLE_COLUMNS * (CELL_H + CELL_GAP) - CELL_GAP <= PANEL_Y + PANEL_H,
               "the table's places fit");
 static_assert(SHELF_Y + (KIND_COUNT - 1) * SHELF_ROW <= PANEL_Y + PANEL_H, "the shelf's rows fit");
+static_assert(JACK_Y + INPUTS * JACK_ROW <= PANEL_Y + PANEL_H + 8, "the jacks fit");
 
 // A drum's name in words, and that of the sound its switch selects.
 constexpr const char* LONG_NAMES[synth::drums::VOICES][2] = {
@@ -414,8 +417,10 @@ void draw_desk(Canvas& c, const DrawState& s) {
     const Theme&  t   = s.theme;
     const DeskRow row = s.state.desk_row();
 
+    // A strip for each input, in order: the cables say which track it has.
     int instruments[STRIPS];
-    for (int i = 0; i < STRIPS; ++i) instruments[i] = strip_instrument(s.project, s.state.rig, i);
+    for (int i = 0; i < STRIPS; ++i)
+        instruments[i] = strip_instrument(s.project, s.state.rig, s.state.rig.input[i]);
 
     static const char* const SENDS[3] = {"REV", "DEL", "PAN"};
     for (int k = 0; k < 3; ++k)
@@ -426,7 +431,9 @@ void draw_desk(Canvas& c, const DrawState& s) {
         const int  cx  = STRIP_X + i * STRIP_W;
         const int  id  = instruments[i];
         const bool here = i == s.state.strip;
-        centred(c, c.cased(strip_name(s, i, id)), cx, STRIP_NAME_Y, here ? t.textValue : t.textParam);
+        const int  track = s.state.rig.input[i];
+        centred(c, c.cased(strip_name(s, track, id)), cx, STRIP_NAME_Y, here ? t.textValue : t.textParam);
+        centred(c, "T" + std::to_string(track + 1), cx, STRIP_NAME_Y + 20, t.textParam, TextSize::SMALL);
         for (int k = 0; k < 3; ++k) {
             const int cy = SEND_Y + k * SEND_STEP;
             if (id < 0) {
@@ -439,14 +446,14 @@ void draw_desk(Canvas& c, const DrawState& s) {
             if (here && static_cast<int>(row) == k)
                 c.stroke_rect(cx - 25, cy - 25, 50, 50, t.rowCursor, 3);
         }
-        const bool mute = s.project.tracks[static_cast<size_t>(i)].mute;
+        const bool mute = s.project.tracks[static_cast<size_t>(track)].mute;
         c.fill_rect(cx - 24, MUTE_Y, 48, MUTE_H, mute ? t.meterHigh : t.background);
         c.stroke_rect(cx - 24, MUTE_Y, 48, MUTE_H, t.textParam, 2);
         centred(c, c.cased("MUTE"), cx, MUTE_Y + 6, mute ? t.background : t.textParam, TextSize::SMALL);
         if (here && row == DeskRow::MUTE) c.stroke_rect(cx - 27, MUTE_Y - 3, 54, MUTE_H + 6, t.rowCursor, 3);
 
-        const float peak = s.trackPeaks ? std::max(s.trackPeaks[i * 2], s.trackPeaks[i * 2 + 1]) : 0.0f;
-        draw_fader(c, t, cx, s.project.tracks[static_cast<size_t>(i)].volume, &peak, 1,
+        const float peak = s.trackPeaks ? std::max(s.trackPeaks[track * 2], s.trackPeaks[track * 2 + 1]) : 0.0f;
+        draw_fader(c, t, cx, s.project.tracks[static_cast<size_t>(track)].volume, &peak, 1,
                    here && row == DeskRow::FADER);
     }
 
@@ -460,9 +467,10 @@ void draw_desk_title(Canvas& c, const DrawState& s) {
     c.text(c.cased("DESK 8"), 10, 7, t.textTitle);
     std::string note = s.status;
     if (note.empty() && static_cast<int>(s.state.desk_row()) < static_cast<int>(DeskRow::MUTE)) {
-        const int id = strip_instrument(s.project, s.state.rig, s.state.strip);
+        const int mine = s.state.strip_track();
+        const int id   = mine < 0 ? -1 : strip_instrument(s.project, s.state.rig, mine);
         for (int i = 0; id >= 0 && i < STRIPS; ++i)
-            if (i != s.state.strip && strip_instrument(s.project, s.state.rig, i) == id) note = c.cased("SHARED");
+            if (i != mine && strip_instrument(s.project, s.state.rig, i) == id) note = c.cased("SHARED");
     }
     c.text(note, 140, 7, t.textTitle);
     draw_tempo(c, s);
@@ -535,7 +543,7 @@ void draw_cell_mixer(Canvas& c, const DrawState& s, int x, int y, bool cursor) {
     c.text(c.cased("DESK 8"), x + 14, y + 10, cursor ? t.textValue : t.textTitle);
     c.text(c.cased("MIXER"), x + 14, y + 34, t.textParam, TextSize::SMALL);
     for (int i = 0; i < STRIPS; ++i) {
-        const songcore::Track& track = s.project.tracks[static_cast<size_t>(i)];
+        const songcore::Track& track = s.project.tracks[static_cast<size_t>(s.state.rig.input[i])];
         const int fx = x + 16 + i * 16;
         c.fill_rect(fx + 3, y + 54, 2, 56, t.textEmpty);
         c.fill_rect(fx, y + 54 + 50 * (255 - std::clamp(track.volume, 0, 255)) / 255, 9, 6,
@@ -587,6 +595,73 @@ void draw_shelf(Canvas& c, const DrawState& s) {
     }
 }
 
+// ─── The cables ──────────────────────────────────────────────────────────────────────────────────
+
+void draw_jack(Canvas& c, const Theme& t, int cx, int cy, bool plugged) {
+    c.fill_rect(cx - 6, cy - 6, 12, 12, t.textParam);
+    c.fill_rect(cx - 3, cy - 3, 6, 6, plugged ? t.textValue : t.background);
+}
+
+// A cable: it leaves and arrives level, and crosses between.
+void draw_cable(Canvas& c, int x0, int y0, int x1, int y1, Argb ink) {
+    constexpr int STEPS = 96;
+    for (int i = 0; i <= STEPS; ++i) {
+        const double at = static_cast<double>(i) / STEPS, ease = at * at * (3 - 2 * at);
+        c.fill_rect(x0 + static_cast<int>((x1 - x0) * at) - 1, y0 + static_cast<int>((y1 - y0) * ease) - 1, 4, 4,
+                    ink);
+    }
+}
+
+// Left, a jack for each track that plays: its device, or the track alone. Right, the mixer's inputs.
+void draw_cables(Canvas& c, const DrawState& s) {
+    const Theme& t = s.theme;
+    const Rig&   rig = s.state.rig;
+
+    c.text(c.cased("OUT"), OUT_X - 20, 46, t.textTitle, TextSize::SMALL);
+    c.text(c.cased("DESK 8 IN"), IN_X - 8, 46, t.textTitle, TextSize::SMALL);
+
+    // The outputs: the devices' tracks in table order, then tracks with steps and no device.
+    int outputs[INPUTS];
+    int rowOf[INPUTS];
+    int n = 0;
+    std::fill(rowOf, rowOf + INPUTS, -1);
+    const auto add = [&](int track, const std::string& name) {
+        if (track >= INPUTS || rowOf[track] >= 0) return;
+        const int y = JACK_Y + n * JACK_ROW;
+        c.text(name, 30, y - 7, t.textValue);
+        c.text("T" + std::to_string(track + 1), OUT_X - 44, y - 5, t.textParam, TextSize::SMALL);
+        rowOf[track] = n;
+        outputs[n++] = track;
+    };
+    static const char* const GROUPS[MAX_DEVICE_TRACKS] = {" BD", " SD", " HH"};
+    for (int k = 0; k < rig.count; ++k) {
+        const Device& d = rig.device[k];
+        for (int i = 0; i < d.trackCount; ++i)
+            add(d.tracks[i], c.cased(kind_def(d.kind).name) +
+                                 (d.kind == DeviceKind::DRUM ? c.cased(GROUPS[i]) : std::string()));
+    }
+    for (int track = 0; track < static_cast<int>(s.project.tracks.size()); ++track)
+        if (!track_is_free(s.project, track)) add(track, c.cased("TRACK ") + std::to_string(track + 1));
+
+    for (int in = 0; in < INPUTS; ++in) {
+        const int  y     = JACK_Y + in * JACK_ROW;
+        const int  track = rig.input[in];
+        const bool held  = in == s.state.held;
+        if (rowOf[track] >= 0) {
+            const int from = JACK_Y + rowOf[track] * JACK_ROW;
+            // The one in the hand runs to the cursor.
+            const int to = held ? JACK_Y + s.state.jack * JACK_ROW : y;
+            draw_cable(c, OUT_X, from, held ? IN_X - 30 : IN_X, to,
+                       held ? t.textValue : track % 2 ? t.textParam : t.textTitle);
+        }
+        draw_jack(c, t, IN_X, y, rowOf[track] >= 0 && !held);
+        const bool here = in == s.state.jack;
+        c.text(c.cased("IN ") + std::to_string(in + 1), IN_X + 20, y - 7, here ? t.textValue : t.textParam);
+        if (here) c.stroke_rect(IN_X - 14, y - 14, 130, 28, t.rowCursor, 3);
+    }
+    for (int i = 0; i < n; ++i) draw_jack(c, t, OUT_X, JACK_Y + i * JACK_ROW, true);
+}
+
 }  // namespace
 
 void draw(Canvas& c, const DrawState& s) {
@@ -598,6 +673,7 @@ void draw(Canvas& c, const DrawState& s) {
         case Screen::TABLE:  draw_table_title(c, s, "TABLETOP"); break;
         case Screen::SHELF:  draw_table_title(c, s, "ADD DEVICE"); break;
         case Screen::DESK:   draw_desk_title(c, s); break;
+        case Screen::CABLES: draw_table_title(c, s, "CABLES"); break;
         case Screen::DEVICE: draw_title(c, s); break;
     }
     c.fill_rect(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, t.rowEvery4th);
@@ -606,6 +682,7 @@ void draw(Canvas& c, const DrawState& s) {
         case Screen::TABLE: draw_table(c, s); break;
         case Screen::SHELF: draw_shelf(c, s); break;
         case Screen::DESK:  draw_desk(c, s); break;
+        case Screen::CABLES: draw_cables(c, s); break;
         case Screen::DEVICE:
             if (s.state.rig.device[s.state.device].kind == DeviceKind::DRUM) draw_drums(c, s);
             else draw_synth(c, s);
