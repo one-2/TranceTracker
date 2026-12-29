@@ -38,6 +38,7 @@ constexpr Cell choice(int V::* n, const char* const (&names)[N]) {
 }
 
 constexpr const char* ABXY_NAMES[] = {"AUTO", "XBOX", "NINTENDO"};   // AbxyLayout
+constexpr const char* ARP_NAMES[]  = {"JD-08", "SUMMIT"};             // songcore::ArpModel
 
 // The rows that are only value cells; a second cell sits behind its own little label. The rest of
 // the rows are code below.
@@ -59,6 +60,7 @@ constexpr TableRow ROWS[] = {
     {SettingsRow::NAV,       "NAV",       flag(&V::navSongRelative, "SONG", "POOL"), nullptr, NO_CELL},
     {SettingsRow::FOLDER,    "FOLDER",    flag(&V::rememberFolder, "REMEMBER", "REFRESH"), nullptr, NO_CELL},
     {SettingsRow::NOTE_PREV, "NOTE PREV", flag(&V::notePreviewEnabled), nullptr, NO_CELL},
+    {SettingsRow::ARP,       "ARP",       choice(&V::arpModel, ARP_NAMES), nullptr, NO_CELL},
     {SettingsRow::RESUME,    "RESUME",    flag(&V::autosaveResumeAuto, "AUTO", "ASK"), nullptr, NO_CELL},
     {SettingsRow::TRACE,     "TRACE",     flag(&V::traceEnabled), nullptr, NO_CELL},
     {SettingsRow::SYNTH_ART, "SYNTH ART", flag(&V::synthArt), nullptr, NO_CELL},

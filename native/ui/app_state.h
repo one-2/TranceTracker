@@ -19,6 +19,7 @@
 #include "ui/modules/file_browser.h"
 #include "ui/modules/groove_editor.h"   // GROOVE_COL_TICK
 #include "ui/modules/qwerty_keyboard.h"
+#include "ui/modules/arp_editor.h"
 #include "ui/modules/render_dialog.h"
 #include "ui/modules/sample_editor.h"
 #include "ui/modules/midi_settings.h"   // AudioLoad
@@ -390,6 +391,9 @@ struct AppState {
 
     // Which rows go into the file (ui/modules/render_dialog.h).
     RenderDialogState renderDialog{};
+
+    // ARP, over PHRASE (ui/modules/arp_editor.h). What it generates from is in `settings`.
+    ArpEditorState arp{};
 
     // Unsaved work: bumped only by `mark_modified`; SAVE / LOAD / NEW align the two.
     int projectVersion      = 0;

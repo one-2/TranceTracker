@@ -402,6 +402,7 @@ add_library(pt-ui STATIC
         ui/dispatch/buttons.cpp
         ui/dispatch/chords.cpp
         ui/dispatch/route.cpp
+        ui/dispatch/layers/arp.cpp
         ui/dispatch/layers/confirm.cpp
         ui/dispatch/layers/eq.cpp
         ui/dispatch/layers/fx_helper.cpp
@@ -460,6 +461,7 @@ add_library(pt-ui STATIC
         ui/modules/phrase_editor.cpp
         ui/modules/project_editor.cpp
         ui/modules/qwerty_keyboard.cpp
+        ui/modules/arp_editor.cpp
         ui/modules/render_dialog.cpp
         ui/modules/scale_editor.cpp
         ui/modules/sample_editor.cpp

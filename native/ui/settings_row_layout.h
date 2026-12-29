@@ -34,9 +34,10 @@ enum class SettingsRow {
     ONE_HAND   = 19,   // ON / OFF, + MS (the hold time) — a modifier held alone and let go stays down (sticky_buttons.h)
     FONT       = 20,   // the font every screen draws in (ui_fonts.h), + UPPER / lower / Title
     SYNTH_ART  = 21,   // ON / OFF — the synth drawing on INSTRUMENT (modules/synth_art.h)
+    ARP        = 22,   // JD-08 / SUMMIT — the arpeggio generator's model
 };
 
-inline constexpr int SETTINGS_ROW_COUNT = 22;
+inline constexpr int SETTINGS_ROW_COUNT = 23;
 
 // The order rows are drawn and walked; every SettingsRow exactly once.
 inline constexpr SettingsRow SETTINGS_DISPLAY_ORDER[SETTINGS_ROW_COUNT] = {
@@ -46,7 +47,7 @@ inline constexpr SettingsRow SETTINGS_DISPLAY_ORDER[SETTINGS_ROW_COUNT] = {
     SettingsRow::METRONOME,
     SettingsRow::KB_INSERT, SettingsRow::CURSOR,    SettingsRow::NAV,
     SettingsRow::ONE_HAND,
-    SettingsRow::FOLDER,    SettingsRow::NOTE_PREV,
+    SettingsRow::FOLDER,    SettingsRow::NOTE_PREV, SettingsRow::ARP,
     SettingsRow::VISUALIZER, SettingsRow::HELP,     SettingsRow::FONT,     SettingsRow::THEME,
     SettingsRow::SYNTH_ART, SettingsRow::TEMPLATE,
     SettingsRow::RESUME,    SettingsRow::TRACE,
@@ -64,7 +65,7 @@ inline bool settings_row_gap_after(SettingsRow row) {
     switch (row) {
         case SettingsRow::OVERLAY:    // …before BTN SOUND
         case SettingsRow::METRONOME:  // …before KB INSERT
-        case SettingsRow::NOTE_PREV:  // …before VISUALIZER
+        case SettingsRow::ARP:        // …before VISUALIZER
         case SettingsRow::SYNTH_ART:  // …before TEMPLATE
             return true;
         default:

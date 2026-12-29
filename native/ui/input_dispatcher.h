@@ -710,6 +710,15 @@ class InputDispatcher {
     // COLLECT into Songs/<folder>, its percentage on the PROJECT screen while it copies.
     void collect_song(const std::string& folder);
 
+    // ── ARP (ui/modules/arp_editor.h, ui/dispatch/layers/arp.cpp) ───────────────────────────────
+    void          open_arp();
+    GestureResult arp_layer(Gesture g);
+    bool          arp_take_phrase_notes();   // the chord from the phrase on screen; false: it has none
+    void          arp_write(bool confirmed);
+    void          arp_start_preview();
+    void          arp_refresh_preview();
+    void          arp_stop_preview();
+
     // ── The RENDER dialog (ui/modules/render_dialog.h) ──────────────────────────────────────────
 
     // PROJECT → EXPORT → MIX / STEMS. The range starts on the SONG cursor's section, SONG END on AUTO.

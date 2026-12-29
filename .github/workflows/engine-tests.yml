@@ -90,6 +90,9 @@ jobs:
       - name: Theme, button skin and synth drawing tests
         run: cd build && head/look_tests
 
+      - name: Arpeggio generator tests
+        run: cd build && head/arp_test
+
       # docs: AGENTS.md, "Orders of the owner". One screen size; touch on the simulated buttons only.
       - name: Screen size and touch
         run: |

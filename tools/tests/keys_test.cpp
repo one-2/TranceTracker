@@ -20,6 +20,7 @@
 #include <string>
 #include <vector>
 
+#include "songcore/arp.h"
 #include "songcore/host.h"
 #include "songcore/project_io.h"
 #include "songcore/wav_writer.h"
@@ -33,6 +34,7 @@
 #include "ui/groove_io.h"
 #include "ui/guide.h"
 #include "ui/instrument_row_layout.h"
+#include "ui/modules/arp_editor.h"
 #include "ui/mixer_cell_layout.h"
 #include "ui/modules/eq_editor.h"
 #include "ui/overlays.h"
@@ -180,7 +182,38 @@ Value from_context(const CursorContext& k) {
             k.capabilities.isEmpty || (k.capabilities.canCreate && k.currentValue == k.emptyValue)};
 }
 
+// ARP keeps its values in the app's settings, not in a cell. Signed ones read with +24, as "A+B reset to +0"
+// expects, and RHYTHM and OCTAVES from 0, as "A+B reset to 1" expects.
+Value arp_value(Rig& r) {
+    const songcore::ArpSettings& a = r.s.settings.arp;
+    const ArpEditorState&        e = r.s.arp;
+    const bool jd = static_cast<songcore::ArpModel>(r.s.settings.arpModel) == songcore::ArpModel::JD08;
+    const auto note = [&] { return static_cast<size_t>(arp_note_index(e.row, e.column)); };
+    const long rates = static_cast<long>(std::size(songcore::ARP_RATES)) - 1;
+    switch (e.row) {
+        case ArpRow::NOTES1:
+        case ArpRow::NOTES2: return {a.notes[note()], 12, 127, a.notes[note()] < 0};
+        case ArpRow::VEL1:
+        case ArpRow::VEL2:        return {a.velocities[note()], 0, 127, false};
+        case ArpRow::INSTRUMENT:  return {a.instrument, 0, songcore::POOL_INSTRUMENTS - 1, false};
+        case ArpRow::TYPE:        return {jd ? a.jdMode : a.smType, 0, 99, false};
+        case ArpRow::RHYTHM:      return {a.smRhythm - 1, 0, songcore::ARP_RHYTHM_COUNT - 1, false};
+        case ArpRow::SHUFFLE:     return jd ? Value{a.jdShuffle, -100, 100, false} : Value{a.smSwing, 20, 80, false};
+        case ArpRow::SHUFFLE_RES: return {a.jdShuffle8th, 0, 1, false};
+        case ArpRow::OCTAVE:      return jd ? Value{a.jdOct + 24, 21, 27, false} : Value{a.smOctaves - 1, 0, 5, false};
+        case ArpRow::TRANSPOSE:   return {a.jdTranspose + 24, -12, 60, false};
+        case ArpRow::GATE:        return jd ? Value{a.jdDuration, 0, 100, false} : Value{a.smGate, 0, 127, false};
+        case ArpRow::RATE:        return {jd ? a.jdRate : a.smRate, 0, rates, false};
+        case ArpRow::VELOCITY:    return jd ? Value{a.jdVelocity, 0, 127, false} : Value{a.smPlayed, 0, 1, false};
+        case ArpRow::CHANCE:      return {a.smChance, 0, 100, false};
+        case ArpRow::SEED:        return {a.seed, 0, 255, false};
+        case ArpRow::START:       return {a.start + 24, -975, 1023, false};
+        default:                  return {};
+    }
+}
+
 Value read(Rig& r) {
+    if (r.s.arp.isOpen) return arp_value(r);
     if (r.s.eq.isOpen) {
         pt::ui::EqModule eq;
         EqState  es{*r.s.project};
@@ -442,10 +475,55 @@ std::vector<Setup> candidates() {
     return out;
 }
 
+// ARP, opened from PHRASE with a chord in it, the cursor on one row.
+bool arp_place(HelpTopic t, Setup& out) {
+    using T = HelpTopic;
+    static const std::map<T, std::pair<songcore::ArpModel, ArpRow>> ROWS = [] {
+        const auto jd = songcore::ArpModel::JD08, sm = songcore::ArpModel::SUMMIT;
+        return std::map<T, std::pair<songcore::ArpModel, ArpRow>>{
+            {T::SCREEN_ARP, {jd, ArpRow::NOTES1}},      {T::ARP_NOTE, {jd, ArpRow::NOTES1}},
+            {T::ARP_VOLUME, {jd, ArpRow::VEL1}},        {T::ARP_INSTRUMENT, {jd, ArpRow::INSTRUMENT}},
+            {T::ARP_MODE, {jd, ArpRow::TYPE}},          {T::ARP_TYPE, {sm, ArpRow::TYPE}},
+            {T::ARP_RHYTHM, {sm, ArpRow::RHYTHM}},      {T::ARP_SHUFFLE, {jd, ArpRow::SHUFFLE}},
+            {T::ARP_SWING, {sm, ArpRow::SHUFFLE}},      {T::ARP_SHUFFLE_RES, {jd, ArpRow::SHUFFLE_RES}},
+            {T::ARP_OCT, {jd, ArpRow::OCTAVE}},         {T::ARP_OCTAVES, {sm, ArpRow::OCTAVE}},
+            {T::ARP_TRANSPOSE, {jd, ArpRow::TRANSPOSE}}, {T::ARP_DURATION, {jd, ArpRow::GATE}},
+            {T::ARP_GATE, {sm, ArpRow::GATE}},          {T::ARP_RATE, {jd, ArpRow::RATE}},
+            {T::ARP_SYNC, {sm, ArpRow::RATE}},          {T::ARP_VELOCITY, {jd, ArpRow::VELOCITY}},
+            {T::ARP_VEL_MODE, {sm, ArpRow::VELOCITY}},  {T::ARP_CHANCE, {sm, ArpRow::CHANCE}},
+            {T::ARP_SEED, {jd, ArpRow::SEED}},          {T::ARP_START, {jd, ArpRow::START}},
+            {T::ARP_WRITE, {jd, ArpRow::WRITE}}};
+    }();
+    const auto it = ROWS.find(t);
+    if (it == ROWS.end()) return false;
+    const auto [model, row] = it->second;
+    out = [model = model, row = row](Rig& r) {
+        r.s.settings.arpModel = static_cast<int>(model);
+        r.p().phrases[0] = songcore::Phrase{};
+        r.s.currentPhrase = 0;
+        r.s.currentScreen = ScreenType::PHRASE;
+        r.chord(Button::R_SHIFT, Button::A);
+        r.s.settings.arp = songcore::ArpSettings{};
+        r.s.settings.arp.notes[0] = 60;
+        r.s.settings.arp.notes[1] = 64;
+        r.s.settings.arp.notes[2] = 67;
+        r.s.arp.row = row;
+        r.s.arp.column = 0;
+    };
+    return true;
+}
+
 // A screen's own entry is shown where no cell has one; its lines hold anywhere on the screen.
 bool screen_place(HelpTopic t, Setup& out) {
+    if (arp_place(t, out)) return true;
     ScreenType screen;
     switch (t) {
+        case HelpTopic::SET_ARP:
+            out = [](Rig& r) {
+                r.s.currentScreen = ScreenType::SETTINGS;
+                r.s.settingsCursor = {static_cast<int>(SettingsRow::ARP), 1};
+            };
+            return true;
         case HelpTopic::SCREEN_SONG:       screen = ScreenType::SONG; break;
         case HelpTopic::SCREEN_CHAIN:      screen = ScreenType::CHAIN; break;
         case HelpTopic::SCREEN_PHRASE:     screen = ScreenType::PHRASE; break;
@@ -1366,11 +1444,99 @@ bool check_a_line(const Line& line) {
 // ─── The check for each line ─────────────────────────────────────────────────────────────────────
 
 // False: no check knows this line.
+// The lines of the ARP screen that the general rules do not cover. False: a general rule checks it.
+bool check_arp(const Line& line) {
+    const std::string& t = line.text;
+    static const std::map<std::string, long> RESETS = {
+        {"A+B reset to UP", 0},    {"A+B reset to 50", 50},   {"A+B reset to 16TH", 0}, {"A+B reset to 100", 100},
+        {"A+B reset to 127", 127}, {"A+B reset to REAL", 0},  {"A+B reset to RHYTHM", 0}, {"A+B reset to 01", 1}};
+    if (const auto it = RESETS.find(t); it != RESETS.end()) { check_reset(line, it->second); return true; }
+    auto r = at(line.topic);
+    ArpEditorState& e = r->s.arp;
+    songcore::ArpSettings& a = r->s.settings.arp;
+    EXPECT(e.isOpen);
+    if (t == "A+B reset to 16") {
+        long want = -1;
+        for (size_t i = 0; i < std::size(songcore::ARP_RATES); ++i)
+            if (std::string(songcore::ARP_RATES[i].name) == "16") want = static_cast<long>(i);
+        check_reset(line, want);
+    } else if (t == "A+B clear note") {
+        r->aB();
+        EXPECT(a.notes[0] < 0);
+    } else if (t == "A on --- put note") {
+        e.column = 3;
+        r->a();
+        EXPECT(a.notes[3] >= 0);
+    } else if (t == "\u2190/\u2192 next note") {
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(e.column == 1);
+        r->tap(Button::DPAD_LEFT);
+        EXPECT(e.column == 0);
+    } else if (t == "START hear it, again: stop" || t == "START hear it first") {
+        r->tap(Button::START);
+        EXPECT(r->host.is_playing() && e.previewing);
+        r->wait();
+        r->tap(Button::START);
+        EXPECT(!r->host.is_playing());
+    } else if (t == "L+\u2190/\u2192 start a note back or on" || t == "L+\u2190/\u2192 a note back or on") {
+        r->chord(Button::L_SHIFT, Button::DPAD_RIGHT);
+        EXPECT(a.start == 1);
+        r->chord(Button::L_SHIFT, Button::DPAD_LEFT);
+        EXPECT(a.start == 0);
+    } else if (t == "A+\u2190/\u2192 a note back or on") {
+        r->aRight();
+        EXPECT(a.start == 1);
+        r->aLeft();
+        EXPECT(a.start == 0);
+    } else if (t == "A+\u2191/\u2193 a phrase of notes") {
+        r->aUp();
+        EXPECT(a.start > 1);
+        r->aDown();
+        EXPECT(a.start == 0);
+    } else if (t == "R+\u2192 carry on in next phrase" || t == "R+\u2190 go back a phrase") {
+        r->chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+        EXPECT(r->s.currentPhrase == 1 && a.start > 0 && e.isOpen);
+        if (t == "R+\u2190 go back a phrase") {
+            r->chord(Button::R_SHIFT, Button::DPAD_LEFT);
+            EXPECT(r->s.currentPhrase == 0 && a.start == 0 && e.isOpen);
+        }
+    } else if (t == "B+D-PAD switch phrase" || t == "B+\u2190/\u2192 switch phrase") {
+        r->chord(Button::B, Button::DPAD_RIGHT);
+        EXPECT(r->s.currentPhrase == 1 && e.isOpen);
+    } else if (t == "L+A take notes of phrase") {
+        r->p().phrases[0].steps[0].note = songcore::Note{2, 4};
+        r->chord(Button::L_SHIFT, Button::A);
+        EXPECT(a.notes[0] >= 0 && a.notes[0] != 60);
+    } else if (t == "B close") {
+        r->tap(Button::B);
+        EXPECT(!e.isOpen);
+    } else if (t == "A draw a new number") {
+        const int was = a.seed;
+        r->a();
+        EXPECT(a.seed != was);
+    } else if (t == "A write") {
+        r->a();
+        EXPECT(r->p().phrases[0].steps[0].note != songcore::Phrase{}.steps[0].note);
+    } else {
+        return false;
+    }
+    return true;
+}
+
 bool check_line(const Line& line) {
     const std::string& t  = line.text;
     const HelpTopic    tp = line.topic;
     using T = HelpTopic;
 
+    Setup arp;
+    if (arp_place(tp, arp) && check_arp(line)) return true;
+
+    if (t == "R+A make arpeggio") {
+        auto r = at(tp);
+        r->chord(Button::R_SHIFT, Button::A);
+        EXPECT(r->s.arp.isOpen);
+        return true;
+    }
     if (tp == T::SCREEN_FILE_BROWSER) { check_browser(line); return true; }
 
     // ── steps ──

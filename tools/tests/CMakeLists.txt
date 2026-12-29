@@ -37,6 +37,10 @@ if(EXISTS "${PT_NATIVE_DIR}/synths/va/va-voice.h")
     file(GLOB_RECURSE VA_TEST_SOURCES CONFIGURE_DEPENDS ${PT_NATIVE_DIR}/synths/va/*.cpp ${PT_NATIVE_DIR}/synths/va/*.cc)
     target_sources(va_tests PRIVATE ${VA_TEST_SOURCES})
 endif()
+if(EXISTS "${PT_NATIVE_DIR}/songcore/arp.h")
+    pt_test_exe(arp_test)            # the arpeggio generator, and its screen
+    target_link_libraries(arp_test PRIVATE pt-ui)
+endif()
 # The help screens' control lines, pressed on the button mapper.
 if(TARGET pt-ui AND EXISTS "${PT_NATIVE_DIR}/synths/va/va-voice.h")
     pt_test_exe(keys_test)
