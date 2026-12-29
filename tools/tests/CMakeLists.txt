@@ -24,6 +24,7 @@ if(EXISTS "${PT_NATIVE_DIR}/songcore/bus_graph.h")
 endif()
 if(EXISTS "${PT_NATIVE_DIR}/synths/va/va-voice.h")
     pt_test_exe(va_tracker_test)
+    pt_test_exe(demo_test)           # the browser preview's song
     pt_test_exe(va_tests)
     file(GLOB_RECURSE VA_TEST_SOURCES CONFIGURE_DEPENDS ${PT_NATIVE_DIR}/synths/va/*.cpp ${PT_NATIVE_DIR}/synths/va/*.cc)
     target_sources(va_tests PRIVATE ${VA_TEST_SOURCES})
