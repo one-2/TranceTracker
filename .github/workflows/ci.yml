@@ -167,9 +167,10 @@ jobs:
         id: smoke
         continue-on-error: true
         run: |
-          cmake -S tools/bench -B build/bench -DCMAKE_BUILD_TYPE=Release
-          cmake --build build/bench --target pt-bench -j"$(nproc)"
-          ./build/bench/pt-bench --smoke
+          # Not under build/: the container step created it as root.
+          cmake -S tools/bench -B build-bench -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-bench --target pt-bench -j"$(nproc)"
+          ./build-bench/pt-bench --smoke
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.package.outcome == 'success'
         with:
