@@ -44,7 +44,7 @@ PocketTracker is a sample-based music tracker for Android handhelds and budget A
 
 **New to trackers?** A tracker is a music sequencer where notes are arranged in a grid, with time flowing downward. Each row is a step, each column carries a parameter (note, instrument, volume, effect). Songs are built by chaining together short patterns called **phrases**, grouped into **chains**, arranged in a **song**. Think of it as building music from small, reusable blocks.
 
-PocketTracker stores everything in a single project file (`.ptp`). Sounds come from standard `.wav` files or **SoundFont (SF2 / SF3)** files that you load yourself (there are no bundled samples), or from built-in synths that need no file: **FM**, which plays DX7 and chip patches, **MACRO** with its 47 models, and the synth engines of section 10.
+PocketTracker stores everything in a single project file (`.ptp`). Sounds come from standard `.wav` files or **SoundFont (SF2 / SF3)** files — the app ships with a set of factory sounds, and you can add your own — or from built-in synths that need no file: **FM**, which plays DX7 and chip patches, **MACRO** with its 47 models, and the synth engines of section 10.
 
 ### Minimum requirements
 
@@ -105,7 +105,7 @@ A song that is **playing** when you switch to another app or turn the screen off
 
 ### Sample files
 
-PocketTracker has no bundled default samples — all instrument slots start empty. Copy your own `.wav` files into a folder you have granted, and load them from the **INSTRUMENT** screen using the file browser. SF2 and SF3 files are loaded the same way.
+The app ships with factory sounds. The first start copies them into your folders: drums, bass, pads and effects in `Samples/Factory/` and `Soundfonts/Factory.sf2` ([sounds.md](sounds.md)). All instrument slots of a new project start empty. To use your own sounds, copy `.wav` files into a folder you have granted. Load a sound from the **INSTRUMENT** screen using the file browser. SF2 and SF3 files are loaded the same way.
 
 > Only the sound you have chosen is loaded, rather than the whole bank around it, so even a very large SoundFont costs about as much memory as the one instrument you are playing. Changing the PATCH row loads the new sound once you stop scrolling. The list of sounds inside a file opens straight away, however large the file is. SF3 stores its samples compressed, so its files are much smaller on disk and take a little longer to open.
 
@@ -234,7 +234,7 @@ The navigation map always shows where you are.
 |---|---|
 | D-pad | Move cursor |
 | A | Confirm / Insert |
-| B | Cancel / Delete |
+| B | Cancel / Back |
 | L | L modifier |
 | R | R modifier |
 | SELECT | Show help for the cell under the cursor; file-management modifier in the file browser; cancels the keyboard overlay |
@@ -262,7 +262,8 @@ Both keyboard and gamepad work simultaneously.
 |---|---|
 | D-pad | Move cursor |
 | A | Insert value (on an empty cell, inserts the last-used value) |
-| B | Delete value / cancel |
+| A + B | Delete value |
+| B | Go back / cancel |
 | SELECT | Show help for the cell under the cursor; file-management modifier in the file browser; cancels the keyboard overlay |
 | START | Play / Stop |
 
@@ -444,7 +445,7 @@ the tracks go on feeding it. Soloing a track leaves the returns as they are.
 | Input | Action |
 |---|---|
 | START | Play / Stop (context-aware) |
-| START on SONG | Play full song from top |
+| START on SONG | Play the song from the cursor row |
 | START on CHAIN | Play current chain from the cursor row |
 | START on PHRASE, INSTRUMENT, MODULATION, TABLE | Play current phrase (loops) |
 | R + START on CHAIN, PHRASE, INSTRUMENT, MODULATION, TABLE | Play the whole song from the song row you came through — on CHAIN and PHRASE from that chain row |
@@ -1142,7 +1143,7 @@ instrument.
 ### Navigating instruments
 
 A project has **128 instrument slots**, `00`–`7F`, and in a new project every one of them is empty —
-PocketTracker bundles no samples. An empty slot plays silence and is named `INST00` … `INST7F` until
+the factory sounds are files in your folders until you load one. An empty slot plays silence and is named `INST00` … `INST7F` until
 you load something into it, at which point it takes the file's name unless you have typed one of your
 own.
 
@@ -1447,7 +1448,7 @@ By default, instrument N uses table N. Override per-note with the **TBL** phrase
 
 Groove controls the timing of each phrase step individually — this is how you create swing, shuffle, triplets, and other rhythmic feels.
 
-Navigate here: **R+UP** from PHRASE or CHAIN (column 2).
+Navigate here: **R+UP** from PHRASE.
 
 A groove is a list of up to 16 tick values. The track cycles through the list: step 1 takes groove row 0 ticks, step 2 takes groove row 1 ticks, and so on. The list loops when exhausted.
 
@@ -3247,8 +3248,8 @@ Created via Selection Resampling:
 
 1. On the SONG screen, enter selection mode (**L+B**).
 2. Select the rows and tracks you want to render.
-3. **Double-tap A** — a confirmation dialog appears.
-4. Choose YES — selected tracks render offline to a WAV file.
+3. **Double-tap A** — the name keyboard opens.
+4. Type a name, or keep the one shown, and press **START** — the selected tracks render offline to a WAV file.
 5. A new instrument is created in the first empty slot with the rendered audio.
 
 Output: `<home>/Samples/Resampled/Resample_0001.wav`, …
@@ -3563,7 +3564,7 @@ exports and sample-editor saves keep their own folders.
 | A + LEFT / RIGHT | Edit value (+1 / −1) |
 | A + UP / DOWN | Edit value (+16 / −16, or ±1 octave for notes) |
 | A + B | Delete / clear value |
-| B | Cancel / back / delete |
+| B | Cancel / back |
 | START | Play / Stop |
 
 ---
@@ -3641,7 +3642,7 @@ exports and sample-editor saves keep their own folders.
 | R + START on CHAIN, PHRASE, INSTRUMENT, MODULATION, TABLE | Play the whole song from where you came through |
 | A + START on INSTRUMENT, MODULATION, TABLE | Preview instrument |
 | START on SAMPLE EDITOR | Preview sample |
-| START in file browser | Preview highlighted WAV |
+| START in file browser | Preview highlighted sample |
 
 ---
 
@@ -3653,7 +3654,7 @@ exports and sample-editor saves keep their own folders.
 | A | Load file / enter folder |
 | A on `..`, or R + LEFT | Go up one directory level |
 | B | Close the browser |
-| START | Preview highlighted WAV |
+| START | Preview highlighted sample |
 | SELECT + A | Rename |
 | SELECT + B | Delete, or delete the selection (asks first) |
 | SELECT + R | New folder |
