@@ -91,7 +91,9 @@ def main():
         adb("logcat", "-c")
         adb("shell", "am", "start", "-W", "-n", ACTIVITY)
         time.sleep(20)
-        press(BUTTON_A)
+        press(BUTTON_A)   # "RECOVER WORK?"
+        time.sleep(5)
+        press(BUTTON_A)   # "SHOW HINTS AT THE TOP?"
         time.sleep(5)
 
         stage = "play"
