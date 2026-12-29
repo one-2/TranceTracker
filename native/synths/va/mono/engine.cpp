@@ -7,7 +7,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <iterator>
+#include <type_traits>
 
 namespace synth::va {
 namespace {
@@ -17,9 +19,9 @@ static_assert(COUNT <= PARAMS, "too many parameters");
 
 // What each byte means: README.md, "Parameters".
 constexpr Param kParams[COUNT] = {
-    {"OSC", 0xF0},   {"PW", 0x00},    {"SUB", 0x40},   {"NOISE", 0x00},  {"FREQ", 0x48},  {"RES", 0x30},
+    {"OSC", 0xF0},   {"PW", 0x00},    {"SUB", 0x40},   {"NOISE", 0x00},  {"CUTOFF", 0x48}, {"RESO", 0x30},
     {"ENV", 0x50},   {"KYBD", 0x60},  {"MOD", 0x80},   {"LFO", 0x60},    {"ATTACK", 0x00}, {"DECAY", 0x60},
-    {"SUSTN", 0x40}, {"RELSE", 0x20}, {"PORTA", 0x00}, {"SW", 0x00},
+    {"SUSTN", 0x40}, {"RELSE", 0x20}, {"PORTA", 0x00}, {"SW", 0x00, 0x35},
 };
 
 constexpr Preset kPresets[] = {
@@ -71,6 +73,7 @@ public:
         square_ = false;
         lfo_ = sh101::Lfo{};
         lfo_.prepare(rate_);
+        hasNoise_ = false;
         gain_ = target_ = 0.0f;
         dirty_ = true;
     }
@@ -91,6 +94,7 @@ public:
             lines_.trigKcv = key;
             voice_.setLines(lines_);
             voice_.reset();  // the portamento starts on this note
+            if (hasNoise_) voice_.setNoiseState(noise_);
             fresh_ = false;
             gain_ = target_;
         }
@@ -160,7 +164,38 @@ public:
 
     bool finished() const override { return asleep_; }
 
+    // The MODULATOR, the RANDOM wave and the noise source run on from note to note, as one unit's do.
+    void save(Carry& c) const override {
+        Kept k{lfo_, {}, random_, lines_.random, square_};
+        voice_.noiseState(k.noise);
+        std::memcpy(c.bytes, &k, sizeof k);
+        c.valid = true;
+    }
+
+    void load(const Carry& c, bool /*sounding*/) override {
+        if (!c.valid) return;
+        Kept k;
+        std::memcpy(&k, c.bytes, sizeof k);
+        lfo_ = k.lfo;
+        random_ = k.random;
+        lines_.random = k.line;
+        square_ = k.square;
+        noise_[0] = k.noise[0];
+        noise_[1] = k.noise[1];
+        hasNoise_ = true;  // the model's reset, at the next note, would start the noise over
+    }
+
 private:
+    struct Kept {
+        sh101::Lfo lfo;
+        uint64_t noise[2];
+        uint32_t random;
+        int line;
+        bool square;
+    };
+    static_assert(std::is_trivially_copyable<Kept>::value && sizeof(Kept) <= sizeof(Carry::bytes),
+                  "MONO's state fits a Carry");
+
     static double kcvFor(float midiNote) {
         return std::min(std::max(static_cast<double>(midiNote), 0.0), 132.0) + kKcvOfNote0;
     }
@@ -207,7 +242,7 @@ private:
         // SUB: three bands of 85 steps, one for each position of the sub switch, each the level from 0.
         const int band = std::min(value_[SUB] / 85, 2);
         c.subMode = static_cast<sh101::SubMode>(band);
-        c.subLevel = std::min((value_[SUB] - band * 85) / 84.0, 1.0);
+        c.subLevel = (value_[SUB] - band * 85) / (band < 2 ? 84.0 : 85.0);   // the top band has one more
         c.noiseLevel = unit(NOISE);
         c.vcfFreq = unit(FREQ);
         c.vcfRes = unit(RES);
@@ -245,6 +280,8 @@ private:
     uint8_t value_[COUNT] = {};
     double rate_ = 48000.0;
     uint32_t random_ = 1;
+    uint64_t noise_[2] = {};
+    bool hasNoise_ = false;
     float gain_ = 0.0f, target_ = 0.0f, gainStep_ = 1.0f;
     int gap_ = 0, clkRst_ = 0, quiet_ = 0;
     int gapSamples_ = 1, clkRstSamples_ = 1, quietSamples_ = 1;

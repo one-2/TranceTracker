@@ -281,6 +281,15 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
         }
     }
 
+    // Read before the fade-out below, as above.
+    bool vaSounding = false;
+    for (int v = 0; note.isSynth && v < MAX_VOICES; v++) {
+        const Voice& old = voices[v];
+        if (old.trackId == note.trackId && old.isActive && !old.isFadingOut && old.isSynth &&
+            old.synthType == note.synthType && old.va)
+            vaSounding = true;
+    }
+
     // Mono per track: whatever is playing here fades from the new note's own frame.
     for (int v = 0; haveSample && v < MAX_VOICES; v++) {
         if (voices[v].trackId == note.trackId && voices[v].isActive && !voices[v].isFadingOut) {
@@ -389,7 +398,7 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
             initVoiceModSlots(voices[v], note.sampleId, currentFrame, sampleRate);
             applyTableCarry(voices[v], note.carry, sampleRate);
             if (isMacro && carry.from >= 0) carryMacroVoice(v, carry, frame, rate);
-            if (vaNote) startVaVoice(v, note);
+            if (vaNote) startVaVoice(v, note, vaSounding);
 
             LOGT("🎵 Triggered note at frame %lld: sample=%d, track=%d, rate=%.3f, vol=%.4f, pan=%.2f, startOverride=%d, table=%d, tic=%d, oct=%d, pitch=%d, startRow=%d",
                  (long long)currentFrame, note.sampleId, note.trackId, rate, note.volume, note.pan, note.startPointOverride,
@@ -1089,8 +1098,8 @@ void AudioEngine::renderSynthSource(Voice& voice, int from, int to, float rate, 
 }
 
 // A virtual-analog note on voice `v`, after its trigger() and pitch effects: the slot's instance of the
-// engine, from silence, at the instrument's parameters.
-void AudioEngine::startVaVoice(int v, const ScheduledNote& note) {
+// engine, from silence, at the instrument's parameters, with what the track's last note of it left.
+void AudioEngine::startVaVoice(int v, const ScheduledNote& note, bool sounding) {
     Voice& voice = voices[v];
     const int index = songcore::program_va_engine(note.synthType);
     if (index < 0 || !vaReady[index].load(std::memory_order_acquire)) return;   // renders silence, and ends
@@ -1102,6 +1111,7 @@ void AudioEngine::startVaVoice(int v, const ScheduledNote& note) {
         voice.vaParams[i] = sp.vaEngine == index ? sp.va[i] : e.params[i].def;
         voice.va->set(i, voice.vaParams[i]);
     }
+    if (note.trackId >= 0 && note.trackId < SF_VOICE_COUNT) voice.va->load(vaCarry[index][note.trackId], sounding);
     const float unit = std::sqrt(std::max(note.volume, 0.0f));
     voice.vaVelocity = std::clamp((int)std::lround(unit * 127.0f), 1, 127);
     voice.vaNote     = 60.0f + 12.0f * log2f(fmaxf(voice.playbackRate, 1.0e-6f)) + voice.pitchOffset;
@@ -1124,6 +1134,9 @@ void AudioEngine::renderVaSource(Voice& voice, float* out, int n, float rate, co
             }
     voice.vaNote = 60.0f + 12.0f * log2f(fmaxf(rate, 1.0e-6f));
     voice.va->render(out, n, voice.vaNote);
+    // A fading voice is the old note: the track's state is the new one's.
+    if (!voice.isFadingOut && voice.trackId >= 0 && voice.trackId < SF_VOICE_COUNT)
+        voice.va->save(vaCarry[index][voice.trackId]);
     if (voice.va->finished()) voice.synthDone = true;
 }
 

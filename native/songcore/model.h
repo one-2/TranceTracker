@@ -602,6 +602,13 @@ inline bool instrument_is_synth(const Instrument& ins) {
            va_engine_index(ins.instrumentType) >= 0;
 }
 
+// A new step's V is 7F, and ACID accents a note from V 64. So a note entered on an ACID instrument gets
+// V 60: no accent until the user raises it.
+inline constexpr int ACID_NEW_NOTE_VOLUME = 0x60;
+inline void new_note_volume(const Instrument& ins, PhraseStep& step) {
+    if (ins.instrumentType == InstrumentType::ACID) step.volume = ACID_NEW_NOTE_VOLUME;
+}
+
 // ─── The virtual-analog engines' settings ───────────────────────────────────────────────────────
 
 // Parameter `i` of `e` as this instrument has it.
@@ -620,8 +627,8 @@ inline int va_preset(const Instrument& ins, const synth::va::Engine& e) {
 }
 
 inline void va_set(Instrument& ins, const synth::va::Engine& e, int i, int value) {
+    value = synth::va::snap(va_value(ins, e, i), std::clamp(value, 0, 255), e.params[i].top);
     VaPatch& patch = ins.va[e.name];
-    value = std::clamp(value, 0, 255);
     if (value == e.params[i].def) patch.params.erase(e.params[i].name);
     else patch.params[e.params[i].name] = value;
     if (patch == VaPatch{}) ins.va.erase(e.name);

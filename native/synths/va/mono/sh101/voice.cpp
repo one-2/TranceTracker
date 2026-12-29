@@ -70,6 +70,9 @@ void Voice::setPerformance(const Performance &p)
 	m->filter.setPerformance(p);
 }
 
+void Voice::noiseState(uint64_t (&out)[2]) const { m->osc.noiseState(out); }
+void Voice::setNoiseState(const uint64_t (&in)[2]) { m->osc.setNoiseState(in); }
+
 void Voice::setLines(const CpuLines &lines)
 {
 	m->osc.setLines(lines);

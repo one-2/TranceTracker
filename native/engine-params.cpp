@@ -72,9 +72,10 @@ void AudioEngine::setProgram(int instrumentId, const songcore::Program& program,
     for (int i = 0; i < n; ++i) row.markers[i] = markers[i];
     row.program.sliceCount   = n;
     row.program.sliceMarkers = nullptr;   // programView points it at the audio thread's copy
-    programs.publish(instrumentId);
+    // Before the publish: a note of the new type may be scheduled from the moment it shows.
     const int va = songcore::program_va_engine(program.type);
     if (va >= 0) prepareVaEngine(va);
+    programs.publish(instrumentId);
 }
 
 void AudioEngine::prepareVaEngine(int engine) {

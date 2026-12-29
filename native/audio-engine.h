@@ -576,7 +576,7 @@ private:
     void renderSynthSource(Voice& voice, int from, int to, float rate, bool chord);
     void renderFmSource(Voice& voice, float* out, int n, float hz, bool chord, const songcore::SynthParams& sp,
                         float sr);
-    void startVaVoice(int v, const ScheduledNote& note);
+    void startVaVoice(int v, const ScheduledNote& note, bool sounding);
     void renderVaSource(Voice& voice, float* out, int n, float rate, const songcore::SynthParams& sp);
     // The instances of engine `engine`, one a voice, made on first use. Control thread only.
     void prepareVaEngine(int engine);
@@ -754,6 +754,8 @@ private:
     // The virtual-analog engines' instances, by engine and voice; `vaReady` publishes a row.
     std::unique_ptr<synth::va::Voice> vaVoices[synth::va::ENGINES][MAX_VOICES];
     std::atomic<bool> vaReady[synth::va::ENGINES]{};
+    // What each track's last note of each engine leaves for the next one. Audio thread only.
+    synth::va::Carry vaCarry[synth::va::ENGINES][SF_VOICE_COUNT];
     // The MACRO oscillators, four to a voice of `voices`, by its index. Made once, here.
     std::unique_ptr<MacroBank> macroBank = std::make_unique<MacroBank>(MAX_VOICES);
 

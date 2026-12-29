@@ -13,13 +13,13 @@ Each value is 00..FF. A "nibble" parameter holds two settings: the first hex dig
 
 | Name | First digit | Second digit |
 |---|---|---|
-| WAVE | pulse 0..3; add 8: pitch envelope inverted | saw 0..5 (3 = PWM saw) |
-| SUB | sub wave 0..5; add 8: VCA follows the gate, not the envelope | sub level 0..3 |
+| WAVE | pulse 0..3; add 4: pitch envelope inverted | saw 0..5 (3 = PWM saw) |
+| SUB | sub wave 0..5; add 6: VCA follows the gate, not the envelope | sub level 0..3 |
 | HPF.NS | noise 0..3 | HPF 0..3 (0 = bass boost, 1 = flat) |
 | DEPTH | VCF envelope depth | DCO (pitch) envelope depth |
 | LFO | LFO rate | DCO (pitch) LFO depth |
 
-PW, PWM, CUTOFF, RESO, T1, L1, T2, L2, T3, L3, T4 use the whole byte (the synth's 0..127 is the value / 2). PWM 00 or 01
+PW, PWM, CUTOFF, RESO, T1, L1, T2, L2, T3, L3, T4 are the synth's own 00..7F. PWM 00
 sets the pulse width by hand with PW. Velocity sets the VCA level (the synth's DYN modes).
 
 Not exposed, fixed at 0: aftertouch, key follow, VCF LFO depth, LFO delay, bender, portamento, VCF envelope mode.

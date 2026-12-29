@@ -691,6 +691,7 @@ struct Voice : public IAudioVoice {
         if (isActive && isSynth) {   // no place to go back to: the note starts over
             fm.start();
             if (va) {
+                va->noteOff();   // a gate that stays up starts nothing over (MONO in GATE trigger mode)
                 va->noteOn(vaNote, vaVelocity, false);
                 vaReleased = false;
             }

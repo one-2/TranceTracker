@@ -507,7 +507,8 @@ CursorContext InstrumentEditorModule::cursor_context(const InstrumentEditorState
         }
         case Cell::VA_PARAM: {
             const synth::va::Param* p = va_param(ins, r.ccSlot);
-            return p ? cc::plain_byte(songcore::va_value(ins, va_engine_of(ins), r.ccSlot), p->def)
+            return p ? cc::hex_byte(songcore::va_value(ins, va_engine_of(ins), r.ccSlot), 0, p->top, -1, false,
+                                    false, false, p->def)
                      : cc::none();
         }
 

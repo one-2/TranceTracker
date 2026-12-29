@@ -196,6 +196,9 @@ public:
 	void reset();
 	void set(double rmsVolts, double cornerHz);
 	double tick();
+	// The generator's position in its sequence.
+	void state(uint64_t (&out)[2]) const { out[0] = m_s[0], out[1] = m_s[1]; }
+	void setState(const uint64_t (&in)[2]) { m_s[0] = in[0], m_s[1] = in[1]; }
 	static constexpr double kR86 = 220e3, kC32 = 240e-12, kR88 = 10e3;
 
 private:

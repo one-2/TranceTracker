@@ -65,9 +65,10 @@ The upstream headers also hold Juno-6 and Juno-60 code and tables. POLY does not
 | SWITCH | High digit: HPF 0 bass boost, 1 flat, 2 236 Hz, 3 754 Hz. Low digit: waveform 0..7; add 8 for VCA gate mode |
 | | Waveforms: 0 saw, 1 pulse, 2 saw+pulse, 3 pulse/LFO PWM, 4 saw+pulse/LFO PWM, 5 pulse/ENV PWM, 6 saw+pulse/ENV PWM, 7 none |
 | PWM, SUB, NOISE | DCO. SUB 00 switches the sub oscillator off |
-| CUTOFF, RES, ENV, LFOVCF, KYBD | VCF. ENV: 80 is zero, above opens, below closes |
+| CUTOFF, RESO, ENV, LFOVCF, KYBD | VCF. ENV: 80 is zero, above opens, below closes |
 | ATK, DEC, SUS, REL | ADSR |
 | RATE, DELAY, LFODCO | LFO |
+| DEC, REL, RATE | 00..7F, the steps of the instrument's own sliders |
 
 ## Differences from KR-106
 

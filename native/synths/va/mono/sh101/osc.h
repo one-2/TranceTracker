@@ -1,7 +1,9 @@
+// Changed for TranceTracker, 2026-12-29 (AGPL-3.0, see README.md): the noise generator's state can be read and set.
 #pragma once
 
 #include "lines.h"
 
+#include <cstdint>
 #include <string>
 
 namespace sh101 {
@@ -66,6 +68,8 @@ public:
 	void setCalibration(const OscCalibration &c);
 	void setPerformance(const Performance &p);
 	void setLines(const CpuLines &lines);
+	void noiseState(uint64_t (&out)[2]) const;
+	void setNoiseState(const uint64_t (&in)[2]);
 
 	// One internal sample. mod: the modulator at this instant; envVolts: the ENV output (for the
 	// PWM switch's ENV position), from the filter section's last sample.
