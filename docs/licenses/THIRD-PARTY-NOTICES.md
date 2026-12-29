@@ -195,18 +195,18 @@ Oboe and AndroidX — it travels in every artifact with this file, and covers MS
 
 ---
 
-## lemus SH-101 model — AGPL-3.0
+## Mz101 SH-101 engine — AGPL-3.0
 
-Used for: the MONO synth engine's circuit model (`native/synths/va/mono/sh101/`, compiled into the engine,
-so in **every** artifact). From https://github.com/lemus-dev/lemus, commit
-`7620196b1ae21ed0f179adc2a16ab9a6f7aebb52`, `machines/sh101/core/`. Copyright the lemus authors. Changed for
-TranceTracker on 2026-12-29: each changed file says so in its first line, and
-`native/synths/va/mono/README.md` lists the files with the SHA-256 of each original.
+Used for: the MONO synth engine's sound (`native/synths/va/mono/mz101/`, compiled into the engine, so in
+**every** artifact). From https://github.com/simozzer/Mz101, commit
+`b0449e7c54090b9a89dc787fd3b3c5334a34ba7c`, `Source/SH101/`. Created by Simon Moscrop. Changed for trance-mono
+and TranceTracker on 2026-12-29: each changed file says so at its top, and `native/synths/va/mono/README.md`
+lists the files with the SHA-256 of each original.
 
-These files are under the **GNU Affero General Public License, version 3**. The rest of the program is
-GPL-3.0-or-later; section 13 of both licences permits the combination. The complete corresponding source is
-the repository this program is built from. A changed version that users use over a network must offer them
-its source (AGPL section 13). The full AGPL-3.0 text is at the end of this file.
+These files are under the **GNU Affero General Public License, version 3**. The author states no "or later".
+The rest of the program is GPL-3.0-or-later; section 13 of both licences permits the combination. The complete
+corresponding source is the repository this program is built from. A changed version that users use over a
+network must offer them its source (AGPL section 13). The full AGPL-3.0 text is at the end of this file.
 
 ---
 
@@ -1001,7 +1001,7 @@ against the independent copy bundled with Android Studio.
 
 ## GNU Affero General Public License, version 3
 
-For the lemus SH-101 model, above.
+For the Mz101 SH-101 engine, above.
 
 ```
                     GNU AFFERO GENERAL PUBLIC LICENSE

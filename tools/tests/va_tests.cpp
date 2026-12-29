@@ -2,6 +2,7 @@
 // ends of every parameter, and allocates nothing after prepare().
 #include "../../native/synths/va/va-voice.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -180,6 +181,150 @@ static void test_mono_carry() {
     }
 }
 
+// MONO's sound against its former model (lemus), so that a saved byte keeps its meaning. The reference
+// numbers are computed from that model's component values (synths/va/mono/README.md, "Mapping"); they are
+// not recordings. The measuring method is that of one-2/trance-mono, ci/sound.cpp.
+
+// `seconds` of one note from a fresh voice, released at `off` seconds (< 0: held).
+static std::vector<float> mono_note(const uint8_t* patch, int note, double seconds, double off = -1.0) {
+    const Engine& e = mono_engine();
+    auto v = e.make();
+    v->prepare(RATE);
+    for (int i = 0; i < e.paramCount; ++i) v->set(i, patch[i]);
+    std::vector<float> out(static_cast<size_t>(seconds * RATE));
+    const size_t release = off < 0 ? out.size() : static_cast<size_t>(off * RATE);
+    v->noteOn(static_cast<float>(note), 100, false);
+    for (size_t at = 0; at < out.size();) {
+        if (at == release) v->noteOff();
+        size_t n = std::min<size_t>(BLOCK, out.size() - at);
+        if (at < release) n = std::min(n, release - at);
+        v->render(out.data() + at, static_cast<int>(n), static_cast<float>(note));
+        at += n;
+    }
+    return out;
+}
+
+// Rising crossings of the mean, armed below -30 % of the peak and confirmed above +30 %. 0: no period.
+static double frequency(const std::vector<float>& x, double from) {
+    const size_t a = static_cast<size_t>(from * RATE), b = x.size();
+    double mean = 0, top = 0;
+    for (size_t i = a; i < b; ++i) mean += x[i];
+    mean /= static_cast<double>(b - a);
+    for (size_t i = a; i < b; ++i) top = std::max(top, std::fabs(x[i] - mean));
+    if (top < 1e-4) return 0;
+    bool armed = false;
+    double zero = -1, first = -1, last = -1;
+    int count = 0;
+    for (size_t i = a + 1; i < b; ++i) {
+        const double p = x[i - 1] - mean, q = x[i] - mean;
+        if (q < -0.3 * top) {
+            armed = true;
+            zero = -1;
+        }
+        if (armed && p < 0 && q >= 0) zero = static_cast<double>(i - 1) + p / (p - q);
+        if (armed && q > 0.3 * top && zero >= 0) {
+            if (first < 0) first = zero;
+            else ++count;
+            last = zero;
+            armed = false;
+        }
+    }
+    return count > 1 ? count * RATE / (last - first) : 0;
+}
+
+// The peak of each 2.5 ms: two periods of note 81 (880 Hz).
+constexpr size_t WINDOW = RATE / 400;
+static std::vector<float> envelope(const std::vector<float>& x) {
+    std::vector<float> e;
+    for (size_t i = 0; i + WINDOW <= x.size(); i += WINDOW) {
+        float p = 0;
+        for (size_t k = i; k < i + WINDOW; ++k) p = std::max(p, std::fabs(x[k]));
+        e.push_back(p);
+    }
+    return e;
+}
+
+static void check_near(const char* what, int byte, double got, double want, bool ok) {
+    std::printf("MONO %s %02X: %.4f, former model %.4f%s\n", what, byte, got, want, ok ? "" : "  <- FAIL");
+    if (!ok) ++g_failures;
+}
+
+static void test_mono_sound() {
+    // A saw, the filter open and without envelope, full sustain.
+    //                 OSC   PW    SUB   NOISE FREQ  RES   ENV   KYBD  MOD   LFO   A     D     S     R     PORTA SW
+    const uint8_t base[PARAMS] = {0xF0, 0x00, 0x00, 0x00, 0xFF, 0x00, 0x00, 0x00, 0x80, 0x60, 0x00, 0x00, 0xFF, 0x00, 0x00, 0x00};
+    enum { OSC = 0, SUB = 2, FREQ = 4, RES = 5, KYBD = 7, ATTACK = 10, DECAY = 11, SUSTN = 12, RELSE = 13, SW = 15 };
+    uint8_t p[PARAMS];
+    const auto patch = [&p, &base] { std::memcpy(p, base, sizeof p); };
+
+    // Level, within 3 dB: saw, square, sub.
+    struct Level { int osc, sub; double db; };
+    for (const Level& l : {Level{0xF0, 0x00, -11.9}, Level{0x0F, 0x00, -10.1}, Level{0x00, 0x54, -12.5}}) {
+        patch();
+        p[OSC] = static_cast<uint8_t>(l.osc);
+        p[SUB] = static_cast<uint8_t>(l.sub);
+        const auto x = mono_note(p, 48, 1.0);
+        double sum = 0;
+        for (size_t i = x.size() / 2; i < x.size(); ++i) sum += static_cast<double>(x[i]) * x[i];
+        const double db = 10 * std::log10(sum / static_cast<double>(x.size() / 2) + 1e-18);
+        check_near("level, dBFS rms, OSC/SUB", l.osc | l.sub, db, l.db, std::fabs(db - l.db) <= 3.0);
+    }
+
+    // Self-oscillation, within 0.08 octave (one semitone): CUTOFF, then KYBD FF over three notes.
+    struct Osc { int cutoff, kybd, note; double hz; };
+    for (const Osc& o : {Osc{0x40, 0x00, 60, 32.2}, Osc{0x60, 0x00, 60, 83}, Osc{0x80, 0x00, 60, 208},
+                         Osc{0xA0, 0x00, 60, 532}, Osc{0xC0, 0x00, 60, 1442}, Osc{0x80, 0xFF, 48, 416},
+                         Osc{0x80, 0xFF, 60, 832}, Osc{0x80, 0xFF, 72, 1664}}) {
+        patch();
+        p[OSC] = 0x00;
+        p[RES] = 0xFF;
+        p[SW] = 0x03;   // the VCA on GATE
+        p[FREQ] = static_cast<uint8_t>(o.cutoff);
+        p[KYBD] = static_cast<uint8_t>(o.kybd);
+        const double f = frequency(mono_note(p, o.note, 5.0), 3.5);
+        check_near(o.kybd ? "self-oscillation with KYBD FF, Hz, note" : "self-oscillation, Hz, CUTOFF",
+             o.kybd ? o.note : o.cutoff, f, o.hz, f > 0 && std::fabs(std::log2(f / o.hz)) <= 0.08);
+    }
+
+    // Envelope times, within 20 %.
+    struct Time { int byte; double seconds; };
+    const auto close = [](double got, double want) { return got >= 0.8 * want && got <= 1.2 * want; };
+    const double window = static_cast<double>(WINDOW) / RATE;
+    for (const Time& t : {Time{0x80, 0.44}, Time{0xC0, 1.18}}) {
+        patch();
+        p[ATTACK] = static_cast<uint8_t>(t.byte);
+        const auto e = envelope(mono_note(p, 81, 4.0));
+        const float level = *std::max_element(e.end() - 80, e.end());
+        size_t i = 0;
+        while (i < e.size() && e[i] < 0.9f * level) ++i;
+        const double got = static_cast<double>(i) * window;
+        check_near("attack to 90 %, s, ATTACK", t.byte, got, t.seconds, close(got, t.seconds));
+    }
+    const Time falls[] = {{0x40, 0.368}, {0x80, 1.235}, {0xC0, 3.31}};
+    for (const Time& t : falls) {
+        patch();
+        p[DECAY] = static_cast<uint8_t>(t.byte);
+        p[SUSTN] = 0x00;
+        const auto e = envelope(mono_note(p, 81, 6.0));
+        const auto top = std::max_element(e.begin(), e.end());
+        auto i = top;
+        while (i != e.end() && *i > 0.1f * *top) ++i;
+        const double got = static_cast<double>(i - top) * window;
+        check_near("decay to -20 dB, s, DECAY", t.byte, got, t.seconds, close(got, t.seconds));
+    }
+    for (const Time& t : falls) {
+        patch();
+        p[RELSE] = static_cast<uint8_t>(t.byte);
+        const auto e = envelope(mono_note(p, 81, 7.0, 1.0));
+        const auto off = e.begin() + static_cast<std::ptrdiff_t>(1.0 / window);
+        const float level = *std::max_element(off - 80, off);
+        auto i = off;
+        while (i != e.end() && *i > 0.1f * level) ++i;
+        const double got = static_cast<double>(i - off) * window;
+        check_near("release to -20 dB, s, RELSE", t.byte, got, t.seconds, close(got, t.seconds));
+    }
+}
+
 // Every value of the digits that select something gives its own sound.
 struct Digits {
     int     param, shift, count;               // the digit swept, and how many values it has
@@ -231,6 +376,7 @@ int main() {
     test_steps();
     test_acid_carry();
     test_mono_carry();
+    test_mono_sound();
     for (int i = 0; i < ENGINES; ++i) {
         const Engine& e = engine(i);
         if (e.paramCount == 0) std::printf("%s not built\n", e.name);

@@ -21,17 +21,18 @@ No platform is run on real hardware. `device` in `status.json` stays `not run` u
 
 ## CPU cost of the synth engines
 
-**MONO costs far more than the other engines. 8 MONO voices do not fit in real time on the average phone.**
+**MONO costs the most of the four engines.** 8 MONO voices take about half of a block on the Galaxy A16 estimate.
 
 Share of one block deadline (256 frames at 48 kHz). ⚠️ Estimates: measured on a GitHub VM (CI run
 52501720476, n = 28125 blocks, 5 runs; the range over the runs is 0.1 point or less), then scaled by
-an assumed factor. No phone was measured.
+an assumed factor. No phone was measured. The MONO row is from a CI run of one-2/trance-mono (branch
+`feat/measure`, n = 28125 blocks, 5 runs): the same Mz101 engine, before this tree's byte mapping.
 
 | engine | Pixel 8 Pro, 1 voice | Pixel 8 Pro, 8 voices | Galaxy A16, 1 voice | Galaxy A16, 8 voices |
 |---|---|---|---|---|
 | ACID | 0.6 % | 4.8 % | 1.3 % | 11 % |
 | POLY | 1.0 % | 8.0 % | 2.3 % | 19 % |
-| MONO | 5.7 % | 45 % | 14 % | 106 % |
+| MONO | 2.6 % | 20 % | 6.0 % | 48 % |
 | HOOVER | 0.3 % | 3.1 % | 0.8 % | 7.2 % |
 
 Miyoo Mini, PortMaster and NextUI have slower processors than the Galaxy A16. No factor exists for
