@@ -129,6 +129,9 @@ struct AppState {
     // The queue markers' blink phase, 0..999 ms — handed in so a headless screenshot is repeatable.
     int blinkPhaseMs = 0;
 
+    // INSTRUMENT's synth drawing (modules/synth_art.h): 0 at rest, 1.. while the instrument sounds.
+    int synthArtFrame = 0;
+
     // The TABLE row a voice is on, per FX column (−1 = not running). Read off the voice: a table runs
     // on its own clock, each column separately (ui/engine_feed.h).
     int tablePlaybackRows[TABLE_LANES] = {-1, -1, -1};

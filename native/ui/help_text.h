@@ -2303,6 +2303,11 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "*IN* 80 leaves the level alone."},
      {"A+←/→ change a cell",
       "A+B reset"}},
+    /* SET_SYNTH_ART */    {"SYNTH ART", "A drawing of the old synth,", "on the INSTRUMENT screen.",
+     {"A synth instrument shows the old",
+      "machine it copies. It moves",
+      "while the instrument plays."},
+     {"A+D-PAD on/off"}},
 
     // ── BOOM, the drum machine ───────────────────────────────────────────────────────────────────
     /* SCREEN_BOOM */    {"BOOM: drum machine", "One row per drum, X is a hit.", "The hits go into the phrase.",

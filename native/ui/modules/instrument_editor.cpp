@@ -5,6 +5,7 @@
 #include "ui/helpers.h"
 #include "ui/instrument_row_layout.h"
 #include "ui/macro_model_text.h"
+#include "ui/modules/synth_art.h"
 
 namespace pt::ui {
 
@@ -33,6 +34,10 @@ constexpr int DUAL_V2 = 220;
 
 // A SINGLE row's value, and how many glyphs of a name fit after it.
 constexpr int VALUE_X            = 150;
+// The drawing stands clear of a parameter's two-digit value and its cursor box, and inside the panel.
+static_assert(InstrumentEditorModule::ART_X >= VALUE_X + 2 * CHAR_W + CHAR_SPACING &&
+                  InstrumentEditorModule::ART_X + SYNTH_ART_W <= InstrumentEditorModule::WIDTH - 20,
+              "the synth drawing covers a parameter or leaves the panel");
 constexpr int SINGLE_VALUE_CHARS = (InstrumentEditorModule::WIDTH - VALUE_X - 10 + CHAR_SPACING) / CHAR_W;
 
 
@@ -278,6 +283,7 @@ void InstrumentEditorModule::draw(Canvas& c, int x, int y, const InstrumentEdito
     int rowY = y + HEADER_Y;
     const int rows  = instrument_row_count(type);
     const int first = first_visible_row(rows, s.cursorRow);
+    int paramsTop = 0, paramsBottom = 0;   // the parameter rows on screen
     for (int row = first; row < rows && rowY + ROW_HEIGHT <= y + HEIGHT; ++row, rowY += ROW_HEIGHT) {
         const InstrumentRow r     = instrument_row(type, row);
         const int           textY = rowY + TEXT_PADDING;
@@ -287,6 +293,11 @@ void InstrumentEditorModule::draw(Canvas& c, int x, int y, const InstrumentEdito
         const auto pair = [&](int i, int label_x, int value_x) {
             draw_cell(c, label_x, value_x, textY, r.cells[i], r.ccSlot, on(i), s);
         };
+
+        if (r.cells[0] == Cell::VA_PARAM) {
+            if (paramsBottom == 0) paramsTop = rowY;
+            paramsBottom = rowY + ROW_HEIGHT;
+        }
 
         // A CC row past the slots the instrument carries stays blank.
         if (r.cells[0] == Cell::CC_NUMBER && r.ccSlot >= static_cast<int>(ins.midiCC.size())) continue;
@@ -326,6 +337,12 @@ void InstrumentEditorModule::draw(Canvas& c, int x, int y, const InstrumentEdito
                 break;
         }
     }
+
+    // The synth's drawing, beside the parameter rows, which hold nothing on their right. It scrolls
+    // with them, and where too few of them show it is left out.
+    if (s.synthArtFrame >= 0 && paramsBottom - paramsTop >= SYNTH_ART_H)
+        draw_synth_art(c, x + ART_X, paramsTop + (paramsBottom - paramsTop - SYNTH_ART_H) / 2,
+                       songcore::va_engine_index(type), s.synthArtFrame, t);
 
     // Status messages are the global overlay's, drawn on the visualizer header.
 }

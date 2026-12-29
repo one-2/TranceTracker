@@ -337,6 +337,8 @@ enum class HelpTopic {
     FX_BUS_PREAMP,
     FX_BUS_MVERB,
 
+    // The synth drawing's SETTINGS row: appended.
+    SET_SYNTH_ART,
     // BOOM, the drum machine: appended.
     SCREEN_BOOM,
     BOOM_NAME,

@@ -326,6 +326,7 @@ HelpTopic settings_cell_topic(int row, int column) {
         case SettingsRow::VISUALIZER: return HelpTopic::SET_VISUALIZER;
         case SettingsRow::FONT:       return second ? HelpTopic::SET_FONT_CASE : HelpTopic::SET_FONT;
         case SettingsRow::THEME:      return HelpTopic::SET_THEME;
+        case SettingsRow::SYNTH_ART:  return HelpTopic::SET_SYNTH_ART;
         case SettingsRow::TEMPLATE:
             return second ? HelpTopic::SET_TEMPLATE_CLEAR : HelpTopic::SET_TEMPLATE_SAVE;
         case SettingsRow::RESUME:     return HelpTopic::SET_RESUME;
