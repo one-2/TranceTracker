@@ -1072,6 +1072,11 @@ class InputDispatcher {
     void          tabletop_panel_gesture(Gesture g);
     void          tabletop_desk_turn(int by, bool reset);   // the knob or fader under the cursor
     void          tabletop_desk_gesture(Gesture g);
+    int           tabletop_pad_instrument(int pad);   // CRATE's, made on first use
+    void          tabletop_crate_toggle(bool remove);
+    void          tabletop_crate_accent();
+    void          tabletop_crate_knob(int small, int big, bool reset);
+    void          tabletop_crate_sample(int small, int big, bool reset);
     void          tabletop_place_mixer(tabletop::MixerKind kind);
     void          tabletop_live_turn(int by, bool reset);   // LIVE 4's knob or fader under the cursor
     void          tabletop_live_gesture(Gesture g);

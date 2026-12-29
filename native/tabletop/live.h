@@ -32,9 +32,10 @@ inline int track_device(const Rig& rig, int track) {
 }
 
 // The channel of the track's sound: its device's, else the first its patterns play. -1: no sound.
+// CRATE plays samples, but it is a drum machine.
 inline int home_channel(const songcore::Project& p, const Rig& rig, int track) {
     const int k = track_device(rig, track);
-    if (k >= 0) return type_channel(kind_def(rig.device[k].kind).type);
+    if (k >= 0) return is_drum(rig.device[k].kind) ? 0 : type_channel(kind_def(rig.device[k].kind).type);
     const int id = strip_instrument(p, rig, track);
     return id < 0 ? -1 : type_channel(p.instruments[static_cast<size_t>(id)].instrumentType);
 }
@@ -65,7 +66,7 @@ inline std::vector<int> channel_instruments(const songcore::Project& p, const Ri
         if (!(tracks >> t & 1)) continue;
         const int k = track_device(rig, t);
         if (k >= 0) {
-            add(rig.device[k].instrument);
+            for (const int id : track_sounds(rig.device[k], t)) add(id);
             continue;
         }
         for (int pattern = 0; pattern < PATTERNS; ++pattern)

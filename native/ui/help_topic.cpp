@@ -3,6 +3,7 @@
 
 #include <cstddef>
 
+#include "tabletop/crate.h"
 #include "ui/app_state.h"
 #include "ui/effects_row_layout.h"
 #include "ui/fx_columns.h"
@@ -523,6 +524,20 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t) {
         if (t.desk_row() == tt::DeskRow::MUTE) return HelpTopic::TT_DESK_MUTE;
         return t.desk_row() == tt::DeskRow::FADER ? HelpTopic::TT_DESK_FADER : HelpTopic::TT_DESK_KNOB;
     }
+    if (t.rig.device[t.device].kind == tt::DeviceKind::CRATE) {
+        switch (t.cursor().row) {
+            case tt::Row::PADS:   return HelpTopic::TT_CRATE_PAD;
+            case tt::Row::STEPS:  return HelpTopic::TT_CRATE_STEP;
+            case tt::Row::ACCENT: return HelpTopic::TT_CRATE_ACCENT;
+            case tt::Row::KNOBS: {
+                const auto knob = static_cast<tt::CrateKnob>(t.cursor().knob);
+                return knob == tt::CrateKnob::TUNE     ? HelpTopic::TT_CRATE_TUNE
+                       : knob == tt::CrateKnob::SAMPLE ? HelpTopic::TT_CRATE_SAMPLE
+                                                       : HelpTopic::TT_CRATE_KNOB;
+            }
+            default: break;   // the pattern and its length, as on every panel
+        }
+    }
     switch (t.cursor().row) {
         case tt::Row::PATTERN:
             return t.cursor().slot == tt::SLOT_LENGTH ? HelpTopic::TT_LENGTH : HelpTopic::TT_PATTERN;
@@ -548,6 +563,7 @@ HelpTopic tabletop_screen(const pt::tabletop::State& t) {
                                                               : HelpTopic::SCREEN_TT_QUADKEY;
     if (t.desk()) return t.live() ? HelpTopic::SCREEN_TT_LIVE : HelpTopic::SCREEN_TT_DESK;
     if (!t.panel()) return HelpTopic::SCREEN_TT_TABLE;
+    if (t.rig.device[t.device].kind == tt::DeviceKind::CRATE) return HelpTopic::SCREEN_TT_CRATE;
     return t.rig.device[t.device].kind == tt::DeviceKind::DRUM ? HelpTopic::SCREEN_TT_DRUM
                                                               : HelpTopic::SCREEN_TT_SYNTH;
 }

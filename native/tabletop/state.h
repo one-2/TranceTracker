@@ -15,15 +15,16 @@ enum class Screen { TABLE, SHELF, DEVICE, DESK, CABLES, SEQ };
 // The rows of a device panel, top to bottom.
 enum class Row { PATTERN, PADS, KNOBS, STEPS, ACCENT, SLIDE };
 
-// Top to bottom on each kind: BOOM has drums; the synths have knobs, and lanes under the steps.
+// Top to bottom on each kind: the drum machines have pads, the synths knobs, and lanes under the steps.
+// CRATE has both.
 inline bool kind_has_row(DeviceKind kind, Row row) {
     switch (row) {
         case Row::PATTERN:
         case Row::STEPS:  return true;
-        case Row::PADS:   return kind == DeviceKind::DRUM;
-        case Row::KNOBS:
-        case Row::SLIDE:  return kind != DeviceKind::DRUM;
-        case Row::ACCENT: return kind == DeviceKind::ACID;   // only ACID has an accent
+        case Row::PADS:   return is_drum(kind);
+        case Row::KNOBS:  return kind != DeviceKind::DRUM;
+        case Row::SLIDE:  return !is_drum(kind);
+        case Row::ACCENT: return kind == DeviceKind::ACID || kind == DeviceKind::CRATE;
     }
     return false;
 }
@@ -204,7 +205,7 @@ inline int shelf_list(int tab, bool midi, DeviceKind (&out)[KIND_COUNT]) {
     int n = 0;
     for (int k = 0; tab < SHELF_SEQS && k < KIND_COUNT; ++k) {
         const DeviceKind kind = static_cast<DeviceKind>(k);
-        if ((kind == DeviceKind::DRUM) != (tab == 0) || (kind == DeviceKind::MIDI && !midi)) continue;
+        if (is_drum(kind) != (tab == 0) || (kind == DeviceKind::MIDI && !midi)) continue;
         out[n++] = kind;
     }
     return n;

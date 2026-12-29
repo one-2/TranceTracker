@@ -5,6 +5,7 @@
 
 #include "songcore/drum_steps.h"
 #include "songcore/project_ops.h"   // the echo of a new song
+#include "tabletop/crate.h"
 #include "tabletop/pattern_view.h"
 #include "tabletop/rig.h"
 #include "tabletop/step_edit.h"
@@ -71,6 +72,7 @@ int InputDispatcher::tabletop_track() const {
     if (!t.panel()) return -1;
     const tt::Device& d = t.rig.device[t.device];
     if (d.kind == tt::DeviceKind::DRUM) return tt::drum_track(d, tt::PAD_VOICE[t.cursor().pad]);
+    if (d.kind == tt::DeviceKind::CRATE) return tt::crate_track(d, t.cursor().pad);
     return d.trackCount > 0 ? d.tracks[0] : -1;
 }
 
@@ -194,12 +196,15 @@ int InputDispatcher::tabletop_instrument() {
 }
 
 void InputDispatcher::tabletop_hear() {
-    const int id = tabletop_instrument();
+    const bool crate = s_.tabletop.rig.device[s_.tabletop.device].kind == tt::DeviceKind::CRATE;
+    const int  id    = crate ? tabletop_pad_instrument(s_.tabletop.cursor().pad) : tabletop_instrument();
     if (id < 0) return;
     const tt::DeviceView& v     = s_.tabletop.cursor();
     const int             track = tabletop_track();
     songcore::Note        note{tt::PAD_VOICE[v.pad], 4};
-    if (s_.tabletop.rig.device[s_.tabletop.device].kind != tt::DeviceKind::DRUM) {
+    if (crate) {
+        note = songcore::note_from_midi(tt::CRATE_NOTE);
+    } else if (s_.tabletop.rig.device[s_.tabletop.device].kind != tt::DeviceKind::DRUM) {
         // The step's note, else the one a new step would take.
         const songcore::PhraseStep* own = tabletop_own_note();
         note = own ? own->note : songcore::note_from_midi(v.note);
@@ -289,6 +294,178 @@ void InputDispatcher::tabletop_toggle(bool remove) {
     *step = next;
     mark_modified();
     // A new hit is heard, unless the song already plays.
+    if (!host_.is_playing()) tabletop_hear();
+}
+
+// ─── CRATE ───────────────────────────────────────────────────────────────────────────────────────
+
+// The pad's instrument: a sampler with the kit's sample, made on first use. -1: none free.
+int InputDispatcher::tabletop_pad_instrument(int pad) {
+    tt::Device& d = s_.tabletop.rig.device[s_.tabletop.device];
+    if (d.pads[pad] >= 0) return d.pads[pad];
+    const int slot = tt::free_instrument(host_.project(), s_.tabletop.rig);
+    if (slot < 0) {
+        set_status(s_, "NO FREE INSTRUMENT", false);
+        return -1;
+    }
+    host_.set_instrument_type(slot, songcore::InstrumentType::SAMPLER, /*keepSettings=*/true);
+    songcore::Instrument& ins = host_.edit_project().instruments[static_cast<size_t>(slot)];
+    ins.name             = tt::crate_pad_name(pad);
+    ins.transposeEnabled = false;   // a kit: the song's transpose and scale leave it
+    const std::string file = files_.samples_directory() + "/Factory/" + tt::CRATE_KIT[pad].file;
+    before_long_operation();
+    if (!files_.file_exists(file) || !host_.load_sample(slot, file))
+        set_status(s_, "NO SAMPLE: PICK ONE", false);
+    host_.push_instrument(slot);
+    d.pads[pad] = slot;
+    tabletop_save_layout();
+    mark_modified();
+    return slot;
+}
+
+// The pad under the cursor on the step under it: on, or off. `remove` only takes it off.
+void InputDispatcher::tabletop_crate_toggle(bool remove) {
+    tt::Device&     d     = s_.tabletop.rig.device[s_.tabletop.device];
+    tt::DeviceView& v     = s_.tabletop.cursor();
+    const int       track = tt::crate_track(d, v.pad);
+    if (track < 0) {
+        set_status(s_, "NO FREE TRACK", false);
+        return;
+    }
+    const Project&              p   = host_.project();
+    const songcore::PhraseStep* has = tt::find_step(p, track, v.pattern, v.at());
+    const bool note = has && songcore::step_has_note(*has);
+    if (note && d.pads[v.pad] >= 0 && has->instrument == d.pads[v.pad]) {
+        songcore::PhraseStep* step = tt::make_step(host_.edit_project(), track, v.pattern, v.at());   // it is there
+        step->note       = songcore::Note::EMPTY();
+        step->instrument = 0;
+        step->volume     = songcore::PhraseStep{}.volume;
+        mark_modified();
+        return;
+    }
+    if (remove) return;
+    const int length = tt::pattern_length(p, d, v.pattern);
+    if (v.at() >= length) {
+        set_status(s_, "STEP IS PAST THE END", false);
+        return;
+    }
+    // Another pad of the track is replaced; another sound is not.
+    if (note && tt::crate_pad_on(d, *has) < 0) {
+        set_status(s_, "STEP HAS ANOTHER SOUND", false);
+        return;
+    }
+    if (d.pads[v.pad] < 0 && tt::free_instrument(p, s_.tabletop.rig) < 0) {
+        set_status(s_, "NO FREE INSTRUMENT", false);
+        return;
+    }
+    songcore::PhraseStep* step = tabletop_step(track, length);
+    if (!step) return;
+    const int id     = tabletop_pad_instrument(v.pad);   // before the step names the slot
+    step->note       = songcore::note_from_midi(tt::CRATE_NOTE);
+    step->instrument = id;
+    step->volume     = tt::CRATE_PLAIN;
+    mark_modified();
+    if (!host_.is_playing()) tabletop_hear();
+}
+
+void InputDispatcher::tabletop_crate_accent() {
+    const tt::Device&           d     = s_.tabletop.rig.device[s_.tabletop.device];
+    const tt::DeviceView&       v     = s_.tabletop.cursor();
+    const int                   track = tt::crate_track(d, v.pad);
+    const songcore::PhraseStep* has =
+        track < 0 ? nullptr : tt::find_step(host_.project(), track, v.pattern, v.at());
+    if (!has || !songcore::step_has_note(*has) || d.pads[v.pad] < 0 || has->instrument != d.pads[v.pad]) {
+        set_status(s_, "NO HIT ON THIS STEP", false);
+        return;
+    }
+    songcore::PhraseStep* step = tt::make_step(host_.edit_project(), track, v.pattern, v.at());
+    step->volume = step->volume >= tt::CRATE_ACCENT ? tt::CRATE_PLAIN : tt::CRATE_ACCENT;
+    mark_modified();
+}
+
+// The knob under CRATE's cursor, of the pad's instrument: `small` by one, `big` by sixteen or, on
+// TUNE, by an octave; else back to its default.
+void InputDispatcher::tabletop_crate_knob(int small, int big, bool reset) {
+    tt::Device&         d    = s_.tabletop.rig.device[s_.tabletop.device];
+    const tt::DeviceView& v  = s_.tabletop.cursor();
+    const tt::CrateKnob knob = static_cast<tt::CrateKnob>(v.knob);
+    if (knob == tt::CrateKnob::SAMPLE) {
+        tabletop_crate_sample(small, big, reset);
+        return;
+    }
+    const songcore::Instrument fresh;
+    const int id  = d.pads[v.pad];
+    const int was = tt::crate_value(id < 0 ? fresh : host_.project().instruments[static_cast<size_t>(id)], knob);
+    const int by  = small + big * (knob == tt::CrateKnob::TUNE ? 12 : 16);
+    const int low = knob == tt::CrateKnob::TUNE ? -tt::CRATE_TUNE : 0;
+    const int top = knob == tt::CrateKnob::TUNE ? tt::CRATE_TUNE : 0xFF;
+    const int now = reset ? tt::crate_default(knob) : std::clamp(was + by, low, top);
+    if (now == was) return;
+    const int pad = tabletop_pad_instrument(v.pad);
+    if (pad < 0) return;
+    tt::set_crate_value(host_.edit_project().instruments[static_cast<size_t>(pad)], knob, now);
+    host_.push_instrument(pad);
+    mark_modified();
+}
+
+// SAMPLE: `small` picks the file before or after in the pad's folder, `big` the folder beside it, and
+// a reset the kit's file.
+void InputDispatcher::tabletop_crate_sample(int small, int big, bool reset) {
+    tt::Device&           d   = s_.tabletop.rig.device[s_.tabletop.device];
+    const tt::DeviceView& v   = s_.tabletop.cursor();
+    const std::string     kit = files_.samples_directory() + "/Factory/" + tt::CRATE_KIT[v.pad].file;
+    const int             id  = d.pads[v.pad];
+    std::string           now = kit;
+    if (id >= 0 && host_.project().instruments[static_cast<size_t>(id)].sampleFilePath)
+        now = *host_.project().instruments[static_cast<size_t>(id)].sampleFilePath;
+    const std::string was = now;
+
+    // The samples or the folders of `folder`, by name.
+    const auto list = [&](const std::string& folder, bool folders) {
+        std::vector<std::string> out;
+        for (const FileInfo& f : files_.list_files(folder)) {
+            if (f.isDirectory != folders || f.isAction) continue;
+            const std::string ext = songcore::to_lower_ascii(f.extension);
+            if (folders || ext == "wav" || pt::sample_decoder_for(ext.c_str()) != pt::SampleDecoder::NONE)
+                out.push_back(f.path);
+        }
+        std::sort(out.begin(), out.end());
+        return out;
+    };
+    // The entry `by` places on from `at`, stopping at the ends; the first when `at` is not listed.
+    const auto beside = [](const std::vector<std::string>& all, const std::string& at, int by) {
+        const auto it = std::find(all.begin(), all.end(), at);
+        const int  i  = it == all.end() ? 0 : static_cast<int>(it - all.begin()) + by;
+        return all[static_cast<size_t>(std::clamp(i, 0, static_cast<int>(all.size()) - 1))];
+    };
+
+    if (reset) {
+        now = kit;
+    } else if (big != 0) {
+        std::string       folder = files_.parent_path(now);
+        const std::string up     = files_.parent_path(folder);
+        std::vector<std::string> folders = list(up, true);
+        folders.erase(std::remove_if(folders.begin(), folders.end(),
+                                     [&](const std::string& f) { return list(f, false).empty(); }),
+                      folders.end());
+        if (folders.empty()) return;
+        const std::string next = beside(folders, folder, big);
+        if (next == folder) return;
+        now = list(next, false).front();
+    } else {
+        const std::vector<std::string> files = list(files_.parent_path(now), false);
+        if (files.empty()) return;
+        now = beside(files, now, small);
+    }
+    if (now == was && id >= 0) return;
+    const int pad = tabletop_pad_instrument(v.pad);
+    if (pad < 0) return;
+    before_long_operation();
+    if (!files_.file_exists(now) || !host_.load_sample(pad, now)) {
+        set_status(s_, "CANNOT LOAD THE SAMPLE", false);
+        return;
+    }
+    mark_modified();
     if (!host_.is_playing()) tabletop_hear();
 }
 
@@ -458,8 +635,18 @@ void InputDispatcher::tabletop_desk_turn(int by, bool reset) {
     const int now = reset ? def : std::clamp(*value + by, 0, 255);
     if (now == *value) return;
     *value = now;
-    if (instrument >= 0) host_.push_instrument(instrument);
-    else host_.push_globals();
+    if (instrument >= 0) {
+        // CRATE plays four pads on the track: the others take the same value.
+        if (const int k = tt::track_device(t.rig, t.strip_track()); k >= 0)
+            for (const int id : tt::track_sounds(t.rig.device[k], t.strip_track())) {
+                songcore::Instrument& ins = p.instruments[static_cast<size_t>(id)];
+                (row == tt::DeskRow::REV ? ins.reverbSend : row == tt::DeskRow::DEL ? ins.delaySend : ins.pan) = now;
+                host_.push_instrument(id);
+            }
+        host_.push_instrument(instrument);   // a track with no device
+    } else {
+        host_.push_globals();
+    }
     mark_modified();
 }
 
@@ -1403,14 +1590,16 @@ GestureResult InputDispatcher::tabletop_layer(Gesture g) {
 void InputDispatcher::tabletop_panel_gesture(Gesture g) {
     tt::DeviceView&   v    = s_.tabletop.cursor();
     const tt::Device& d    = s_.tabletop.rig.device[s_.tabletop.device];
-    const bool        drum = d.kind == tt::DeviceKind::DRUM;
-    const int         knobs = drum ? 0 : tt::knob_count(d.kind);
+    const bool        drum  = d.kind == tt::DeviceKind::DRUM;
+    const bool        crate = d.kind == tt::DeviceKind::CRATE;
+    const int         pads  = crate ? tt::CRATE_PADS : tt::PADS;
+    const int         knobs = drum ? 0 : crate ? tt::CRATE_KNOBS : tt::knob_count(d.kind);
     const int  perRow = tt::knobs_per_row(knobs);
     const auto length = [&] { return tt::pattern_length(host_.project(), d, v.pattern); };
     const auto move   = [&](int by) {
         switch (v.row) {
             case tt::Row::PATTERN: v.slot = step_wrapping(v.slot, by, tt::SLOTS); break;
-            case tt::Row::PADS:    v.pad = step_wrapping(v.pad, by, tt::PADS); break;
+            case tt::Row::PADS:    v.pad = step_wrapping(v.pad, by, pads); break;
             case tt::Row::KNOBS:   v.knob = step_wrapping(v.knob, by, knobs); break;
             case tt::Row::STEPS:
             case tt::Row::ACCENT:
@@ -1422,8 +1611,9 @@ void InputDispatcher::tabletop_panel_gesture(Gesture g) {
     // A with a direction: the value under the cursor.
     const auto turn = [&](int small, int big) {
         if (onLength) tabletop_set_length(length() + (big ? big * tt::BLOCK : small));
+        else if (onKnob && crate) tabletop_crate_knob(small, big, /*reset=*/false);
         else if (onKnob) tabletop_knob(big ? big * 16 : small, /*reset=*/false);
-        else if (!drum && v.row == tt::Row::STEPS) tabletop_pitch(big ? big * 12 : small);
+        else if (!tt::is_drum(d.kind) && v.row == tt::Row::STEPS) tabletop_pitch(big ? big * 12 : small);
     };
 
     switch (g) {
@@ -1448,9 +1638,13 @@ void InputDispatcher::tabletop_panel_gesture(Gesture g) {
                 case tt::Row::KNOBS:  break;
                 case tt::Row::STEPS:
                     if (drum) tabletop_toggle(/*remove=*/false);
+                    else if (crate) tabletop_crate_toggle(/*remove=*/false);
                     else tabletop_note();
                     break;
-                case tt::Row::ACCENT: tabletop_accent(); break;
+                case tt::Row::ACCENT:
+                    if (crate) tabletop_crate_accent();
+                    else tabletop_accent();
+                    break;
                 case tt::Row::SLIDE:  tabletop_slide(); break;
             }
             break;
@@ -1461,7 +1655,10 @@ void InputDispatcher::tabletop_panel_gesture(Gesture g) {
         case Gesture::A_B:
             if (v.row == tt::Row::STEPS) {
                 if (drum) tabletop_toggle(/*remove=*/true);
+                else if (crate) tabletop_crate_toggle(/*remove=*/true);
                 else tabletop_erase();
+            } else if (onKnob && crate) {
+                tabletop_crate_knob(0, 0, /*reset=*/true);
             } else if (onKnob) {
                 tabletop_knob(0, /*reset=*/true);
             } else if (onLength) {

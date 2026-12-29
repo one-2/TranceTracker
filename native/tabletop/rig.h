@@ -4,6 +4,7 @@
 // instrument; two devices do not share them. The mixer and the sequencers own none.
 
 #include <algorithm>
+#include <string>
 
 #include "songcore/drum_steps.h"
 #include "songcore/model.h"
@@ -11,20 +12,25 @@
 
 namespace pt::tabletop {
 
-// In the order the shelf lists them: the drum machine, then the synths.
-enum class DeviceKind { DRUM, ACID, MONO, POLY, SUCKER, FM, MACRO, SAMPLER, SOUNDFONT, MIDI };
-inline constexpr int KIND_COUNT        = 10;
+// In the order the shelf lists them: the drum machines, and the synths between.
+enum class DeviceKind { DRUM, ACID, MONO, POLY, SUCKER, FM, MACRO, SAMPLER, SOUNDFONT, MIDI, CRATE };
+inline constexpr int KIND_COUNT        = 11;
 inline constexpr int MAX_DEVICES       = 8;   // one a track
 inline constexpr int MAX_DEVICE_TRACKS = 3;
+// CRATE: eight pads, a sample instrument each, four to a track.
+inline constexpr int CRATE_PADS = 8, CRATE_PER_TRACK = 4;
+inline constexpr const char* CRATE_TYPE = "CRATE";   // in the file, and the start of a pad's name
 
 struct Device {
     DeviceKind kind       = DeviceKind::DRUM;
     int        instrument = -1;   // -1: none yet; the first step takes a free one
     int        tracks[MAX_DEVICE_TRACKS] = {-1, -1, -1};
     int        trackCount = 0;    // 0: the song had no free track
+    int        pads[CRATE_PADS] = {-1, -1, -1, -1, -1, -1, -1, -1};   // CRATE's; `instrument` stays -1
 };
 
 static_assert(MAX_DEVICES == songcore::TABLE_DEVICES, "the file holds a whole table");
+static_assert(CRATE_PADS == songcore::TABLE_PADS, "the file holds CRATE's pads");
 inline constexpr int INPUTS = 8;   // the mixer's
 
 // The sequencers. Each part has a MIDI cable to a sound device, and shows and writes its steps.
@@ -100,8 +106,34 @@ inline constexpr KindDef KINDS[KIND_COUNT] = {
     {"SAMPLER", "PLAYS A SAMPLE", songcore::InstrumentType::SAMPLER, 1, 0, 60},
     {"SOUNDFONT", "SAMPLED INSTRUMENTS", songcore::InstrumentType::SOUNDFONT, 1, 0, 60},
     {"MIDI OUT", "YOUR OWN GEAR", songcore::InstrumentType::EXTERNAL, 1, 0, 60},
+    {"CRATE", "8 PAD SAMPLER", songcore::InstrumentType::SAMPLER, 2, 0, 60},
 };
 inline const KindDef& kind_def(DeviceKind kind) { return KINDS[static_cast<int>(kind)]; }
+
+inline bool is_drum(DeviceKind kind) { return kind == DeviceKind::DRUM || kind == DeviceKind::CRATE; }
+
+// The kind as the file names it: by its instrument type, but CRATE plays samplers too.
+inline std::string stored_name(DeviceKind kind) {
+    return kind == DeviceKind::CRATE ? std::string(CRATE_TYPE)
+                                     : std::string(songcore::instrument_type_name(kind_def(kind).type));
+}
+
+// The track that takes a hit of CRATE's pad, or -1.
+inline int crate_track(const Device& d, int pad) {
+    return d.trackCount > 0 ? d.tracks[std::min(pad / CRATE_PER_TRACK, d.trackCount - 1)] : -1;
+}
+
+// A pad's instrument is named for it, so a CRATE that comes back finds its pads.
+inline std::string crate_pad_name(int pad) { return CRATE_TYPE + std::to_string(pad + 1); }
+
+// Is `instrument` the device's own, or one of its pads?
+inline bool device_plays(const Device& d, int instrument) {
+    if (instrument < 0) return false;
+    if (d.instrument == instrument) return true;
+    for (const int pad : d.pads)
+        if (pad == instrument) return true;
+    return false;
+}
 
 // A new song's table has these, as far as there are tracks.
 inline constexpr DeviceKind FIRST_SPREAD[] = {DeviceKind::DRUM, DeviceKind::ACID, DeviceKind::MONO};
@@ -160,7 +192,7 @@ inline int free_tracks(const songcore::Project& p, const Rig& rig) {
 
 inline bool device_has_instrument(const Rig& rig, int instrument) {
     for (int k = 0; k < rig.count; ++k)
-        if (rig.device[k].instrument == instrument) return true;
+        if (device_plays(rig.device[k], instrument)) return true;
     return false;
 }
 
@@ -204,12 +236,24 @@ inline int pattern_length(const songcore::Project& p, const Device& d, int patte
     return length < 0 ? BLOCK : length;
 }
 
+// The sounds a device plays on `track`: its instrument, or the pads of CRATE's group there.
+inline std::vector<int> track_sounds(const Device& d, int track) {
+    std::vector<int> out;
+    for (int pad = 0; d.kind == DeviceKind::CRATE && pad < CRATE_PADS; ++pad)
+        if (d.pads[pad] >= 0 && crate_track(d, pad) == track) out.push_back(d.pads[pad]);
+    if (d.kind != DeviceKind::CRATE && d.instrument >= 0) out.push_back(d.instrument);
+    return out;
+}
+
 // The instrument track `track` of the desk turns: its device's, else the first its patterns play.
 // -1: none.
 inline int strip_instrument(const songcore::Project& p, const Rig& rig, int track) {
     for (int k = 0; k < rig.count; ++k)
         for (int i = 0; i < rig.device[k].trackCount; ++i)
-            if (rig.device[k].tracks[i] == track) return rig.device[k].instrument;
+            if (rig.device[k].tracks[i] == track) {
+                const std::vector<int> sounds = track_sounds(rig.device[k], track);
+                return sounds.empty() ? -1 : sounds.front();
+            }
     for (int pattern = 0; pattern < PATTERNS; ++pattern)
         for (int step = 0; step < ALL_STEPS; ++step) {
             const songcore::PhraseStep* s = find_step(p, track, pattern, step);
@@ -226,8 +270,10 @@ inline void take_track(Device& d, int track) {
 
 // The tracks that play the device's instrument, up to what the kind takes.
 inline void take_playing_tracks(const songcore::Project& p, Rig& rig, Device& d) {
-    if (d.instrument < 0) return;
-    const unsigned playing = tracks_playing(p, d.instrument) & ~owned_tracks(rig);
+    unsigned playing = d.instrument < 0 ? 0u : tracks_playing(p, d.instrument);
+    for (const int pad : d.pads)
+        if (pad >= 0) playing |= tracks_playing(p, pad);
+    playing &= ~owned_tracks(rig);
     for (int t = 0; t < static_cast<int>(p.tracks.size()) && d.trackCount < kind_def(d.kind).tracks; ++t)
         if (playing >> t & 1) take_track(d, t);
 }
@@ -253,8 +299,17 @@ enum class PlaceError { NONE, TABLE_FULL, NO_TRACKS };
 inline PlaceError place_device(const songcore::Project& p, Rig& rig, DeviceKind kind) {
     if (rig.count >= MAX_DEVICES) return PlaceError::TABLE_FULL;
     Device d;
-    d.kind       = kind;
-    d.instrument = device_instrument(p, rig, kind_def(kind).type);
+    d.kind = kind;
+    if (kind == DeviceKind::CRATE) {
+        // Its pads are the samplers that carry their names.
+        for (int pad = 0; pad < CRATE_PADS; ++pad)
+            for (int i = 0; d.pads[pad] < 0 && i < static_cast<int>(p.instruments.size()); ++i)
+                if (p.instruments[static_cast<size_t>(i)].instrumentType == songcore::InstrumentType::SAMPLER &&
+                    p.instruments[static_cast<size_t>(i)].name == crate_pad_name(pad) && !device_has_instrument(rig, i))
+                    d.pads[pad] = i;
+    } else {
+        d.instrument = device_instrument(p, rig, kind_def(kind).type);
+    }
     take_playing_tracks(p, rig, d);
     const bool adopted = d.trackCount > 0;
     take_free_tracks(p, rig, d);
@@ -276,8 +331,8 @@ inline void remove_device(Rig& rig, int index) {
 
 // ─── The MIDI cables ─────────────────────────────────────────────────────────────────────────────
 
-// The drum machine has steps of its own, and no notes for a sequencer to give.
-inline bool takes_midi(DeviceKind kind) { return kind != DeviceKind::DRUM; }
+// The drum machines have steps of their own, and no notes for a sequencer to give.
+inline bool takes_midi(DeviceKind kind) { return !is_drum(kind); }
 
 inline bool device_cabled(const Rig& rig, int device) {
     for (const Seq& s : rig.seq)
@@ -317,6 +372,7 @@ inline Rig read_rig(const songcore::Project& p) {
     };
     // First the tracks each device already plays, then free ones.
     for (int k = 0; k < KIND_COUNT && rig.count < MAX_DEVICES; ++k) {
+        if (static_cast<DeviceKind>(k) == DeviceKind::CRATE) continue;   // only the shelf puts it there
         Device d;
         d.kind       = static_cast<DeviceKind>(k);
         d.instrument = device_instrument(p, rig, KINDS[k].type);
@@ -339,9 +395,10 @@ inline songcore::TableLayout to_layout(const Rig& rig) {
     for (int k = 0; k < rig.count; ++k) {
         const Device& d = rig.device[k];
         songcore::TableDevice t;
-        t.type       = songcore::instrument_type_name(kind_def(d.kind).type);
+        t.type       = stored_name(d.kind);
         t.instrument = d.instrument;
         t.tracks.assign(d.tracks, d.tracks + d.trackCount);
+        if (d.kind == DeviceKind::CRATE) t.pads.assign(d.pads, d.pads + CRATE_PADS);
         out.devices.push_back(t);
     }
     bool own = true;   // every track on its own input
@@ -370,7 +427,7 @@ inline Rig layout_rig(const songcore::Project& p) {
     std::vector<int> builtAs;   // the place each saved device got, or -1: the cables name saved ones
     for (const songcore::TableDevice& t : p.tabletop.devices) {
         int k = 0;
-        while (k < KIND_COUNT && t.type != songcore::instrument_type_name(KINDS[k].type)) ++k;
+        while (k < KIND_COUNT && t.type != stored_name(static_cast<DeviceKind>(k))) ++k;
         if (k == KIND_COUNT || rig.count >= MAX_DEVICES) {
             builtAs.push_back(-1);
             continue;
@@ -386,6 +443,17 @@ inline Rig layout_rig(const songcore::Project& p) {
                 take_track(d, track);
                 mine |= 1u << track;
             }
+        if (d.kind == DeviceKind::CRATE) {
+            for (size_t pad = 0; pad < t.pads.size() && pad < CRATE_PADS; ++pad) {
+                const int i = t.pads[pad];
+                if (i >= 0 && i < static_cast<int>(p.instruments.size()) && !device_has_instrument(rig, i) &&
+                    !device_plays(d, i) &&
+                    p.instruments[static_cast<size_t>(i)].instrumentType == songcore::InstrumentType::SAMPLER)
+                    d.pads[pad] = i;
+            }
+            rig.device[rig.count++] = d;
+            continue;
+        }
         const bool kept = t.instrument >= 0 && t.instrument < static_cast<int>(p.instruments.size()) &&
                           p.instruments[static_cast<size_t>(t.instrument)].instrumentType == KINDS[k].type &&
                           !device_has_instrument(rig, t.instrument);

@@ -576,6 +576,8 @@ inline void parse_tabletop(const json& j, Project& p) {
             d.type       = get_str(e, "type", d.type);
             d.instrument = std::clamp(get_int(e, "instrument", d.instrument), -1, POOL_INSTRUMENTS - 1);
             d.tracks     = parse_int_array(e, "tracks", {});
+            d.pads       = parse_int_array(e, "pads", {});
+            if (static_cast<int>(d.pads.size()) > TABLE_PADS) d.pads.resize(TABLE_PADS);
             t.devices.push_back(d);
         }
     t.inputs   = parse_int_array(*it, "inputs", {});
@@ -1395,6 +1397,7 @@ inline std::string serialize_project(const Project& p) {
             w.field_string("type", d.type);
             if (d.instrument >= 0) w.field_int("instrument", d.instrument);
             ints("tracks", d.tracks);
+            if (!d.pads.empty()) ints("pads", d.pads);
             w.end_object();
         }
         w.end_array();

@@ -25,6 +25,7 @@
 #include "songcore/host.h"
 #include "songcore/project_io.h"
 #include "songcore/wav_writer.h"
+#include "tabletop/crate.h"
 #include "tabletop/step_edit.h"
 #include "ui/button_mapper.h"
 #include "ui/effects_row_layout.h"
@@ -441,6 +442,18 @@ void open_live_mix(Rig& r, pt::tabletop::MixRow row) {
     r.s.tabletop.channel = pt::tabletop::LIVE_MIX;
     r.s.tabletop.mixRow  = row;
 }
+// CRATE from the shelf onto a new song's table, its panel open on the steps.
+void open_crate(Rig& r) {
+    open_shelf(r);
+    r.tap(Button::DPAD_DOWN);
+    r.a();
+    r.a();
+}
+void open_crate_row(Rig& r, pt::tabletop::Row row, int knob = 0) {
+    open_crate(r);
+    r.s.tabletop.cursor().row  = row;
+    r.s.tabletop.cursor().knob = knob;
+}
 void open_midi(Rig& r) {
     place_seq(r, pt::tabletop::SeqKind::QUADKEY);
     r.chord(Button::R_SHIFT, Button::DPAD_RIGHT);
@@ -764,6 +777,27 @@ bool screen_place(HelpTopic t, Setup& out) {
             return true;
         case HelpTopic::TT_CABLE_HELD:
             out = [](Rig& r) { open_cables(r); r.a(); };
+            return true;
+        case HelpTopic::SCREEN_TT_CRATE:
+            out = [](Rig& r) { open_crate(r); };
+            return true;
+        case HelpTopic::TT_CRATE_PAD:
+            out = [](Rig& r) { open_crate_row(r, pt::tabletop::Row::PADS); };
+            return true;
+        case HelpTopic::TT_CRATE_STEP:
+            out = [](Rig& r) { open_crate_row(r, pt::tabletop::Row::STEPS); };
+            return true;
+        case HelpTopic::TT_CRATE_ACCENT:
+            out = [](Rig& r) { open_crate_row(r, pt::tabletop::Row::ACCENT); };
+            return true;
+        case HelpTopic::TT_CRATE_TUNE:
+            out = [](Rig& r) { open_crate_row(r, pt::tabletop::Row::KNOBS, 0); };
+            return true;
+        case HelpTopic::TT_CRATE_KNOB:
+            out = [](Rig& r) { open_crate_row(r, pt::tabletop::Row::KNOBS, 1); };
+            return true;
+        case HelpTopic::TT_CRATE_SAMPLE:
+            out = [](Rig& r) { open_crate_row(r, pt::tabletop::Row::KNOBS, 5); };
             return true;
         case HelpTopic::TT_TABLE_LIVE:
             out = [](Rig& r) { place_live(r); };
@@ -2852,11 +2886,161 @@ void check_live(const Line& line) {
     }
 }
 
+// The help lines of CRATE that are its own. False: a line every panel has.
+bool check_crate(const Line& line) {
+    const std::string& t  = line.text;
+    const HelpTopic    tp = line.topic;
+    auto               r  = at(tp);
+    tt::State&         d  = r->s.tabletop;
+    const auto view = [&]() -> tt::DeviceView& { return d.cursor(); };
+    const auto dev  = [&]() -> const tt::Device& { return d.rig.device[d.device]; };
+    const auto pad  = [&]() -> songcore::Instrument& {
+        return r->p().instruments[static_cast<size_t>(dev().pads[view().pad])];
+    };
+    const auto step = [&](int i) {
+        return tt::find_step(r->p(), tt::crate_track(dev(), view().pad), view().pattern, i);
+    };
+    const auto hit_on = [&](int i) {
+        const songcore::PhraseStep* s = step(i);
+        return s && songcore::step_has_note(*s) && s->instrument == dev().pads[view().pad];
+    };
+    // A pad with a sound: its instrument made, then a file loaded into it.
+    const auto loaded = [&] {
+        const tt::Row row = view().row;
+        view().row = tt::Row::PADS;
+        r->a();
+        r->host.load_sample(dev().pads[view().pad], write_sample("kick.wav"));
+        view().row = row;
+        r->quiet();
+    };
+    const auto put = [&] {
+        const tt::Row row = view().row;
+        view().row = tt::Row::STEPS;
+        r->a();
+        view().row = row;
+    };
+    const auto value = [&] {
+        return tt::crate_value(pad(), static_cast<tt::CrateKnob>(view().knob));
+    };
+
+    if (t == "A on a pad: play it" || t == "A play pad" || t == "A+START play pad") {
+        loaded();
+        if (t != "A+START play pad") view().row = tt::Row::PADS;
+        const std::string before = songcore::serialize_project(r->p());
+        if (t == "A+START play pad") {
+            EXPECT(sounds_on_a_start(*r));
+        } else {
+            r->a();
+            EXPECT(r->run(200) > 0.001f);
+        }
+        EXPECT(songcore::serialize_project(r->p()) == before);
+    } else if (t == "A on a step: hit on or off" || t == "A hit on or off") {
+        view().row  = tt::Row::STEPS;
+        view().step = 4;
+        r->a();
+        EXPECT(hit_on(4));
+        r->a();
+        EXPECT(!songcore::step_has_note(*step(4)));
+    } else if (t == "A+B take the hit off") {
+        view().step = 4;
+        const std::string before = songcore::serialize_project(r->p());
+        r->aB();   // nothing there: nothing happens
+        EXPECT(songcore::serialize_project(r->p()) == before);
+        r->a();
+        r->aB();
+        EXPECT(!songcore::step_has_note(*step(4)));
+    } else if (t == "A accent on or off") {
+        put();
+        r->a();
+        EXPECT(step(0)->volume == 0x7F);
+        r->a();
+        EXPECT(step(0)->volume == 0x60);
+    } else if (t == "START play, again stop") {
+        put();
+        r->quiet();
+        r->start(); r->run(30);
+        EXPECT(r->host.playing_song() && r->host.live_mode() && d.open && d.panel());
+        r->start(); r->run(30);
+        EXPECT(!r->host.is_playing());
+    } else if (t == "\u2190/\u2192 pick a pad") {
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(view().pad == 1);
+        r->tap(Button::DPAD_LEFT);
+        r->tap(Button::DPAD_LEFT);
+        EXPECT(view().pad == tt::CRATE_PADS - 1);
+    } else if (t == "\u2193 go to its knobs") {
+        r->tap(Button::DPAD_DOWN);
+        EXPECT(view().row == tt::Row::KNOBS);
+    } else if (t == "\u2190/\u2192 pick a knob") {
+        const int was = view().knob;
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(view().knob == (was + 1) % tt::CRATE_KNOBS);
+        r->tap(Button::DPAD_LEFT);
+        EXPECT(view().knob == was);
+    } else if (t == "A+\u2190/\u2192 1 note, A+\u2191/\u2193 12") {
+        loaded();
+        r->chord(Button::A, Button::DPAD_RIGHT);
+        EXPECT(value() == 1);
+        r->chord(Button::A, Button::DPAD_UP);
+        EXPECT(value() == 13);
+        r->chord(Button::A, Button::DPAD_DOWN);
+        r->chord(Button::A, Button::DPAD_LEFT);
+        EXPECT(value() == 0);
+    } else if (t == "A+\u2190/\u2192 by 1, A+\u2191/\u2193 by 16") {
+        loaded();
+        r->chord(Button::A, Button::DPAD_RIGHT);
+        EXPECT(value() == 1);
+        r->chord(Button::A, Button::DPAD_UP);
+        EXPECT(value() == 17);
+    } else if (t == "A+B reset to default") {
+        loaded();
+        const int def = value();
+        r->chord(Button::A, Button::DPAD_UP);
+        EXPECT(value() != def);
+        r->aB();
+        EXPECT(value() == def && d.open && d.panel());
+    } else if (t == "A+\u2190/\u2192 last or next file" || t == "A+\u2191/\u2193 next or last folder") {
+        // Two folders of two files.
+        for (const char* name : {"A/1.wav", "A/2.wav", "B/3.wav"}) {
+            fsys::create_directories(g_dir + "/Samples/kit/" + std::string(name).substr(0, 1));
+            write_sample((std::string("kit/") + name).c_str());
+        }
+        loaded();
+        r->host.load_sample(dev().pads[0], g_dir + "/Samples/kit/A/1.wav");
+        const auto file = [&] { return pad().sampleFilePath->substr(g_dir.size() + 13); };
+        if (t == "A+\u2190/\u2192 last or next file") {
+            r->chord(Button::A, Button::DPAD_RIGHT);
+            EXPECT(file() == "A/2.wav");
+            r->chord(Button::A, Button::DPAD_LEFT);
+            EXPECT(file() == "A/1.wav");
+        } else {
+            r->chord(Button::A, Button::DPAD_UP);
+            EXPECT(file() == "B/3.wav");
+            r->chord(Button::A, Button::DPAD_DOWN);
+            EXPECT(file() == "A/1.wav");
+        }
+        fsys::remove_all(g_dir + "/Samples/kit");
+    } else if (t == "A+B back to the first sample") {
+        const std::string kit = g_dir + "/Samples/Factory/" + tt::CRATE_KIT[0].file;
+        fsys::create_directories(fsys::path(kit).parent_path());
+        fsys::copy_file(PT_SOUNDS_DIR "/Samples/Factory/" + std::string(tt::CRATE_KIT[0].file), kit,
+                        fsys::copy_options::overwrite_existing);
+        loaded();
+        EXPECT(pad().sampleFilePath->find("kick.wav") != std::string::npos);
+        r->aB();
+        EXPECT(*pad().sampleFilePath == kit);
+        fsys::remove_all(g_dir + "/Samples/Factory");
+    } else {
+        return false;
+    }
+    return true;
+}
+
 bool check_tabletop(const Line& line) {
     const std::string& t  = line.text;
     const HelpTopic    tp = line.topic;
     using T = HelpTopic;
-    if (tp != T::PROJECT_TABLETOP && (tp < T::SCREEN_TT_DRUM || tp > T::TT_LIVE_CABLE_HELD)) return false;
+    if (tp != T::PROJECT_TABLETOP && (tp < T::SCREEN_TT_DRUM || tp > T::TT_CRATE_SAMPLE)) return false;
 
     if (t == "A open TABLETOP") {
         auto r = at(tp);
@@ -2883,11 +3067,12 @@ bool check_tabletop(const Line& line) {
     };
     const auto midi = [&](Rig& r) { return songcore::note_to_midi(here(r)->note); };
 
-    if (tp >= T::TT_TABLE_LIVE) {
+    if (tp >= T::SCREEN_TT_CRATE && check_crate(line)) return true;
+    if (tp >= T::TT_TABLE_LIVE && tp < T::SCREEN_TT_CRATE) {
         check_live(line);
         return true;
     }
-    if (tp >= T::SCREEN_TT_QUADKEY) {
+    if (tp >= T::SCREEN_TT_QUADKEY && tp < T::TT_TABLE_LIVE) {
         check_seq(line);
         return true;
     }
@@ -2895,7 +3080,7 @@ bool check_tabletop(const Line& line) {
         check_desk(line);
         return true;
     }
-    if (tp >= T::SCREEN_TT_TABLE) {
+    if (tp >= T::SCREEN_TT_TABLE && tp < T::SCREEN_TT_QUADKEY) {
         check_table(line);
         return true;
     }

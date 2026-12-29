@@ -734,14 +734,16 @@ struct MidiFeel {
 
 // TABLETOP (native/tabletop/): the devices on the table and their cables. The engine never reads it.
 constexpr int TABLE_DEVICES = 8;
+constexpr int TABLE_PADS = 8;   // CRATE's
 
 struct TableDevice {
     std::string type;              // the stored name of the instrument type it plays
     int instrument = -1;
     std::vector<int> tracks;       // 0-7
+    std::vector<int> pads;         // CRATE: the instrument of each pad, -1 none
 
     bool operator==(const TableDevice& o) const {
-        return type == o.type && instrument == o.instrument && tracks == o.tracks;
+        return type == o.type && instrument == o.instrument && tracks == o.tracks && pads == o.pads;
     }
 };
 

@@ -11,6 +11,7 @@
 
 #include "songcore/drum_steps.h"
 #include "songcore/project_io.h"
+#include "tabletop/crate.h"
 #include "tabletop/pattern_view.h"
 #include "tabletop/rig.h"
 #include "tabletop/step_edit.h"
@@ -110,7 +111,7 @@ struct App {
         s.tabletop.cell = tt::table_count(s.tabletop.rig) - 1;
         a();
         CHECK(s.tabletop.screen == tt::Screen::SHELF);
-        const int tab = kind == tt::DeviceKind::DRUM ? 0 : 1;
+        const int tab = tt::is_drum(kind) ? 0 : 1;
         while (s.tabletop.tab != tab) tap(Button::DPAD_RIGHT);
         tt::DeviceKind list[tt::KIND_COUNT];
         const int      n = tt::shelf_list(tab, this->s.caps.midi, list);
@@ -225,7 +226,10 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
     for (int t = 0; t < tt::STRIPS; ++t)
         for (const Project* song : {&before, &after})
             for (const tt::Rig& table : {rig, tt::Rig{}}) strips.push_back(tt::strip_instrument(*song, table, t));
-    for (const tt::Device& d : devices) strips.push_back(d.instrument);
+    for (const tt::Device& d : devices) {
+        strips.push_back(d.instrument);
+        strips.insert(strips.end(), d.pads, d.pads + tt::CRATE_PADS);
+    }
     for (const int id : strips) {
         if (id < 0) continue;
         const size_t i = static_cast<size_t>(id);
@@ -307,11 +311,15 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
     for (size_t id = 0; id < after.phrases.size(); ++id) {
         if (shown[id].empty()) continue;
         // BOOM's panel shows HIT; a synth's shows LEG (the slide) and OFF. All show HOP 00.
+        // CRATE's panel shows the notes of its pads, and no command but HOP.
         bool drum = false, synth = false;
         std::vector<int> instruments;
         for (const size_t k : shown[id]) {
-            (devices[k].kind == tt::DeviceKind::DRUM ? drum : synth) = true;
+            if (devices[k].kind == tt::DeviceKind::DRUM) drum = true;
+            else if (devices[k].kind != tt::DeviceKind::CRATE) synth = true;
             instruments.push_back(devices[k].instrument);
+            for (const int pad : devices[k].pads)
+                if (pad >= 0) instruments.push_back(pad);
         }
         const auto mine = [&](int instrument) {
             return std::find(instruments.begin(), instruments.end(), instrument) != instruments.end();
@@ -349,6 +357,31 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
             expected.phrases[id].steps[i] = n;
         }
     }
+
+    // CRATE's pads: a free slot becomes a sampler with the pad's name and a sample. A knob sets TUNE (the
+    // root), START, END, REV, DEL or the file.
+    for (const tt::Device& d : devices)
+        for (int pad = 0; pad < tt::CRATE_PADS; ++pad) {
+            if (d.pads[pad] < 0) continue;
+            const size_t i = static_cast<size_t>(d.pads[pad]);
+            const songcore::Instrument& was = before.instruments[i];
+            const songcore::Instrument& is  = after.instruments[i];
+            songcore::Instrument&       e   = expected.instruments[i];
+            if (tt::instrument_in_use(is) && !tt::instrument_in_use(was)) {
+                if (is.instrumentType != InstrumentType::SAMPLER || is.name != tt::crate_pad_name(pad))
+                    fail("a pad of the wrong make", d.pads[pad], pad);
+                e.instrumentType   = is.instrumentType;
+                e.name             = is.name;
+                e.transposeEnabled = is.transposeEnabled;
+            } else if (was.instrumentType != is.instrumentType || was.name != is.name) {
+                fail("a slot in use", d.pads[pad], pad);
+            }
+            e.root           = is.root;
+            e.sampleStart    = is.sampleStart;
+            e.sampleEnd      = is.sampleEnd;
+            e.sampleFilePath = is.sampleFilePath;
+            e.sliceMarkers   = is.sliceMarkers;
+        }
 
     // A new device: a free slot becomes its type. A knob sets a value of its own kind.
     for (const tt::Device& d : devices) {
@@ -418,7 +451,8 @@ void remember(const tt::Rig& rig, std::vector<tt::Device>& seen) {
         const tt::Device& d = rig.device[k];
         const bool had = std::any_of(seen.begin(), seen.end(), [&](const tt::Device& o) {
             return o.kind == d.kind && o.instrument == d.instrument && o.trackCount == d.trackCount &&
-                   std::equal(o.tracks, o.tracks + tt::MAX_DEVICE_TRACKS, d.tracks);
+                   std::equal(o.tracks, o.tracks + tt::MAX_DEVICE_TRACKS, d.tracks) &&
+                   std::equal(o.pads, o.pads + tt::CRATE_PADS, d.pads);
         });
         if (!had) seen.push_back(d);
     }
@@ -600,6 +634,43 @@ void test_only_shown(const std::vector<std::string>& songs) {
             changed += a.music() != music;
             most = std::max(most, seen.size());
         }
+        // Random presses with CRATE on the table, most of them on its panel.
+        for (unsigned seed = 1; seed <= 4; ++seed) {
+            App a(&song.second);
+            a.open_table();
+            const Project before = a.p();
+            std::vector<tt::Device> seen;
+            remember(a.s.tabletop.rig, seen);
+            // A busy song has no free tracks: make room on the table, then place it where it fits.
+            if (!a.place(tt::DeviceKind::CRATE)) continue;
+            remember(a.s.tabletop.rig, seen);
+            const int at = a.s.tabletop.rig.count - 1;
+            std::mt19937 rng(seed);
+            const Button way[] = {Button::DPAD_UP, Button::DPAD_DOWN, Button::DPAD_LEFT, Button::DPAD_RIGHT};
+            for (int i = 0; i < 1500; ++i) {
+                if (!a.s.tabletop.panel() || a.s.tabletop.device != at) {
+                    while (a.s.tabletop.screen != tt::Screen::TABLE) a.tap(Button::B);
+                    a.s.tabletop.cell = at;
+                    a.a();
+                }
+                if (rng() % 3 == 0) {
+                    a.view().row  = rng() % 3 == 0 ? tt::Row::KNOBS : rng() % 2 ? tt::Row::STEPS : tt::Row::ACCENT;
+                    a.view().pad  = static_cast<int>(rng() % tt::CRATE_PADS);
+                    a.view().knob = static_cast<int>(rng() % tt::CRATE_KNOBS);
+                }
+                switch (rng() % 8) {
+                    case 0: a.tap(way[rng() % 4]); break;
+                    case 1: case 2: case 3: a.tap(Button::A); break;
+                    case 4: case 5: a.chord(Button::A, way[rng() % 4]); break;
+                    case 6: a.chord(Button::A, rng() % 2 ? Button::B : Button::START); break;
+                    default: a.chord(Button::B, way[rng() % 4]); break;
+                }
+                remember(a.s.tabletop.rig, seen);
+            }
+            CHECK(only_shown_changed(before, a.p(), a.s.tabletop.rig, seen));
+            if (song.first == "a new song") CHECK(a.music() != songcore::serialize_project(before));
+        }
+
         // Random turns and cables on LIVE 4 alone.
         int filtered = 0;
         for (unsigned seed = 1; seed <= 4; ++seed) {
@@ -1165,6 +1236,7 @@ void test_table() {
 void test_every_kind() {
     for (int k = 0; k < tt::KIND_COUNT; ++k) {
         const tt::DeviceKind kind = static_cast<tt::DeviceKind>(k);
+        if (kind == tt::DeviceKind::CRATE) continue;   // test_crate
         App a;
         a.open_table();
         while (a.s.tabletop.rig.count > 0) {   // an empty table
@@ -1311,8 +1383,8 @@ void test_layout() {
     CHECK(boom >= 0);
     p.instruments[static_cast<size_t>(boom)].instrumentType = InstrumentType::SAMPLER;
     p.tabletop.inputs = {0, 0, 0, 0, 0, 0, 0, 0};
-    p.tabletop.devices.push_back({"THEREMIN", 3, {7}});
-    p.tabletop.devices.push_back({"ACID", 500, {0, 99, -1}});
+    p.tabletop.devices.push_back({"THEREMIN", 3, {7}, {}});
+    p.tabletop.devices.push_back({"ACID", 500, {0, 99, -1}, {}});
     const tt::Rig rig = tt::layout_rig(p);
     CHECK(rig.count == 4 && rig.device[0].instrument < 0 && rig.input[3] == 3);
     CHECK(rig.device[3].kind == tt::DeviceKind::ACID && rig.device[3].trackCount == 0);
@@ -1411,6 +1483,114 @@ void test_live() {
     CHECK(a.p().instruments[ai].filterType == own && a.p().instruments[ai].filterCut == cut);
     CHECK(a.p().tabletop.mixer.empty());
     std::printf("ok: LIVE 4 filters and lets go, keeps the balance of a group, and follows its cables\n");
+}
+
+// The shipped kit in the test's own Samples folder, as the app installs it.
+void install_kit() {
+    std::filesystem::create_directories(g_dir + "/Samples");
+    std::filesystem::copy(g_sounds + "/Samples/Factory", g_dir + "/Samples/Factory",
+                          std::filesystem::copy_options::recursive | std::filesystem::copy_options::skip_existing);
+}
+
+// CRATE: eight pads of samples on two tracks.
+void test_crate() {
+    {
+        App a;   // no sounds in the user's folder: a pad says so, and still writes its step
+        a.open_table();
+        CHECK(a.place(tt::DeviceKind::CRATE));
+        a.a();
+        a.view().row = tt::Row::STEPS;
+        a.a();
+        CHECK(a.s.statusMessage == "NO SAMPLE: PICK ONE" && a.s.tabletop.rig.device[3].pads[0] >= 0);
+    }
+    install_kit();
+    App a;
+    const std::string empty = a.blob();
+    a.open_table();
+    CHECK(a.place(tt::DeviceKind::CRATE));
+    CHECK(a.s.tabletop.rig.count == 4 && a.music() == empty);
+    const tt::Device& d = a.s.tabletop.rig.device[3];
+    CHECK(d.kind == tt::DeviceKind::CRATE && d.trackCount == 2 && d.tracks[0] == 5 && d.tracks[1] == 6);
+    CHECK(a.p().tabletop.devices[3].type == "CRATE" && a.p().tabletop.devices[3].pads.size() == 8);
+    a.a();
+    CHECK(a.s.tabletop.panel() && a.view().row == tt::Row::STEPS);
+    const auto step = [&](int track, int i) { return tt::find_step(a.p(), track, a.view().pattern, i); };
+    const auto pad  = [&](int i) -> const songcore::Instrument& { return a.p().instruments[static_cast<size_t>(d.pads[i])]; };
+    const auto hit  = [&](int which, int i) {
+        a.view().row  = tt::Row::STEPS;
+        a.view().pad  = which;
+        a.view().step = i;
+        a.a();
+    };
+    hit(0, 0);
+    CHECK(d.pads[0] >= 0 && pad(0).name == "CRATE1" && pad(0).instrumentType == InstrumentType::SAMPLER);
+    CHECK(pad(0).sampleFilePath && pad(0).sampleFilePath->find("bd_haus.flac") != std::string::npos);
+    CHECK(step(5, 0)->instrument == d.pads[0] && step(5, 0)->volume == 0x60 && step(5, 0)->note == (Note{0, 4}));
+    hit(4, 0);   // the hat is on the other track
+    CHECK(step(6, 0)->instrument == d.pads[4] && step(5, 0)->instrument == d.pads[0]);
+    hit(1, 0);   // the snare takes the kick's place
+    CHECK(step(5, 0)->instrument == d.pads[1]);
+    hit(1, 0);
+    CHECK(!songcore::step_has_note(*step(5, 0)));
+    for (int i = 0; i < 16; i += 4) hit(0, i);
+    a.view().row  = tt::Row::ACCENT;
+    a.view().step = 4;
+    a.a();
+    CHECK(step(5, 4)->volume == 0x7F);
+    a.a();
+    CHECK(step(5, 4)->volume == 0x60);
+    CHECK(audible(a.r.render(a.p())));
+    a.r.load(a.r.host.project());
+
+    // The knobs of the pad.
+    a.view().pad  = 0;
+    a.view().row  = tt::Row::KNOBS;
+    a.view().knob = 0;
+    a.chord(Button::A, Button::DPAD_RIGHT);
+    CHECK(pad(0).root == (Note{11, 3}) && tt::crate_tune(pad(0)) == 1);
+    a.chord(Button::A, Button::DPAD_UP);
+    a.chord(Button::A, Button::DPAD_UP);
+    a.chord(Button::A, Button::DPAD_UP);
+    CHECK(tt::crate_tune(pad(0)) == 24);
+    a.chord(Button::A, Button::B);
+    CHECK(tt::crate_tune(pad(0)) == 0);
+    a.view().knob = 1;
+    a.chord(Button::A, Button::DPAD_UP);
+    CHECK(pad(0).sampleStart == 16);
+    a.view().knob = 5;
+    a.chord(Button::A, Button::DPAD_RIGHT);
+    CHECK(pad(0).sampleFilePath->find("bd_klub.flac") != std::string::npos && pad(0).name == "CRATE1");
+    CHECK(tt::crate_label(a.p(), d, 0) == "BD_K");
+    a.chord(Button::A, Button::DPAD_UP);   // the folder after Kicks
+    CHECK(pad(0).sampleFilePath->find("/Pads/") != std::string::npos);
+    a.chord(Button::A, Button::DPAD_DOWN);
+    CHECK(pad(0).sampleFilePath->find("/Kicks/") != std::string::npos);
+    a.chord(Button::A, Button::B);
+    CHECK(pad(0).sampleFilePath->find("bd_haus.flac") != std::string::npos && tt::crate_label(a.p(), d, 0) == "KICK");
+    CHECK(a.s.tabletop.open);
+
+    // The file keeps the pads, and a CRATE that comes back finds them.
+    const Project back = songcore::parse_project(nlohmann::json::parse(a.blob()));
+    CHECK(back.tabletop == a.p().tabletop);
+    const int kick = d.pads[0];
+    a.tap(Button::B);
+    const std::string music = a.music();
+    a.chord(Button::A, Button::B);
+    CHECK(a.s.tabletop.rig.count == 3 && a.music() == music);
+    CHECK(a.place(tt::DeviceKind::CRATE));
+    CHECK(a.s.tabletop.rig.device[3].pads[0] == kick && a.s.tabletop.rig.device[3].tracks[0] == 5 && a.music() == music);
+
+    // The desk turns every pad of a track, and LIVE 4 puts CRATE with the drums.
+    CHECK(tt::track_sounds(a.s.tabletop.rig.device[3], 5).size() == 2);   // the kick and the snare
+    a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
+    a.s.tabletop.strip   = 5;
+    a.s.tabletop.deskRow = tt::DeskRow::REV;
+    a.chord(Button::A, Button::DPAD_UP);
+    CHECK(a.p().instruments[static_cast<size_t>(kick)].reverbSend == 16);
+    CHECK(a.p().instruments[static_cast<size_t>(a.s.tabletop.rig.device[3].pads[1])].reverbSend == 16);
+    CHECK(a.p().instruments[static_cast<size_t>(a.s.tabletop.rig.device[3].pads[4])].reverbSend == 0);
+    CHECK(tt::channel_of(a.p(), a.s.tabletop.rig, 5) == 0 && tt::channel_of(a.p(), a.s.tabletop.rig, 6) == 0);
+    std::printf("ok: CRATE loads the kit, writes its pads' notes and keeps them\n");
 }
 
 // The sequencers: what their knobs and keys write on the steps of the synth they are cabled to.
@@ -2009,6 +2189,52 @@ void live_shots() {
     shot(a, "36-live4-cable-in-hand");
 }
 
+void crate_shots() {
+    install_kit();
+    App a;
+    a.open_table();
+    a.s.tabletop.cell = tt::table_count(a.s.tabletop.rig) - 1;
+    a.a();
+    while (a.s.tabletop.tab != 0) a.tap(Button::DPAD_RIGHT);
+    a.tap(Button::DPAD_DOWN);
+    shot(a, "40-shelf-drums");
+    a.a();
+    a.a();
+    CHECK(a.s.tabletop.panel());
+    shot(a, "41-crate-empty");
+    const auto hit = [&](int which, int i) {
+        a.view().row  = tt::Row::STEPS;
+        a.view().pad  = which;
+        a.view().step = i;
+        a.a();
+    };
+    for (int i = 0; i < 16; i += 4) hit(0, i);
+    for (int i = 4; i < 16; i += 8) hit(2, i);
+    for (int i = 2; i < 16; i += 4) hit(4, i);
+    hit(5, 14);
+    a.view().pad  = 0;
+    a.view().row  = tt::Row::ACCENT;
+    a.view().step = 8;
+    a.a();
+    a.view().row = tt::Row::STEPS;
+    a.run(400);
+    a.tap(Button::START);
+    a.run(150);
+    shot(a, "42-crate-playing");
+    a.tap(Button::START);
+    a.view().row  = tt::Row::KNOBS;
+    a.view().knob = 0;
+    a.chord(Button::A, Button::DPAD_RIGHT);
+    shot(a, "43-crate-tune");
+    a.view().knob = 5;
+    shot(a, "44-crate-sample");
+    a.s.helpFull = true;
+    shot(a, "45-crate-help");
+    a.s.helpFull = false;
+    a.tap(Button::B);
+    shot(a, "46-table-crate");
+}
+
 void seq_shots() {
     App a;
     a.open();
@@ -2115,6 +2341,7 @@ int main(int argc, char** argv) {
     test_every_kind();
     test_layout();
     test_live();
+    test_crate();
     test_sequencers();
     test_minikey();
     test_sequencer_sound();
@@ -2128,6 +2355,7 @@ int main(int argc, char** argv) {
         table_shots();
         seq_shots();
         live_shots();
+        crate_shots();
     }
     std::filesystem::remove_all(g_dir);
     return 0;

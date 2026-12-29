@@ -60,6 +60,8 @@ endif()
 if(TARGET pt-ui AND EXISTS "${PT_NATIVE_DIR}/synths/va/va-voice.h")
     pt_test_exe(keys_test)
     target_link_libraries(keys_test PRIVATE pt-ui)
+    # CRATE's kit is one of the shipped samples.
+    target_compile_definitions(keys_test PRIVATE "PT_SOUNDS_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/../../sounds\"")
 endif()
 if(EXISTS "${PT_NATIVE_DIR}/ui/modules/synth_art.h")
     # The PHOSPHOR theme, the OLED button skin and INSTRUMENT's synth drawing: the UI and the skin's PNGs.
