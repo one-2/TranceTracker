@@ -58,7 +58,7 @@ async function until(what, expression, ms = 60000) {
 
 const KEYS = {
   d: ['KeyD', 'd', 68], i: ['KeyI', 'i', 73], j: ['KeyJ', 'j', 74], a: ['KeyA', 'a', 65],
-  k: ['KeyK', 'k', 75], space: ['Space', ' ', 32],
+  k: ['KeyK', 'k', 75], s: ['KeyS', 's', 83], space: ['Space', ' ', 32],
 };
 async function key(name, down) {
   const [code, k, vk] = KEYS[name];
@@ -91,6 +91,25 @@ async function waitForApp() {
     await sleep(500);
   }
 }
+
+// The bundled demo is the open project: the app said so, and the user's copy is the repository's file.
+const demo = readFileSync(new URL('./demo.ptp', import.meta.url), 'utf8');
+const DEMO_PATH = '/pt/PocketTracker/Projects/DEMO.ptp';
+async function checkDemoLoaded() {
+  await until('the demo project to load',
+    `window.ptLog.some((l) => l.startsWith('project: ') && l.includes('DEMO.ptp'))`, 30000);
+  check(!await evaluate(`window.ptLog.some((l) => l.includes('did not parse'))`), 'the demo project parses');
+  check(await evaluate(`Module.FS.readFile('${DEMO_PATH}', { encoding: 'utf8' })`) === demo,
+    'the open demo is the bundled one');
+}
+
+// R held, one D-pad tap: one screen over.
+async function move(name) {
+  await key('i', true); await tap(name); await key('i', false);
+  await sleep(700);
+}
+const shootScreen = async (file) =>
+  writeFileSync(join(shots, file), Buffer.from(await shootCanvas(), 'base64'));
 
 function check(ok, what) {
   if (!ok) throw new Error(what);
@@ -131,6 +150,7 @@ async function run() {
   await send('Page.navigate', { url });
   await waitForApp();
   check(true, 'the page loads and the canvas is not blank');
+  await checkDemoLoaded();
 
   // A click: the gesture the browser wants before sound.
   const r = await canvasRect();
@@ -162,6 +182,15 @@ async function run() {
   await until('sound from the demo song', `window.ptPeak > 0.001`, 15000);
   check(true, 'the demo song makes sound');
   writeFileSync(join(shots, 'playing.png'), Buffer.from(await capture(), 'base64'));
+
+  // For a person to check the layout, while the song plays. From SONG: three screens right is
+  // INSTRUMENT (instrument 00, ACID), below it MIXER, below that EFFECTS.
+  await move('d'); await move('d'); await move('d');
+  await shootScreen('instrument-acid.png');
+  await move('s');
+  await shootScreen('mixer.png');
+  await move('s');
+  await shootScreen('effects.png');
   await tap('space');
 
   // A file that the user chooses lands in the app's folder.
@@ -175,11 +204,24 @@ async function run() {
 
   // Files survive a reload.
   await evaluate(`Module.FS.writeFile('/pt/smoke.txt', 'kept')`);
+  // A returning visitor: an older demo, unsaved work, and no record of this demo.
+  const old = '{"version":3,"name":"OLD"}';
+  await evaluate(`(() => { const root = '/pt/PocketTracker';
+    Module.FS.writeFile('${DEMO_PATH}', '${old}');
+    Module.FS.writeFile(root + '/autosave.ptp', '${old}');
+    Module.FS.unlink(root + '/demo.seed'); })()`);
   await sleep(2000);
   await send('Page.reload', { ignoreCache: true });
   await sleep(1000);
   await waitForApp();
   check(await evaluate(`Module.FS.readFile('/pt/smoke.txt', { encoding: 'utf8' })`) === 'kept', 'a saved file survives a reload');
+  await checkDemoLoaded();
+  check(!await evaluate(`Module.FS.analyzePath('/pt/PocketTracker/autosave.ptp').exists`),
+    'the old autosave does not stand before the new demo');
+  for (const name of ['DEMO-OLD', 'RECOVERED']) {
+    check(await evaluate(`Module.FS.readFile('/pt/PocketTracker/Projects/${name}.ptp', { encoding: 'utf8' })`) === old,
+      `old work is kept as ${name}`);
+  }
 
   // A new build.json brings up the button.
   const path = join(site, 'build.json');

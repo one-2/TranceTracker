@@ -43,6 +43,27 @@
   </div>
 </div>
 
+<h2>The demo song</h2>
+<p>An 8-bar trance loop at 136 BPM. Press <kbd>Space</kbd> on the first screen (SONG) to play or stop it.</p>
+<ul>
+  <li>INSTRUMENT: hold <kbd>I</kbd>, press <kbd>D</kbd> three times. ACID shows first.
+    Hold <kbd>J</kbd> and press <kbd>A</kbd> or <kbd>D</kbd> for the other instruments.</li>
+  <li>MIXER: hold <kbd>I</kbd>, press <kbd>S</kbd>.</li>
+  <li>EFFECTS: on MIXER, hold <kbd>I</kbd>, press <kbd>S</kbd> again. <kbd>I</kbd> + <kbd>W</kbd> goes back.</li>
+</ul>
+<table>
+  <tr><th>Track</th><th>Instrument</th><th>Synth</th><th>Sends to</th></tr>
+  <tr><td>1</td><td>00 ACID 303</td><td>ACID</td><td>delay, reverb</td></tr>
+  <tr><td>2</td><td>01 MONO BASS</td><td>MONO</td><td>none</td></tr>
+  <tr><td>3, 4, 5</td><td>02 POLY PAD (one chord note each)</td><td>POLY</td><td>CHORUS, reverb</td></tr>
+  <tr><td>6</td><td>03 HOOVER STAB</td><td>HOOVER</td><td>MVERB, delay</td></tr>
+  <tr><td>7</td><td>04 KICK</td><td>MACRO</td><td>none</td></tr>
+  <tr><td>8</td><td>05 HAT</td><td>MACRO</td><td>FLANGER</td></tr>
+  <tr><td>8</td><td>06 SNARE</td><td>MACRO</td><td>reverb</td></tr>
+</table>
+<p>When a build brings a new demo, it opens in place of the old one. Your old demo and unsaved work stay in this
+browser as the projects DEMO-OLD and RECOVERED (PROJECT screen, LOAD).</p>
+
 <h2>Your own sounds</h2>
 <p><input type="file" id="files" multiple accept=".sf2,.sf3,.wav"> <span id="added"></span></p>
 <p>SF2 and SF3 files go to Soundfonts, WAV files go to Samples. They stay in this browser and are not sent
