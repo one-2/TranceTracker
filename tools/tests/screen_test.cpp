@@ -36,6 +36,20 @@ bool full_screen(ui::ScreenType s) {
 }
 
 // Everything that can be up over a screen.
+// A table with one synth and a sequencer cabled to it, on the sequencer's screen.
+void sequencer_table(ui::AppState& s, pt::tabletop::SeqKind kind) {
+    pt::tabletop::State& t = s.tabletop;
+    t.open                 = true;
+    t.screen               = pt::tabletop::Screen::SEQ;
+    t.seq                  = static_cast<int>(kind);
+    t.rig.count            = 1;
+    t.rig.device[0].kind   = pt::tabletop::DeviceKind::ACID;
+    t.rig.device[0].tracks[0]  = 3;
+    t.rig.device[0].trackCount = 1;
+    t.rig.seq[t.seq].placed  = true;
+    t.rig.seq[t.seq].part[0] = 0;
+}
+
 const struct { const char* name; void (*open)(ui::AppState&); } POPUPS[] = {
     {"loading", [](ui::AppState& s) { s.loading.running = true; }},
     {"confirm", [](ui::AppState& s) {
@@ -83,6 +97,27 @@ const struct { const char* name; void (*open)(ui::AppState&); } POPUPS[] = {
          s.tabletop.screen           = pt::tabletop::Screen::DEVICE;
          s.tabletop.rig.count        = 1;
          s.tabletop.rig.device[0].kind = pt::tabletop::DeviceKind::SUCKER;
+     }},
+    {"tabletop-cables", [](ui::AppState& s) {
+         s.currentScreen   = ui::ScreenType::PROJECT;
+         s.tabletop.open   = true;
+         s.tabletop.screen = pt::tabletop::Screen::CABLES;
+     }},
+    {"tabletop-midi", [](ui::AppState& s) {
+         s.currentScreen = ui::ScreenType::PROJECT;
+         sequencer_table(s, pt::tabletop::SeqKind::QUADKEY);
+         s.tabletop.screen    = pt::tabletop::Screen::CABLES;
+         s.tabletop.cablePage = 1;
+     }},
+    {"tabletop-quadkey", [](ui::AppState& s) {
+         s.currentScreen = ui::ScreenType::PROJECT;
+         sequencer_table(s, pt::tabletop::SeqKind::QUADKEY);
+     }},
+    {"tabletop-minikey", [](ui::AppState& s) {
+         s.currentScreen = ui::ScreenType::PROJECT;
+         sequencer_table(s, pt::tabletop::SeqKind::MINIKEY);
+         s.tabletop.arp         = true;
+         s.tabletop.chord.notes = {48, 52, 55, -1, -1, -1, -1, -1};
      }},
 };
 

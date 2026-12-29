@@ -1078,6 +1078,15 @@ class InputDispatcher {
     void          tabletop_set_length(int length);
     void          tabletop_pattern(int pattern);   // show it, and queue it while the song plays
     void          tabletop_queue_row();            // L+START
+    void          tabletop_midi_gesture(Gesture g);      // the cable screen's MIDI page
+    void          tabletop_place_seq(tabletop::SeqKind kind);
+    void          tabletop_seq_sync();                   // the panel's device is the part's
+    void          tabletop_seq_gesture(Gesture g);
+    void          tabletop_seq_note();                   // A on a sequencer's step
+    void          tabletop_step_knob(tabletop::StepKnob knob, int by, bool reset);
+    void          tabletop_mini_knob(int by, bool reset);
+    void          tabletop_mini_key();                   // A on MINIKEY's keys
+    void          tabletop_arp_write(bool confirmed);
 
     // ── BOOM's panel (ui/dispatch/screens/drums.cpp) ─────────────────────────────────────────────
     void          open_drum_panel();   // INSTRUMENT's PANEL button

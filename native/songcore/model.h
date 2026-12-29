@@ -745,13 +745,23 @@ struct TableDevice {
     }
 };
 
+constexpr int TABLE_SEQS = 2, TABLE_PARTS = 4;
+
+struct TableSeq {
+    std::string type;              // "MINIKEY" or "QUADKEY"
+    std::vector<int> parts;        // the index in `devices` each part's cable goes to; -1: none
+
+    bool operator==(const TableSeq& o) const { return type == o.type && parts == o.parts; }
+};
+
 struct TableLayout {
     bool present = false;          // false: the table is read from the song
     std::vector<TableDevice> devices;
     std::vector<int> inputs;       // the track on each mixer input; empty: input n takes track n
+    std::vector<TableSeq> seqs;
 
     bool operator==(const TableLayout& o) const {
-        return present == o.present && devices == o.devices && inputs == o.inputs;
+        return present == o.present && devices == o.devices && inputs == o.inputs && seqs == o.seqs;
     }
     bool operator!=(const TableLayout& o) const { return !(*this == o); }
 };

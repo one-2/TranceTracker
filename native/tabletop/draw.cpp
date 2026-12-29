@@ -1,6 +1,7 @@
 #include "tabletop/draw.h"
 
 #include "songcore/drum_steps.h"
+#include "tabletop/step_edit.h"
 #include "tabletop/synth.h"
 #include "ui/helpers.h"
 #include "ui/modules/help_panel.h"
@@ -37,6 +38,10 @@ constexpr int CELL_X = 14, CELL_Y = 42, CELL_W = 148, CELL_H = 122, CELL_GAP = 6
 constexpr int TAB_Y = 44, TAB_W = 140, SHELF_Y = 74, SHELF_ROW = 38;
 // The cables: a row for each output and each input.
 constexpr int JACK_Y = 76, JACK_ROW = 43, OUT_X = 214, IN_X = 496;
+// The sequencers: parts, a line, their knobs, MINIKEY's keys or QUADKEY's lanes, then the steps.
+constexpr int PART_Y = 72, PART_H = 24, PART_W = 146, PART_STEP = 153, SEQ_INFO_Y = 108;
+constexpr int SEQ_KNOB_Y = 154, KEY_Y = 208, KEY_H = 36, KEY_W = 36, KEY_STEP = 39, WRITE_X = 500, WRITE_W = 122;
+constexpr int KEY_INFO_Y = 258, PREVIEW_Y = 290, VEL_Y = 214, VEL_H = 66, GATE_Y = 290;
 constexpr int step_x(int i) { return 20 + i * 37 + (i / 4) * 5; }
 static_assert(PAT_X + (PATTERNS - 1) * PAT_STEP + PAT_W < LEN_X, "LENGTH sits right of the patterns");
 static_assert(step_x(15) + STEP_W <= PANEL_X + PANEL_W, "sixteen steps fit");
@@ -143,7 +148,8 @@ int playing_step(const DrawState& s, int track, int pattern) {
 }
 
 // The eight patterns and the length. A ">" marks the pattern playing; a blinking one, the queued.
-void draw_patterns(Canvas& c, const DrawState& s, int length) {
+// `cursor` is the place on this row the cursor is on, or -1.
+void draw_patterns(Canvas& c, const DrawState& s, int length, int cursor) {
     const Theme&      t = s.theme;
     const Device&     d = s.state.rig.device[s.state.device];
     const DeviceView& v = s.state.cursor();
@@ -171,13 +177,13 @@ void draw_patterns(Canvas& c, const DrawState& s, int length) {
         centred(c, std::to_string(i + 1), x + PAT_W / 2 + 4, PAT_Y + 3, ink);
         if (queued ? pt::ui::blink_on(s.blinkPhaseMs, fast) : playing)
             c.text(">", x + 3, PAT_Y + 3, shown ? t.background : t.textPlayhead, TextSize::SMALL);
-        if (v.row == Row::PATTERN && v.slot == i)
+        if (cursor == i)
             c.stroke_rect(x - 3, PAT_Y - 3, PAT_W + 6, PAT_H + 6, t.rowCursor, 3);
     }
 
     c.stroke_rect(LEN_X, PAT_Y, LEN_W, PAT_H, t.textParam, 2);
     centred(c, c.cased("LEN ") + std::to_string(length), LEN_X + LEN_W / 2, PAT_Y + 3, t.textValue);
-    if (v.row == Row::PATTERN && v.slot == SLOT_LENGTH)
+    if (cursor == SLOT_LENGTH)
         c.stroke_rect(LEN_X - 3, PAT_Y - 3, LEN_W + 6, PAT_H + 6, t.rowCursor, 3);
 }
 
@@ -252,7 +258,7 @@ void draw_synth(Canvas& c, const DrawState& s) {
     const int         length = pattern_length(s.project, d, v.pattern);
     const int         first  = v.page * BLOCK;
     const bool        acid   = d.kind == DeviceKind::ACID;
-    draw_patterns(c, s, length);
+    draw_patterns(c, s, length, v.row == Row::PATTERN ? v.slot : -1);
     draw_knobs(c, s);
 
     // The line in the middle: a message, else what the cursor is on.
@@ -315,7 +321,7 @@ void draw_drums(Canvas& c, const DrawState& s) {
 
     const int length = pattern_length(s.project, d, v.pattern);
     const int first  = v.page * BLOCK;   // the step on the left button
-    draw_patterns(c, s, length);
+    draw_patterns(c, s, length, v.row == Row::PATTERN ? v.slot : -1);
 
     for (int i = 0; i < PADS; ++i) {
         const int  x   = PAD_X + i * PAD_STEP;
@@ -505,10 +511,55 @@ void draw_cell_knobs(Canvas& c, const DrawState& s, const Device& d, int x, int 
     }
 }
 
-void draw_cell_device(Canvas& c, const DrawState& s, int index, int x, int y, bool cursor) {
+// A few keys: the front of a sequencer.
+void draw_keys_icon(Canvas& c, const Theme& t, int x, int y) {
+    for (int i = 0; i < 8; ++i) c.stroke_rect(x + i * 12, y, 13, 22, t.textParam, 2);
+    for (const int i : {1, 2, 4, 5, 6}) c.fill_rect(x + i * 12 - 4, y, 8, 13, t.textParam);
+}
+
+std::string cable_name(Canvas& c, const DrawState& s, int device) {
+    return device < 0 ? std::string("---") : c.cased(kind_def(s.state.rig.device[device].kind).name);
+}
+
+// The steps of a device's page from `y`, lit where it plays.
+void draw_cell_steps(Canvas& c, const DrawState& s, int index, int x, int y) {
     const Theme&      t = s.theme;
     const Device&     d = s.state.rig.device[index];
     const DeviceView& v = s.state.view[index];
+    bool on[BLOCK] = {};
+    int  head      = -1;
+    for (int i = 0; i < d.trackCount; ++i) {
+        for (int at = 0; d.instrument >= 0 && at < BLOCK; ++at) {
+            const songcore::PhraseStep* st = find_step(s.project, d.tracks[i], v.pattern, v.page * BLOCK + at);
+            on[at] = on[at] || (st && songcore::step_has_note(*st) && st->instrument == d.instrument);
+        }
+        head = std::max(head, playing_step(s, d.tracks[i], v.pattern));
+    }
+    for (int at = 0; at < BLOCK; ++at)
+        c.fill_rect(x + 10 + at * 8 + at / 4 * 2, y, 6, 12,
+                    head == v.page * BLOCK + at ? t.textPlayhead : on[at] ? t.textValue : t.textEmpty);
+}
+
+// A sequencer: its cables, its keys and the steps of the part last on screen.
+void draw_cell_seq(Canvas& c, const DrawState& s, SeqKind kind, int x, int y, bool cursor) {
+    const Theme& t   = s.theme;
+    const Seq&   seq = s.state.rig.seq[static_cast<int>(kind)];
+    c.text(c.cased(seq_def(kind).name), x + 14, y + 10, cursor ? t.textValue : t.textTitle);
+    const int parts = seq_def(kind).parts;
+    // MINIKEY has one cable and its keys; four cables take the keys' room.
+    for (int part = 0; part < parts; ++part) {
+        const std::string label = (parts > 1 ? std::to_string(part + 1) + " " : std::string("> ")) +
+                                  cable_name(c, s, seq.part[part]);
+        c.text(label, x + 14, y + 34 + part * 14, t.textParam, TextSize::SMALL);
+    }
+    if (parts == 1) draw_keys_icon(c, t, x + 26, y + 66);
+    const int device = seq.part[s.state.seqView[static_cast<int>(kind)].part];
+    if (device >= 0) draw_cell_steps(c, s, device, x, y + 98);
+}
+
+void draw_cell_device(Canvas& c, const DrawState& s, int index, int x, int y, bool cursor) {
+    const Theme&      t = s.theme;
+    const Device&     d = s.state.rig.device[index];
     const std::string name = c.cased(kind_def(d.kind).name);
     c.text(name, x + 14, y + 10, cursor ? t.textValue : t.textTitle,
            c.text_width(name) > CELL_W - 24 ? TextSize::SMALL : TextSize::NORMAL);
@@ -523,19 +574,7 @@ void draw_cell_device(Canvas& c, const DrawState& s, int index, int x, int y, bo
     if (mute) c.text(c.cased("MUTE"), x + CELL_W - 56, y + 34, t.meterHigh, TextSize::SMALL);
     draw_cell_knobs(c, s, d, x, y + 70);
 
-    // The first sixteen steps of its page, lit where it plays.
-    bool on[BLOCK] = {};
-    int  head      = -1;
-    for (int i = 0; i < d.trackCount; ++i) {
-        for (int at = 0; d.instrument >= 0 && at < BLOCK; ++at) {
-            const songcore::PhraseStep* st = find_step(s.project, d.tracks[i], v.pattern, v.page * BLOCK + at);
-            on[at] = on[at] || (st && songcore::step_has_note(*st) && st->instrument == d.instrument);
-        }
-        head = std::max(head, playing_step(s, d.tracks[i], v.pattern));
-    }
-    for (int at = 0; at < BLOCK; ++at)
-        c.fill_rect(x + 10 + at * 8 + at / 4 * 2, y + 98, 6, 12,
-                    head == v.page * BLOCK + at ? t.textPlayhead : on[at] ? t.textValue : t.textEmpty);
+    draw_cell_steps(c, s, index, x, y + 98);   // the first sixteen steps of its page
 }
 
 void draw_cell_mixer(Canvas& c, const DrawState& s, int x, int y, bool cursor) {
@@ -560,6 +599,7 @@ void draw_table(Canvas& c, const DrawState& s) {
         draw_face(c, t, x, y, CELL_W, CELL_H, cursor);
         switch (table_item(s.state.rig, cell)) {
             case Item::DEVICE: draw_cell_device(c, s, cell, x, y, cursor); break;
+            case Item::SEQ:    draw_cell_seq(c, s, table_seq(s.state.rig, cell), x, y, cursor); break;
             case Item::MIXER:  draw_cell_mixer(c, s, x, y, cursor); break;
             case Item::ADD:
                 centred(c, "+", x + CELL_W / 2, y + 36, cursor ? t.textValue : t.textParam, TextSize::LARGE);
@@ -581,17 +621,29 @@ void draw_shelf(Canvas& c, const DrawState& s) {
         centred(c, c.cased(SHELF_NAMES[i]), x + TAB_W / 2, TAB_Y + 4, lit ? t.background : t.textParam);
     }
     DeviceKind list[KIND_COUNT];
-    const int  n     = shelf_list(s.state.tab, s.midi, list);
-    const int  free  = free_tracks(s.project, s.state.rig);
+    shelf_list(s.state.tab, s.midi, list);
+    const int n    = shelf_count(s.state.tab, s.midi);
+    const int free = free_tracks(s.project, s.state.rig);
     for (int i = 0; i < n; ++i) {
-        const KindDef& k      = kind_def(list[i]);
-        const bool     cursor = i == std::min(s.state.item, n - 1);
-        const int      y      = SHELF_Y + i * SHELF_ROW;
+        const bool cursor = i == std::min(s.state.item, n - 1);
+        const int  y      = SHELF_Y + i * SHELF_ROW;
+        const bool seqs   = s.state.tab == SHELF_SEQS;
         draw_face(c, t, 20, y, 600, SHELF_ROW - 6, cursor);
-        c.text(c.cased(k.name), 38, y + 8, cursor ? t.textValue : t.textTitle);
-        c.text(c.cased(k.words), 210, y + 11, t.textParam, TextSize::SMALL);
-        c.text(std::to_string(k.tracks) + c.cased(k.tracks == 1 ? " TRACK" : " TRACKS"), 500, y + 11,
-               k.tracks > free ? t.textEmpty : t.textValue, TextSize::SMALL);
+        c.text(c.cased(seqs ? SEQS[i].name : kind_def(list[i]).name), 38, y + 8, cursor ? t.textValue : t.textTitle);
+        c.text(c.cased(seqs ? SEQS[i].words : kind_def(list[i]).words), 210, y + 11, t.textParam, TextSize::SMALL);
+        // What it takes: tracks, or for a sequencer the cables of its parts.
+        std::string takes;
+        bool        open = true;
+        if (seqs) {
+            open  = !s.state.rig.seq[i].placed;
+            takes = !open ? c.cased("ON TABLE")
+                          : std::to_string(SEQS[i].parts) + c.cased(SEQS[i].parts == 1 ? " PART" : " PARTS");
+        } else {
+            const int tracks = kind_def(list[i]).tracks;
+            open  = tracks <= free;
+            takes = std::to_string(tracks) + c.cased(tracks == 1 ? " TRACK" : " TRACKS");
+        }
+        c.text(takes, 500, y + 11, open ? t.textValue : t.textEmpty, TextSize::SMALL);
     }
 }
 
@@ -613,9 +665,58 @@ void draw_cable(Canvas& c, int x0, int y0, int x1, int y1, Argb ink) {
 }
 
 // Left, a jack for each track that plays: its device, or the track alone. Right, the mixer's inputs.
+// Left, a jack for each part of the sequencers. Right, the synths.
+void draw_midi_cables(Canvas& c, const DrawState& s) {
+    const Theme& t   = s.theme;
+    const Rig&   rig = s.state.rig;
+    PartRef      parts[SEQ_KINDS * MAX_PARTS];
+    int          targets[MAX_DEVICES];
+    const int    n = part_list(rig, parts), m = midi_targets(rig, targets);
+
+    c.text(c.cased("SEQUENCER"), 30, 46, t.textTitle, TextSize::SMALL);
+    c.text(c.cased("MIDI IN"), IN_X - 8, 46, t.textTitle, TextSize::SMALL);
+    c.text(c.cased("< > AUDIO"), 280, 46, t.textParam, TextSize::SMALL);
+    if (n == 0)
+        centred(c, c.cased("NO SEQUENCER ON THE TABLE"), pt::ui::DESIGN_W / 2, 226, t.textTitle, TextSize::SMALL);
+
+    const int held   = s.state.midiHeld;
+    const int target = std::min(s.state.target, std::max(m - 1, 0));
+    for (int i = 0; i < m; ++i) {
+        const Device& d    = rig.device[targets[i]];
+        const int     y    = JACK_Y + i * JACK_ROW;
+        const bool    here = held >= 0 && i == target;
+        draw_jack(c, t, IN_X, y, device_cabled(rig, targets[i]));
+        c.text(c.cased(kind_def(d.kind).name), IN_X + 16, y - 7, here ? t.textValue : t.textParam);
+        if (here) c.stroke_rect(IN_X - 14, y - 14, 140, 28, t.rowCursor, 3);
+    }
+    for (int i = 0; i < n; ++i) {
+        const SeqKind kind   = parts[i].seq;
+        const int     device = rig.seq[static_cast<int>(kind)].part[parts[i].part];
+        const int     y      = JACK_Y + i * JACK_ROW;
+        const bool    here   = i == s.state.plug;
+        std::string   name   = c.cased(seq_def(kind).name);
+        if (seq_def(kind).parts > 1) name += " " + std::to_string(parts[i].part + 1);
+        c.text(name, 30, y - 7, here ? t.textValue : t.textParam);
+        if (here && held < 0) c.stroke_rect(20, y - 14, OUT_X - 6, 28, t.rowCursor, 3);
+        int to = -1;
+        for (int k = 0; k < m; ++k)
+            if (targets[k] == device) to = k;
+        if (i == held) to = m > 0 ? target : -1;   // the one in the hand runs to the cursor
+        if (to >= 0)
+            draw_cable(c, OUT_X, y, i == held ? IN_X - 30 : IN_X, JACK_Y + to * JACK_ROW,
+                       i == held ? t.textValue : i % 2 ? t.textParam : t.textTitle);
+        draw_jack(c, t, OUT_X, y, to >= 0);
+    }
+}
+
 void draw_cables(Canvas& c, const DrawState& s) {
     const Theme& t = s.theme;
     const Rig&   rig = s.state.rig;
+    if (s.state.cablePage == 1) {
+        draw_midi_cables(c, s);
+        return;
+    }
+    c.text(c.cased("< > MIDI"), 280, 46, t.textParam, TextSize::SMALL);
 
     c.text(c.cased("OUT"), OUT_X - 20, 46, t.textTitle, TextSize::SMALL);
     c.text(c.cased("DESK 8 IN"), IN_X - 8, 46, t.textTitle, TextSize::SMALL);
@@ -662,6 +763,259 @@ void draw_cables(Canvas& c, const DrawState& s) {
     for (int i = 0; i < n; ++i) draw_jack(c, t, OUT_X, JACK_Y + i * JACK_ROW, true);
 }
 
+// ─── The sequencers ──────────────────────────────────────────────────────────────────────────────
+
+std::string note_words(songcore::Note note) {
+    std::string name = songcore::note_name(note);
+    if (name.size() == 3 && name[1] == '-') name.erase(1, 1);   // "A-1" reads "A1"
+    return name;
+}
+
+// A gate in words: parts of a step, whole steps, or HOLD.
+std::string gate_words(Canvas& c, int gate) {
+    if (gate == GATE_HOLD) return c.cased("HOLD");
+    if (gate >= STEP_TICS && gate % STEP_TICS == 0) return std::to_string(gate / STEP_TICS) + c.cased(" ST");
+    return std::to_string(gate) + "/12";
+}
+
+void draw_seq_title(Canvas& c, const DrawState& s) {
+    const Theme&      t    = s.theme;
+    const SeqKind     kind = static_cast<SeqKind>(s.state.seq);
+    const int         part = s.state.seqView[s.state.seq].part;
+    const int         device = s.state.rig.seq[s.state.seq].part[part];
+    c.text(c.cased(seq_def(kind).name), 10, 7, t.textTitle);
+    std::string to = "> " + cable_name(c, s, device);
+    if (device >= 0 && s.state.rig.device[device].trackCount > 0) {
+        const int track = s.state.rig.device[device].tracks[0];
+        const bool mute = s.project.tracks[static_cast<size_t>(track)].mute;
+        to += " " + (mute ? c.cased("MUTE") : "T" + std::to_string(track + 1));
+    }
+    c.text(to, 150, 7, t.textParam);
+    draw_tempo(c, s);
+}
+
+// One knob of a sequencer: a dial for a number, a box for a word.
+void draw_seq_knob(Canvas& c, const Theme& t, int cx, const std::string& name, const std::string& value,
+                   double turn, bool cursor) {
+    if (turn >= 0) {
+        pt::ui::draw_knob(c, cx, SEQ_KNOB_Y, KNOB_R, turn, false, t);
+    } else {
+        c.stroke_rect(cx - KNOB_R - 8, SEQ_KNOB_Y - 10, 2 * KNOB_R + 16, 20, t.textParam, 2);
+    }
+    centred(c, name, cx, SEQ_KNOB_Y + KNOB_R + 7, cursor ? t.textValue : t.textParam, TextSize::SMALL);
+    centred(c, value, cx, turn >= 0 ? SEQ_KNOB_Y + KNOB_R + 21 : SEQ_KNOB_Y - 5, t.textValue, TextSize::SMALL);
+    if (cursor) c.stroke_rect(cx - 37, SEQ_KNOB_Y - KNOB_R - 5, 74, 2 * KNOB_R + 41, t.rowCursor, 3);
+}
+
+// QUADKEY's knobs show the step under the cursor; its lanes, the velocity and the length of every note.
+void draw_quadkey(Canvas& c, const DrawState& s, const Device& d, int length, bool knobs) {
+    const Theme&      t     = s.theme;
+    const DeviceView& v     = s.state.view[s.state.device];
+    const SeqView&    sv    = s.state.seqView[s.state.seq];
+    const int         track = d.tracks[0];
+    const int         first = v.page * BLOCK;
+    const songcore::PhraseStep* own = find_step(s.project, track, v.pattern, v.at());
+    if (own && (!songcore::step_has_note(*own) || own->instrument != d.instrument)) own = nullptr;
+
+    for (int i = 0; i < STEP_KNOBS; ++i) {
+        std::string value = "--";
+        double      turn  = 0;
+        if (own) switch (static_cast<StepKnob>(i)) {
+            case StepKnob::PITCH:
+                value = note_words(own->note);
+                turn  = songcore::note_to_midi(own->note) / 119.0;
+                break;
+            case StepKnob::GATE: {
+                const int gate = gate_of(s.project, track, v.pattern, v.at(), length);
+                value = gate_words(c, gate);
+                turn  = gate == GATE_HOLD ? 1.0 : std::min(gate, 4 * STEP_TICS) / (4.0 * STEP_TICS + 1);
+                break;
+            }
+            case StepKnob::VEL:
+                value = songcore::hex2(own->volume);
+                turn  = std::clamp(own->volume, 0, 0x7F) / 127.0;
+                break;
+            case StepKnob::SHIFT:
+                value = std::to_string(shift_of(*own)) + "/12";
+                turn  = std::min(shift_of(*own), 11) / 11.0;
+                break;
+            case StepKnob::CHANCE:
+                value = std::to_string(chance_of(*own) * 100 / CHANCE_ALL) + "%";
+                turn  = chance_of(*own) / static_cast<double>(CHANCE_ALL);
+                break;
+        }
+        draw_seq_knob(c, t, 72 + i * 124, c.cased(STEP_KNOB_NAMES[i]), value, turn, knobs && sv.knob == i);
+    }
+
+    // The lanes: a bar as high as the velocity, and a line as long as the note.
+    c.text(c.cased("VEL, GATE"), 20, VEL_Y - 8, t.textParam, TextSize::SMALL);
+    for (int i = 0; i < BLOCK; ++i) {
+        const int at = first + i;
+        const songcore::PhraseStep* st = find_step(s.project, track, v.pattern, at);
+        const bool note = st && songcore::step_has_note(*st) && st->instrument == d.instrument && at < length;
+        c.fill_rect(step_x(i) + 6, VEL_Y + VEL_H, STEP_W - 12, 2, t.textEmpty);
+        if (!note) continue;
+        const int h = 4 + std::clamp(st->volume, 0, 0x7F) * (VEL_H - 8) / 0x7F;
+        c.fill_rect(step_x(i) + 8, VEL_Y + VEL_H - h, STEP_W - 16, h, i == v.step ? t.textValue : t.textParam);
+        int gate = gate_of(s.project, track, v.pattern, at, length);
+        if (gate == GATE_HOLD) gate = (gate_steps(s.project, track, v.pattern, at, length) + 1) * STEP_TICS;
+        const int end = at + gate / STEP_TICS, part = gate % STEP_TICS;
+        const int last = std::min(end, first + BLOCK) - first;   // the step the line ends in
+        const int x1 = end >= first + BLOCK ? step_x(15) + STEP_W : step_x(last) + STEP_W * part / STEP_TICS;
+        c.fill_rect(step_x(i), GATE_Y + (i % 2) * 5, std::max(x1 - step_x(i), 2), 4, t.textValue);
+    }
+}
+
+// MINIKEY's knobs, keys and, as an arpeggio, what WRITE puts on the page.
+void draw_minikey(Canvas& c, const DrawState& s, const Device& d, int length, bool knobs, bool keys) {
+    const Theme&      t     = s.theme;
+    const DeviceView& v     = s.state.view[s.state.device];
+    const SeqView&    sv    = s.state.seqView[s.state.seq];
+    const bool        arp   = s.state.arp;
+    const int         track = d.tracks[0];
+    const songcore::ArpSettings& chord = s.state.chord;
+    const songcore::PhraseStep* own = find_step(s.project, track, v.pattern, v.at());
+    if (own && (!songcore::step_has_note(*own) || own->instrument != d.instrument)) own = nullptr;
+
+    for (int i = 0; i < (arp ? MINI_KNOBS : MINI_SEQ_KNOBS); ++i) {
+        std::string value;
+        double      turn = -1;
+        switch (static_cast<MiniKnob>(i)) {
+            case MiniKnob::TYPE: value = c.cased(arp ? "ARP" : "SEQ"); break;
+            case MiniKnob::GATE:
+                if (arp) {
+                    value = std::to_string(chord.smGate * 100 / 127) + "%";
+                    turn  = chord.smGate / 127.0;
+                } else {
+                    const int gate = own ? gate_of(s.project, track, v.pattern, v.at(), length) : 0;
+                    value = own ? gate_words(c, gate) : std::string("--");
+                    turn  = !own ? 0.0 : gate == GATE_HOLD ? 1.0 : std::min(gate, 48) / 49.0;
+                }
+                break;
+            case MiniKnob::MODE: {
+                int at = 0;
+                while (at < ARP_MODE_COUNT - 1 && ARP_MODE[at] != chord.smType) ++at;
+                value = c.cased(ARP_MODE_NAMES[at]);
+                break;
+            }
+            case MiniKnob::DIVIDE: value = c.cased(songcore::ARP_RATES[chord.smRate].name); break;
+            case MiniKnob::SWING:
+                value = std::to_string(chord.smSwing) + "%";
+                turn  = (chord.smSwing - 20) / 60.0;
+                break;
+            case MiniKnob::OCT:
+                value = std::to_string(chord.smOctaves);
+                turn  = (chord.smOctaves - 1) / 5.0;
+                break;
+        }
+        draw_seq_knob(c, t, 62 + i * 103, c.cased(MINI_KNOB_NAMES[i]), value, turn, knobs && sv.knob == i);
+    }
+
+    static constexpr const char* NAMES[PIANO_KEYS] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+    const int base = (s.state.octave + 1) * 12;
+    for (int i = 0; i < PIANO_KEYS; ++i) {
+        const int  x     = 20 + i * KEY_STEP;
+        const bool black = std::string(NAMES[i]).size() > 1;
+        const bool down  = arp && std::find(chord.notes.begin(), chord.notes.end(), base + i) != chord.notes.end();
+        c.fill_rect(x, KEY_Y, KEY_W, KEY_H, down ? t.rowSelection : black ? t.textEmpty : t.background);
+        c.stroke_rect(x, KEY_Y, KEY_W, KEY_H, t.textParam, 2);
+        centred(c, c.cased(NAMES[i]), x + KEY_W / 2, KEY_Y + KEY_H - 18, down ? t.background : t.textValue);
+        if (keys && sv.key == i) c.stroke_rect(x - 3, KEY_Y - 3, KEY_W + 6, KEY_H + 6, t.rowCursor, 3);
+    }
+    const std::string from = c.cased("KEYS FROM C") + std::to_string(s.state.octave);
+    c.text(from, WRITE_X + WRITE_W - c.text_width(from, TextSize::SMALL), KEY_INFO_Y, t.textParam, TextSize::SMALL);
+    if (!arp) return;
+
+    c.stroke_rect(WRITE_X, KEY_Y, WRITE_W, KEY_H, t.textParam, 2);
+    centred(c, c.cased("WRITE"), WRITE_X + WRITE_W / 2, KEY_Y + 11, t.textValue);
+    if (keys && sv.key == KEY_WRITE) c.stroke_rect(WRITE_X - 3, KEY_Y - 3, WRITE_W + 6, KEY_H + 6, t.rowCursor, 3);
+
+    std::string held = c.cased("CHORD");
+    for (const int note : chord.notes)
+        if (note >= 0) held += " " + note_words(songcore::note_from_midi(note));
+    c.text(held, 20, KEY_INFO_Y, t.textValue, TextSize::SMALL);
+
+    // What WRITE puts on the 16 steps.
+    if (!songcore::arp_has_notes(chord)) return;
+    const songcore::ArpResult r = mini_write(chord, 0, kind_def(d.kind).type, v.page);
+    if (r.error) {
+        c.text(c.cased(r.error), 20, PREVIEW_Y, t.textTitle, TextSize::SMALL);
+        return;
+    }
+    c.text(c.cased("WRITE PUTS"), 20, PREVIEW_Y - 14, t.textParam, TextSize::SMALL);
+    for (int i = 0; i < BLOCK && v.page * BLOCK + i < length; ++i)
+        if (songcore::step_has_note(r.steps[static_cast<size_t>(i)]))
+            centred(c, note_words(r.steps[static_cast<size_t>(i)].note), step_x(i) + STEP_W / 2, PREVIEW_Y,
+                    t.textTitle, TextSize::SMALL);
+}
+
+void draw_seq(Canvas& c, const DrawState& s) {
+    const Theme&   t      = s.theme;
+    const SeqKind  kind   = static_cast<SeqKind>(s.state.seq);
+    const Seq&     seq    = s.state.rig.seq[s.state.seq];
+    const SeqView& sv     = s.state.seqView[s.state.seq];
+    const int      device = seq.part[sv.part];
+
+    for (int part = 0; seq_def(kind).parts > 1 && part < seq_def(kind).parts; ++part) {
+        const int  x   = 20 + part * PART_STEP;
+        const bool lit = part == sv.part;
+        c.fill_rect(x, PART_Y, PART_W, PART_H, lit ? t.rowSelection : t.background);
+        c.stroke_rect(x, PART_Y, PART_W, PART_H, t.textParam, 2);
+        centred(c, std::to_string(part + 1) + " " + cable_name(c, s, seq.part[part]), x + PART_W / 2, PART_Y + 5,
+                lit ? t.background : t.textValue);
+        if (sv.row == SeqRow::PARTS && lit)
+            c.stroke_rect(x - 3, PART_Y - 3, PART_W + 6, PART_H + 6, t.rowCursor, 3);
+    }
+    // A part with no cable has nothing to show. The device in `state` is the one it is cabled to.
+    if (device < 0 || s.state.rig.device[device].trackCount == 0) {
+        centred(c, s.status.empty() ? c.cased("NO CABLE: PLUG ONE ON CABLES, MIDI") : s.status,
+                pt::ui::DESIGN_W / 2, 226, t.textTitle, TextSize::SMALL);
+        return;
+    }
+    const Device&     d      = s.state.rig.device[device];
+    const DeviceView& v      = s.state.view[device];
+    const int         track  = d.tracks[0];
+    const int         length = pattern_length(s.project, d, v.pattern);
+    const int         first  = v.page * BLOCK;
+    draw_patterns(c, s, length, sv.row == SeqRow::PATTERN ? v.slot : -1);
+
+    // The line under the parts: a message, else the step and how full its command columns are.
+    std::string info = s.status;
+    const songcore::PhraseStep* at = find_step(s.project, track, v.pattern, v.at());
+    if (info.empty()) {
+        info = c.cased("STEP ") + std::to_string(v.at() + 1);
+        if (at) info += c.cased(", FX ") + std::to_string(fx_count(*at)) + "/3";
+        const int chain = songcore::chain_at(s.project, track, v.pattern);
+        if (chain >= 0) {
+            const songcore::Chain& ch  = s.project.chains[static_cast<size_t>(chain)];
+            const int              row = block_row(ch, v.page);
+            if (row >= 0 && ch.transposeValues[static_cast<size_t>(row)] != 0) info += c.cased(" TSP");
+        }
+    }
+    c.text(info, 20, SEQ_INFO_Y, s.status.empty() ? t.textValue : t.textTitle);
+    draw_uses(c, s, track, SEQ_INFO_Y);
+
+    if (kind == SeqKind::QUADKEY) draw_quadkey(c, s, d, length, sv.row == SeqRow::KNOBS);
+    else draw_minikey(c, s, d, length, sv.row == SeqRow::KNOBS, sv.row == SeqRow::KEYS);
+
+    const int head = playing_step(s, track, v.pattern);
+    for (int i = 0; i < BLOCK; ++i) {
+        const int  step = first + i;
+        const bool past = step >= length;
+        const songcore::PhraseStep* st = find_step(s.project, track, v.pattern, step);
+        const bool own = st && songcore::step_has_note(*st) && st->instrument == d.instrument;
+        const bool off = st && songcore::note_is_off(st->note);
+        if (own || off)
+            centred(c, note_words(st->note), step_x(i) + STEP_W / 2, NAME_Y,
+                    past ? t.textEmpty : v.step == i ? t.textValue : t.textParam, TextSize::SMALL);
+        draw_step(c, t, i, step + 1, own, st && songcore::step_has_note(*st) && !own, past,
+                  sv.row == SeqRow::STEPS && v.step == i, head == step);
+        // The step the knobs and keys write stays marked while the cursor is elsewhere.
+        if (sv.row != SeqRow::STEPS && v.step == i)
+            c.fill_rect(step_x(i), NUMBER_Y + 14, STEP_W, 3, t.textValue);
+    }
+}
+
 }  // namespace
 
 void draw(Canvas& c, const DrawState& s) {
@@ -673,7 +1027,10 @@ void draw(Canvas& c, const DrawState& s) {
         case Screen::TABLE:  draw_table_title(c, s, "TABLETOP"); break;
         case Screen::SHELF:  draw_table_title(c, s, "ADD DEVICE"); break;
         case Screen::DESK:   draw_desk_title(c, s); break;
-        case Screen::CABLES: draw_table_title(c, s, "CABLES"); break;
+        case Screen::CABLES:
+            draw_table_title(c, s, s.state.cablePage == 1 ? "CABLES, MIDI" : "CABLES, AUDIO");
+            break;
+        case Screen::SEQ:    draw_seq_title(c, s); break;
         case Screen::DEVICE: draw_title(c, s); break;
     }
     c.fill_rect(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, t.rowEvery4th);
@@ -683,6 +1040,7 @@ void draw(Canvas& c, const DrawState& s) {
         case Screen::SHELF: draw_shelf(c, s); break;
         case Screen::DESK:  draw_desk(c, s); break;
         case Screen::CABLES: draw_cables(c, s); break;
+        case Screen::SEQ:    draw_seq(c, s); break;
         case Screen::DEVICE:
             if (s.state.rig.device[s.state.device].kind == DeviceKind::DRUM) draw_drums(c, s);
             else draw_synth(c, s);

@@ -579,6 +579,17 @@ inline void parse_tabletop(const json& j, Project& p) {
             t.devices.push_back(d);
         }
     t.inputs = parse_int_array(*it, "inputs", {});
+    auto seqs = it->find("seqs");
+    if (seqs != it->end() && seqs->is_array())
+        for (const auto& e : *seqs) {
+            if (static_cast<int>(t.seqs.size()) >= TABLE_SEQS) break;
+            if (!e.is_object()) continue;
+            TableSeq s;
+            s.type  = get_str(e, "type", s.type);
+            s.parts = parse_int_array(e, "parts", {});
+            if (static_cast<int>(s.parts.size()) > TABLE_PARTS) s.parts.resize(TABLE_PARTS);
+            t.seqs.push_back(s);
+        }
 }
 
 inline Project parse_project(const json& j) {
@@ -1374,6 +1385,18 @@ inline std::string serialize_project(const Project& p) {
         }
         w.end_array();
         if (!t.inputs.empty()) ints("inputs", t.inputs);
+        if (!t.seqs.empty()) {
+            w.key("seqs");
+            w.begin_array();
+            for (const TableSeq& s : t.seqs) {
+                w.element();
+                w.begin_object();
+                w.field_string("type", s.type);
+                ints("parts", s.parts);
+                w.end_object();
+            }
+            w.end_array();
+        }
         w.end_object();
     }
     // Omitted whole while every bus is untouched, so an older song gains no byte.

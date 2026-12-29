@@ -1,7 +1,7 @@
 #pragma once
 
 // The devices on the tabletop and the tracks they play. A sound device owns its tracks and its
-// instrument; two devices do not share them. The mixer owns none.
+// instrument; two devices do not share them. The mixer and the sequencers own none.
 
 #include <algorithm>
 
@@ -27,11 +27,31 @@ struct Device {
 static_assert(MAX_DEVICES == songcore::TABLE_DEVICES, "the file holds a whole table");
 inline constexpr int INPUTS = 8;   // the mixer's
 
-// The devices in the order they stand on the table, and the mixer's cables.
+// The sequencers. Each part has a MIDI cable to a sound device, and shows and writes its steps.
+enum class SeqKind { MINIKEY, QUADKEY };
+inline constexpr int SEQ_KINDS = 2;
+inline constexpr int MAX_PARTS = 4;
+struct SeqDef {
+    const char* name;
+    const char* words;   // on the shelf
+    int         parts;
+};
+inline constexpr SeqDef SEQS[SEQ_KINDS] = {{"MINIKEY", "SEQUENCER WITH ARPEGGIO", 1},
+                                           {"QUADKEY", "SEQUENCER, STEP EDIT", 4}};
+inline const SeqDef& seq_def(SeqKind kind) { return SEQS[static_cast<int>(kind)]; }
+static_assert(SEQ_KINDS == songcore::TABLE_SEQS && MAX_PARTS == songcore::TABLE_PARTS, "the file holds them");
+
+struct Seq {
+    bool placed = false;
+    int  part[MAX_PARTS] = {-1, -1, -1, -1};   // the device each part's cable goes to; -1: none
+};
+
+// The devices in the order they stand on the table, the sequencers and the mixer's cables.
 struct Rig {
     Device device[MAX_DEVICES];
     int    count = 0;
     int    input[INPUTS] = {0, 1, 2, 3, 4, 5, 6, 7};   // the track on each input, every track once
+    Seq    seq[SEQ_KINDS];                             // by SeqKind
 };
 
 // Plugs the cable of input `from` into input `to`; the one that was there goes to `from`.
@@ -229,11 +249,47 @@ inline PlaceError place_device(const songcore::Project& p, Rig& rig, DeviceKind 
     return PlaceError::NONE;
 }
 
-// Takes the device off the table. The song keeps its steps and its instrument.
+// Takes the device off the table. The song keeps its steps and its instrument; its MIDI cables come
+// out, the others stay on their devices.
 inline void remove_device(Rig& rig, int index) {
     if (index < 0 || index >= rig.count) return;
     for (int k = index; k + 1 < rig.count; ++k) rig.device[k] = rig.device[k + 1];
     rig.device[--rig.count] = Device{};
+    for (Seq& s : rig.seq)
+        for (int& device : s.part)
+            if (device >= index) device = device == index ? -1 : device - 1;
+}
+
+// ─── The MIDI cables ─────────────────────────────────────────────────────────────────────────────
+
+// The drum machine has steps of its own, and no notes for a sequencer to give.
+inline bool takes_midi(DeviceKind kind) { return kind != DeviceKind::DRUM; }
+
+inline bool device_cabled(const Rig& rig, int device) {
+    for (const Seq& s : rig.seq)
+        for (const int at : s.part)
+            if (s.placed && at == device) return true;
+    return false;
+}
+
+// Plugs the part's cable into `device`; -1 pulls it out.
+inline void cable_part(Rig& rig, SeqKind kind, int part, int device) {
+    if (part < 0 || part >= seq_def(kind).parts || device >= rig.count) return;
+    if (device >= 0 && !takes_midi(rig.device[device].kind)) return;
+    rig.seq[static_cast<int>(kind)].part[part] = device;
+}
+
+// Puts the sequencer on the table, its parts cabled to the synths no sequencer plays. False: it is
+// there already.
+inline bool place_seq(Rig& rig, SeqKind kind) {
+    Seq& s = rig.seq[static_cast<int>(kind)];
+    if (s.placed) return false;
+    s        = Seq{};
+    s.placed = true;
+    int part = 0;
+    for (int k = 0; k < rig.count && part < seq_def(kind).parts; ++k)
+        if (takes_midi(rig.device[k].kind) && !device_cabled(rig, k)) s.part[part++] = k;
+    return true;
 }
 
 // The table of a song with no saved layout: a device for each kind of instrument the patterns play,
@@ -277,6 +333,13 @@ inline songcore::TableLayout to_layout(const Rig& rig) {
     bool own = true;   // every track on its own input
     for (int i = 0; i < INPUTS; ++i) own = own && rig.input[i] == i;
     if (!own) out.inputs.assign(rig.input, rig.input + INPUTS);
+    for (int k = 0; k < SEQ_KINDS; ++k) {
+        if (!rig.seq[k].placed) continue;
+        songcore::TableSeq s;
+        s.type = SEQS[k].name;
+        s.parts.assign(rig.seq[k].part, rig.seq[k].part + SEQS[k].parts);
+        out.seqs.push_back(s);
+    }
     return out;
 }
 
@@ -284,10 +347,15 @@ inline songcore::TableLayout to_layout(const Rig& rig) {
 inline Rig layout_rig(const songcore::Project& p) {
     Rig rig;
     const int tracks = static_cast<int>(p.tracks.size());
+    std::vector<int> builtAs;   // the place each saved device got, or -1: the cables name saved ones
     for (const songcore::TableDevice& t : p.tabletop.devices) {
         int k = 0;
         while (k < KIND_COUNT && t.type != songcore::instrument_type_name(KINDS[k].type)) ++k;
-        if (k == KIND_COUNT || rig.count >= MAX_DEVICES) continue;
+        if (k == KIND_COUNT || rig.count >= MAX_DEVICES) {
+            builtAs.push_back(-1);
+            continue;
+        }
+        builtAs.push_back(rig.count);
         Device d;
         d.kind = static_cast<DeviceKind>(k);
         const unsigned owned = owned_tracks(rig);
@@ -319,6 +387,17 @@ inline Rig layout_rig(const songcore::Project& p) {
             if (track >= 0 && track < INPUTS) seen |= 1u << track;
         if (seen == (1u << INPUTS) - 1)
             for (int i = 0; i < INPUTS; ++i) rig.input[i] = p.tabletop.inputs[static_cast<size_t>(i)];
+    }
+    for (const songcore::TableSeq& t : p.tabletop.seqs) {
+        int k = 0;
+        while (k < SEQ_KINDS && t.type != SEQS[k].name) ++k;
+        if (k == SEQ_KINDS || rig.seq[k].placed) continue;
+        rig.seq[k].placed = true;
+        for (size_t part = 0; part < t.parts.size(); ++part) {
+            const int saved = t.parts[part];
+            if (saved >= 0 && saved < static_cast<int>(builtAs.size()))
+                cable_part(rig, static_cast<SeqKind>(k), static_cast<int>(part), builtAs[static_cast<size_t>(saved)]);
+        }
     }
     return rig;
 }
