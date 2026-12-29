@@ -11,6 +11,7 @@
 #include "modules/bus-filter.h"
 #include "modules/bus-comp.h"
 #include "modules/bus-chorus.h"
+#include "modules/bus-flanger.h"
 #include "../songcore/seqlock.h"
 #include "send-chain.h"
 
@@ -40,7 +41,8 @@ struct FxBus {
             case songcore::BUS_DELAY:  delay  = std::make_unique<DelayModule>();  break;
             case songcore::BUS_FILTER: fx     = std::make_unique<BusFilter>(); break;
             case songcore::BUS_COMP: fx     = std::make_unique<BusComp>(); break;
-            default:                   fx     = std::make_unique<BusChorus>();   break;
+            case songcore::BUS_CHORUS: fx     = std::make_unique<BusChorus>(); break;
+            default:                   fx     = std::make_unique<BusFlanger>();   break;
         }
         reset(sampleRate);
     }

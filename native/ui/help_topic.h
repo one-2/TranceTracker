@@ -329,6 +329,7 @@ enum class HelpTopic {
     FX_BUS_FILTER,
     FX_BUS_COMP,
     FX_BUS_CHORUS,
+    FX_BUS_FLANGER,
     COUNT
 };
 

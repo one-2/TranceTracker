@@ -1574,6 +1574,7 @@ A bus sends back only the processed signal. The dry signal is the track itself. 
 | FILTER | `F` | **MODE** LP or HP, **CUT** cutoff, **RES** resonance, **DRIV** drive. An MS-20 style (Korg 35) filter. |
 | COMP | `C` | **THR** threshold (-48 to 0 dB), **RAT** ratio (1:1 to ∞:1), **ATK** attack (0.1 to 200 ms), **REL** release (20 ms to 2 s), **GAIN** make-up (0 to +24 dB). Feed-forward, RMS detector, soft knee. |
 | CHORUS | `H` | **MODE** I (0.45 Hz), II (0.67 Hz) or I+II (8 Hz, shallow). A Juno style BBD chorus in stereo. |
+| FLANGER | `L` | **RATE** (0.02 to 10 Hz), **DPTH** depth (up to ±2 octaves of delay), **FDBK** feedback (`80` none; above positive, below negative), **MAN** middle delay (0.1 to 10 ms). |
 
 > [!WARNING]
 > Red meters mean the master limiter is working hard. The output won't clip, but heavy limiting can colour the sound. Lower individual track volumes to give the limiter more headroom.

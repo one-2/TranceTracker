@@ -43,6 +43,11 @@ inline constexpr BusFxType BUS_FX_TYPES[] = {
       {"GAIN", "compGain", 0x20, nullptr, 256}}},
     {BUS_CHORUS, "CHORUS", 'H', 1,
      {{"MODE", "chorusMode", 0, BUS_CHORUS_MODES, 3}}},
+    {BUS_FLANGER, "FLANGER", 'L', 4,
+     {{"RATE", "flangeRate", 0x60, nullptr, 256},
+      {"DPTH", "flangeDepth", 0x80, nullptr, 256},
+      {"FDBK", "flangeFeedback", 0xC0, nullptr, 256},
+      {"MAN", "flangeManual", 0x80, nullptr, 256}}},
 };
 
 /** The table row of a type, or null for empty, reverb, delay and a type this build does not know. */

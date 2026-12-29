@@ -229,6 +229,7 @@ HelpTopic bus_fx_topic(const songcore::Project& p, int row, HelpTopic otherwise)
         case songcore::BUS_FILTER: return HelpTopic::FX_BUS_FILTER;
         case songcore::BUS_COMP: return HelpTopic::FX_BUS_COMP;
         case songcore::BUS_CHORUS: return HelpTopic::FX_BUS_CHORUS;
+        case songcore::BUS_FLANGER: return HelpTopic::FX_BUS_FLANGER;
         default:                   return otherwise;
     }
 }
