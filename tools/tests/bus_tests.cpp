@@ -28,6 +28,21 @@ static void test_loops(const Project& base) {
     CHECK(!set_bus_send(p, BUS_DEL, BUS_REV, 0x40));
     CHECK(set_bus_send(p, BUS_REV, BUS_DEL, 0));  // turning one off is never a loop
 
+    // A mapped knob takes the same check: REV → DEL, then REV → 3 → DEL.
+    const MidiMapping knob{1, static_cast<uint8_t>(MapDestId::DLY_SEND), 0, 0, 255};
+    p.delay.reverbSend = 0;
+    CHECK(set_bus_send(p, BUS_REV, BUS_DEL, 0x40));
+    CHECK(!write_mapped(p, knob, 0x40));
+    CHECK(p.delay.reverbSend == 0);
+    CHECK(set_bus_send(p, BUS_REV, BUS_DEL, 0));
+    CHECK(set_bus_send(p, BUS_REV, 2, 0x40));
+    CHECK(set_bus_send(p, 2, BUS_DEL, 0x40));
+    CHECK(!write_mapped(p, knob, 0x40));
+    CHECK(p.delay.reverbSend == 0);
+    CHECK(set_bus_send(p, BUS_REV, 2, 0));
+    CHECK(write_mapped(p, knob, 0x40));
+    CHECK(p.delay.reverbSend == 0x40);
+
     // Sources first, whatever their numbers.
     BusMatrix m{};
     m[6][3] = 1;
