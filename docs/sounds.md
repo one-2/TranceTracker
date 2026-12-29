@@ -7,9 +7,11 @@ The app ships with these. The first start copies them into your folders. It neve
 | Folder | What | From |
 |---|---|---|
 | `Samples/Factory/` | drums, bass, pads, effects (WAV, FLAC) | Sonic Pi samples, VCSL |
+| `Samples/Factory/BOOM/` | the BOOM drum machine, 116 WAV files ([DRUMS.md](DRUMS.md)) | Michael Fischer's TR-808 set |
 | `Soundfonts/Factory.sf2` | piano, harp, strings, French horn, flute | VSCO 2 Community Edition |
 
-All are public domain (CC0 1.0). `sounds/SOURCES.tsv` gives each file's source and SHA-256.
+The source of each file labels it public domain (CC0 1.0). For the TR-808 set, the label is from the
+repository that packages it. Fischer's own text says "ABSOLUTELY FREE" and names no licence. `sounds/SOURCES.tsv` gives each file's source and SHA-256.
 `tools/sounds/make_sounds.py` builds the folder.
 
 A sound that you delete stays deleted. To bring them back, delete `factory-sounds.txt` (beside `Samples/`) and
