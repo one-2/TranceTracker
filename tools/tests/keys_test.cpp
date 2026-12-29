@@ -1097,7 +1097,7 @@ void check_browser(const Line& line) {
         r->chord(Button::R_SHIFT, Button::DPAD_LEFT);
         EXPECT(browse_to(*r, "/snare.wav"));
         r->a(); EXPECT(screen_is(*r, ScreenType::INSTRUMENT) && r->ins().sampleFilePath.has_value());
-    } else if (t == "START play file") {
+    } else if (t == "START hear a sample") {
         EXPECT(browse_to(*r, "/snare.wav"));
         r->quiet(); r->start(); EXPECT(r->run(100) > 0.01f);
     } else if (starts(t, "R+← folder up")) {
@@ -1497,7 +1497,7 @@ bool check_a_line(const Line& line) {
         r->a(); EXPECT(screen_is(*r, ScreenType::FILE_BROWSER));
         return true;
     }
-    if (t == "START there: listen") {
+    if (t == "START there: hear a sample") {
         auto r = at(tp);
         write_sample("kick.wav");
         r->a(); EXPECT(screen_is(*r, ScreenType::FILE_BROWSER));
@@ -4046,6 +4046,38 @@ void check_popup_names() {
     }
 }
 
+// START in the file browser hears a sample. On any other file it says so.
+void check_browser_silent() {
+    const Line line{HelpTopic::NONE, "browser START"};
+    const struct { HelpTopic opener; songcore::InstrumentType type; const char* file; } files[] = {
+        {HelpTopic::INST_SOURCE_LOAD, songcore::InstrumentType::SOUNDFONT, "quiet.sf2"},
+        {HelpTopic::INST_SOURCE_LOAD, songcore::InstrumentType::FM, "quiet.syx"},
+        {HelpTopic::INST_PRESET_LOAD, songcore::InstrumentType::ACID, "quiet.pti"},
+        {HelpTopic::PROJECT_LOAD, songcore::InstrumentType::ACID, "quiet.ptp"},
+        {HelpTopic::SCALE_LOAD, songcore::InstrumentType::ACID, "quiet.pts"},
+        {HelpTopic::THEME_LOAD, songcore::InstrumentType::ACID, "quiet.ptt"}};
+    for (const auto& f : files) {
+        const auto open = [&] {
+            auto r = at(f.opener);
+            if (f.opener == HelpTopic::INST_SOURCE_LOAD) r->synth_instrument(0, f.type);
+            r->a();
+            EXPECT(screen_is(*r, ScreenType::FILE_BROWSER));
+            return r;
+        };
+        const std::string file = open()->s.fileBrowser.currentDirectory + "/" + f.file;
+        fsys::create_directories(fsys::path(file).parent_path());
+        StdFileSystem(g_dir).write_file(file, "x");
+        auto r = open();
+        EXPECT(browse_to(*r, "/" + std::string(f.file)));
+        r->quiet();
+        r->start();
+        EXPECT(r->run(100) < 0.001f);
+        EXPECT(r->s.fileBrowser.statusMessage == "START PLAYS SAMPLES ONLY");
+        if (r->s.fileBrowser.statusMessage.empty()) std::printf("  no message on %s\n", f.file);
+        fsys::remove(file);
+    }
+}
+
 // ─── A+START on every instrument type and every cell ─────────────────────────────────────────────
 
 void check_audition() {
@@ -4170,6 +4202,7 @@ int main(int argc, char** argv) {
     check_held_names();
     check_boom_moves();
     check_popup_names();
+    check_browser_silent();
     check_tabletop_held();
     check_audition();
 

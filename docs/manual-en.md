@@ -1159,7 +1159,7 @@ When you load a sample, the browser lists `GET`. Press **A** on it: your web bro
 | A on `..` | Go up one directory level |
 | R + LEFT | Go up one directory level |
 | B | Close the browser |
-| START | Preview highlighted audio (WAV / MP3 / FLAC / OGG / OPUS / M4A) or video file |
+| START | Preview highlighted audio (WAV / MP3 / FLAC / OGG / OPUS / M4A) or video file. Other files (SoundFont, FM patch, preset, song, theme) do not play: the browser shows **START PLAYS SAMPLES ONLY** |
 
 The browser can also manage files — see [section 25](#25-file-management).
 
