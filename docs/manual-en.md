@@ -725,6 +725,21 @@ table, `X` is loud, `x` softer, `o` softest, `-` holds the note, `.` is silent.
 
 All the other numbers are **our own** patterns, the 3-3-2 rhythms (13 and 19) among them.
 
+**SYNC RATE.** The values are 1, 2, 2T, 4, 4T, 8, 8T, 16, 16T and 32. JD-08 RATE keeps its six. 1 is
+a whole bar, 2 a half note, 2T a half-note triplet. At these three, a phrase has only 1, 2 or 3 rhythm
+steps. Each phrase needs a note, because START counts notes. A rhythm that leaves a phrase without one
+is refused with **RHYTHM: FASTER RATE**.
+
+| SYNC RATE | RHYTHM numbers that are written |
+|---|---|
+| 4T and faster | all 33 |
+| 2T | 24: 2, 3, 7-9, 11, 13-21, 23, 24, 26-28, 30-33 |
+| 2 | 19: 2, 3, 7, 8, 11, 15-21, 24, 26-28, 30, 32, 33 |
+| 1 | 4: 3, 16, 19, 32 |
+
+Not possible: 1T (128 ticks) and the dotted lengths do not divide a phrase of 192 ticks. A length
+over one bar does not fit in a phrase.
+
 **What the cells can hold.** A step is 12 ticks. Late notes are written with `LAT`, short ones with
 `KIL`, and a chord (CHORD1, CHORD2) with `CHD`. At rates **16T** and **32**, and with some negative
 SHUFFLE, a step holds two notes. They are written with `ARC` and `ARP`, or `RPT` for the same note

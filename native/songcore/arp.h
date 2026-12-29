@@ -27,14 +27,16 @@ constexpr int ARP_PHRASE_TICS = PHRASE_ROWS * TICS_PER_STEP;
 
 enum class ArpModel { JD08 = 0, SUMMIT = 1 };
 
-// Note lengths. Every one divides a phrase, so a second phrase can take up where the first stops.
+// Note lengths. Every one divides a phrase, so a second phrase can take up where the first stops. So there
+// is no 1T, no dotted length, and nothing longer than the phrase (1, a whole bar).
 // ⚠️ Append only: settings.json stores the index.
 struct ArpRate { const char* name; int tics; };
 inline constexpr ArpRate ARP_RATES[] = {{"4", 48}, {"8", 24}, {"8T", 16}, {"16", 12}, {"16T", 8},
-                                        {"32", 6}, {"4T", 32}};
-// The order each model offers them in: the JD-08's six, and the same with 4T for the Summit.
+                                        {"32", 6}, {"4T", 32}, {"2T", 64}, {"2", 96}, {"1", 192}};
+// The order each model offers them in: the JD-08's six, and for the Summit the same with 4T and the
+// longer ones.
 inline constexpr int ARP_JD_RATES[]     = {0, 1, 2, 3, 4, 5};
-inline constexpr int ARP_SUMMIT_RATES[] = {0, 6, 1, 2, 3, 4, 5};
+inline constexpr int ARP_SUMMIT_RATES[] = {9, 8, 7, 0, 6, 1, 2, 3, 4, 5};
 inline constexpr int ARP_RATE_16TH = 3;
 
 inline constexpr const char* ARP_JD_MODES[]  = {"UP", "DOWN", "UP.DN", "RND", "N.ODR"};
@@ -47,7 +49,8 @@ inline constexpr int ARP_SM_UP = 0, ARP_SM_DOWN = 1, ARP_SM_UPDOWN1 = 2, ARP_SM_
 // The 33 rhythms. Not Novation's, for which no list was found. 1-3, 7-9, 12, 14 and 16 follow a
 // source (docs/manual-en.md names them); the others, 13 and 19 too, are ours. One character per
 // clock step: X x o start a note (volume 7F, 60, 40), - holds it, . is silent.
-// ⚠️ Every group of four has a note, so no phrase of a rhythm comes out empty.
+// ⚠️ Every group of four has a note, so no phrase of a rhythm comes out empty up to RATE 4T. At 2T, 2 and
+// 1 a phrase has fewer steps: a rhythm that then leaves one without a note is refused.
 inline constexpr int ARP_RHYTHM_COUNT = 33;
 inline constexpr int ARP_RHYTHM_STEPS = 16;
 inline constexpr const char* ARP_RHYTHMS[ARP_RHYTHM_COUNT] = {
@@ -367,6 +370,13 @@ inline ArpResult arp_generate(ArpModel model, const ArpSettings& s) {
     out.used       = notes_before(rhythm, first + slots) - notes_before(rhythm, first);
     out.usedBefore = notes_before(rhythm, first) - notes_before(rhythm, first - slots);
 
+    // The pattern is carried on by its notes, so a phrase with none cannot be told from the next one.
+    for (int w = 0; w < ARP_RHYTHM_STEPS; ++w)
+        if (notes_before(rhythm, (w + 1) * slots) == notes_before(rhythm, w * slots)) {
+            out.error = "RHYTHM: FASTER RATE";
+            return out;
+        }
+
     // Upbeats: every second clock step (Summit SWING), every second 16th or 8th (JD-08 SHUFFLE).
     const int unit = jd ? (s.jdShuffle8th ? 2 * TICS_PER_STEP : TICS_PER_STEP) : tics;
     out.shiftTics  = jd ? ratio(s.jdShuffle * unit, 200, &out.shiftExact)
@@ -375,7 +385,10 @@ inline ArpResult arp_generate(ArpModel model, const ArpSettings& s) {
     bool onBeat = false;
     for (int t = 0; t < ARP_PHRASE_TICS; t += tics) onBeat |= t % (2 * unit) == unit;
     if (!onBeat) { out.shiftTics = 0; out.shiftExact = true; }
-    const auto warp = [&](int t) { return t % (2 * unit) == unit ? t + out.shiftTics : t; };
+    // Counted from the top of its own phrase: 2T has three steps in a phrase, an odd number.
+    const auto warp = [&](int t) {
+        return floor_mod(t, ARP_PHRASE_TICS) % (2 * unit) == unit ? t + out.shiftTics : t;
+    };
 
     // The gate as a fraction of the note: DURATION %, or GATE where 127 is all of it and 63 half.
     const int gateNum = jd ? s.jdDuration : s.smGate + 1;
