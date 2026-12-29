@@ -10,7 +10,7 @@ I found no closeness report for an open-source SH-101 or Alpha Juno engine.
 | Instrument | Verdict | Best ROM-free engine | Reports that compare with real hardware |
 |---|---|---|---|
 | Juno-106 | **CLOSE** | Ultramaster KR-106 (GPL-3.0) | 1 owner, detailed, positive |
-| TB-303 | **DISPUTED** | Open303 (MIT), as in JC-303 | 1 positive (weak source), 0 negative for Open303 |
+| TB-303 | **DISPUTED** | Open303 (MIT), as in JC-303 | 1 positive (weak source); 1 negative report states no hardware |
 | SH-101 | **NO REPORTS** | none chosen | 0 |
 | Alpha Juno 1/2, MKS-50 | **NO REPORTS** | none chosen | 0 |
 | Korg M1 | **NO REPORTS** | no ROM-free M1 sound engine found | 0 |
