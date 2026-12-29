@@ -36,6 +36,7 @@ cp "$BIN"                         "$PAK/"
 chmod +x "$PAK/launch.sh" "$PAK/pockettracker.aarch64"
 copy_licences "$PAK/licenses"
 cp -r "$SRC/sounds" "$PAK/factory-sounds"
+cp "$SRC/shell/web/demo.ptp" "$PAK/factory-sounds/"   # shell/demo-song.h
 
 ( cd "$PAK" && zip -r "$OUT/PocketTracker.pak.zip" . -x '.*' )
 mkdir -p "$OUT/card/Tools/tg5040"

@@ -1,4 +1,5 @@
 #include "app.h"
+#include "demo-song.h"
 
 // <cmath> before <SDL.h> — see sdl-audio-engine.h.
 #include <cmath>
@@ -896,6 +897,8 @@ void FrameLoop::handle_input(Uint64 now) {
             host.set_app_root(cfg.filesystem->parent_path(cfg.filesystem->samples_directory()));
             dispatch.refresh_browser_on_foreground();
         }
+        if (install_demo_song(*cfg.filesystem, sdl_sound_reader(cfg.factorySoundsDir)).fresh)
+            dispatch.refresh_browser_on_foreground();
     }
 
     dispatch.set_now(static_cast<long long>(now));
@@ -1311,6 +1314,7 @@ int run(const AppConfig& cfg) {
 
     // Before the project: its instruments may use them.
     install_factory_sounds(filesystem, sdl_sound_reader(cfg.factorySoundsDir));
+    install_demo_song(filesystem, sdl_sound_reader(cfg.factorySoundsDir));   // so that LOAD shows it
 
     if (!open_boot_project(cfg, host)) return 1;
 
