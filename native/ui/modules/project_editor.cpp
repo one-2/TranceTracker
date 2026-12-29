@@ -128,6 +128,8 @@ void ProjectModule::draw(Canvas& c, int x, int y, const ProjectState& s) const {
 
     button_row(ProjectRow::COMPACT, "COMPACT", {"SEQ", "INST"});
 
+    door_row(ProjectRow::TABLETOP, "TABLETOP >");
+
     param_row(ProjectRow::SYSTEM, "SYSTEM", c.cased("SETTINGS >"));
 
     door_row(ProjectRow::FEEL, "MIDI FEEL >");
@@ -203,6 +205,7 @@ CursorContext ProjectModule::cursor_context(const ProjectState& s) const {
         case ProjectRow::COMPACT:
         case ProjectRow::SYSTEM:
         case ProjectRow::FEEL:
+        case ProjectRow::TABLETOP:
             return cc::read_only();
 
         // The conditional rows answer `none()` where this build does not draw them.

@@ -1,0 +1,30 @@
+#pragma once
+
+// The tabletop drawn over the whole 640x480 screen: a title, one device panel, and two lines that say
+// what the buttons do. Drawing only.
+
+#include <string>
+
+#include "songcore/model.h"
+#include "tabletop/state.h"
+#include "ui/canvas.h"
+#include "ui/guide.h"
+#include "ui/playhead.h"
+#include "ui/theme.h"
+
+namespace pt::tabletop {
+
+struct DrawState {
+    const songcore::Project&     project;
+    const State&                 state;
+    const pt::ui::Theme&         theme;
+    const pt::ui::TrackPlayhead* playheads;   // 8, one per track
+    bool                         playing = false;
+    int                          tempo   = 0;
+    std::string                  status;      // the status message, or empty
+    pt::ui::GuideLines           hints;       // lines 1 and 2 are drawn at the bottom
+};
+
+void draw(pt::ui::Canvas& c, const DrawState& s);
+
+}  // namespace pt::tabletop

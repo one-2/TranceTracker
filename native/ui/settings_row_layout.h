@@ -171,15 +171,17 @@ enum class ProjectRow {
     COLLECT   = 9,   // COLLECT    — the song and its files into Songs/<name>
     FEEL      = 10,  // MIDI FEEL > — the patch screen; every build, it needs no MIDI port
     HUMANISE  = 11,  // OFF | 5 | 10 | 20 | 30 MS — notes late by chance
+    TABLETOP  = 12,  // TABLETOP > — the popup with the drum machine
 };
 
-inline constexpr int PROJECT_ROW_COUNT = 12;
+inline constexpr int PROJECT_ROW_COUNT = 13;
 
 // The order rows are drawn and walked; every ProjectRow exactly once.
 inline constexpr ProjectRow PROJECT_DISPLAY_ORDER[PROJECT_ROW_COUNT] = {
     ProjectRow::TEMPO,   ProjectRow::TRANSPOSE, ProjectRow::HUMANISE, ProjectRow::NAME,
     ProjectRow::PROJECT, ProjectRow::COLLECT,   ProjectRow::EXPORT,  ProjectRow::COMPACT,
-    ProjectRow::SYSTEM,  ProjectRow::FEEL,      ProjectRow::MIDI,    ProjectRow::EXIT,
+    ProjectRow::TABLETOP, ProjectRow::SYSTEM,   ProjectRow::FEEL,    ProjectRow::MIDI,
+    ProjectRow::EXIT,
 };
 
 // Where `row` sits in the display order.

@@ -105,6 +105,10 @@ void InputDispatcher::project_action() {
             go_to_screen(s_, {ScreenType::SETTINGS, s_.previousColumn});
             break;
 
+        case ProjectRow::TABLETOP:
+            open_tabletop();
+            break;
+
         case ProjectRow::FEEL:
             open_midi_feel();
             break;

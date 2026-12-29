@@ -367,6 +367,13 @@ void add_buses(Rig& r) {
     r.host.push_params();
 }
 
+// TABLETOP, opened from PROJECT.
+void open_tabletop(Rig& r) {
+    r.s.currentScreen = ScreenType::PROJECT;
+    r.s.projectCursor = {static_cast<int>(ProjectRow::TABLETOP), 1};
+    r.a();
+}
+
 // Every cursor position the tests know, in order; the first that reads as a topic is its place.
 std::vector<Setup> candidates() {
     std::vector<Setup> out;
@@ -435,6 +442,11 @@ std::vector<Setup> candidates() {
                 r.s.currentScreen = ScreenType::BOOM;
                 r.s.drumCursor    = {row, col};
             });
+    for (const pt::tabletop::Row row : {pt::tabletop::Row::PADS, pt::tabletop::Row::STEPS})
+        out.push_back([=](Rig& r) {
+            open_tabletop(r);
+            r.s.tabletop.cursor().row = row;
+        });
     for (int col = 0; col < 5; ++col)
         out.push_back([=](Rig& r) { r.s.currentScreen = ScreenType::INST_POOL; r.s.poolCursorColumn = col; });
     for (int type = 0; type < 8; ++type)
@@ -589,6 +601,9 @@ bool screen_place(HelpTopic t, Setup& out) {
                 r.s.currentScreen = ScreenType::SETTINGS;
                 r.s.settingsCursor = {static_cast<int>(SettingsRow::ARP), 1};
             };
+            return true;
+        case HelpTopic::SCREEN_TT_DRUM:
+            out = [](Rig& r) { open_tabletop(r); };
             return true;
         case HelpTopic::SCREEN_SONG:       screen = ScreenType::SONG; break;
         case HelpTopic::SCREEN_CHAIN:      screen = ScreenType::CHAIN; break;
@@ -1851,7 +1866,172 @@ void check_boom(const Line& line) {
     }
 }
 
+// ─── TABLETOP ────────────────────────────────────────────────────────────────────────────────────
+
+namespace tt = pt::tabletop;
+
+// The drums on step `i` of the pattern on the panel, on any of the machine's tracks.
+int tt_drums(Rig& r, int i) {
+    const tt::Device& d = r.s.tabletop.rig.device[0];
+    int mask = 0;
+    for (int t = 0; t < d.trackCount; ++t)
+        if (const songcore::PhraseStep* st = tt::find_step(r.p(), d.tracks[t], r.s.tabletop.cursor().pattern, i))
+            mask |= songcore::drum_step_mask(*st, d.instrument);
+    return mask;
+}
+
+int muted_tracks(Rig& r) {
+    int mask = 0;
+    for (int t = 0; t < 8; ++t)
+        if (r.p().tracks[static_cast<size_t>(t)].mute) mask |= 1 << t;
+    return mask;
+}
+
+bool check_tabletop(const Line& line) {
+    const std::string& t  = line.text;
+    const HelpTopic    tp = line.topic;
+    using T = HelpTopic;
+    if (tp != T::PROJECT_TABLETOP && (tp < T::SCREEN_TT_DRUM || tp > T::TT_DRUM_STEP)) return false;
+
+    if (t == "A open TABLETOP") {
+        auto r = at(tp);
+        r->a();
+        EXPECT(r->s.tabletop.open);
+        return true;
+    }
+    if (t == "B there: come back") return false;   // checked with PROJECT's other doors
+
+    const auto view = [](Rig& r) -> tt::DeviceView& { return r.s.tabletop.cursor(); };
+    const auto step = [&](Rig& r, int i) { view(r).row = tt::Row::STEPS; view(r).step = i; };
+    constexpr int BD = 1 << synth::drums::BD;
+
+    if (t == "A on a drum: play it" || t == "A play drum") {
+        auto r = at(tp);
+        view(*r).row = tt::Row::PADS;
+        r->a();   // the first press may make the instrument
+        const std::string before = songcore::serialize_project(r->p());
+        r->quiet();
+        r->a();
+        EXPECT(r->run(200) > 0.001f);
+        EXPECT(songcore::serialize_project(r->p()) == before);
+    } else if (t == "A on a step: hit on or off" || t == "A hit on or off") {
+        auto r = at(tp);
+        step(*r, 4);
+        r->a();
+        EXPECT(tt_drums(*r, 4) == BD);
+        r->a();
+        EXPECT(tt_drums(*r, 4) == 0);
+    } else if (t == "A+B take the hit off") {
+        auto r = at(tp);
+        step(*r, 4);
+        const std::string before = songcore::serialize_project(r->p());
+        r->aB();   // nothing there: nothing happens
+        EXPECT(songcore::serialize_project(r->p()) == before);
+        r->a();
+        r->aB();
+        EXPECT(tt_drums(*r, 4) == 0);
+    } else if (t == "A+START play drum") {
+        auto r = at(tp);
+        step(*r, 0);
+        r->a();
+        for (const tt::Row row : {tt::Row::PADS, tt::Row::STEPS}) {
+            view(*r).row = row;
+            const std::string before = songcore::serialize_project(r->p());
+            EXPECT(sounds_on_a_start(*r));
+            EXPECT(songcore::serialize_project(r->p()) == before);
+        }
+    } else if (t == "START play, again stop") {
+        for (const bool live : {false, true}) {
+            auto r = at(tp);
+            r->b();
+            r->host.set_live_mode(live);
+            open_tabletop(*r);
+            step(*r, 0);
+            r->a();
+            r->quiet();
+            r->start(); r->run(30);
+            EXPECT(r->host.is_playing() && r->host.playing_song() && r->host.live_mode());
+            EXPECT(r->s.tabletop.open);
+            r->start(); r->run(30);
+            EXPECT(!r->host.is_playing() && r->host.live_mode() == live);
+        }
+    } else if (t == "R+B mute, R+A solo track") {
+        auto r = at(tp);
+        view(*r).pad = 1;   // the snare: the second track of the machine
+        const int track = r->s.tabletop.rig.device[0].tracks[1];
+        r->latch(Button::B);
+        EXPECT(muted_tracks(*r) == 1 << track);
+        r->latch(Button::B);
+        EXPECT(muted_tracks(*r) == 0);
+        r->latch(Button::A);
+        EXPECT(muted_tracks(*r) == (0xFF & ~(1 << track)));
+        r->latch(Button::A);
+        EXPECT(muted_tracks(*r) == 0);
+        r->chord(Button::R_SHIFT, Button::B);   // B let go first: as it was
+        EXPECT(muted_tracks(*r) == 0 && r->s.tabletop.open);
+        // B down a moment before R is the same chord, not B back.
+        r->down(Button::B); r->down(Button::R_SHIFT); r->up(Button::R_SHIFT); r->up(Button::B);
+        EXPECT(muted_tracks(*r) == 1 << track && r->s.tabletop.open);
+    } else if (t == "L+R unmute all") {
+        auto r = at(tp);
+        r->latch(Button::A);
+        EXPECT(muted_tracks(*r) != 0);
+        r->chord(Button::L_SHIFT, Button::R_SHIFT);
+        EXPECT(muted_tracks(*r) == 0);
+    } else if (t == "B back to PROJECT") {
+        auto r = at(tp);
+        r->b();
+        EXPECT(!r->s.tabletop.open && r->s.currentScreen == ScreenType::PROJECT);
+    } else if (t == "\u2191/\u2193 drums or steps" || t == "\u2191 pick another drum" ||
+               t == "\u2193 go to its steps") {
+        auto r = at(tp);
+        view(*r).row = tt::Row::STEPS;
+        r->tap(Button::DPAD_UP);
+        EXPECT(view(*r).row == tt::Row::PADS);
+        r->tap(Button::DPAD_DOWN);
+        EXPECT(view(*r).row == tt::Row::STEPS);
+    } else if (t == "\u2190/\u2192 pick a drum") {
+        auto r = at(tp);
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(view(*r).pad == 1);
+        r->tap(Button::DPAD_LEFT);
+        r->tap(Button::DPAD_LEFT);
+        EXPECT(view(*r).pad == tt::PADS - 1);
+    } else {
+        std::printf("NO CHECK topic %d \"%s\"\n", static_cast<int>(tp), t.c_str());
+        ++g_failures;
+    }
+    return true;
+}
+
+// A button held over TABLETOP names itself in the two lines at the bottom, which the popup draws from
+// the guide's words.
+void check_tabletop_held() {
+    const Line line{HelpTopic::NONE, "tabletop held names"};
+    Canvas canvas;
+    const auto hints = [&canvas](Rig& r) {
+        const GuideLines g = guide_lines(canvas, r.s);
+        return g.line[1].text + "\n" + g.line[2].text;
+    };
+    const std::pair<Button, const char*> held[] = {
+        {Button::A, "A+B take the hit off"},          {Button::B, "B back to PROJECT"},
+        {Button::L_SHIFT, "L+R unmute all"},     {Button::R_SHIFT, "R+B mute, R+A solo track"},
+        {Button::START, "START play, again stop"}};
+    for (const auto& h : held) {
+        auto r = at(HelpTopic::TT_DRUM_STEP);
+        r->s.statusMessage.clear();
+        r->down(h.first);
+        // A and B wait for their release, so the popup is still up.
+        EXPECT(r->s.tabletop.open);
+        if (hints(*r).find(h.second) == std::string::npos)
+            std::printf("held over TABLETOP: \"%s\" not in \"%s\"\n", h.second, hints(*r).c_str());
+        EXPECT(hints(*r).find(h.second) != std::string::npos);
+        r->up(h.first);
+    }
+}
+
 bool check_line(const Line& line) {
+    if (check_tabletop(line)) return true;
     const std::string& t  = line.text;
     const HelpTopic    tp = line.topic;
     using T = HelpTopic;
@@ -2481,8 +2661,8 @@ bool check_line(const Line& line) {
     if (t == "B there: come back") {
         auto r = at(tp);
         const ScreenType from = r->s.currentScreen;
-        r->a(); EXPECT(r->s.currentScreen != from || theme_editor_up(r->s));
-        r->b(); EXPECT(r->s.currentScreen == from && !theme_editor_up(r->s));
+        r->a(); EXPECT(r->s.currentScreen != from || theme_editor_up(r->s) || r->s.tabletop.open);
+        r->b(); EXPECT(r->s.currentScreen == from && !theme_editor_up(r->s) && !r->s.tabletop.open);
         return true;
     }
     if (t == "Nothing: it only shows a value") {
@@ -2784,6 +2964,7 @@ int main(int argc, char** argv) {
     }
     check_guide();
     check_held_names();
+    check_tabletop_held();
     check_audition();
 
     fsys::remove_all(g_dir);

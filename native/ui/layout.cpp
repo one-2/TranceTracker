@@ -6,6 +6,8 @@
 #include <string>
 
 #include "songcore/scales.h"
+#include "songcore/timing.h"
+#include "tabletop/draw.h"
 #include "ui/buttons.h"
 #include "ui/clipboard.h"
 #include "ui/fx_columns.h"
@@ -444,6 +446,11 @@ void TrackerLayout::draw_overlays(Canvas& c, const AppState& s) {
                 draw_render_dialog(c, s.renderDialog, *s.project, s.isRendering, s.renderProgress, t);
                 break;
             case Overlay::CONFIRM: draw_confirm_dialog(c, s.confirm, t); break;
+            case Overlay::TABLETOP:
+                tabletop::draw(c, {*s.project, s.tabletop, t, s.playheads, s.isPlaying,
+                                   songcore::tempo_in_force(*s.project),
+                                   status_text(c, s.statusMessage, s.statusNameAt), guide_lines(c, s)});
+                break;
             default: break;
         }
     }

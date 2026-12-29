@@ -175,6 +175,10 @@ void InputDispatcher::on_l_a() { route(Gesture::L_A); }
 
 void InputDispatcher::mute_solo_targets(int (&out)[8], int& count) const {
     count = 0;
+    if (s_.tabletop.open) {
+        if (tabletop_track() >= 0) out[count++] = tabletop_track();
+        return;
+    }
     switch (s_.currentScreen) {
         case ScreenType::SONG: {
             // A selection makes the chord act on every channel it covers.

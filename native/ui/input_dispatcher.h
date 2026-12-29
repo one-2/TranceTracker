@@ -1041,6 +1041,16 @@ class InputDispatcher {
     // INSTRUMENT's EDIT button. Samplers only.
     void open_sample_editor();
 
+    // ── TABLETOP (ui/dispatch/layers/tabletop.cpp) ───────────────────────────────────────────────
+    void          open_tabletop();    // PROJECT's TABLETOP button
+    void          close_tabletop();
+    GestureResult tabletop_layer(Gesture g);
+    int           tabletop_track() const;    // the track under the cursor, or -1
+    int           tabletop_instrument();     // the device's, made on first use
+    void          tabletop_hear();           // the drum under the cursor
+    void          tabletop_toggle(bool remove);
+    void          tabletop_start();
+
     // ── BOOM's panel (ui/dispatch/screens/drums.cpp) ─────────────────────────────────────────────
     void          open_drum_panel();   // INSTRUMENT's PANEL button
     GestureResult drum_screen(Gesture g);
