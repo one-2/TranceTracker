@@ -1,36 +1,71 @@
 # Platform status
 
-The current result of each platform is the artifact `platform-status` (`status.json`) of the newest CI
-run, and the summary of that run. This file holds the same rows. CI cannot write to the repository, so
-the result columns here are not updated by CI.
+This file says which CI step checks what. It does not hold results. The result of each platform is the
+artifact `platform-status` (`status.json`) of the newest `CI` run, and the summary of that run. CI
+cannot write to the repository.
 
-| platform | build | tests | device | note |
+No platform is run on real hardware. `device` in `status.json` stays `not run` until a person does it.
+
+## What CI does for each platform
+
+Jobs and steps are in `.github/workflows/ci.yml`, unless a row names another file. "Runs" means that
+code of this tree executes. "Measured" means that the step records a time or a memory number.
+
+| platform | builds (job: step) | runs (job: step) | measured (job: step, number) | not covered |
 |---|---|---|---|---|
-| Android arm64-v8a | see status.json | see status.json | not run | bench gate runs on an arm64 VM |
-| Android x86_64 | see status.json | see status.json | not run | engine smoke run |
-| Linux handheld PortMaster aarch64 | see status.json | see status.json | not run | engine smoke run under qemu |
-| TrimUI Brick / Smart Pro (NextUI) | see status.json | see status.json | not run | same binary as PortMaster |
-| Miyoo Mini / Mini+ (armhf) | see status.json | see status.json | not run | SDL2 fork upstream is gone (404 when checked 2026-12-29); 128 MB limit not tested |
-| Linux desktop x86-64 | see status.json | see status.json | not run | engine smoke run |
-| Windows x86-64 | see status.json | see status.json | not run | engine smoke run |
+| Android arm64-v8a | android-arm64: Build debug APK | pixel: Run the bench (engine only, on an arm64 VM) | pixel: Check the budget (block time, scaled by an assumed factor) | the APK is not started on arm64 |
+| Android x86_64 | android-x86_64: Build debug APK | android-x86_64: Engine smoke run. android-emulator: Install, start, play (the APK) | android-emulator: Install, start, play (frames, late blocks, load of the last second, dumpsys) | phone timing, host audio (`-no-audio`), touch |
+| Linux handheld PortMaster aarch64 | portmaster: Build and package | portmaster: Engine smoke run, Maximum load (qemu) | portmaster: Maximum load (peak memory under a 128 MB cap) | device timing, the packaged app with its SDL2, screen and pad |
+| TrimUI Brick / Smart Pro (NextUI) | portmaster: Package the NextUI pak | the PortMaster rows (same binary) | the PortMaster rows | the pak is not started |
+| Miyoo Mini / Mini+ (armhf) | **the package does not build** (miyoo: Build and package). Engine only: miyoo: Engine smoke run | miyoo: Engine smoke run, Maximum load (qemu) | miyoo: Maximum load (peak memory under a 128 MB cap) | the app, SDL2, device timing |
+| Linux desktop x86-64 | linux-x64: Build and package | linux-x64: Engine smoke run, Maximum load | linux-x64: Maximum load (blocks over their deadline, xruns in a paced run) | the packaged app is not started |
+| Windows x86-64 | windows-x64: Build, Package | windows-x64: Engine smoke run | none | the app is not started, no deadline check |
+| Web (branch `preview` only) | preview.yml: build | preview.yml: smoke (headless Chromium) | none | other browsers |
 
-## Meaning of the columns
+## The maximum load
 
-| column | meaning |
+`tools/ci/maxload` writes a `.ptp` and plays it through the sequencer and the live audio path. It has 4
+variants (sampler, FM, MACRO, mixed). Each has 8 tracks with four-note chords, 8 buses (6 reverbs and
+2 delays), master EQ, OTT, DUST and the limiter. It has no SoundFont voice, no MIDI, and only a
+one-second sample. A project with large samples uses more memory than the check reports.
+
+A block is 256 frames at 48 kHz. Its deadline is 5.333 ms.
+
+## Limits of the numbers
+
+| number | limit |
 |---|---|
-| build | the platform's build or package script ran to the end in CI |
-| tests | the check named in `note`. No unit tests exist in this repository |
-| device | a run on real hardware. It stays `not run` until a person runs the platform on a device |
+| time under qemu | qemu translates each instruction. It does not model the CPU, cache or memory of the device. Do not use the time. A pass shows that the code runs and stays in the memory cap |
+| peak memory under the cap | the cgroup `memory.peak`. It includes qemu itself. The baseline (program start only) is in the same record. The device shares its 128 MB with the system; the cap does not model that |
+| desktop deadline | a shared CI VM. A late block can come from the VM |
+| Android emulator | x86_64 on KVM. It shows that the APK starts and that audio callbacks run |
 
 ## Failing and non-failing checks
 
 Only the check `Pixel 8 Pro` can fail a run: the Android arm64 APK build, and the standard-load bench
-within budget (`tools/bench/devices.json`). Each other job passes even when its build fails. It shows a
-warning, and `status.json` holds the true result.
+within budget (`tools/bench/devices.json`). Each other job passes even when its build or check fails. It
+shows a warning, and `status.json` holds the true result (`platforms` and `checks`).
+
+## Miyoo Mini package
+
+`shell/build-miyoo.sh` downloads SDL2 from `github.com/XK9274/sdl2_miyoo`. The account returns 404
+(checked 2026-12-29 with the GitHub API). No official successor was found.
+
+The upstream driver source is [steward-fu/sdl2](https://github.com/steward-fu/sdl2) (read at commit
+`0631abc8e8916db6f9bc7e2afd0c22913d092a29`). The build cannot use it as it is:
+
+| item | PocketTracker needs | steward-fu/sdl2 |
+|---|---|---|
+| video driver name | `mmiyoo` (`shell/miyoo/launch.sh`) | `Mini` |
+| buttons | a gamepad (`miyoo-config.json`) | keyboard events in `SDL_event_mini.c` |
+| pinned release with a checksum | yes | no releases, no tags |
+
+Other copies of the XK9274 fork exist. None has an owner that is known to hold the original, so none is
+used. The job stays failing.
 
 ## How this file is kept true
 
-1. The `status` job of `.github/workflows/ci.yml` writes `status.json` from the step results.
+1. The `status` job of `ci.yml` writes `status.json` from the step results and `tools/ci/check.py` records.
 2. The same job warns if a platform in `status.json` has no row here.
-3. A person who changes a platform, a note or a `device` result edits this file and
+3. A person who changes a CI step, a platform or a `device` result edits this file and
    `tools/ci/status.py` in one commit.
