@@ -31,7 +31,9 @@ android {
         versionName = "0.9.9.5"
 
         ndk {
-            abiFilters += listOf("arm64-v8a", "x86_64")
+            // `-PptAbi=arm64-v8a` builds one ABI. Not `android.injected.build.abi`: that one is Android
+            // Studio's, and it marks the APK testOnly, which a phone's installer refuses.
+            abiFilters += providers.gradleProperty("ptAbi").orNull?.split(",") ?: listOf("arm64-v8a", "x86_64")
         }
 
         externalNativeBuild {
