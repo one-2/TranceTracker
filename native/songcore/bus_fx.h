@@ -105,18 +105,29 @@ inline int bus_fx_clamp(const BusFxParam& p, int v) {
 }
 
 // ─── CPU cost ────────────────────────────────────────────────────────────────────────────────────
-// ⚠️ ASSUMED, not measured: rough units of audio-thread time per bus, to hold against a platform's
-// budget (ui/platform_caps.h). A reverb is priced for its dearest algorithm.
+// Units of audio-thread time per bus, to hold against a platform's budget (ui/platform_caps.h).
+// A type is priced for its dearest algorithm or program.
+// ⚠️ ESTIMATES: measured on a GitHub VM (CI run 52501720476, n = 28125 blocks, 5 runs each), then
+// scaled to a Pixel 8 Pro by an assumed factor. No device was measured. Largest part, us per block:
+// REVERB ROOM 57.1, DELAY 5.9, FILTER HP 11.0, COMP 7.5, CHORUS 39.4, FLANGER 6.4, PREAMP 28.3,
+// MVERB II 51.1.
+//
+// From bench numbers to units (tools/bench, the "Parts" table of a CI run):
+//   share  = (block mean of the part - block mean of base-source) on the VM, in us,
+//            x time_factor of the Pixel 8 Pro (tools/bench/devices.json) / 5333 us x 100
+//   cost   = max(1, ceil(share / 0.25))        1 unit = 0.25 % of a Pixel 8 Pro block deadline
+// Take the largest share of a type's rows: REVERB (5 algorithms), FILTER (LP, HP), MVERB (3 units).
+// ⚠️ The unit of 0.25 % is a choice. A VM number scaled by an assumed factor stays an estimate.
 inline constexpr int bus_cost(int type) {
     switch (type) {
-        case BUS_REVERB:  return 24;
-        case BUS_DELAY:   return 8;
-        case BUS_FILTER:  return 6;
-        case BUS_COMP:    return 6;
-        case BUS_CHORUS:  return 8;
-        case BUS_FLANGER: return 6;
-        case BUS_PREAMP:  return 12;
-        case BUS_MVERB:   return 10;
+        case BUS_REVERB:  return 4;
+        case BUS_DELAY:   return 1;
+        case BUS_FILTER:  return 1;
+        case BUS_COMP:    return 1;
+        case BUS_CHORUS:  return 3;
+        case BUS_FLANGER: return 1;
+        case BUS_PREAMP:  return 2;
+        case BUS_MVERB:   return 4;
         default:          return 0;
     }
 }

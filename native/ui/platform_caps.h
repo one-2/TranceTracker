@@ -5,17 +5,26 @@
 
 namespace pt::ui {
 
-// CPU units for the optional send buses (songcore::bus_cost).
-// ⚠️ ASSUMED, not measured on any device.
+// CPU units for the optional send buses (songcore::bus_cost): 1 unit = 0.25 % of a Pixel 8 Pro
+// block deadline.
+//
+// From bench numbers to a budget:
+//   fixed  = the standard load's mean on Pixel 8 Pro, in %, minus the COMP and CHORUS shares (3.51)
+//   slow   = the platform's time per block / the Pixel 8 Pro's time per block
+//   budget = floor((50 - fixed x slow) / (0.25 x slow)), not below 0
+// 50 = the largest mean block time the guard aims for, in % of the deadline (a choice).
+// ⚠️ Android: `slow` of the average phone, 2.163 / 0.917 = 2.36 (tools/bench/devices.json, assumed).
+// Desktop: `slow` 1 is assumed. Six buses cost 24 units at most, so these two budgets do not limit.
+// ⚠️ Miyoo, PortMaster and NextUI: ASSUMED. The bench has no factor for them, and none was measured.
 constexpr int platform_bus_budget() {
 #if defined(__ANDROID__)
-    return 96;    // Android: four reverbs
+    return 70;    // Android
 #elif defined(__arm__) && defined(__linux__)
-    return 30;    // Miyoo Mini (32-bit ARM): one reverb and one small effect
+    return 5;     // Miyoo Mini (32-bit ARM): one reverb and one small effect
 #elif defined(PT_HANDHELD)
-    return 60;    // PortMaster and NextUI
+    return 12;    // PortMaster and NextUI: for example reverb, chorus and MidiVerb
 #else
-    return 200;   // desktop and the browser: every bus
+    return 185;   // desktop and the browser: every bus
 #endif
 }
 
