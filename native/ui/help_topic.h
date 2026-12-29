@@ -336,6 +336,32 @@ enum class HelpTopic {
     FX_BUS_FLANGER,
     FX_BUS_PREAMP,
     FX_BUS_MVERB,
+
+    // ARP, the arpeggio generator: appended.
+    SCREEN_ARP,
+    ARP_NOTE,
+    ARP_VOLUME,
+    ARP_INSTRUMENT,
+    ARP_MODE,
+    ARP_TYPE,
+    ARP_RHYTHM,
+    ARP_SHUFFLE,
+    ARP_SWING,
+    ARP_SHUFFLE_RES,
+    ARP_OCT,
+    ARP_OCTAVES,
+    ARP_TRANSPOSE,
+    ARP_DURATION,
+    ARP_GATE,
+    ARP_RATE,
+    ARP_SYNC,
+    ARP_VELOCITY,
+    ARP_VEL_MODE,
+    ARP_CHANCE,
+    ARP_SEED,
+    ARP_START,
+    ARP_WRITE,
+    SET_ARP,
     COUNT
 };
 

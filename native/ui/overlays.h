@@ -13,7 +13,7 @@ namespace pt::ui {
 
 enum class Overlay {
     LOADING, CONFIRM, SAMPLE_CLOSE, RENDER_DIALOG, HELP_FULL, QWERTY, THEME, EQ, SEND, STRETCH, FX_HELPER,
-    MAP_PICKER, FOLDER_PICKER, INSTRUMENT_PICKER, SF_PRESET_PICKER, MACRO_MODEL_PICKER,
+    MAP_PICKER, FOLDER_PICKER, INSTRUMENT_PICKER, SF_PRESET_PICKER, MACRO_MODEL_PICKER, ARP,
 };
 
 struct OverlayRow {
@@ -40,6 +40,7 @@ inline constexpr OverlayRow OVERLAYS[] = {
     {Overlay::QWERTY,        [](const AppState& s) { return s.qwerty.isOpen; },            true,  true,  false},
     {Overlay::THEME,         theme_editor_up,                                               false, false, true},
     {Overlay::EQ,            [](const AppState& s) { return s.eq.isOpen; },                false, false, true},
+    {Overlay::ARP,           [](const AppState& s) { return s.arp.isOpen; },              false, false, true},
     {Overlay::SEND,          send_editor_up,                                                true,  false, false},
     {Overlay::STRETCH,       stretch_editor_up,                                             true,  false, false},
     // Not a modal, but it owns the buttons the same way.

@@ -35,6 +35,8 @@ struct ConfirmDialogState {
 
         ADD_BUS,      // MIXER `+`; the bus is in `step`
         REMOVE_BUS,   // a bus editor's REMOVE; the bus is in `step`
+
+        ARP_OVERWRITE,   // ARP → WRITE onto a phrase that holds something
     };
 
     // ADD_BUS's answers, left to right.

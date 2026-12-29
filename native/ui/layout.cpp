@@ -354,6 +354,19 @@ void TrackerLayout::draw_editor(Canvas& c, const AppState& s) {
         return;
     }
 
+    if (s.arp.isOpen) {
+        const songcore::ArpSettings& arp = s.settings.arp;
+        ArpEditorState e = s.arp;
+        if (s.project) {
+            const songcore::InstrumentType type = s.project->instruments[static_cast<size_t>(arp.instrument)].instrumentType;
+            e.noChords = type == songcore::InstrumentType::EXTERNAL || type == songcore::InstrumentType::ACID ||
+                         type == songcore::InstrumentType::MONO;
+        }
+        draw_arp_editor(c, x, y, e, arp, static_cast<songcore::ArpModel>(s.settings.arpModel), s.currentPhrase,
+                        s.theme);
+        return;
+    }
+
     switch (s.currentScreen) {
         case ScreenType::PHRASE:     phraseEditor_.draw(c, x, y, phrase_state(s)); break;
         case ScreenType::CHAIN:      chainEditor_.draw(c, x, y, chain_state(s)); break;

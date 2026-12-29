@@ -602,6 +602,7 @@ Notes are written as pitch + octave: `C-4`, `C#4`, `D-4`, … `G-9`. Range is **
 | R + B on a command | Switch it off / on — it stays in its cell, drawn dim, and plays as an empty one. Let go of B before R to switch it back; a selection switches every command in it |
 | L + R | Switch every command in this phrase back on — one thing per press, most recent first, as with muted tracks |
 | L + D-pad | Fill rows from the cell under the cursor — see *Fill* below |
+| R + A | Open ARP, the arpeggio generator — see *Arpeggio generator* below |
 | START | Play current phrase (loops) |
 
 ### Fill
@@ -650,6 +651,49 @@ cursor or edit something else.
 > [!TIP]
 > Put a kick on the first row and press **L + RIGHT** three times for a kick on every 4th row. For a
 > melody, type one note, fill every 2nd row, then press **L + UP** until you like it.
+
+### Arpeggio generator
+
+**R + A** opens ARP over the phrase. Put in up to eight notes, set how they play, and press **A** on
+**WRITE**: ordinary notes and commands go into the 16 steps. The pattern repeats and is cut where the
+phrase ends. The right-hand column shows what will be written. A phrase that holds anything is asked
+about first. An empty chord starts with the notes of the phrase; **L + A** takes them again.
+
+**SETTINGS → ARP** picks the settings: **JD-08** (after the Roland synth) or **SUMMIT** (after the
+Novation synth). The chord and the settings are kept in `settings.json`, not in the song.
+
+| Input | Action |
+|---|---|
+| D-pad | Move |
+| A + D-pad | Change the value |
+| A + B | Reset it; on a note, empty it |
+| A | Put a note; new SEED; WRITE |
+| START | Hear the result without writing it; again to stop |
+| L + LEFT / RIGHT | START: begin one note of the pattern earlier or later |
+| R + RIGHT | Go to the next phrase and carry the pattern on |
+| R + LEFT | Go back a phrase |
+| B + D-pad | Switch phrase |
+| B | Close |
+
+**START** is the note of the pattern that opens the phrase. The same chord and settings with START
+raised by the notes of the first phrase (A + UP on the START row) continue it.
+
+The Summit's 33 **RHYTHM** patterns are **our own**. Novation does not publish theirs.
+
+**What the cells can hold.** A step is 12 ticks. Late notes are written with `LAT`, short ones with
+`KIL`, and a chord (CHORD1, CHORD2) with `CHD`. At rates **16T** and **32**, and with some negative
+SHUFFLE, a step holds two notes. They are written with `ARC` and `ARP`, or `RPT` for the same note
+twice. Such a step needs full-length notes, one volume, and notes at most 15 semitones apart. Where a
+setting cannot be written, the line beside WRITE says why and nothing is written. `=6T` is an exact
+length in ticks; `NEAR 4T` is rounded.
+
+- `CHD` plays only its own sixteen chords. A three-note chord gets its lowest note again an octave up.
+- CHORD2 keeps CHANCE at 100: a `CHD` cell cannot drop one note.
+- ACID, MONO and EXTERNAL instruments play one note of a `CHD`.
+- `ARC` stays set on the track: a later `ARP` without its own `ARC` uses that speed and direction.
+- `ARP` and `RPT` run on into empty steps. The last step of a 16T or 32 phrase runs into the next
+  phrase until a note or a command there stops it.
+- A falling pair on step 0 takes the volume and commands of the note played before it.
 
 ### FX columns
 

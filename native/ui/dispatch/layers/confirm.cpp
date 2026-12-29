@@ -79,6 +79,10 @@ void InputDispatcher::confirm_accept() {
             remove_bus(stepv);
             break;
 
+        case ConfirmDialogState::Kind::ARP_OVERWRITE:
+            arp_write(/*confirmed=*/true);
+            break;
+
         case ConfirmDialogState::Kind::CHANGE_TYPE:
             if (argv != ConfirmDialogState::TYPE_CANCEL)
                 toggle_instrument_type(stepv, /*keepSettings=*/argv == ConfirmDialogState::TYPE_KEEP);

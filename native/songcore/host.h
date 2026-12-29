@@ -127,6 +127,9 @@ class SongcoreHost {
     // From `startRow` (the next phrase at or after it); the loop goes back to the chain's top.
     int64_t play_chain(int chainId, int trackId = 0, int startRow = 0);
     int64_t play_phrase(int phraseId, int trackId = 0);
+    // `phraseId` looping, but sounding `phrase`; the song is not changed. `set_stand_in` swaps the steps.
+    int64_t play_stand_in(const Phrase& phrase, int phraseId, int trackId);
+    void    set_stand_in(const Phrase& phrase) { standIn_ = phrase; }
 
     // Stop the scheduler AND the engine — notes already queued would otherwise keep playing.
     // ⚠️ The master EQ is restored before the queues are cleared (an EQM may be in the param queue).
@@ -449,6 +452,7 @@ class SongcoreHost {
     MediaLoadResult lastMediaLoad_{};   // see last_media_load()
 
     Project project_ = make_default_project();
+    Phrase  standIn_;
     std::string projectSha_ = "-";
     // set_app_root() plus the last load_media(); both empty ⇒ no resolving (the tools' default)
     MediaRoots mediaRoots_;
