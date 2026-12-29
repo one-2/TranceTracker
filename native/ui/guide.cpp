@@ -75,11 +75,42 @@ const char* short_screen_name(ScreenType screen) {
     }
 }
 
+// The popups with no help entries for their buttons. `title` and `keys` are left alone elsewhere.
+void popup_lines(const AppState& s, const HelpEntry& cell, std::string& title, Lines& keys) {
+    const OverlayRow* top = top_overlay(s);
+    if (top == nullptr) return;
+    switch (top->id) {
+        case Overlay::RENDER_DIALOG:
+            title = "RENDER";
+            keys  = lines_of(s.aHeld ? GUIDE_RENDER_A : s.rHeld ? GUIDE_RENDER_R : GUIDE_RENDER);
+            break;
+        case Overlay::FX_HELPER:
+            title = "FX COMMAND";
+            keys  = lines_of(GUIDE_PICK);
+            break;
+        case Overlay::MAP_PICKER:
+            title = "DESTINATION";
+            keys  = lines_of(GUIDE_PICK);
+            break;
+        case Overlay::STRETCH:
+            // The sample editor's own lines do not work under the box: the cell's, else the box's.
+            title = cell.line1;
+            if (s.selectHeld)
+                keys = lines_of(GUIDE_SELECT);
+            else if (!(s.aHeld && button_lines(keys, cell, help_entry(HelpTopic::NONE), "A+", "A ")))
+                keys = lines_of(GUIDE_STRETCH);
+            break;
+        default: break;
+    }
+}
+
 // Where R+D-PAD goes from here: "←CHAIN →INST ↑GROOVE ↓MIXER". A direction that leads nowhere is left
 // out; empty on a popup and under a layer, where none does. Asked of the functions that move.
 std::string screen_moves(const AppState& s) {
     if (top_overlay(s) != nullptr) return {};
-    const NavState from = nav_state_of(s);
+    NavState from = nav_state_of(s);
+    // BOOM's panel is off the grid: R+D-PAD leaves it as from INSTRUMENT, where it was opened.
+    if (from.currentScreen == ScreenType::BOOM) from.currentScreen = ScreenType::INSTRUMENT;
     const struct {
         const char* arrow;
         NavResult   to;
@@ -92,7 +123,7 @@ std::string screen_moves(const AppState& s) {
     };
     std::string out;
     for (const auto& m : moves) {
-        if (m.to.screen == s.currentScreen) continue;
+        if (m.to.screen == from.currentScreen) continue;
         if (!out.empty()) out += ' ';
         out += m.arrow;
         if (m.gated && !song_relative_entry_allowed(s, m.to.screen))
@@ -126,9 +157,20 @@ const GuideScreenLines* l_lines_for(HelpTopic screen) {
 
 bool guide_held(const AppState& s) {
     const OverlayRow* top = top_overlay(s);
-    // THEME, EQ and the send editor have help of their own; the other popups name their buttons.
-    if (top != nullptr && top->id != Overlay::THEME && top->id != Overlay::EQ && top->id != Overlay::SEND)
-        return false;
+    // These popups name a held button here; the others print their buttons themselves.
+    if (top != nullptr) {
+        switch (top->id) {
+            case Overlay::THEME:
+            case Overlay::EQ:
+            case Overlay::SEND:
+            case Overlay::ARP:
+            case Overlay::RENDER_DIALOG:
+            case Overlay::STRETCH:
+            case Overlay::FX_HELPER:
+            case Overlay::MAP_PICKER: break;
+            default: return false;
+        }
+    }
     if (top == nullptr && s.currentScreen == ScreenType::FILE_BROWSER) {
         const BrowserMode mode = s.fileBrowser.mode;
         if (mode == BrowserMode::DELETE || mode == BrowserMode::SET_HOME || mode == BrowserMode::FORGET_ROOT)
@@ -175,9 +217,9 @@ GuideLines guide_lines(const Canvas& c, const AppState& s) {
         const std::string moves = screen_moves(s);
         // Where no screen is next door, R+D-PAD does something else (folder up, zoom): say that. Under
         // a popup it does nothing.
-        // TABLETOP's own R+arrows move between its panels, so they count there too.
+        // TABLETOP's and ARP's own R+arrows move between panels and phrases, so they count there too.
         const Lines chord = chord_lines(cell, screen, "R+", moves.empty() ? 2 : 1,
-                                        moves.empty() && (top_overlay(s) == nullptr || s.tabletop.open));
+                                        moves.empty() && (top_overlay(s) == nullptr || s.tabletop.open || s.arp.isOpen));
         if (!moves.empty()) {
             title = GUIDE_R_TITLE;
             keys  = {moves, live ? GUIDE_LIVE_R : chord[0]};
@@ -208,6 +250,8 @@ GuideLines guide_lines(const Canvas& c, const AppState& s) {
         const Lines start = chord_lines(help_entry(HelpTopic::NONE), screen, "START ");
         if (!start[0].empty()) keys = start;
     }
+
+    popup_lines(s, cell, title, keys);
 
     const Theme& t = s.theme;
     GuideLines   g;

@@ -3900,6 +3900,152 @@ void check_held_names() {
     }
 }
 
+// BOOM's panel is off the screen map, but R+D-PAD leaves it as from INSTRUMENT: held R says so.
+void check_boom_moves() {
+    const Line line{HelpTopic::NONE, "boom moves"};
+    Canvas canvas;
+    const struct { Button way; ScreenType to; const char* says; } moves[] = {
+        {Button::DPAD_LEFT, ScreenType::PHRASE, "\xE2\x86\x90PHRASE"}, {Button::DPAD_RIGHT, ScreenType::TABLE, "\xE2\x86\x92TABLE"},
+        {Button::DPAD_UP, ScreenType::MODS, "\xE2\x86\x91MODS"}, {Button::DPAD_DOWN, ScreenType::MIXER, "\xE2\x86\x93MIXER"}};
+    for (const auto& m : moves) {
+        auto r = at(HelpTopic::SCREEN_BOOM);
+        EXPECT(r->s.currentScreen == ScreenType::BOOM);
+        r->down(Button::R_SHIFT);
+        const GuideLines g = guide_lines(canvas, r->s);
+        EXPECT(g.line[1].text.find(m.says) != std::string::npos);
+        r->tap(m.way);
+        r->up(Button::R_SHIFT);
+        EXPECT(r->s.currentScreen == m.to);
+    }
+}
+
+// The popups name a held button in the top panel too, whatever TOP PANEL says, and what they name works.
+void check_popup_names() {
+    const Line line{HelpTopic::NONE, "popup names"};
+    Canvas canvas;
+    const auto text = [&canvas](Rig& r) {
+        const GuideLines g = guide_lines(canvas, r.s);
+        return g.line[0].text + "\n" + g.line[1].text + "\n" + g.line[2].text;
+    };
+    const auto has = [](const std::string& s, const char* part) { return s.find(part) != std::string::npos; };
+    const Button buttons[] = {Button::A, Button::B, Button::L_SHIFT, Button::R_SHIFT, Button::SELECT,
+                              Button::START};
+    const auto names_every_button = [&](const std::function<std::unique_ptr<Rig>()>& open, Overlay popup) {
+        for (const Button b : buttons) {
+            auto r = open();
+            r->s.statusMessage.clear();
+            EXPECT(top_overlay(r->s) != nullptr && top_overlay(r->s)->id == popup);
+            r->down(b);
+            // B closes some popups on the press.
+            if (top_overlay(r->s) == nullptr || top_overlay(r->s)->id != popup) continue;
+            EXPECT(guide_held(r->s) && guide_up(r->s));
+            EXPECT(text(*r).size() > 2);
+            EXPECT(!has(text(*r), "R+D-PAD: no screens") && !has(text(*r), "PHRASE and TABLE"));
+        }
+    };
+    const auto arp = [] {
+        auto r = std::make_unique<Rig>();
+        r->s.currentScreen = ScreenType::PHRASE;
+        r->chord(Button::R_SHIFT, Button::A);
+        return r;
+    };
+    names_every_button(arp, Overlay::ARP);
+    {
+        auto r = arp();
+        r->down(Button::R_SHIFT);
+        EXPECT(has(text(*r), "R+\xE2\x86\x92 carry on in next phrase") && has(text(*r), "R+\xE2\x86\x90 go back a phrase"));
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(r->s.currentPhrase == 1);
+        r->tap(Button::DPAD_LEFT);
+        EXPECT(r->s.currentPhrase == 0);
+        r->up(Button::R_SHIFT);
+        r->down(Button::START);
+        EXPECT(has(text(*r), "START hear it"));
+    }
+    const auto render = [] {
+        auto r = std::make_unique<Rig>();
+        r->p().tracks[0].chainRefs = {0, -1, 0};   // two parts
+        r->s.currentScreen = ScreenType::PROJECT;
+        r->s.projectCursor = {static_cast<int>(ProjectRow::EXPORT), 1};
+        r->a();
+        return r;
+    };
+    names_every_button(render, Overlay::RENDER_DIALOG);
+    {
+        auto r = render();
+        r->down(Button::R_SHIFT);
+        EXPECT(has(text(*r), "R+\xE2\x86\x91/\xE2\x86\x93 other part of song"));
+        r->tap(Button::DPAD_DOWN);
+        EXPECT(r->s.renderDialog.startRow == 2);
+        r->tap(Button::DPAD_UP);
+        EXPECT(r->s.renderDialog.startRow == 0);
+        r->up(Button::R_SHIFT);
+        r->down(Button::A);
+        EXPECT(has(text(*r), "A+D-PAD change") && has(text(*r), "A on RENDER: write the file"));
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(r->s.renderDialog.startRow == 1);
+        r->up(Button::A);
+        r->down(Button::L_SHIFT);
+        EXPECT(has(text(*r), "D-PAD pick row") && has(text(*r), "B close"));
+        r->up(Button::L_SHIFT);
+        r->tap(Button::DPAD_DOWN);
+        EXPECT(r->s.renderDialog.cursorRow == 1);
+        r->b();
+        EXPECT(!r->s.renderDialog.isOpen);
+    }
+    // The two pickers are up only while A is held; letting go sets the pick.
+    {
+        auto r = std::make_unique<Rig>();
+        r->s.currentScreen = ScreenType::PHRASE;
+        r->s.phraseCursor = {0, 4};
+        r->down(Button::A);
+        r->tap(Button::DPAD_UP);
+        EXPECT(r->s.fxHelper.isOpen && guide_held(r->s));
+        EXPECT(has(text(*r), "A+D-PAD pick") && has(text(*r), "let go of A: set it"));
+        r->tap(Button::DPAD_RIGHT);
+        const int picked = r->s.fxHelper.selected_effect_code();
+        r->up(Button::A);
+        EXPECT(!r->s.fxHelper.isOpen && r->p().phrases[0].steps[0].fx[0].type == picked && picked != 0);
+    }
+    {
+        auto r = std::make_unique<Rig>();
+        r->s.currentScreen = ScreenType::MIDI_MAP;
+        r->p().midiMappings.push_back({});
+        r->s.midiMapCursor = {0, static_cast<int>(MapCol::GROUP)};
+        r->down(Button::A);
+        r->tap(Button::DPAD_UP);
+        EXPECT(r->s.mapPicker.isOpen && guide_held(r->s));
+        EXPECT(has(text(*r), "A+D-PAD pick") && has(text(*r), "let go of A: set it"));
+        r->tap(Button::DPAD_DOWN);
+        const songcore::MapDest* picked = r->s.mapPicker.selected();
+        r->up(Button::A);
+        EXPECT(!r->s.mapPicker.isOpen && picked && r->p().midiMappings[0].dest == static_cast<int>(picked->id));
+    }
+    const auto stretch = [] {
+        auto r = std::make_unique<Rig>();
+        r->synth_instrument(0, songcore::InstrumentType::SAMPLER);
+        r->host.load_sample(0, write_sample("kick.wav"));
+        open_sample_editor(*r);
+        se_cursor(*r, SampleRow::FX, 1);
+        r->s.sampleEditor.fxType = SampleEditorModule::FX_SYNC;
+        r->s.sampleEditor.syncType = SampleEditorModule::SYNC_TSTRETCH;
+        r->a();
+        return r;
+    };
+    names_every_button(stretch, Overlay::STRETCH);
+    {
+        auto r = stretch();
+        r->down(Button::R_SHIFT);
+        EXPECT(has(text(*r), "START play, again stop") && has(text(*r), "B close"));
+        r->up(Button::R_SHIFT);
+        r->down(Button::A);
+        EXPECT(has(text(*r), "A+D-PAD pick length"));
+        r->up(Button::A);
+        r->b();
+        EXPECT(!r->s.sampleEditor.stretchOpen);
+    }
+}
+
 // ─── A+START on every instrument type and every cell ─────────────────────────────────────────────
 
 void check_audition() {
@@ -3998,6 +4144,8 @@ int main(int argc, char** argv) {
     }
     check_guide();
     check_held_names();
+    check_boom_moves();
+    check_popup_names();
     check_tabletop_held();
     check_audition();
 

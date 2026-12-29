@@ -426,7 +426,10 @@ void TrackerLayout::draw_overlays(Canvas& c, const AppState& s) {
     for (size_t i = overlays_drawn_end(s); i-- > 0;) {
         if (!OVERLAYS[i].up(s)) continue;
         switch (OVERLAYS[i].id) {
-            case Overlay::MAP_PICKER: draw_map_picker(c, s.mapPicker, t); break;
+            case Overlay::MAP_PICKER:
+                draw_map_picker(c, s.mapPicker, t);
+                draw_popup_guide(c, s);
+                break;
             case Overlay::FOLDER_PICKER: draw_folder_picker(c, s.folderPicker, t); break;
             case Overlay::INSTRUMENT_PICKER:
                 if (s.project) draw_instrument_picker(c, s.instrumentPicker, s.project->instruments, t);
@@ -435,15 +438,19 @@ void TrackerLayout::draw_overlays(Canvas& c, const AppState& s) {
                 draw_sf_preset_picker(c, s.sfPresetPicker, t);
                 break;
             case Overlay::MACRO_MODEL_PICKER: draw_macro_model_picker(c, s.macroModelPicker, t); break;
-            case Overlay::FX_HELPER:  draw_fx_helper(c, s.fxHelper, t); break;
+            case Overlay::FX_HELPER:
+                draw_fx_helper(c, s.fxHelper, t);
+                draw_popup_guide(c, s);
+                break;
             case Overlay::SEND:
                 draw_send_editor(c, s.sendEditor, effects_state(s));
-                // Its cells have a guide of their own: again, over the strip the backdrop just dimmed.
-                if (guide_up(s)) helpPanel_.draw(c, SIDE_SPACER, SCREEN_SPACER, guide_lines(c, s), t);
+                // Its cells have a guide of their own.
+                draw_popup_guide(c, s);
                 break;
             case Overlay::QWERTY:        qwerty_.draw(c, s.qwerty, t); break;
             case Overlay::RENDER_DIALOG:
                 draw_render_dialog(c, s.renderDialog, *s.project, s.isRendering, s.renderProgress, t);
+                draw_popup_guide(c, s);
                 break;
             case Overlay::CONFIRM: draw_confirm_dialog(c, s.confirm, t); break;
             case Overlay::TABLETOP:
@@ -455,6 +462,11 @@ void TrackerLayout::draw_overlays(Canvas& c, const AppState& s) {
             default: break;
         }
     }
+}
+
+// Again, over the strip the popup's backdrop just dimmed.
+void TrackerLayout::draw_popup_guide(Canvas& c, const AppState& s) {
+    if (guide_up(s)) helpPanel_.draw(c, SIDE_SPACER, SCREEN_SPACER, guide_lines(c, s), s.theme);
 }
 
 bool TrackerLayout::has_falling_meters(const AppState& s) const {

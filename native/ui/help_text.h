@@ -3520,6 +3520,15 @@ inline constexpr GuidePair GUIDE_LIVE   = {"START queue chain, L+START row", "R+
 inline constexpr GuidePair GUIDE_LIVE_L = {"L+START queue whole row", "L+B select, L+A paste"};
 inline constexpr const char* GUIDE_LIVE_R = "R+B mute, R+A solo, R+START stop";
 
+// The popups with no help entries for their buttons: what a held button shows over them.
+inline constexpr GuidePair GUIDE_RENDER   = {"D-PAD pick row, A+D-PAD change", "B close"};
+inline constexpr GuidePair GUIDE_RENDER_A = {"A+D-PAD change", "A on RENDER: write the file"};
+inline constexpr GuidePair GUIDE_RENDER_R = {"R+↑/↓ other part of song", "B close"};
+// The effect list and the knob destination list: up while A is held.
+inline constexpr GuidePair GUIDE_PICK = {"A+D-PAD pick", "let go of A: set it"};
+// The TSTRETCH box, for the buttons its cell says nothing about.
+inline constexpr GuidePair GUIDE_STRETCH = {"START play, again stop", "B close"};
+
 // ─── Line length and font, as compile errors — at runtime they fail silently ─────────────────────
 
 namespace detail {
@@ -3602,7 +3611,8 @@ constexpr bool help_table_ok() {
     for (const GuideScreenLines& l : GUIDE_L)
         if (!help_line_ok(l.line[0]) || !help_line_ok(l.line[1])) return false;
     for (const char* const* pair : {GUIDE_R_NOWHERE, GUIDE_L_ELSEWHERE, GUIDE_SELECT, GUIDE_SELECTION,
-                                    GUIDE_LIVE, GUIDE_LIVE_L})
+                                    GUIDE_LIVE, GUIDE_LIVE_L, GUIDE_RENDER, GUIDE_RENDER_A, GUIDE_RENDER_R,
+                                    GUIDE_PICK, GUIDE_STRETCH})
         if (!help_line_ok(pair[0]) || !help_line_ok(pair[1])) return false;
     return help_line_ok(GUIDE_R_TITLE) && help_line_ok(GUIDE_LIVE_TITLE) && help_line_ok(GUIDE_LIVE_R);
 }
