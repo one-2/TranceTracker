@@ -106,7 +106,10 @@ void InputDispatcher::browser_audition() {
     const std::string ext = to_lower_ascii(item->extension);
     const bool audible = std::find(sample_extensions().begin(), sample_extensions().end(), ext) !=
                          sample_extensions().end();
-    if (!audible) return;   // a .pti or an .sf2 has no waveform
+    if (!audible) {   // a .pti, an .sf2 or an FM patch has no waveform
+        set_status(s_.fileBrowser, "START PLAYS SAMPLES ONLY", false);
+        return;
+    }
 
     // No song cell behind a file: neutral gain.
     host_.set_preview_track(-1);

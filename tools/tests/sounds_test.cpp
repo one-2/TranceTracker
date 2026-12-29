@@ -69,6 +69,31 @@ int main(int argc, char** argv) {
     CHECK(ptshell::install_factory_sounds(files, read) == 1);
     CHECK(files.file_exists(deleted));
 
+    // An app update changes the list: its new file is copied, a deleted one stays deleted. A file that
+    // fails to copy is tried again, and nothing else with it.
+    CHECK(files.delete_path(deleted));
+    const std::string added  = "sounds_test_home/Samples/Factory/Kicks/added.wav";
+    const std::string broken = "sounds_test_home/Samples/Factory/Kicks/later.wav";
+    const std::string newer  = list + "Samples/Factory/Kicks/added.wav\t-\nSamples/Factory/Kicks/later.wav\t-\n";
+    bool cardFull = true;
+    const auto update = [&](const std::string& path, std::string& bytes) {
+        if (path == "SOURCES.tsv") { bytes = newer; return true; }
+        if (path == "Samples/Factory/Kicks/added.wav") { bytes = "new"; return true; }
+        if (path == "Samples/Factory/Kicks/later.wav") { bytes = "later"; return !cardFull; }
+        return read(path, bytes);
+    };
+    CHECK(ptshell::install_factory_sounds(files, update) == 1);
+    CHECK(files.file_exists(added) && !files.file_exists(broken) && !files.file_exists(deleted));
+    CHECK(files.delete_path(added));
+    cardFull = false;
+    CHECK(ptshell::install_factory_sounds(files, update) == 1);
+    CHECK(files.file_exists(broken) && !files.file_exists(added) && !files.file_exists(deleted));
+    CHECK(ptshell::install_factory_sounds(files, update) == 0);
+    // Without the copy of the list, everything comes back.
+    CHECK(files.delete_path(std::string("sounds_test_home/") + ptshell::FACTORY_STAMP));
+    CHECK(ptshell::install_factory_sounds(files, update) == 2);
+    CHECK(files.file_exists(added) && files.file_exists(deleted));
+
     // No folder, or a package without sounds: nothing happens.
     NoFolder none("sounds_test_none");
     CHECK(ptshell::install_factory_sounds(none, read) == 0);

@@ -497,6 +497,9 @@ void SongcoreHost::preview_instrument(int instrumentId, int tableIdOverride) {
 }
 
 void SongcoreHost::set_preview_track(int trackId) {
+    // An audition is asked for, so it is heard: a track muted (or soloed away) or at fader 00 lends nothing.
+    if (!track_audible(project_, trackId) || project_.tracks[static_cast<size_t>(trackId)].volume <= 0)
+        trackId = -1;
     if (engine_) engine_->setPreviewTrack(trackId);
 }
 

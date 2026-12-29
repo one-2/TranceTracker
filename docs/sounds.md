@@ -14,8 +14,8 @@ The source of each file labels it public domain (CC0 1.0). For the TR-808 set, t
 repository that packages it. Fischer's own text says "ABSOLUTELY FREE" and names no licence. `sounds/SOURCES.tsv` gives each file's source and SHA-256.
 `tools/sounds/make_sounds.py` builds the folder.
 
-A sound that you delete stays deleted. To bring them back, delete `factory-sounds.txt` (beside `Samples/`) and
-start the app again.
+A sound that you delete stays deleted, after an app update too. To bring them back, delete `factory-sounds.txt`
+(beside `Samples/`) and start the app again.
 
 ## Sounds from early-1990s hardware
 

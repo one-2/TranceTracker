@@ -13,6 +13,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <map>
 #include <memory>
@@ -1097,7 +1098,7 @@ void check_browser(const Line& line) {
         r->chord(Button::R_SHIFT, Button::DPAD_LEFT);
         EXPECT(browse_to(*r, "/snare.wav"));
         r->a(); EXPECT(screen_is(*r, ScreenType::INSTRUMENT) && r->ins().sampleFilePath.has_value());
-    } else if (t == "START play file") {
+    } else if (t == "START hear a sample") {
         EXPECT(browse_to(*r, "/snare.wav"));
         r->quiet(); r->start(); EXPECT(r->run(100) > 0.01f);
     } else if (starts(t, "R+← folder up")) {
@@ -1497,7 +1498,7 @@ bool check_a_line(const Line& line) {
         r->a(); EXPECT(screen_is(*r, ScreenType::FILE_BROWSER));
         return true;
     }
-    if (t == "START there: listen") {
+    if (t == "START there: hear a sample") {
         auto r = at(tp);
         write_sample("kick.wav");
         r->a(); EXPECT(screen_is(*r, ScreenType::FILE_BROWSER));
@@ -3737,7 +3738,7 @@ bool check_line(const Line& line) {
         }
         return true;
     }
-    if (t == "R+↑/↓ zoom in, out" || t == "R+↑/↓ zoom from any row") {
+    if (t == "R+↑/↓ zoom in, out") {
         for (SampleRow row : {SampleRow::VIEW, SampleRow::OPS1, SampleRow::NAME}) {
             auto r = at(tp);
             se_cursor(*r, row, 0);
@@ -3878,6 +3879,12 @@ void check_held_names() {
         r->down(n.button);
         EXPECT(has(text(*r), n.says));
     }
+    {   // On the ZOOM cell, held R names the zoom once.
+        auto r = at(HelpTopic::SE_ZOOM);
+        r->down(Button::R_SHIFT);
+        const GuideLines g = guide_lines(canvas, r->s);
+        EXPECT(g.line[1].text == "R+\xE2\x86\x91/\xE2\x86\x93 zoom in, out" && !has(g.line[2].text, "zoom"));
+    }
     {   // START on the name cell plays: it must not say what START does in the keyboard.
         auto r = at(HelpTopic::INST_NAME);
         r->down(Button::START);
@@ -3897,6 +3904,223 @@ void check_held_names() {
         r->s.fileBrowser.mode = BrowserMode::DELETE;
         r->down(Button::L_SHIFT);
         EXPECT(!guide_up(r->s));
+    }
+}
+
+// BOOM's panel is off the screen map, but R+D-PAD leaves it as from INSTRUMENT: held R says so.
+void check_boom_moves() {
+    const Line line{HelpTopic::NONE, "boom moves"};
+    Canvas canvas;
+    const struct { Button way; ScreenType to; const char* says; } moves[] = {
+        {Button::DPAD_LEFT, ScreenType::PHRASE, "\xE2\x86\x90PHRASE"}, {Button::DPAD_RIGHT, ScreenType::TABLE, "\xE2\x86\x92TABLE"},
+        {Button::DPAD_UP, ScreenType::MODS, "\xE2\x86\x91MODS"}, {Button::DPAD_DOWN, ScreenType::MIXER, "\xE2\x86\x93MIXER"}};
+    for (const auto& m : moves) {
+        auto r = at(HelpTopic::SCREEN_BOOM);
+        EXPECT(r->s.currentScreen == ScreenType::BOOM);
+        r->down(Button::R_SHIFT);
+        const GuideLines g = guide_lines(canvas, r->s);
+        EXPECT(g.line[1].text.find(m.says) != std::string::npos);
+        r->tap(m.way);
+        r->up(Button::R_SHIFT);
+        EXPECT(r->s.currentScreen == m.to);
+    }
+}
+
+// The popups name a held button in the top panel too, whatever TOP PANEL says, and what they name works.
+void check_popup_names() {
+    const Line line{HelpTopic::NONE, "popup names"};
+    Canvas canvas;
+    const auto text = [&canvas](Rig& r) {
+        const GuideLines g = guide_lines(canvas, r.s);
+        return g.line[0].text + "\n" + g.line[1].text + "\n" + g.line[2].text;
+    };
+    const auto has = [](const std::string& s, const char* part) { return s.find(part) != std::string::npos; };
+    const Button buttons[] = {Button::A, Button::B, Button::L_SHIFT, Button::R_SHIFT, Button::SELECT,
+                              Button::START};
+    const auto names_every_button = [&](const std::function<std::unique_ptr<Rig>()>& open, Overlay popup) {
+        for (const Button b : buttons) {
+            auto r = open();
+            r->s.statusMessage.clear();
+            EXPECT(top_overlay(r->s) != nullptr && top_overlay(r->s)->id == popup);
+            r->down(b);
+            // B closes some popups on the press.
+            if (top_overlay(r->s) == nullptr || top_overlay(r->s)->id != popup) continue;
+            EXPECT(guide_held(r->s) && guide_up(r->s));
+            EXPECT(text(*r).size() > 2);
+            EXPECT(!has(text(*r), "R+D-PAD: no screens") && !has(text(*r), "PHRASE and TABLE"));
+        }
+    };
+    const auto arp = [] {
+        auto r = std::make_unique<Rig>();
+        r->s.currentScreen = ScreenType::PHRASE;
+        r->chord(Button::R_SHIFT, Button::A);
+        return r;
+    };
+    names_every_button(arp, Overlay::ARP);
+    {
+        auto r = arp();
+        r->down(Button::R_SHIFT);
+        EXPECT(has(text(*r), "R+\xE2\x86\x92 carry on in next phrase") && has(text(*r), "R+\xE2\x86\x90 go back a phrase"));
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(r->s.currentPhrase == 1);
+        r->tap(Button::DPAD_LEFT);
+        EXPECT(r->s.currentPhrase == 0);
+        r->up(Button::R_SHIFT);
+        r->down(Button::START);
+        EXPECT(has(text(*r), "START hear it"));
+    }
+    const auto render = [] {
+        auto r = std::make_unique<Rig>();
+        r->p().tracks[0].chainRefs = {0, -1, 0};   // two parts
+        r->s.currentScreen = ScreenType::PROJECT;
+        r->s.projectCursor = {static_cast<int>(ProjectRow::EXPORT), 1};
+        r->a();
+        return r;
+    };
+    names_every_button(render, Overlay::RENDER_DIALOG);
+    {
+        auto r = render();
+        r->down(Button::R_SHIFT);
+        EXPECT(has(text(*r), "R+\xE2\x86\x91/\xE2\x86\x93 other part of song"));
+        r->tap(Button::DPAD_DOWN);
+        EXPECT(r->s.renderDialog.startRow == 2);
+        r->tap(Button::DPAD_UP);
+        EXPECT(r->s.renderDialog.startRow == 0);
+        r->up(Button::R_SHIFT);
+        r->down(Button::A);
+        EXPECT(has(text(*r), "A+D-PAD change") && has(text(*r), "A on RENDER: write the file"));
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(r->s.renderDialog.startRow == 1);
+        r->up(Button::A);
+        r->down(Button::L_SHIFT);
+        EXPECT(has(text(*r), "D-PAD pick row") && has(text(*r), "B close"));
+        r->up(Button::L_SHIFT);
+        r->tap(Button::DPAD_DOWN);
+        EXPECT(r->s.renderDialog.cursorRow == 1);
+        r->b();
+        EXPECT(!r->s.renderDialog.isOpen);
+    }
+    // The two pickers are up only while A is held; letting go sets the pick.
+    {
+        auto r = std::make_unique<Rig>();
+        r->s.currentScreen = ScreenType::PHRASE;
+        r->s.phraseCursor = {0, 4};
+        r->down(Button::A);
+        r->tap(Button::DPAD_UP);
+        EXPECT(r->s.fxHelper.isOpen && guide_held(r->s));
+        EXPECT(has(text(*r), "A+D-PAD pick") && has(text(*r), "let go of A: set it"));
+        r->tap(Button::DPAD_RIGHT);
+        const int picked = r->s.fxHelper.selected_effect_code();
+        r->up(Button::A);
+        EXPECT(!r->s.fxHelper.isOpen && r->p().phrases[0].steps[0].fx[0].type == picked && picked != 0);
+    }
+    {
+        auto r = std::make_unique<Rig>();
+        r->s.currentScreen = ScreenType::MIDI_MAP;
+        r->p().midiMappings.push_back({});
+        r->s.midiMapCursor = {0, static_cast<int>(MapCol::GROUP)};
+        r->down(Button::A);
+        r->tap(Button::DPAD_UP);
+        EXPECT(r->s.mapPicker.isOpen && guide_held(r->s));
+        EXPECT(has(text(*r), "A+D-PAD pick") && has(text(*r), "let go of A: set it"));
+        r->tap(Button::DPAD_DOWN);
+        const songcore::MapDest* picked = r->s.mapPicker.selected();
+        r->up(Button::A);
+        EXPECT(!r->s.mapPicker.isOpen && picked && r->p().midiMappings[0].dest == static_cast<int>(picked->id));
+    }
+    const auto stretch = [] {
+        auto r = std::make_unique<Rig>();
+        r->synth_instrument(0, songcore::InstrumentType::SAMPLER);
+        r->host.load_sample(0, write_sample("kick.wav"));
+        open_sample_editor(*r);
+        se_cursor(*r, SampleRow::FX, 1);
+        r->s.sampleEditor.fxType = SampleEditorModule::FX_SYNC;
+        r->s.sampleEditor.syncType = SampleEditorModule::SYNC_TSTRETCH;
+        r->a();
+        return r;
+    };
+    names_every_button(stretch, Overlay::STRETCH);
+    {
+        auto r = stretch();
+        r->down(Button::R_SHIFT);
+        EXPECT(has(text(*r), "START play, again stop") && has(text(*r), "B close"));
+        r->up(Button::R_SHIFT);
+        r->down(Button::A);
+        EXPECT(has(text(*r), "A+D-PAD pick length"));
+        r->up(Button::A);
+        r->b();
+        EXPECT(!r->s.sampleEditor.stretchOpen);
+    }
+}
+
+// START in the file browser hears a sample. On any other file it says so.
+void check_browser_silent() {
+    const Line line{HelpTopic::NONE, "browser START"};
+    const struct { HelpTopic opener; songcore::InstrumentType type; const char* file; } files[] = {
+        {HelpTopic::INST_SOURCE_LOAD, songcore::InstrumentType::SOUNDFONT, "quiet.sf2"},
+        {HelpTopic::INST_SOURCE_LOAD, songcore::InstrumentType::FM, "quiet.syx"},
+        {HelpTopic::INST_PRESET_LOAD, songcore::InstrumentType::ACID, "quiet.pti"},
+        {HelpTopic::PROJECT_LOAD, songcore::InstrumentType::ACID, "quiet.ptp"},
+        {HelpTopic::SCALE_LOAD, songcore::InstrumentType::ACID, "quiet.pts"},
+        {HelpTopic::THEME_LOAD, songcore::InstrumentType::ACID, "quiet.ptt"}};
+    for (const auto& f : files) {
+        const auto open = [&] {
+            auto r = at(f.opener);
+            if (f.opener == HelpTopic::INST_SOURCE_LOAD) r->synth_instrument(0, f.type);
+            r->a();
+            EXPECT(screen_is(*r, ScreenType::FILE_BROWSER));
+            return r;
+        };
+        const std::string file = open()->s.fileBrowser.currentDirectory + "/" + f.file;
+        fsys::create_directories(fsys::path(file).parent_path());
+        StdFileSystem(g_dir).write_file(file, "x");
+        auto r = open();
+        EXPECT(browse_to(*r, "/" + std::string(f.file)));
+        r->quiet();
+        r->start();
+        EXPECT(r->run(100) < 0.001f);
+        EXPECT(r->s.fileBrowser.statusMessage == "START PLAYS SAMPLES ONLY");
+        if (r->s.fileBrowser.statusMessage.empty()) std::printf("  no message on %s\n", f.file);
+        fsys::remove(file);
+    }
+}
+
+// ARP's START plays its own notes over a playing song, and the next START stops.
+void check_arp_start() {
+    const Line line{HelpTopic::NONE, "arp START"};
+    auto r = std::make_unique<Rig>();
+    r->s.currentScreen = ScreenType::SONG;
+    r->start(); r->run(30);
+    EXPECT(r->host.playing_song());
+    r->s.currentScreen = ScreenType::PHRASE;
+    r->chord(Button::R_SHIFT, Button::A);
+    r->start(); r->run(30);
+    EXPECT(r->host.is_playing() && !r->host.playing_song() && r->s.arp.previewing);
+    r->start(); r->run(30);
+    EXPECT(!r->host.is_playing() && !r->s.arp.previewing);
+}
+
+// "INST PLAYS NO CHORDS" is said for every instrument whose CHD note renders as the note alone.
+void check_arp_no_chords() {
+    const Line line{HelpTopic::NONE, "arp no chords"};
+    using T = songcore::InstrumentType;
+    for (const T type : {T::ACID, T::MONO, T::BOOM, T::POLY, T::HOOVER, T::MACRO, T::FM, T::SAMPLER}) {
+        std::string wav[2];
+        for (int chord = 0; chord < 2; ++chord) {
+            auto r = std::make_unique<Rig>();
+            r->synth_instrument(0, type);
+            if (type == T::SAMPLER) r->host.load_sample(0, write_sample("kick.wav"));
+            if (chord) r->p().phrases[0].steps[0].fx[0] = {songcore::FX_CHD, 0x00, false};
+            r->host.push_params();
+            const std::string file = g_dir + "/chord.wav";
+            EXPECT(r->host.render_song_to_wav(file, songcore::RenderOptions{}).ok);
+            std::ifstream in(file, std::ios::binary);
+            wav[chord].assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        }
+        const bool none = wav[0] == wav[1];
+        EXPECT(arp_plays_no_chords(type) == none);
+        if (arp_plays_no_chords(type) != none)
+            std::printf("  type %s: CHD %s\n", songcore::instrument_type_name(type), none ? "not heard" : "heard");
     }
 }
 
@@ -3928,6 +4152,42 @@ void check_audition() {
             r->s.currentScreen = screen;
             EXPECT(sounds_on_a_start(*r));
         }
+    }
+    // A+START is heard whatever the mixer says of the track at the SONG cursor: muted, its fader at 00,
+    // or another track soloed.
+    for (int mixer = 0; mixer < 3; ++mixer)
+        for (const ScreenType screen : {ScreenType::INSTRUMENT, ScreenType::TABLE, ScreenType::RACK,
+                                        ScreenType::BOOM}) {
+            auto r = std::make_unique<Rig>();
+            if (screen == ScreenType::BOOM) r->synth_instrument(0, songcore::InstrumentType::BOOM);
+            r->p().tracks[1].chainRefs = {0};
+            if (mixer == 0) r->p().tracks[0].mute = true;
+            if (mixer == 1) r->p().tracks[0].volume = 0;
+            if (mixer == 2) {   // track 2 soloed, as R+A does it
+                r->s.currentScreen = ScreenType::SONG;
+                r->s.songCursor = {0, 2};
+                r->latch(Button::A);
+                EXPECT(r->p().tracks[0].mute && !r->p().tracks[1].mute);
+            }
+            r->s.songCursor = {0, 1};
+            r->host.push_params();
+            r->s.currentScreen = screen;
+            if (screen == ScreenType::BOOM) r->s.drumCursor.row = 1;
+            const bool heard = sounds_on_a_start(*r);
+            EXPECT(heard);
+            if (!heard) std::printf("  mixer case %d screen %d\n", mixer, static_cast<int>(screen));
+        }
+    // TABLE's "A+START play table" sounds where instrument N, which owns table N, is empty.
+    {
+        auto r = std::make_unique<Rig>();
+        r->s.currentScreen = ScreenType::TABLE;
+        r->s.currentTable  = 5;
+        EXPECT(songcore::instrument_is_free(r->p().instruments[5]));
+        EXPECT(sounds_on_a_start(*r));   // through instrument 00, the one in hand
+        r->s.currentInstrument = 6;      // empty too: nothing to play, and it says so
+        r->s.statusMessage.clear();
+        EXPECT(!sounds_on_a_start(*r));
+        EXPECT(r->s.statusMessage == "INSTRUMENT 05 IS EMPTY");
     }
     // The fault the owner saw: a synth note holds a voice until the next note or OFF, so a song with all
     // eight tracks busy left the audition without one.
@@ -3998,6 +4258,11 @@ int main(int argc, char** argv) {
     }
     check_guide();
     check_held_names();
+    check_boom_moves();
+    check_popup_names();
+    check_browser_silent();
+    check_arp_start();
+    check_arp_no_chords();
     check_tabletop_held();
     check_audition();
 
