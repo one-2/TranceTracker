@@ -84,6 +84,28 @@ int main() {
     };
     CHECK(second_note(0x7F) != second_note(0x60));
 
+    // A retrigger restarts MONO's envelope in GATE trigger mode, where a second key press does not.
+    const synth::va::Engine& mono = synth::va::mono_engine();
+    const auto held = [&mono](bool retrigger) {
+        const auto va = mono.make();
+        va->prepare(48000.0f);
+        va->set(15, 0x01);   // SW: GATE trigger
+        va->noteOn(48.0f, 100, false);
+        std::vector<float> out(24000);
+        va->render(out.data(), 24000, 48.0f);
+        const auto voice = std::make_unique<::Voice>();
+        voice->isActive   = true;
+        voice->isSynth    = true;
+        voice->va         = va.get();
+        voice->vaNote     = 48.0f;
+        voice->vaVelocity = 100;
+        if (retrigger) voice->retrigger(0);
+        va->render(out.data(), 24000, 48.0f);
+        return out;
+    };
+    CHECK(held(false) == held(false));
+    CHECK(held(true) != held(false));
+
     std::puts("va tracker ok");
     return 0;
 }
