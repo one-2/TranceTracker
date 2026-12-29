@@ -270,8 +270,11 @@ if(MSVC)
     # /W4 ≈ -Wall -Wextra -Wshadow. The CRT defines drop the "use fopen_s instead" advice.
     target_compile_options(pockettracker PRIVATE /W4 $<$<BOOL:${PT_WERROR}>:/WX>)
     target_compile_definitions(pockettracker PRIVATE _CRT_SECURE_NO_WARNINGS _CRT_NONSTDC_NO_WARNINGS)
+    # The MONO engine's circuit model is vendored too.
+    file(GLOB VA_VENDORED_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/synths/va/mono/sh101/*.cpp)
     set_source_files_properties(
             ${PT_VENDORED_ENGINE_SOURCES}
+            ${VA_VENDORED_SOURCES}
             vendor/stb_vorbis/stb_vorbis.c
             vendor/minimp4/minimp4_impl.c
             PROPERTIES COMPILE_OPTIONS "/W0"
