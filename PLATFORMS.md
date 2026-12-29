@@ -52,7 +52,7 @@ code of this tree executes. "Measured" means that the step records a time or a m
 | Miyoo Mini / Mini+ (armhf) | **the package does not build** (miyoo: Build and package). Engine only: miyoo: Engine smoke run | miyoo: Engine smoke run, Maximum load (qemu) | miyoo: Maximum load (peak memory under a 128 MB cap) | the app, SDL2, device timing |
 | Linux desktop x86-64 | linux-x64: Build and package | linux-x64: Engine smoke run, Maximum load | linux-x64: Maximum load (blocks over their deadline, xruns in a paced run) | the packaged app is not started |
 | Windows x86-64 | windows-x64: Build, Package | windows-x64: Engine smoke run | none | the app is not started, no deadline check |
-| Web (branch `preview` only) | preview.yml: build | preview.yml: smoke (headless Chromium) | none | other browsers |
+| Web (branch `preview` only) | preview.yml: build (preview page and stream page) | preview.yml: smoke, stream-smoke (headless Chromium) | preview.yml: stream-smoke (audio buffers, heap) | other browsers |
 
 ## The maximum load
 

@@ -37,6 +37,13 @@ jobs:
           emcmake cmake -C shell/web/cache.cmake -S shell -B build-web
           cmake --build build-web -j "$(nproc)"
 
+      # docs/STREAM.md. The generator is fetched at the commit in radio.pin; it is not in this tree.
+      - name: Build the stream page
+        run: |
+          sh shell/web/stream/fetch-radio.sh "$RUNNER_TEMP/radio"
+          emcmake cmake -C shell/web/cache.cmake -S shell/web/stream -B build-stream -DRADIO_DIR="$RUNNER_TEMP/radio"
+          cmake --build build-stream --target stream -j "$(nproc)"
+
       - name: Assemble the site
         env:
           BRANCH: ${{ github.ref_name }}
@@ -46,7 +53,13 @@ jobs:
           cp LICENSE site/LICENSE.txt
           cp docs/licenses/THIRD-PARTY-NOTICES.md site/
           python3 -c 'import datetime, json, os; print(json.dumps({"commit": os.environ["GITHUB_SHA"], "branch": os.environ["BRANCH"], "built_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}))' > site/build.json
-          ls -l site
+          mkdir site/stream
+          cp shell/web/stream/index.html shell/web/stream/page.js build-stream/stream.js build-stream/stream.wasm site/stream/
+          cp LICENSE site/stream/LICENSE.txt
+          cp docs/licenses/THIRD-PARTY-NOTICES.md site/stream/
+          cp native/synths/va/mono/mz101/LICENSE site/stream/LICENSE-AGPL.txt
+          python3 -c 'import json, os, pathlib; print(json.dumps({"commit": os.environ["GITHUB_SHA"], "radio": pathlib.Path("shell/web/stream/radio.pin").read_text().strip()}))' > site/stream/build.json
+          ls -l site site/stream
           cat site/build.json
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -84,5 +97,38 @@ jobs:
         if: always()
         with:
           name: web-preview-screenshot
+          path: screenshots/
+          if-no-files-found: warn
+
+  # Several minutes of real time, then a fast forward through two rotations of the styles.
+  stream-smoke:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-preview
+          path: site
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.16.0'
+          package-manager-cache: false
+
+      - name: Test the stream page in headless Chromium
+        run: |
+          export CHROMIUM_BIN="${CHROMIUM_BIN:-$(command -v chromium || command -v google-chrome)}"
+          "$CHROMIUM_BIN" --version
+          node shell/web/stream/smoke.mjs site screenshots
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: web-stream-screenshot
           path: screenshots/
           if-no-files-found: warn
