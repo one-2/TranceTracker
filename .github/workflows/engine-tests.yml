@@ -87,6 +87,9 @@ jobs:
           python3 tools/ci/sounds_check.py
           (cd build && head/sounds_test ../sounds)
 
+      - name: The sample browser's GET row
+        run: cd build && head/get_test
+
       - name: Every help line does what it says
         run: build/head/keys_test
 

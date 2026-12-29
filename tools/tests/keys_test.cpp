@@ -607,6 +607,17 @@ bool screen_place(HelpTopic t, Setup& out) {
                 r.a();
             };
             return true;
+        case HelpTopic::FILE_GET:
+            out = [](Rig& r) {   // the sample LOAD browser, the cursor on GET
+                r.synth_instrument(0, songcore::InstrumentType::SAMPLER);
+                r.s.currentScreen = ScreenType::INSTRUMENT;
+                cursor_to_instrument_cell(r, InstrumentCell::SOURCE_LOAD);
+                r.a();
+                const auto& items = r.s.fileBrowser.items;
+                for (size_t i = 0; i < items.size(); ++i)
+                    if (items[i].path == GET_ROW_PATH) r.s.fileBrowser.cursor = static_cast<int>(i);
+            };
+            return true;
         case HelpTopic::SE_SLICE_POS:
         case HelpTopic::SE_SLICE_INDEX:
             out = [t](Rig& r) {   // four equal slices, the cursor on the second
@@ -958,6 +969,20 @@ void check_browser(const Line& line) {
     } else {
         EXPECT(!"a browser line with no check");
     }
+}
+
+// The GET row: A opens the address and shows it; A or B takes it away.
+void check_get(const Line& line) {
+    auto r = at(line.topic);
+    FileBrowserState& b = r->s.fileBrowser;
+    std::vector<std::string> opened;
+    r->d->openUrl = [&opened](const std::string& url) { opened.push_back(url); };
+    r->a();
+    EXPECT(opened == std::vector<std::string>{GET_SAMPLES_URL} && b.mode == BrowserMode::GET_LINK);
+    if (line.text == "A open the page") return;
+    r->a(); EXPECT(b.mode == BrowserMode::NORMAL && screen_is(*r, ScreenType::FILE_BROWSER));
+    r->a(); r->b(); EXPECT(b.mode == BrowserMode::NORMAL && screen_is(*r, ScreenType::FILE_BROWSER));
+    EXPECT(opened.size() == 2);
 }
 
 // SAVE on a cell raises the keyboard; START writes, SELECT does not.
@@ -1705,6 +1730,10 @@ bool check_line(const Line& line) {
 
     if (check_feel(line)) return true;
     if (tp == T::SCREEN_FILE_BROWSER) { check_browser(line); return true; }
+    if (tp == T::FILE_GET && (t == "A open the page" || t == "A or B close the address")) {
+        check_get(line);
+        return true;
+    }
 
     // ── steps ──
     long n = 0, m = 0;

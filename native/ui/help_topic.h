@@ -391,6 +391,8 @@ enum class HelpTopic {
     RACK_HV_PULSE, RACK_HV_SAW, RACK_HV_SUB, RACK_HV_SUBLEVEL, RACK_HV_NOISE, RACK_HV_HPF,
     RACK_HV_VCFENV, RACK_HV_T1, RACK_HV_L1, RACK_HV_T2, RACK_HV_L2, RACK_HV_T3, RACK_HV_L3,
     RACK_HV_T4,
+    SET_GET_ROW,   // appended
+    FILE_GET,      // the sample browser's GET row
     COUNT
 };
 

@@ -2970,6 +2970,21 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "A+B reset",
       "START play instrument",
       "B back to INSTRUMENT"}},
+    /* SET_GET_ROW */    {"GET ROW", "Shows GET in the sample list,", "a link to free samples.",
+     {"ON shows GET when you load a",
+      "sample. Press A on it to open a",
+      "web page with free samples. OFF",
+      "hides it."},
+     {"A+D-PAD on/off"}},
+    /* FILE_GET */       {"GET: free samples", "Opens a web page with a free", "sample pack.",
+     {"Your web browser opens a page",
+      "at MusicRadar, a music site.",
+      "The screen shows the address,",
+      "too. If no page opens, type it",
+      "on a phone or computer. GET ROW",
+      "in SETTINGS hides this row."},
+     {"A open the page",
+      "A or B close the address"}},
 };
 
 // ─── The guide's own lines (ui/guide.h) ──────────────────────────────────────────────────────────
