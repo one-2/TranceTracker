@@ -44,6 +44,21 @@ int main() {
     CHECK(audible(second));
     CHECK(first != second);
 
+    // A note entered on ACID is not accented, so DECAY changes it. On any other instrument V stays.
+    PhraseStep step;
+    Instrument sampler;
+    new_note_volume(sampler, step);
+    CHECK(step.volume == 0x7F);
+    new_note_volume(ins, step);
+    CHECK(step.volume == 0x60);
+    for (PhraseStep& s : p.phrases[0].steps) s.volume = step.volume;
+    va_set(ins, acid, 4, 0x00);
+    Rig shortDecay;
+    const std::string dry = shortDecay.render(p);
+    va_set(ins, acid, 4, 0xFF);
+    Rig longDecay;
+    CHECK(longDecay.render(p) != dry);
+
     std::puts("va tracker ok");
     return 0;
 }

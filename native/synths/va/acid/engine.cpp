@@ -3,7 +3,7 @@
 // wave shapes follow rosic_Open303 and rosic_MipMappedWaveTable. Open303's own class is not used: its
 // note list allocates.
 //
-// The tracker's side: a note with velocity 100 or more is accented; a legato note is a 303 slide (the
+// The tracker's side: a note with velocity 100 (V 64) or more is accented; a legato note is a 303 slide (the
 // envelopes go on, the pitch glides).
 #include "../va-voice.h"
 

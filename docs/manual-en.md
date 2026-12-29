@@ -891,8 +891,9 @@ A bass synth after the TB-303. The filters and envelopes are from Open303.
 | TUNE | Fine tune. `80` = in tune, one semitone down or up at the ends |
 | DRIVE | Distortion at the output |
 
-- **Accent** comes from the V column. V `64`–`7F` accents the note. V `63` or less does not. A new step
-  has V `7F`, so it is accented.
+- **Accent** comes from the V column. V `64`–`7F` accents the note. V `63` or less does not. A note that
+  you enter on an ACID instrument gets V `60`, without accent. Raise V to `64` or more to accent it.
+- A note that already has V `7F`, for example one whose instrument you change to ACID, is accented.
 - An accented note has a decay of 200 ms. DECAY does not change it.
 - **Slide**: put `LEG` or `PSL` on the note to slide into.
 - A note that you hold fades out, as on the 303.

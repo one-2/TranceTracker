@@ -419,6 +419,7 @@ bool InputDispatcher::lay_last_at_cursor() {
             step.note       = s_.lastEditedNote;
             step.instrument = s_.lastEditedInstrument;
             step.volume     = s_.lastEditedVolume;
+            songcore::new_note_volume(p.instruments[static_cast<size_t>(step.instrument)], step);
             return true;
         }
         case ScreenType::TABLE:
@@ -786,8 +787,13 @@ CursorContext InputDispatcher::phrase_context() const {
 bool InputDispatcher::phrase_edit(const InputAction& action) {
     Project& p = host_.edit_project();
     Phrase& ph = p.phrases[static_cast<size_t>(s_.currentPhrase)];
+    songcore::PhraseStep& edited = ph.steps[static_cast<size_t>(s_.phraseCursor.row)];
+    const bool wasEmpty = edited.note == Note::EMPTY();
     const PhraseInputResult r = phrase_.handle_input(ph, s_.phraseCursor.row, s_.phraseCursor.column, action);
     if (!r.modified) return false;
+    // A note typed into an empty cell. A V already set there stays.
+    if (r.hasNote && wasEmpty && edited.volume == 0x7F)
+        songcore::new_note_volume(p.instruments[static_cast<size_t>(edited.instrument)], edited);
     remember_fx_at_cursor();
     insertHeld_ = false;
 
