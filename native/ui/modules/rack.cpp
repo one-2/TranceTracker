@@ -622,9 +622,12 @@ void RackModule::draw(Canvas& c, const songcore::Instrument& ins, int cursor, co
 
     draw_transport(c, chrome, t);
     c.fill_rect(PLATE_X, KEY_LINE_Y, PLATE_W, 2, t.textTitle);
-    centred(c, chrome.step >= 0 ? "A+D-PAD CHANGE  A+B CLEAR  B BACK  SELECT HELP"
-                                : "A+D-PAD CHANGE  B BACK  START NOTE  SELECT HELP",
-            WIDTH / 2, KEY_LINE_Y + 10, t.textParam, TextSize::SMALL);
+    // What the buttons do where the cursor is now.
+    std::string keys = "A+D-PAD CHANGE  A+B CLEAR  B BACK  SELECT HELP";
+    if (chrome.step < 0)
+        keys = std::string(chrome.button >= 0 ? "A PRESS" : "A+D-PAD CHANGE") + "  B BACK  START " +
+               (chrome.playing ? "STOP" : "NOTE") + "  SELECT HELP";
+    centred(c, keys, WIDTH / 2, KEY_LINE_Y + 10, t.textParam, TextSize::SMALL);
 }
 
 }  // namespace pt::ui

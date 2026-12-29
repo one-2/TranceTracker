@@ -12,6 +12,7 @@
 #include "ui/button_mapper.h"
 #include "ui/engine_feed.h"
 #include "ui/input_dispatcher.h"
+#include "ui/layout.h"
 #include "ui/modules/rack.h"
 #include "ui/std_filesystem.h"
 
@@ -73,6 +74,12 @@ struct App {
         host.poll();
         feed.poll(*engine, host, s, static_cast<long long>(now));
         d->poll_param_record();
+        // What the shell copies to the screen state (shell/app.cpp).
+        s.isPlaying = host.is_playing();
+        for (int t = 0; t < 8; ++t) {
+            const songcore::PlaybackPosition at = host.playheads(t);
+            s.playheads[t] = {at.songRow, at.chainId, at.chainRow, at.phraseId, at.phraseStep};
+        }
     }
     void block() {
         frame();
@@ -154,6 +161,7 @@ void takes() {
     CHECK(app.host.is_playing());
 
     app.to_step(3);
+    CHECK(app.s.statusMessage == "RECORDING");
     app.on_control(CUTOFF);
     app.turn(Button::DPAD_UP);
     app.to_step(9);
@@ -263,6 +271,41 @@ void loop_and_arming() {
         CHECK(serialize_project(app.p()) == before);
     }
     std::printf("loop and arming\n");
+}
+
+// While a song plays, the panel's controls stand where the playing step has them.
+void controls_move() {
+    App app({0, 4, 8, 12});
+    app.phrase().steps[4].locks[CUTOFF] = 0xF0;
+    app.panel();
+    app.on_control(RESO);   // the cursor's box off the control looked at
+    TrackerLayout layout;
+    Canvas        canvas;
+    const auto    cell = [&](const std::string& key) {
+        layout.draw(canvas, app.s);
+        std::vector<uint32_t> out;
+        for (int i = 0; i < rack_panel(0).controlCount; ++i)
+            if (rack_key(0, i) == key) {
+                const RackRect r = rack_cell(0, i);
+                for (int y = r.y; y < r.y + r.h; ++y)
+                    for (int x = r.x; x < r.x + r.w; ++x) out.push_back(canvas.pixels()[y * DESIGN_W + x]);
+            }
+        CHECK(!out.empty());
+        return out;
+    };
+    const auto cutoffStill = cell(CUTOFF), decayStill = cell(DECAY);
+    app.press(RackButton::PLAY);
+    app.on_control(RESO);
+    app.to_step(2);
+    CHECK(cell(CUTOFF) == cutoffStill);
+    app.to_step(5);
+    CHECK(cell(CUTOFF) != cutoffStill);
+    CHECK(cell(DECAY) == decayStill);
+    app.press(RackButton::STOP);
+    app.on_control(RESO);
+    app.frame();
+    CHECK(cell(CUTOFF) == cutoffStill);
+    std::printf("playback moves the changed controls\n");
 }
 
 // ─── PARAM ───────────────────────────────────────────────────────────────────────────────────────
@@ -408,6 +451,7 @@ int main(int argc, char** argv) {
     files(argv[1]);
     takes();
     loop_and_arming();
+    controls_move();
     param_screen();
     sound();
     held_knob();

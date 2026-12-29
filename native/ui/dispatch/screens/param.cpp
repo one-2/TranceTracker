@@ -283,6 +283,7 @@ void InputDispatcher::poll_param_record() {
             r.track    = t;
             r.phrase   = at.phraseId;
             r.lastStep = at.phraseStep;
+            set_status(s_, "RECORDING", true);
             return;
         }
         return;
@@ -323,7 +324,7 @@ void InputDispatcher::rack_press_button(int button) {
             r.take       = paramHistory_.new_group();
             r.track      = -1;
             const bool plays = phrase_plays(s_.project->phrases[static_cast<size_t>(s_.currentPhrase)], r.instrument);
-            if (host_.is_playing()) set_status(s_, "RECORDING", true);
+            if (host_.is_playing()) set_status(s_, "ARMED", true);   // RECORDING once its note plays
             else if (plays)         set_status(s_, "ARMED: PRESS PLAY", true);
             else                    set_status(s_, "NOT IN PHRASE " + hex2(s_.currentPhrase), false);
             return;

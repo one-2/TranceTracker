@@ -714,6 +714,34 @@ The mixer faders written from a phrase (**VTR**, **VMV**) persist differently: t
 note at all, so nothing cancels them but the next `VTR`/`VMV` — and stopping playback, which puts the
 faders back to the values on the MIXER screen.
 
+On a phrase that plays an ACID synth, the picker draws **FIN** grey. The panel's TUNE knob does the same.
+A+SELECT on it says how to use the knob. FIN still plays.
+
+### PARAM: knobs step by step
+
+On PHRASE, press RIGHT past FX3. PARAM has one slot per step, for the knobs and switches of a synth
+engine (ACID, POLY, MONO, HOOVER). The slot shows how many the step changes. A change holds until a later
+step changes the same knob. Each phrase starts with the knobs of the instrument.
+
+| Button | Action |
+|---|---|
+| A | Open the panel for the step. B goes back |
+| A + B | Empty the slot. On the panel: drop the change of one knob |
+| L + B, B, L + A | Select, copy, cut or paste slots |
+| SELECT + B / SELECT + A | Undo / redo |
+| START / A + START | Play the phrase / play the step |
+
+A copy or fill of PHRASE rows does not move PARAM slots.
+
+### Record knob moves
+
+Open a synth's panel (A on the drawing on INSTRUMENT). Below the panel are PLAY, STOP, REC, LOOP, UNDO,
+REDO, UNDO TAKE and REDO TAKE. Move down past the last knobs to reach them.
+
+Turn REC on and press PLAY. Each knob you turn is written on the step that plays. Only the instrument on
+the panel is written. The take ends when the phrase comes round. LOOP keeps it on. A + B takes a change
+off the step that plays. UNDO takes back one step, UNDO TAKE the whole take.
+
 **AUS** and **AUF** are the only effects the grid can draw **dimmed**, in the colour of an empty cell.
 That means the pair did not come out: the fade will not play, and §23 lists the reasons. A pair that
 works stays lit even when its two halves are in different phrases of the same chain.
