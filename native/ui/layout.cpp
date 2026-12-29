@@ -324,6 +324,17 @@ MidiMapState midi_map_state(const AppState& s) {
     return mm;
 }
 
+MidiFeelState midi_feel_state(const AppState& s) {
+    MidiFeelState fs{*s.project};
+    fs.stats        = s.feelStats;
+    fs.startRow     = s.feelStartRow;
+    fs.cursorRow    = s.feelCursor.row;
+    fs.cursorColumn = s.feelCursor.column;
+    fs.held         = s.feelHeld;
+    fs.theme        = s.theme;
+    return fs;
+}
+
 EqState eq_state(const AppState& s) {
     EqState es{*s.project};
     es.slotIndex     = s.eq.slotIndex;
@@ -390,6 +401,7 @@ void TrackerLayout::draw_editor(Canvas& c, const AppState& s) {
         case ScreenType::SETTINGS:   settings_.draw(c, x, y, settings_state(s)); break;
         case ScreenType::MIDI:       midi_.draw(c, x, y, midi_state(s)); break;
         case ScreenType::MIDI_MAP:   midiMap_.draw(c, x, y, midi_map_state(s)); break;
+        case ScreenType::MIDI_FEEL:  midiFeel_.draw(c, x, y, midi_feel_state(s)); break;
         default:                     draw_placeholder(c, x, y, s.currentScreen, s.theme); break;
     }
 }

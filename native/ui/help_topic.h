@@ -27,6 +27,7 @@ enum class HelpTopic {
     SCREEN_SAMPLE_EDITOR,
     SCREEN_MIDI,
     SCREEN_MIDI_MAP,
+    SCREEN_MIDI_FEEL,
 
     // SONG
     SONG_CELL,
@@ -105,6 +106,8 @@ enum class HelpTopic {
     PROJECT_COMPACT_SEQ,
     PROJECT_COMPACT_INST,
     PROJECT_SYSTEM,
+    PROJECT_FEEL,
+    PROJECT_HUMANISE,
     PROJECT_MIDI,
     PROJECT_EXIT,
 
@@ -195,6 +198,18 @@ enum class HelpTopic {
     MAP_DEST,
     MAP_SCOPE,
     MAP_ADD,
+
+    // MIDI FEEL — the settings, a socket, and the three cells of a patched box
+    FEEL_ON,
+    FEEL_RUNNING,
+    FEEL_SEED,
+    FEEL_JITTER,
+    FEEL_THRU,
+    FEEL_OUTPUT,
+    FEEL_CABLE,
+    FEEL_INSTRUMENT,
+    FEEL_RESPONSE,
+    FEEL_ADD,
 
     // ── The two in-place overlays (not a `ScreenType`, so their screen topics sit here) ──────────
     SCREEN_EQ,
@@ -376,6 +391,8 @@ enum class HelpTopic {
     RACK_HV_PULSE, RACK_HV_SAW, RACK_HV_SUB, RACK_HV_SUBLEVEL, RACK_HV_NOISE, RACK_HV_HPF,
     RACK_HV_VCFENV, RACK_HV_T1, RACK_HV_L1, RACK_HV_T2, RACK_HV_L2, RACK_HV_T3, RACK_HV_L3,
     RACK_HV_T4,
+    SET_GET_ROW,   // appended
+    FILE_GET,      // the sample browser's GET row
     COUNT
 };
 

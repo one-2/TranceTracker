@@ -419,6 +419,7 @@ add_library(pt-ui STATIC
         ui/dispatch/screens/file_browser.cpp
         ui/dispatch/screens/instrument.cpp
         ui/dispatch/screens/midi.cpp
+        ui/dispatch/screens/midi_feel.cpp
         ui/dispatch/screens/mixer.cpp
         ui/dispatch/screens/project.cpp
         ui/dispatch/screens/rack.cpp
@@ -454,6 +455,7 @@ add_library(pt-ui STATIC
         ui/modules/instrument_pool.cpp
         ui/modules/loading_strip.cpp
         ui/modules/midi_map_editor.cpp
+        ui/modules/midi_feel_editor.cpp
         ui/modules/midi_settings.cpp
         ui/modules/mixer.cpp
         ui/modules/modulation.cpp

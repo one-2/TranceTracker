@@ -80,7 +80,14 @@ struct BrowserItem {
 };
 
 // NORMAL browses; the others are arm-then-confirm (A = YES, B = NO). ⚠️ Append, never insert.
-enum class BrowserMode { NORMAL, DELETE, SET_HOME, FORGET_ROOT };
+// GET_LINK shows the GET row's address until A or B.
+enum class BrowserMode { NORMAL, DELETE, SET_HOME, FORGET_ROOT, GET_LINK };
+
+// The sample LOAD browser's GET row: a page with a free sample pack.
+inline constexpr const char* GET_ROW_PATH    = "get:samples";
+inline constexpr const char* GET_SAMPLES_URL =
+    "https://www.musicradar.com/music-tech/samples/"
+    "revisit-the-glory-days-of-90s-rave-with-this-free-euphoric-trance-sample-pack";
 
 struct FileBrowserState {
     std::string              currentDirectory;
@@ -93,6 +100,9 @@ struct FileBrowserState {
     std::string statusMessage;
     size_t      statusNameAt  = std::string::npos;   // as AppState's
     bool        statusSuccess = true;
+
+    // List the GET row under "..".
+    bool getRow = false;
 
     // Empty = every file; else the lowercased extensions that pass.
     std::vector<std::string> fileExtensions;

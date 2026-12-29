@@ -1101,6 +1101,10 @@ own.
 - **A** on the TYPE row's **LOAD** button → opens the file browser
 - **A** on the TYPE row's **EDIT >** button → opens the SAMPLE EDITOR
 
+### Get free samples
+
+When you load a sample, the browser lists `GET`. Press **A** on it: your web browser opens a MusicRadar page with a free sample pack. The address is on screen too, for a device with no web browser. **A** or **B** closes it. **SETTINGS → GET ROW** hides the row.
+
 ### File browser controls
 
 | Input | Action |
@@ -1909,6 +1913,7 @@ Navigate here: **R+UP** from SONG or CHAIN.
 | TEMPO | BPM. |
 | TEMPO — TAP | Press RIGHT from the tempo value to reach **TAP**, then press A in time with the tempo you want and the number follows your taps. The first tap starts the count and each one after it refines the reading, so tap at least twice. Leave it alone for three seconds and the next press starts a fresh count. |
 | TRANSPOSE | Global semitone offset applied to all tracks. |
+| HUMANISE | OFF, 5, 10, 20 or 30 MS. Each note comes late by a random time, up to the amount. See [MIDI-FEEL.md](MIDI-FEEL.md). |
 
 ### File operations
 
@@ -1922,6 +1927,7 @@ Navigate here: **R+UP** from SONG or CHAIN.
 | CLEAN SEQ | Remove unused chains and phrases (with confirmation dialog). |
 | CLEAN INST | Remove unused instruments (with confirmation dialog). |
 | SETTINGS | Open the SETTINGS screen (press A). |
+| MIDI FEEL | Open the MIDI FEEL screen (press A). It makes notes late as a hardware MIDI rig does. Press **A** on a plug to take it, move it with UP/DOWN, press **A** to drop it or **B** to put it back. See [MIDI-FEEL.md](MIDI-FEEL.md). |
 | MIDI | Open the MIDI screen (press A) — see [section 22](#22-midi-screen). |
 
 A song whose files have gone missing from their own folders plays the copies in its `Songs/` folder, and a collected song whose copies are gone plays the originals.
@@ -1986,6 +1992,7 @@ All value rows are edited with **A + D-pad**. A single **A** press is reserved f
 | NAV | POOL / SONG | What B + D-pad walks. **SONG** (the default) walks the arrangement: the cursor is a song cell, and the chain and phrase on screen are the ones that cell holds. **POOL** steps through the 00–FF chain and phrase pools instead, which is what earlier versions did — see §5.4. |
 | ONE HAND | ON / OFF (+ MS) | For playing with one hand. With it on, **A**, **B**, **L**, **R** or **SELECT** held alone for a moment and let go stays down until you press it again, so a combination can be played one button at a time: lock R, then press B to mute. Its letter shows under the note monitor while it is held. A lock lets go by itself after a combination done in one go — delete, cut, paste, clone, a new selection — and when a question box opens; it stays for the ones you repeat, such as A + D-pad or a mute. **MS**, shown while it is on, sets how long the hold takes, from 150 to 1000 ms (300 by default). |
 | FOLDER | REMEMBER / REFRESH | With REMEMBER, the file browser reopens where you last left it, for as long as the app is running — samples, SoundFonts, projects, themes and the rest each keep their own. With REFRESH it always starts at the default (or at whatever `config.json` names — see section 27). |
+| GET ROW | ON / OFF | With ON, the sample LOAD browser lists a `GET` row. **A** on it opens a web page with a free sample pack and shows the address. OFF hides the row. |
 | NOTE PREV | ON / OFF | On the PHRASE screen, play the note under the cursor for as long as you hold **A** — when you insert it, change it with A + D-pad, or just hold A on it. Not in selection mode, and not while playing. |
 | TOP PANEL | OCTA / OCTA.F / SPCT.P / EMPTY / HINTS | What the strip across the top shows: a visualizer, nothing, or hints (see §3 for descriptions). |
 | FONT | 5X5 / UNSCII / SLIM, then UPPER / lower / Title | The font every screen is drawn in, and how the app's own words are written: all capitals, all small letters, or a capital at the start of each word. Names you typed, numbers and notes are shown as they are. |

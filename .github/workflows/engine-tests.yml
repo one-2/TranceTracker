@@ -74,6 +74,9 @@ jobs:
           head/bus_tests ../tools/tests/fixtures/v2_basic.ptp
           head/alloc_test ../tools/tests/fixtures/v2_basic.ptp
 
+      - name: MIDI FEEL tests
+        run: cd build && head/feel_test && head/feel_ui_test
+
       - name: Synth engine tests
         run: |
           build/head/va_tests
@@ -83,6 +86,9 @@ jobs:
         run: |
           python3 tools/ci/sounds_check.py
           (cd build && head/sounds_test ../sounds)
+
+      - name: The sample browser's GET row
+        run: cd build && head/get_test
 
       - name: Every help line does what it says
         run: build/head/keys_test

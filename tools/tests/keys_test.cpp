@@ -37,6 +37,7 @@
 #include "ui/modules/arp_editor.h"
 #include "ui/mixer_cell_layout.h"
 #include "ui/modules/eq_editor.h"
+#include "ui/modules/midi_feel_editor.h"
 #include "ui/modules/rack.h"
 #include "ui/overlays.h"
 #include "ui/project_actions.h"
@@ -214,6 +215,10 @@ Value arp_value(Rig& r) {
 }
 
 Value read(Rig& r) {
+    if (r.s.currentScreen == ScreenType::MIDI_FEEL) {
+        const MidiFeelState fs{*r.s.project, {}, 0, r.s.feelCursor.row, r.s.feelCursor.column, r.s.feelHeld};
+        return from_context(MidiFeelModule{}.cursor_context(fs));
+    }
     if (r.s.currentScreen == ScreenType::RACK) {
         const int va = songcore::va_engine_index(r.ins().instrumentType);
         return from_context(rack_context(r.ins(), r.s.rackCursor[va]));
@@ -539,9 +544,36 @@ bool rack_place(HelpTopic t, Setup& out) {
     return false;
 }
 
+// MIDI FEEL with two boxes patched, the cursor on the first cell that shows the topic.
+bool feel_place(HelpTopic t, Setup& out) {
+    const auto open = [](Rig& r) {
+        feel_add_device(r.p(), 0);
+        feel_add_device(r.p(), 1);
+        r.s.currentScreen = ScreenType::MIDI_FEEL;
+    };
+    const HelpTopic want = t == HelpTopic::SCREEN_MIDI_FEEL ? HelpTopic::FEEL_CABLE : t;
+    Rig probe;
+    open(probe);
+    const std::vector<FeelRow> rows = feel_rows(probe.p().midiFeel);
+    // INSTR steps over the instruments other boxes hold: the last box has room on both counts.
+    const int n = static_cast<int>(rows.size());
+    for (int i = 0; i < n; ++i)
+        for (int row = t == HelpTopic::FEEL_INSTRUMENT ? n - 1 - i : i, column = 1;
+             column <= feel_max_column(rows[static_cast<size_t>(row)]); ++column) {
+            probe.s.feelCursor = {row, column};
+            if (probe.topic() != want) continue;
+            out = [open, row, column](Rig& r) {
+                open(r);
+                r.s.feelCursor = {row, column};
+            };
+            return true;
+        }
+    return false;
+}
+
 // A screen's own entry is shown where no cell has one; its lines hold anywhere on the screen.
 bool screen_place(HelpTopic t, Setup& out) {
-    if (arp_place(t, out) || rack_place(t, out)) return true;
+    if (arp_place(t, out) || rack_place(t, out) || feel_place(t, out)) return true;
     ScreenType screen;
     switch (t) {
         case HelpTopic::SET_ARP:
@@ -573,6 +605,17 @@ bool screen_place(HelpTopic t, Setup& out) {
                 r.s.currentScreen = ScreenType::INSTRUMENT;
                 cursor_to_instrument_cell(r, InstrumentCell::SOURCE_LOAD);
                 r.a();
+            };
+            return true;
+        case HelpTopic::FILE_GET:
+            out = [](Rig& r) {   // the sample LOAD browser, the cursor on GET
+                r.synth_instrument(0, songcore::InstrumentType::SAMPLER);
+                r.s.currentScreen = ScreenType::INSTRUMENT;
+                cursor_to_instrument_cell(r, InstrumentCell::SOURCE_LOAD);
+                r.a();
+                const auto& items = r.s.fileBrowser.items;
+                for (size_t i = 0; i < items.size(); ++i)
+                    if (items[i].path == GET_ROW_PATH) r.s.fileBrowser.cursor = static_cast<int>(i);
             };
             return true;
         case HelpTopic::SE_SLICE_POS:
@@ -926,6 +969,20 @@ void check_browser(const Line& line) {
     } else {
         EXPECT(!"a browser line with no check");
     }
+}
+
+// The GET row: A opens the address and shows it; A or B takes it away.
+void check_get(const Line& line) {
+    auto r = at(line.topic);
+    FileBrowserState& b = r->s.fileBrowser;
+    std::vector<std::string> opened;
+    r->d->openUrl = [&opened](const std::string& url) { opened.push_back(url); };
+    r->a();
+    EXPECT(opened == std::vector<std::string>{GET_SAMPLES_URL} && b.mode == BrowserMode::GET_LINK);
+    if (line.text == "A open the page") return;
+    r->a(); EXPECT(b.mode == BrowserMode::NORMAL && screen_is(*r, ScreenType::FILE_BROWSER));
+    r->a(); r->b(); EXPECT(b.mode == BrowserMode::NORMAL && screen_is(*r, ScreenType::FILE_BROWSER));
+    EXPECT(opened.size() == 2);
 }
 
 // SAVE on a cell raises the keyboard; START writes, SELECT does not.
@@ -1595,6 +1652,71 @@ bool check_rack(const Line& line) {
     return true;
 }
 
+// The lines of MIDI FEEL and its way in that the general rules do not cover.
+bool check_feel(const Line& line) {
+    const std::string& t = line.text;
+    Setup place;
+    if (t == "A open MIDI FEEL") {
+        auto r = at(line.topic);
+        r->a();
+        EXPECT(r->s.currentScreen == ScreenType::MIDI_FEEL);
+        return true;
+    }
+    if (!feel_place(line.topic, place)) return false;
+    auto r = at(line.topic);
+    const auto order = [&] {
+        std::vector<int> v;
+        for (const songcore::FeelDevice& d : r->p().midiFeel.devices) v.push_back(d.output * 100 + d.instrument);
+        return v;
+    };
+    if (t == "A take the plug, again drop" || t == "A on a plug: take or drop it") {
+        r->a();
+        EXPECT(r->s.feelHeld >= 0);
+        r->wait();
+        r->a();
+        EXPECT(r->s.feelHeld < 0);
+    } else if (t == "\u2191/\u2193 move it" || t == "B put it back") {
+        const auto was = order();
+        r->a();
+        r->tap(Button::DPAD_DOWN);
+        EXPECT(order() != was);
+        if (t == "B put it back") {
+            r->tap(Button::B);
+            EXPECT(order() == was && r->s.feelHeld < 0);
+        }
+    } else if (t == "A+B remove the box" || t == "A+B on INSTR: remove the box") {
+        r->s.feelCursor.column = FEEL_COL_INST;
+        r->aB();
+        EXPECT(r->p().midiFeel.devices.size() == 1);
+    } else if (t == "A add a box") {
+        r->a();
+        EXPECT(r->p().midiFeel.devices.size() == 3);
+    } else if (t == "A+D-PAD change value") {
+        r->s.feelCursor.column = FEEL_COL_RESPONSE;
+        const long was = read(*r).v;
+        r->aRight();
+        EXPECT(read(*r).v != was);
+    } else if (t == "A+\u2190/\u2192 SERIES or PARALLEL") {
+        check_horizontal(line);
+    } else if (t == "A+\u2190/\u2192 by 0.1, A+\u2191/\u2193 by 1.0") {
+        check_steps(line, 1, 10);
+    } else if (t == "A+\u2190/\u2192 by 0.001" || t == "A+\u2191/\u2193 by 0.100") {
+        const long was = read(*r).v;
+        const bool fine = t == "A+\u2190/\u2192 by 0.001";
+        fine ? r->aRight() : r->aUp();
+        EXPECT(read(*r).v - was == (fine ? 1 : 100));
+    } else if (t == "START play song from 00") {
+        r->tap(Button::START);
+        EXPECT(r->host.is_playing());
+    } else if (t == "B back") {
+        r->tap(Button::B);
+        EXPECT(r->s.currentScreen == ScreenType::PROJECT);
+    } else {
+        return false;
+    }
+    return true;
+}
+
 bool check_line(const Line& line) {
     const std::string& t  = line.text;
     const HelpTopic    tp = line.topic;
@@ -1611,7 +1733,12 @@ bool check_line(const Line& line) {
     }
     if (check_rack(line)) return true;
 
+    if (check_feel(line)) return true;
     if (tp == T::SCREEN_FILE_BROWSER) { check_browser(line); return true; }
+    if (tp == T::FILE_GET && (t == "A open the page" || t == "A or B close the address")) {
+        check_get(line);
+        return true;
+    }
 
     // ── steps ──
     long n = 0, m = 0;

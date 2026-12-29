@@ -42,6 +42,7 @@ const D::ScreenHandler D::SCREENS[] = {
     {ScreenType::SETTINGS,      &D::settings_screen,      &D::settings_context,      &D::settings_edit,      nullptr},
     {ScreenType::MIDI,          &D::midi_screen,          &D::midi_context,          &D::midi_edit,          nullptr},
     {ScreenType::MIDI_MAP,      &D::midi_map_screen,      &D::midi_map_context,      &D::midi_map_edit,      nullptr},
+    {ScreenType::MIDI_FEEL,     &D::midi_feel_screen,     &D::midi_feel_context,     &D::midi_feel_edit,     nullptr},
     {ScreenType::SONG,          &D::song_screen,          &D::song_context,          &D::song_edit,          nullptr},
     {ScreenType::CHAIN,         &D::chain_screen,         &D::chain_context,         &D::chain_edit,         nullptr},
     {ScreenType::PHRASE,        &D::phrase_screen,        &D::phrase_context,        &D::phrase_edit,        nullptr},

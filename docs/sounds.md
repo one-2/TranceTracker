@@ -27,6 +27,18 @@ TranceTracker includes none of these files. Get each file from its own page. Do 
 | E-mu Proteus 1, 2, 3 (SF2), official | [Digital Sound Factory](https://digitalsoundfactory.com/product/e-mu-proteus-2/) | USD 29.95 each, pack USD 99 (2026-12-29) | paid licence |
 | Roland JD-800 recordings (WAV) | [Legowelt samples](https://legowelt.org/samples) | free, donations asked | no licence text found |
 
+## Free packs from MusicRadar
+
+Both are free to use in your music. Do not share the files. TranceTracker includes none of them.
+
+| Pack | Where |
+|---|---|
+| Euphoric trance, 90s rave | [MusicRadar](https://www.musicradar.com/music-tech/samples/revisit-the-glory-days-of-90s-rave-with-this-free-euphoric-trance-sample-pack) |
+| 354 free 90s samples | [SampleRadar](https://www.musicradar.com/news/sampleradar-354-free-90s-samples) |
+
+In the app, load a sample and press A on `GET`. It opens the first page and shows its address.
+`SETTINGS` > `GET ROW` hides the row.
+
 ## Use your own
 
 | Device | Put SF2 files in | Put WAV files in |

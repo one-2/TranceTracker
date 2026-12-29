@@ -33,6 +33,7 @@
 #include "ui/modules/scale_editor.h"
 #include "ui/modules/instrument_editor.h"
 #include "ui/modules/instrument_pool.h"
+#include "ui/modules/midi_feel_editor.h"
 #include "ui/modules/midi_map_editor.h"
 #include "ui/modules/midi_settings.h"
 #include "ui/modules/mixer.h"
@@ -87,6 +88,9 @@ class InputDispatcher {
     }
 
     // ── The lifecycle: what only the shell knows. The autosave is otherwise internal ──
+
+    // The shell's way to the system's web browser; unset where there is none.
+    std::function<void(const std::string&)> openUrl;
 
     // Where relative sample paths resolve; once at start-up, the folder the shell gave `load_media`.
     // ⚠️ The wrong folder recovers a portable project that plays silence while looking correct.
@@ -453,6 +457,7 @@ class InputDispatcher {
     SettingsModule         settings_{};
     MidiModule             midi_{};
     MidiMapModule          midiMap_{};
+    MidiFeelModule         midiFeel_{};
     EqModule               eq_{};   // stateful: caches its response curve (eq_editor.h)
 
     // The A still held inserted the PHRASE note under the cursor, so an A+B now acts on an empty cell.
@@ -834,6 +839,20 @@ class InputDispatcher {
 
     // Keep the mapping cursor inside the list — also on the way in (another project's list).
     void clamp_midi_map_cursor();
+
+    // ── MIDI FEEL (ui/dispatch/screens/midi_feel.cpp) ────────────────────────────────────────────
+
+    GestureResult midi_feel_screen(Gesture g);
+    CursorContext midi_feel_context() const;
+    bool          midi_feel_edit(const InputAction& action);
+
+    void open_midi_feel();
+    void midi_feel_action();              // A: take or drop a cable, or ADD
+    void midi_feel_take(int device);
+    void midi_feel_move(int delta);       // the held plug, one row
+    void midi_feel_changed();             // the song is edited and the delays measured again
+    void midi_feel_measure();
+    void clamp_midi_feel_cursor();
 
     // ── INSTRUMENT, the pool and MODS (ui/dispatch/screens/instrument.cpp) ───────────────────────
 

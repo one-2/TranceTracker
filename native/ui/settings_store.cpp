@@ -39,6 +39,7 @@ constexpr struct { const char* key; bool V::* field; } BOOLS[] = {
     {"scalingBilinear", &V::scalingBilinear},       {"insertBefore", &V::insertBefore},
     {"cursorRemember", &V::cursorRemember},         {"notePreview", &V::notePreviewEnabled},
     {"oneHanded", &V::oneHanded},                   {"rememberFolder", &V::rememberFolder},   // not the path
+    {"getRow", &V::getRow},
     {"navSongRelative", &V::navSongRelative},       {"trace", &V::traceEnabled},
     {"touchButtonsWithPad", &V::touchButtonsWithPad}, {"metronome", &V::metronomeEnabled},
     {"midi_sync_out", &V::midiSyncOut},             {"midi_velocity", &V::midiVelocity},

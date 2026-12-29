@@ -257,6 +257,14 @@ void sort_items(std::vector<BrowserItem>& items, FileSortMode mode) {
 void rebuild_items(FileBrowserState& s, FileSystem& fs) {
     // ⚠️ Rebuild, then sort — never re-sort what is on screen, or ties would follow the previous mode.
     s.items = build_item_list(fs, s.currentDirectory, s.fileExtensions);
+    if (s.getRow) {
+        BrowserItem get;
+        get.kind        = BrowserItem::Kind::ACTION;
+        get.path        = GET_ROW_PATH;
+        get.displayName = "GET";
+        const bool up   = !s.items.empty() && s.items.front().is_parent();
+        s.items.insert(s.items.begin() + (up ? 1 : 0), std::move(get));
+    }
     sort_items(s.items, s.sortMode);
 }
 
@@ -315,6 +323,9 @@ void FileBrowserModule::draw(Canvas& c, int x, int y, const FileBrowserState& s,
         // ⚠️ FORGET, never DELETE: it hands back a permission; every file stays.
         hint = ask("FORGET ", item ? item->displayName : "", "? A=YES B=NO");
         hintColor = t.textTitle;
+    } else if (s.mode == BrowserMode::GET_LINK) {
+        hint      = c.cased("A=OK  B=BACK");
+        hintColor = t.textTitle;
     } else if (s.selectionMode) {
         hint      = c.cased("B=COPY L+A=CUT L+B=ALL L+R=CANCEL");
         hintColor = t.rowSelection;
@@ -324,6 +335,9 @@ void FileBrowserModule::draw(Canvas& c, int x, int y, const FileBrowserState& s,
     } else if (const BrowserItem* item = s.current(); item && item->isRoot) {
         // On a granted tree the file chords are refused, so the bar names what works there.
         hint      = c.cased("SEL+A=SET HOME  SEL+B=FORGET");
+        hintColor = t.textParam;
+    } else if (s.current() && s.current()->path == GET_ROW_PATH) {
+        hint      = c.cased("A=FREE SAMPLES ON THE WEB");
         hintColor = t.textParam;
     } else if (is_factory_path(s.currentDirectory) || (s.current() && s.current()->isFactory)) {
         hint      = c.cased("FACTORY - READ ONLY");
@@ -340,6 +354,22 @@ void FileBrowserModule::draw(Canvas& c, int x, int y, const FileBrowserState& s,
 
     // ── The list ────────────────────────────────────────────────────────────────────────────────
     int rowY = barY2 + ROW_HEIGHT + 5;
+
+    // The address as text: a handheld may have no web browser, and a page may block the new tab.
+    if (s.mode == BrowserMode::GET_LINK) {
+        for (const char* line : {"FREE SAMPLES FROM MUSICRADAR.", "IF NO PAGE OPENS, TYPE THIS",
+                                 "ADDRESS IN SMALL LETTERS:"}) {
+            c.text(c.cased(line), x + 10, rowY + TEXT_PADDING, t.textTitle);
+            rowY += ROW_HEIGHT;
+        }
+        rowY += ROW_HEIGHT;
+        const std::string url = GET_SAMPLES_URL;
+        for (size_t at = 0; at < url.size(); at += PATH_COLS) {
+            c.text(url.substr(at, PATH_COLS), x + 10, rowY + TEXT_PADDING, t.textValue);
+            rowY += ROW_HEIGHT;
+        }
+        return;
+    }
 
     const int total = static_cast<int>(s.items.size());
     for (int i = 0; i < BROWSER_VISIBLE_ROWS; ++i) {
