@@ -98,6 +98,7 @@ struct ArpNote {
     int midi     = 0;
     int velocity = 0x7F;
     int chord    = -1;   // a CHD byte, or -1
+    bool runsOn  = false;   // its rhythm note runs on into the next phrase
 };
 
 struct ArpResult {
@@ -253,13 +254,17 @@ inline const char* write_cells(const std::vector<ArpNote>& notes, int instrument
     for (int i = 0; i < static_cast<int>(notes.size()); ++i)
         rows[static_cast<size_t>(notes[static_cast<size_t>(i)].tic / TICS_PER_STEP)].push_back(i);
 
-    // A note that ends before the next one starts has to be stopped; at the phrase's end it is left.
+    // A note that ends before the next one starts has to be stopped. At the phrase's end it is left, for the
+    // next phrase's first note to take over - but not when its rhythm note runs on: that phrase opens with
+    // none. The stop is written here unless it would cut this phrase's first note when the phrase repeats;
+    // then the phrase that carries on has it (arp_generate).
     const auto stops = [&](int i) {
         const ArpNote& n = notes[static_cast<size_t>(i)];
         const int end  = n.tic + n.length;
         const int next = i + 1 < static_cast<int>(notes.size()) ? notes[static_cast<size_t>(i + 1)].tic
                                                                 : ARP_PHRASE_TICS;
-        return end < next && end < ARP_PHRASE_TICS;
+        if (end < next && end < ARP_PHRASE_TICS) return true;
+        return n.runsOn && end <= ARP_PHRASE_TICS + notes.front().tic;
     };
     const auto cell = [&](PhraseStep& step, const ArpNote& n) {
         step.note       = note_from_midi(n.midi);
@@ -324,7 +329,10 @@ inline const char* write_cells(const std::vector<ArpNote>& notes, int instrument
         const int next = top + TICS_PER_STEP;
         const bool empty = r + 1 < PHRASE_ROWS && rows[static_cast<size_t>(r + 1)].empty();
         const int end = b.tic + b.length;
-        if (!stopped) {
+        if (!stopped && b.runsOn) {
+            // The falling pair has no column left: in the last step it rings on.
+            if (empty && end >= next) put(steps[static_cast<size_t>(r + 1)], 0, FX_KILL, end - next);
+        } else if (!stopped) {
             if (!empty || end < next || end >= next + TICS_PER_STEP) return "NOTE CANNOT STOP";
             put(steps[static_cast<size_t>(r + 1)], 0, FX_KILL, end - next);
         } else if (empty) {
@@ -436,12 +444,28 @@ inline ArpResult arp_generate(ArpModel model, const ArpSettings& s) {
         const int room = warp((i + held) * tics) - note.tic;
         note.length = ratio(room * gateNum, gateDen, &out.gateExact);
         if (note.length < 1) { note.length = 1; out.gateExact = false; }
+        note.runsOn = i + held > slots;
         out.notes.push_back(note);
     }
     if (!out.notes.empty()) out.gateTics = out.notes.front().length;
 
     out.error = write_cells(out.notes, s.instrument, model == ArpModel::JD08, out.steps, out.oldVolume);
     if (out.error) return out;
+
+    // The note before this phrase's first, where its rhythm note runs on into this one: stopped here at its
+    // GATE length. A phrase that repeats cannot hold that stop (write_cells).
+    int back = 0, held = 0;
+    while (back < slots && rhythm[floor_mod(first - back, ARP_RHYTHM_STEPS)] == '-') ++back;
+    const int chance = jd || s.smType == ARP_SM_CHORD2 ? 100 : s.smChance;
+    if (back > 0 && rhythm_note(rhythm[floor_mod(first - back, ARP_RHYTHM_STEPS)]) &&
+        !(chance < 100 && draw(s.seed, 2, s.start - 1, 100) >= chance) && !step_has_note(out.steps[0])) {
+        for (held = 1; held < ARP_RHYTHM_STEPS && rhythm[floor_mod(first - back + held, ARP_RHYTHM_STEPS)] == '-';)
+            ++held;
+        const int from = warp((slots - back) * tics);
+        const int over = from + ratio((warp((slots - back + held) * tics) - from) * gateNum, gateDen, nullptr) -
+                         ARP_PHRASE_TICS;
+        if (over > 0) put_free(out.steps[0], FX_KILL, over);
+    }
 
     // A rest at the top lets go of whatever the phrase before left sounding.
     if (openRest) {

@@ -665,6 +665,10 @@ cursor or edit something else.
 phrase ends. The right-hand column shows what will be written. A phrase that holds anything is asked
 about first. An empty chord starts with the notes of the phrase; **L + A** takes them again.
 
+A note whose rhythm runs past the phrase end stops after its GATE length. Sometimes GATE runs it so far
+that a stop in the same phrase would cut its first note when it repeats. The stop is then in the next
+phrase: go there with **R + RIGHT** and WRITE. Without that, the next note of the track ends it.
+
 **SETTINGS → ARP** picks the settings: **JD-08** (after the Roland synth) or **SUMMIT** (after the
 Novation synth). The chord and the settings are kept in `settings.json`, not in the song.
 

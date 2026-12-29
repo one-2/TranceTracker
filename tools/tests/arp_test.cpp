@@ -238,6 +238,76 @@ void sweep(ArpModel model) {
     CHECK(written > total / 3);
 }
 
+// ─── A note that runs over the phrase's end ───────────────────────────────────────────────────────
+// The tic each pitch stops at when the phrases are played as one chain, then round again.
+std::vector<std::pair<int, int>> chain_notes(const std::vector<ArpResult>& phrases) {
+    Project p = make_default_project();
+    p.tempo   = TEMPO;
+    Chain& chain = p.chains[0];
+    for (size_t i = 0; i < phrases.size(); ++i) {
+        p.phrases[i].steps.assign(phrases[i].steps.begin(), phrases[i].steps.end());
+        chain.phraseRefs[i] = static_cast<int>(i);
+    }
+    Recorder   rec;
+    MidiRouter router(&rec);
+    Sequencer  seq(router, p, RATE);
+    seq.playChain(0, 0);
+    const int64_t start = seq.playback_start_frame(), total = static_cast<int64_t>(phrases.size()) * PHRASE;
+    for (int64_t f = 0; f <= total + PHRASE; f += STEP) {
+        seq.set_clock(start + f);
+        seq.updatePlaybackBuffer();
+    }
+    // At one frame a stop comes before a note, as in the engine.
+    std::stable_sort(rec.events.begin(), rec.events.end(), [](const Event& a, const Event& b) {
+        return a.frame != b.frame ? a.frame < b.frame : a.type == EV_NOTE_OFF && b.type != EV_NOTE_OFF;
+    });
+    std::vector<std::pair<int, int>> out;   // on, off, in tics
+    bool sounding = false;
+    for (const Event& e : rec.events) {
+        const int tic = static_cast<int>((e.frame - start) / TIC);
+        if (e.type != EV_NOTE_ON && e.type != EV_NOTE_OFF) continue;
+        if (sounding) out.back().second = tic;
+        sounding = e.type == EV_NOTE_ON && tic < total / TIC;
+        if (sounding) out.push_back({tic, -1});
+        if (e.type == EV_NOTE_ON && tic >= total / TIC) break;
+    }
+    return out;
+}
+
+void crossing() {
+    using Notes = std::vector<std::pair<int, int>>;
+    ArpSettings s = plain_of({60, 64, 67});
+    s.smRate = 6;    // 4T: six clock steps a phrase, and RHYTHM 1's notes are four long
+    s.smGate = 63;   // half: 64 tics
+    ArpResult empty;
+    ArpResult one = arp_generate(ArpModel::SUMMIT, s);
+    CHECK(one.error == nullptr && one.gateTics == 64);
+    CHECK(one.notes.size() == 2 && one.notes[1].tic == 128 && one.notes[1].length == 64);
+    // It ends with the phrase, as GATE says, though an empty phrase follows.
+    CHECK((chain_notes({one, empty}) == Notes{{0, 64}, {128, 192}}));
+    CHECK(plays_as_meant(one));
+
+    // GATE 127: 128 tics, so 64 of them in the next phrase. The phrase alone, over and over, must keep
+    // its own first note whole, so the stop is at the top of the phrase that carries on.
+    s.smGate = 127;
+    one      = arp_generate(ArpModel::SUMMIT, s);
+    CHECK(one.notes[1].tic == 128 && one.notes[1].length == 128);
+    CHECK((chain_notes({one, one}) == Notes{{0, 128}, {128, 192}, {192, 320}, {320, 384}}));
+    s.start = one.used;
+    const ArpResult two = arp_generate(ArpModel::SUMMIT, s);
+    CHECK(two.error == nullptr && two.notes.front().tic == 64);
+    CHECK(two.steps[0].fx[0].type == FX_KILL && two.steps[0].fx[0].value == 64);
+    const Notes both = chain_notes({one, two});
+    CHECK(both.size() >= 3 && both[1] == std::make_pair(128, 256) && both[2].first == 256);
+    CHECK(plays_as_meant(two));
+
+    // Notes that end at the phrase's end by their rhythm still get no command.
+    s       = plain_of({60, 64, 67});
+    s.smRate = 3;
+    for (const PhraseStep& step : arp_generate(ArpModel::SUMMIT, s).steps)
+        for (const FxSlot& f : step.fx) CHECK(f.type == FX_NONE);
+}
+
 // ─── What the settings mean ──────────────────────────────────────────────────────────────────────
 std::vector<int> midi_of(const ArpResult& r) {
     CHECK(r.error == nullptr);
@@ -716,6 +786,7 @@ int main(int argc, char** argv) {
     defaults();
     patterns();
     chords_and_limits();
+    crossing();
     sweep(ArpModel::JD08);
     sweep(ArpModel::SUMMIT);
     screen(argc > 1 ? argv[1] : "");
