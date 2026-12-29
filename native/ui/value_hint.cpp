@@ -61,6 +61,7 @@ ValueUnit fx_value_unit(int effect_code) {
         case FX_LAT: case FX_KILL: case FX_PSL: case FX_LEG:   return ValueUnit::TICS;
         case FX_TIC:                                           return ValueUnit::TABLE_TICS;
         case FX_CHD:                                           return ValueUnit::CHORD;
+        case FX_CH5:                                           return ValueUnit::CHORD5;
         default:                                               return ValueUnit::NONE;
     }
 }
@@ -225,6 +226,9 @@ ValueHint value_hint(const Canvas& c, ValueUnit unit, int value, const AppState&
 
         case ValueUnit::CHORD:
             return chord_hint(c, value, s);
+
+        case ValueUnit::CHORD5:
+            return chord_hint(c, value | songcore::CHORD_FIVE, s);
 
         case ValueUnit::ENV_TIME:
         case ValueUnit::ENV_TIME_LINEAR:

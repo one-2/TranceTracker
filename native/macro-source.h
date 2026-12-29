@@ -1,5 +1,5 @@
 #pragma once
-// The MACRO instrument's oscillators: the vendored macro-oscillator (vendor/braids), four to a sampler
+// The MACRO instrument's oscillators: the vendored macro-oscillator (vendor/braids), five to a sampler
 // voice — a note and the rest of its chord. The oscillator is built for 96 kHz, so it runs at twice the
 // engine's rate and a halfband filter halves that; at 48 kHz it is the module's own rate.
 // ⚠️ Audio thread only, after the constructor, and nothing allocates after it. The vendored headers
@@ -9,7 +9,7 @@
 
 class MacroBank {
 public:
-    static constexpr int NOTES  = 4;    // a voice's own note and Voice::CHORD_EXTRA more
+    static constexpr int NOTES  = 5;    // a voice's own note and Voice::CHORD_EXTRA more
     // The models, in the oscillator's own order; songcore's MACRO_MODEL_NAMES names each
     // (pinned in songcore/engine_consumer.h).
     static constexpr int MODELS = 47;

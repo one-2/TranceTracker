@@ -6,6 +6,7 @@
 #include <cstdint>
 
 using songcore::FX_ARC, songcore::FX_ARPEGGIO, songcore::FX_BPF, songcore::FX_CHA, songcore::FX_CHD,
+    songcore::FX_CH5,
       songcore::FX_CRU, songcore::FX_CUT, songcore::FX_DRV, songcore::FX_EQM, songcore::FX_EQN,
       songcore::FX_FIN, songcore::FX_HOP, songcore::FX_HPF, songcore::FX_INS, songcore::FX_KILL,
       songcore::FX_LPF, songcore::FX_LPO, songcore::FX_OFFSET, songcore::FX_PAN, songcore::FX_RES,
@@ -253,14 +254,14 @@ void AudioEngine::effectiveTicRatesFor(int tableId, int fallback, int out[TABLE_
         if (rows[15].fx[l].type == FX_TIC) out[l] = rows[15].fx[l].value;
 }
 
-// The ARC that strums a CHD in column `slot`: the nearest to its right before another CHD or ARP, each
+// The ARC that strums a CHD or CH5 in column `slot`: the nearest to its right before another chord or ARP, each
 // column read where its own playhead stands. A HOP or THO there is never played — followed, as the
 // column will. -1 when there is none.
 static int strumForChord(const TableRow rows[16], const TableLane (&lanes)[TABLE_LANES], int slot) {
     for (int s = slot + 1; s < TABLE_LANES; ++s) {
         if (!lanes[s].active) continue;
         const TableRow::Fx& f = rows[followSteering(rows, lanes[s].row, s)].fx[s];
-        if (f.type == FX_CHD || f.type == FX_ARPEGGIO) return -1;
+        if (songcore::fx_is_chord(f.type) || f.type == FX_ARPEGGIO) return -1;
         if (f.type == FX_ARC) return f.value;
     }
     return -1;
@@ -470,10 +471,12 @@ bool AudioEngine::processTableRow(V& voice, const TableRow (&rows)[16], const Ta
 
             // At the note's start, in a column that steps per note (TIC 00, FC, FE): elsewhere the
             // row comes mid-note.
-            case FX_CHD: {
+            case FX_CHD:
+            case FX_CH5: {
                 if (L.ticRate != 0x00 && L.ticRate != 0xFC && L.ticRate != 0xFE) break;
                 int semis[songcore::CHORD_MAX_NOTES] = {}, wait[songcore::CHORD_MAX_NOTES] = {};
-                const int n = songcore::chord_notes(fxValue, 0, nullptr, 0, semis);
+                const int chord = fxType == FX_CH5 ? fxValue | songcore::CHORD_FIVE : fxValue;
+                const int n = songcore::chord_notes(chord, 0, nullptr, 0, semis);
                 const int arc = strumForChord(rows, voice.lanes, lane);
                 const int t = voice.getTrackId();
                 const bool strum = arc > 0 && (arc & 0x0F) > 0 && n > 1 && t >= 0 && t < SF_VOICE_COUNT;

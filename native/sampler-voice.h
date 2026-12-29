@@ -191,11 +191,11 @@ struct Voice : public IAudioVoice {
     // An ADSR release began on a looping voice: the loop is abandoned and the tail plays out.
     bool loopReleasing = false;
 
-    // A chord (CHD): its other notes as more playheads in this one voice, summed before the one chain.
+    // A chord (CHD, CH5): its other notes as more playheads in this one voice, summed before the one chain.
     // The voice's own playhead plays the LOWEST note, so a one-shot's higher notes run out first and
     // the voice ends with the last of them. ⚠️ Whatever moves `position` moves these too
     // (`chordFollow`).
-    static constexpr int CHORD_EXTRA = 3;
+    static constexpr int CHORD_EXTRA = songcore::CHORD_MAX_NOTES - 1;
     int    chordExtra = 0;                    // 0 = a single note
     int    chordLow   = 0;                    // the lowest note, semitones from the note: already in the rate
     float  chordRatio[CHORD_EXTRA] = {};      // each one's rate against the voice's own, >= 1
@@ -506,7 +506,7 @@ struct Voice : public IAudioVoice {
 
     // AUS/AUF over CHD: the chord's notes to `semis` from the note, lowest first, over `frames`. A
     // single note is left alone.
-    void chordGlideTo(const float semis[4], float frames) {
+    void chordGlideTo(const float semis[songcore::CHORD_MAX_NOTES], float frames) {
         if (chordExtra == 0) return;
         chordBendTo   = semis[0] - (float)chordLow;
         chordBendRate = frames > 0.0f ? (chordBendTo - chordBend) / frames : 0.0f;

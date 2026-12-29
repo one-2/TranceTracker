@@ -95,7 +95,8 @@ void AudioEngine::triggerSoundfontNote(const ScheduledNote& note, int frame, int
         sv.legatoShift = shift;
         // A CHD on the row reshapes a sounding chord, key by key; without one it moves as a whole.
         if (note.noteOn.chordCount > 0 && sv.chordKeyCount > 0)
-            sv.legatoChord(note.noteOn.chord, std::min<int>(note.noteOn.chordCount, 4), note.legatoFrames);
+            sv.legatoChord(note.noteOn.chord, std::min<int>(note.noteOn.chordCount, songcore::CHORD_MAX_NOTES),
+                           note.legatoFrames);
         return;
     }
     // ⚠️ Read before `armNote`, which sets both: is a note still sounding here, and is this the block's
@@ -116,8 +117,8 @@ void AudioEngine::triggerSoundfontNote(const ScheduledNote& note, int frame, int
         return;     // …and the voice keeps whatever it was already playing
     }
     // A chord: every key on the channel, at one note's power in all (÷√n).
-    int chordSemis[4] = {}, chordWait[4] = {};
-    const int chordCount = std::min<int>(note.noteOn.chordCount, 4);
+    int chordSemis[songcore::CHORD_MAX_NOTES] = {}, chordWait[songcore::CHORD_MAX_NOTES] = {};
+    const int chordCount = std::min<int>(note.noteOn.chordCount, songcore::CHORD_MAX_NOTES);
     for (int k = 0; k < chordCount; ++k) {
         chordSemis[k] = note.noteOn.chord[k];
         chordWait[k]  = (int)(note.noteOn.strumOrder[k] * note.noteOn.strumStep);
@@ -1075,6 +1076,9 @@ static int collectVolMods(const Voice& voice, VolMod (&out)[4]) {
     }
     return n;
 }
+
+static_assert(synth::FmVoice::NOTES > Voice::CHORD_EXTRA && MacroBank::NOTES > Voice::CHORD_EXTRA,
+              "FM and MACRO need one oscillator a chord note");
 
 // One piece of one sampler voice — frames [from, to) of the block — into the output and sends.
 void AudioEngine::mixSamplerPiece(Voice& voice, const BlockMix& b, int from, int to) {

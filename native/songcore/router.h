@@ -36,12 +36,12 @@ struct NoteArgs {
     float   pbnRate      = 0.0f;
     float   vibSpd       = 0.0f;
     float   vibDep       = 0.0f;
-    int     chord        = -1;  // the CHD byte, or -1; the sequencer turns it into chordNotes
+    int     chord        = -1;  // the CHD / CH5 value (chords.h), or -1; the sequencer makes chordNotes
     int     chordCount   = 0;   // what goes on the bus (event.h)
-    int     chordNotes[4] = {};
+    int     chordNotes[CHORD_MAX_NOTES] = {};
     int     strum        = -1;  // a chord's ARC mode (0 UP, 1 DN, 2 PP, 3 RND), or -1: all at once
     int64_t strumFrames  = 0;   // between one chord note and the next
-    int     strumOrder[4] = {}; // what goes on the bus: when each of chordNotes sounds, 0 = first
+    int     strumOrder[CHORD_MAX_NOTES] = {}; // what goes on the bus: when each of chordNotes sounds, 0 = first
     int64_t strumStep    = 0;   // …and how far apart; 0 = together
     int     legato       = -1;  // LEG's ticks, or -1: a plain note
 };
@@ -137,9 +137,9 @@ struct MidiRouter {
         n.vibSpdBits  = bits(a.vibSpd);
         n.vibDepBits  = bits(a.vibDep);
         n.chordCount  = static_cast<uint8_t>(a.chordCount);
-        for (int i = 0; i < a.chordCount && i < 4; ++i) n.chord[i] = static_cast<int8_t>(a.chordNotes[i]);
+        for (int i = 0; i < a.chordCount && i < CHORD_MAX_NOTES; ++i) n.chord[i] = static_cast<int8_t>(a.chordNotes[i]);
         n.strumStep = static_cast<uint32_t>(a.strumStep);
-        for (int i = 0; i < a.chordCount && i < 4; ++i) n.strumOrder[i] = static_cast<uint8_t>(a.strumOrder[i]);
+        for (int i = 0; i < a.chordCount && i < CHORD_MAX_NOTES; ++i) n.strumOrder[i] = static_cast<uint8_t>(a.strumOrder[i]);
         n.legato      = a.legato >= 0 ? 1 : 0;
         n.legatoTicks = static_cast<uint8_t>(a.legato >= 0 ? a.legato : 0);
         emit(ev);
@@ -222,10 +222,12 @@ struct MidiRouter {
         emit(ev);
     }
 
-    // An AUS/AUF tick over CHD: each chord note's place, semitones from the track's note.
-    void ext_chord_glide(int64_t frame, int track, const float semis[4], int64_t frames) {
+    // An AUS/AUF tick over CHD or CH5: each chord note's place, semitones from the track's note.
+    void ext_chord_glide(int64_t frame, int track, const float semis[CHORD_MAX_NOTES], int count,
+                         int64_t frames) {
         Event ev = base(frame, track, INSTRUMENT_NONE, EV_EXT_CHORD_GLIDE);
-        for (int i = 0; i < 4; ++i) ev.extChordGlide.cents[i] = static_cast<int16_t>(std::lround(semis[i] * 100.0f));
+        ev.extChordGlide.count = static_cast<uint8_t>(count);
+        for (int i = 0; i < CHORD_MAX_NOTES; ++i) ev.extChordGlide.cents[i] = static_cast<int16_t>(std::lround(semis[i] * 100.0f));
         ev.extChordGlide.frames = static_cast<uint32_t>(frames > 0 ? frames : 0);
         emit(ev);
     }

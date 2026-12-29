@@ -33,6 +33,7 @@ inline constexpr int FX_SEQUENCE_CODES[] = {
     songcore::FX_INS,   // beside RND/RNL, which drive it
     songcore::FX_ARC, songcore::FX_ARPEGGIO,
     songcore::FX_CHD,   // beside ARP, which moves the whole chord
+    songcore::FX_CH5,
     songcore::FX_SCA,   // the track scale; SCG is in GLOBAL
 };
 
@@ -291,7 +292,7 @@ inline const std::vector<std::vector<std::string>>& effect_descriptions() {
     static const std::vector<std::vector<std::string>> d = {
         /* 00 --- */ {"---: No effect", "Empty FX slot"},
         /* 1 ARC */ {"ARC: Arpeggio config", "x=mode(0=UP 1=DN 2=PP 3=RND)", "y=speed in ticks",
-                     "right of CHD: strums it, y0=no"},
+                     "right of CHD/CH5: strums, y0=no"},
         /* 2 CHA */ {"CHA: Chance for its neighbours", "x=nearest FX left, or the note", "y=nearest FX right",
                      "0=never F=always 8=about half"},
         /* 3 LAT */ {"LAT: Latency (delay trigger)", "xx=ticks before note fires"},
@@ -354,6 +355,8 @@ inline const std::vector<std::vector<std::string>>& effect_descriptions() {
         /* SN6 */ {"SN6: Send to bus 6", "xx=send level (00-FF)", "this note only"},
         /* SN7 */ {"SN7: Send to bus 7", "xx=send level (00-FF)", "this note only"},
         /* SN8 */ {"SN8: Send to bus 8", "xx=send level (00-FF)", "this note only"},
+        /* CH5 */ {"CH5: Chord of five notes", "x=chord 0=min 1=maj .. F=m7", "y=0-3 inversion, +4 drop-2",
+                   "+8 drop-3, +C spread"},
         /* 50 LPO */ {"LPO: Loop window slide", "moves the whole loop, both ends", "10=one loop 01=a 16th", "F0=back a loop  adds up"},
         /* 51 MPG */ {"MPG: MIDI program change", "xx=program (00-7F)", "external instruments only"},
         /* 52 MPB */ {"MPB: MIDI pitch bend", "00=down 80=centre FF=up", "how far: the instrument BEND", "external only, holds till stop"},

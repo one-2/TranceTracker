@@ -13,7 +13,7 @@ static inline void tableOffset(Voice& v, uint8_t fxValue) {
 }
 static inline void tableOffset(SoundfontVoice&, uint8_t) {}
 
-// A table row's CHD: the note becomes that chord — `semis` from the note, unsnapped (a table has no
+// A table row's CHD or CH5: the note becomes that chord — `semis` from the note, unsnapped (a table has no
 // scale), `wait` frames before each sounds. It replaces a phrase chord. ⚠️ Only before the note sounds:
 // a chord swapped under a sounding note would click. False when it came too late.
 static inline bool tableChord(Voice& v, const int* semis, int n, const int* wait) {

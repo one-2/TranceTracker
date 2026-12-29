@@ -61,6 +61,7 @@ enum class ValueUnit {
     GROOVE_TICS,   // a groove step, on the groove's own ruler
     MIDI_LENGTH,   // EXTERNAL LEN: tics, 00 = until the next note
     CHORD,         // CHD
+    CHORD5,        // CH5
     ENV_TIME,      // an envelope's ATK, HOLD, DEC, REL on the ENV type's log scale
     INSTRUMENT,    // a phrase step's instrument: its name, or EMPTY
     ENV_TIME_LINEAR, ENV_TIME_FAST, ENV_TIME_ANALOG,   // the same on an AHD/ADSR slot's CRV scale, in CURVE_* order
