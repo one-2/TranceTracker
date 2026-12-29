@@ -410,8 +410,14 @@ static void test_budget(const Project& base) {
     CHECK(all != without);
 
     rig.engine->setBusBudget(budget);
-    CHECK(rig.render(p) == without);                                       // bus 4 is left out
-    CHECK(serialize_project(rig.host.project()) == serialize_project(p));  // and nothing is lost
+    rig.load(p);
+    CHECK(rig.engine->hasFxBus(2) && !rig.engine->hasFxBus(3) && rig.engine->hasFxBus(4));   // bus 4 is left out
+    CHECK(serialize_project(rig.host.project()) == serialize_project(p));                   // and nothing is lost
+
+    // An export writes it all the same, and leaves the live engine as it was.
+    CHECK(rig.render(p) == all);
+    CHECK(audible(rig.render(p, 11 + 3 - BUS_EXTRA_FIRST)));
+    CHECK(rig.engine->busBudget() == budget && !rig.engine->hasFxBus(3));
 
     rig.host.set_bus_budget(BUS_BUDGET_NONE);
     CHECK(rig.engine->busBudget() == BUS_BUDGET_NONE);

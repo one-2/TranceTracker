@@ -431,6 +431,11 @@ public:
     // reads it; the engine itself builds whatever setFxBus asks for. Control thread.
     void setBusBudget(int units) { busBudget_ = units; }
     int  busBudget() const { return busBudget_; }
+    // Is an optional bus built? Control thread.
+    bool hasFxBus(int bus) const {
+        const int k = bus - songcore::BUS_EXTRA_FIRST;
+        return k >= 0 && k < songcore::BUS_EXTRA_COUNT && fxOwned_[k] != nullptr;
+    }
 
     void setInstrumentBusSends(int instrId, const std::array<int, songcore::BUS_EXTRA_COUNT>& hex);
 

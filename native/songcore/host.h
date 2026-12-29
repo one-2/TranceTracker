@@ -460,6 +460,7 @@ class SongcoreHost {
     Sequencer        seq_;
     EngineConsumer   consumer_;
     ExternalConsumer external_;
+    int              renderBudget_     = -1;      // the bus budget to give back after a render
     bool             midiPumpExternal_ = false;   // a sender thread owns the release, not poll()
 
     // MIDI in. The pipeline is shared with the audio thread (midi_in.h); the rest is this thread's.
