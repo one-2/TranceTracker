@@ -21,7 +21,7 @@ static_assert(COUNT <= PARAMS, "too many parameters");
 constexpr Param kParams[COUNT] = {
     {"OSC", 0xF0},   {"PW", 0x00},    {"SUB", 0x40},   {"NOISE", 0x00},  {"CUTOFF", 0x48}, {"RESO", 0x30},
     {"ENV", 0x50},   {"KYBD", 0x60},  {"MOD", 0x80},   {"LFO", 0x60},    {"ATTACK", 0x00}, {"DECAY", 0x60},
-    {"SUSTN", 0x40}, {"RELSE", 0x20}, {"PORTA", 0x00}, {"SW", 0x00},
+    {"SUSTN", 0x40}, {"RELSE", 0x20}, {"PORTA", 0x00}, {"SW", 0x00, 0x35},
 };
 
 constexpr Preset kPresets[] = {
@@ -242,7 +242,7 @@ private:
         // SUB: three bands of 85 steps, one for each position of the sub switch, each the level from 0.
         const int band = std::min(value_[SUB] / 85, 2);
         c.subMode = static_cast<sh101::SubMode>(band);
-        c.subLevel = std::min((value_[SUB] - band * 85) / 84.0, 1.0);
+        c.subLevel = (value_[SUB] - band * 85) / (band < 2 ? 84.0 : 85.0);   // the top band has one more
         c.noiseLevel = unit(NOISE);
         c.vcfFreq = unit(FREQ);
         c.vcfRes = unit(RES);

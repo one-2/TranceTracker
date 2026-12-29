@@ -2185,7 +2185,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
      {"A+←/→ by 1, A+↑/↓ by 16",
       "A+B reset to the first",
       "A+START play instrument"}},
-    /* INST_VA_PARAM */    {"SYNTH PARAMETER: 00 to FF", "A control of this synth engine.", "",
+    /* INST_VA_PARAM */    {"SYNTH PARAMETER", "A control of this synth engine.", "",
      {"One control of the synth engine",
       "that TYPE names. A change is",
       "heard on the note that is",

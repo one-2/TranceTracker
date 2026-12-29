@@ -106,6 +106,14 @@ int main() {
     CHECK(held(false) == held(false));
     CHECK(held(true) != held(false));
 
+    // An edit skips the values that would change nothing.
+    Instrument synthIns;
+    synthIns.instrumentType = InstrumentType::HOOVER;
+    const synth::va::Engine& hoover = synth::va::hoover_engine();
+    va_set(synthIns, hoover, 0, 0x45);
+    va_set(synthIns, hoover, 0, 0x46);
+    CHECK(va_value(synthIns, hoover, 0) == 0x50);
+
     std::puts("va tracker ok");
     return 0;
 }

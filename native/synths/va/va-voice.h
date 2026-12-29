@@ -11,8 +11,23 @@ constexpr int PARAMS = 16;   // the most an engine has
 
 struct Param {
     const char* name;        // on screen: upper case, at most 6 characters
-    uint8_t     def;         // 00..FF
+    uint8_t     def;         // 00..top
+    uint8_t     top;         // the highest value; each hex digit goes up to this one's
+
+    constexpr Param(const char* n, uint8_t d, uint8_t t = 0xFF) : name(n), def(d), top(t) {}
 };
+
+// A value the parameter takes: both hex digits within `top`'s.
+constexpr bool valid(uint8_t value, uint8_t top) { return (value >> 4) <= (top >> 4) && (value & 15) <= (top & 15); }
+
+// An edit from `from` to `to`, moved on to the next value the parameter takes, so that no step is one
+// that changes nothing. Past the last one: `top`.
+inline int snap(int from, int to, uint8_t top) {
+    const int dir = to >= from ? 1 : -1;
+    for (int v = to; v >= 0 && v <= 0xFF; v += dir)
+        if (valid(static_cast<uint8_t>(v), top)) return v;
+    return dir > 0 ? top : 0;
+}
 
 // What a track keeps of an engine's last note for its next one, which plays on another instance or on a
 // reset one. Each engine packs its own bytes.

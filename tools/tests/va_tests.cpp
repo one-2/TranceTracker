@@ -77,6 +77,10 @@ static void test_engine(const Engine& e) {
 
     for (int preset = 0; preset < e.presetCount; ++preset) {
         CHECK(std::strlen(e.presets[preset].name) <= 12, e.name);
+        for (int i = 0; i < e.paramCount; ++i) {
+            CHECK(valid(e.params[i].def, e.params[i].top), e.params[i].name);
+            CHECK(valid(e.presets[preset].value[i], e.params[i].top), e.presets[preset].name);
+        }
         first.clear();
         second.clear();
         g_counting = true;
@@ -176,7 +180,55 @@ static void test_mono_carry() {
     }
 }
 
+// Every value of the digits that select something gives its own sound.
+struct Digits {
+    int     param, shift, count;               // the digit swept, and how many values it has
+    uint8_t base;                              // the byte's other digit
+    int     also, alsoValue, more, moreValue;  // other parameters set for it (-1: none)
+};
+
+static void test_digits(const Engine& e, const Digits& d) {
+    auto v = e.make();
+    v->prepare(RATE);
+    std::vector<std::vector<float>> heard;
+    for (int n = 0; n < d.count; ++n) {
+        std::vector<float> out(RATE / 2);
+        v->reset();
+        for (int i = 0; i < e.paramCount; ++i) v->set(i, e.params[i].def);
+        if (d.also >= 0) v->set(d.also, static_cast<uint8_t>(d.alsoValue));
+        if (d.more >= 0) v->set(d.more, static_cast<uint8_t>(d.moreValue));
+        const uint8_t value = static_cast<uint8_t>(d.base | n << d.shift);
+        CHECK(valid(value, e.params[d.param].top), e.name);
+        v->set(d.param, value);
+        v->noteOn(48.0f, 100, false);
+        v->render(out.data(), static_cast<int>(out.size()), 48.0f);
+        for (const std::vector<float>& other : heard) CHECK(out != other, e.params[d.param].name);
+        heard.push_back(std::move(out));
+    }
+}
+
+static void test_steps() {
+    const Engine& hoover = hoover_engine();
+    for (const Digits& d : {Digits{0, 0, 6, 0x00, -1, 0, -1, 0},     // saw
+                            Digits{0, 4, 8, 0x00, -1, 0, -1, 0},     // pulse, pitch envelope
+                            Digits{1, 0, 4, 0x00, -1, 0, -1, 0},     // sub level
+                            Digits{1, 4, 12, 0x03, -1, 0, -1, 0},    // sub wave, VCA
+                            Digits{2, 0, 4, 0x00, -1, 0, -1, 0},     // HPF
+                            Digits{2, 4, 4, 0x01, -1, 0, -1, 0}})    // noise
+        test_digits(hoover, d);
+    const Engine& poly = poly_engine();
+    test_digits(poly, Digits{0, 4, 4, 0x02, -1, 0, -1, 0});          // HPF
+    test_digits(poly, Digits{0, 0, 16, 0x10, 1, 0x40, 2, 0x80});     // waveform, VCA
+    test_digits(mono_engine(), Digits{15, 4, 4, 0x00, 8, 0xFF, 9, 0xC0});   // LFO wave
+
+    CHECK(snap(0x05, 0x06, 0x75) == 0x10, "snap");
+    CHECK(snap(0x10, 0x0F, 0x75) == 0x05, "snap");
+    CHECK(snap(0x71, 0x81, 0x75) == 0x75, "snap");
+    CHECK(snap(0x75, 0x65, 0x75) == 0x65, "snap");
+}
+
 int main() {
+    test_steps();
     test_acid_carry();
     test_mono_carry();
     for (int i = 0; i < ENGINES; ++i) {

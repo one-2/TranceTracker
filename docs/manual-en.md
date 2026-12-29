@@ -862,7 +862,7 @@ keeps its settings when you save.
 | Parameter | Range | Description |
 |---|---|---|
 | PRESET | 1 – the engine's count | A ready-made sound. It sets every parameter below. A new instrument of an engine starts on preset 1. A + LEFT/RIGHT steps one preset. |
-| Parameters | 00–FF | Up to 16 rows, named by the engine. The screen scrolls to keep the cursor visible. A + B goes back to the parameter's default. A change is heard on the note that is sounding. |
+| Parameters | 00–FF, some stop lower | Up to 16 rows, named by the engine. A parameter that holds two switches takes each hex digit only as far as its switch goes. The screen scrolls to keep the cursor visible. A + B goes back to the parameter's default. A change is heard on the note that is sounding. |
 
 ROOT, DETUNE, TIC, VOL, TSP, PAN, DRIVE, FILTER, CRUSH, FREQ, DWNSMPL, RES, REV, DEL, EQ, tables, the
 modulation slots and the pitch commands work as on the other synths. **INST PRESET** saves the settings

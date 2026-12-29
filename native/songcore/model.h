@@ -626,8 +626,8 @@ inline int va_preset(const Instrument& ins, const synth::va::Engine& e) {
 }
 
 inline void va_set(Instrument& ins, const synth::va::Engine& e, int i, int value) {
+    value = synth::va::snap(va_value(ins, e, i), std::clamp(value, 0, 255), e.params[i].top);
     VaPatch& patch = ins.va[e.name];
-    value = std::clamp(value, 0, 255);
     if (value == e.params[i].def) patch.params.erase(e.params[i].name);
     else patch.params[e.params[i].name] = value;
     if (patch == VaPatch{}) ins.va.erase(e.name);
