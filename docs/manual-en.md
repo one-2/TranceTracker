@@ -276,21 +276,27 @@ lists every control it has. Any button closes it, and that press does nothing el
 
 #### Hints
 
-With **SETTINGS → TOP PANEL** set to **HINTS**, the top panel shows three lines that follow the cursor: what
-the cell is, then its two main controls. On an empty cell of SONG, CHAIN or PHRASE they say how to fill it.
-The two control lines change with what you hold:
+**While you hold a button, the top panel names what it does**, whatever TOP PANEL is set to. Let go and the
+panel shows its picture again. With **SETTINGS → TOP PANEL** set to **HINTS**, the lines stay up all the time
+and follow the cursor: what the cell is, then its two main controls. On an empty cell of SONG, CHAIN or PHRASE
+they say how to fill it. The two control lines change with what you hold:
 
 | Held | The hints show |
 |---|---|
 | R | The screens R + D-pad leads to from here, by name, and what else R does on this screen |
 | L | What the clipboard holds, and what L does on this screen |
 | B | The B combinations of this screen |
+| A | The A combinations of this cell |
+| SELECT | That a tap opens help |
+| START | What START plays |
 | A, on a frequency or a time | The value in Hz or ms |
 | A, on CRUSH or DWNSMPL | The bits left, or the rate. On a sampler the rate is the file's own on the ROOT note, and moves with the note |
 | *(a selection is up)* | The size of the selection, and the buttons that work on it |
 
 On SONG in LIVE mode the lines say what START does there. A status message takes the first line while it
-lasts. The sample editor and the file browser have no top panel, so they have no hints.
+lasts. A popup prints its own buttons, so the panel stays away from it. The sample editor shows the lines over
+its title while a button is held. The file browser does the same for L and R; its top line already names the
+SELECT combinations.
 
 The app asks once, when it starts, whether to turn the hints on.
 

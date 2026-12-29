@@ -176,7 +176,7 @@ val stageLicenseAssets = tasks.register<StageLicenseAssets>("stageLicenseAssets"
     outputDir.set(layout.buildDirectory.dir("generated/licenseAssets"))
 }
 
-// The demo song, in debug builds only (shell/android/demo-install.h). Copied at build time, so
+// The demo song (shell/demo-song.h), beside the factory sounds in every build. Copied at build time, so
 // shell/web/demo.ptp stays the one source.
 abstract class StageDemoAsset : DefaultTask() {
     @get:InputFile abstract val demo: RegularFileProperty
@@ -186,7 +186,7 @@ abstract class StageDemoAsset : DefaultTask() {
 
     @TaskAction
     fun stage() {
-        demo.get().asFile.copyTo(outputDir.get().asFile.resolve("demo.ptp"), overwrite = true)
+        demo.get().asFile.copyTo(outputDir.get().asFile.resolve("factory-sounds/demo.ptp"), overwrite = true)
     }
 }
 
@@ -225,10 +225,8 @@ androidComponents {
             it.versionName.set("mobile-test-$n")
         }
     }
-    onVariants(selector().withBuildType("debug")) { variant ->
-        variant.sources.assets?.addGeneratedSourceDirectory(stageDemoAsset, StageDemoAsset::outputDir)
-    }
     onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(stageDemoAsset, StageDemoAsset::outputDir)
         variant.sources.assets?.addGeneratedSourceDirectory(stageSoundAssets, StageSoundAssets::outputDir)
         variant.sources.assets?.addGeneratedSourceDirectory(
             stageLicenseAssets, StageLicenseAssets::outputDir

@@ -78,6 +78,7 @@ New-Item -ItemType Directory -Force -Path (Join-Path $app 'licenses') | Out-Null
 
 Copy-Item $exe (Join-Path $app 'PocketTracker.exe')
 Copy-Item -Recurse (Join-Path $repo 'sounds') (Join-Path $app 'factory-sounds')
+Copy-Item (Join-Path $repo 'shell\web\demo.ptp') (Join-Path $app 'factory-sounds')   # shell/demo-song.h
 Copy-Item (Join-Path $PSScriptRoot 'windows\README.txt') (Join-Path $app 'README.txt')
 
 # The statically linked components' notices ship with the binary that contains them: the shared list

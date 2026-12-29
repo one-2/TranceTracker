@@ -1160,7 +1160,10 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "*EMPTY* shows nothing.",
       HELP_NEW_ROW,
       "*HINTS* names the cell you are on",
-      "and tells what the buttons do."},
+      "and tells what the buttons do.",
+      HELP_NEW_ROW,
+      "With any choice, hold a button",
+      "to see what it does."},
      {"A+D-PAD pick what it shows"}},
     /* SET_THEME */    {"COLOUR THEME", "A opens the theme editor,", "where every colour is a row.",
      {"The theme editor shows every",
@@ -2543,6 +2546,9 @@ inline constexpr GuideScreenLines GUIDE_L[] = {
 // …and on every other screen: where L does work.
 inline constexpr GuidePair GUIDE_L_ELSEWHERE = {"L: copy, paste on SONG, CHAIN,", "PHRASE and TABLE"};
 
+// While SELECT is held and the screen lists no SELECT+ control.
+inline constexpr GuidePair GUIDE_SELECT = {"SELECT: help on this cell", ""};
+
 // While a selection is up, whatever is held.
 inline constexpr GuidePair GUIDE_SELECTION = {"D-PAD grow, L+B widen",
                                               "B copy, L+A cut, L+R cancel"};
@@ -2618,7 +2624,8 @@ constexpr bool help_table_ok() {
     }
     for (const GuideScreenLines& l : GUIDE_L)
         if (!help_line_ok(l.line[0]) || !help_line_ok(l.line[1])) return false;
-    for (const char* const* pair : {GUIDE_R_NOWHERE, GUIDE_L_ELSEWHERE, GUIDE_SELECTION, GUIDE_LIVE, GUIDE_LIVE_L})
+    for (const char* const* pair : {GUIDE_R_NOWHERE, GUIDE_L_ELSEWHERE, GUIDE_SELECT, GUIDE_SELECTION,
+                                    GUIDE_LIVE, GUIDE_LIVE_L})
         if (!help_line_ok(pair[0]) || !help_line_ok(pair[1])) return false;
     return help_line_ok(GUIDE_R_TITLE) && help_line_ok(GUIDE_LIVE_TITLE) && help_line_ok(GUIDE_LIVE_R);
 }
