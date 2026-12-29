@@ -45,3 +45,27 @@ if(EXISTS "${PT_NATIVE_DIR}/ui/modules/synth_art.h")
     target_link_libraries(look_tests PRIVATE pt-ui)
     target_compile_definitions(look_tests PRIVATE "PT_REPO_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/../..\"")
 endif()
+# The screen keeps one size, and only the simulated buttons take a touch: the shell's real layout, video,
+# input and touch code on the SDL2 in this tree, with SDL's dummy video driver (no window, no display).
+get_filename_component(PT_HERE_NATIVE "${CMAKE_CURRENT_SOURCE_DIR}/../../native" REALPATH)
+get_filename_component(PT_TESTED_NATIVE "${PT_NATIVE_DIR}" REALPATH)
+if(TARGET pt-ui AND PT_TESTED_NATIVE STREQUAL PT_HERE_NATIVE)
+    set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+    set(SDL_STATIC ON  CACHE BOOL "" FORCE)
+    set(SDL_TEST   OFF CACHE BOOL "" FORCE)
+    set(SDL_WAYLAND OFF CACHE BOOL "" FORCE)   # as shell/CMakeLists.txt
+    set(SDL_PIPEWIRE OFF CACHE BOOL "" FORCE)
+    set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
+    add_subdirectory("${PT_NATIVE_DIR}/vendor/SDL2" sdl2 EXCLUDE_FROM_ALL)
+    unset(CMAKE_POLICY_VERSION_MINIMUM)
+
+    set(PT_SHELL_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../shell")
+    pt_test_exe(screen_test)
+    target_sources(screen_test PRIVATE
+            "${PT_SHELL_DIR}/sdl/sdl-input.cpp" "${PT_SHELL_DIR}/sdl/sdl-touch.cpp"
+            "${PT_SHELL_DIR}/sdl/sdl-video.cpp" "${PT_SHELL_DIR}/skin/portrait2.cpp"
+            "${PT_SHELL_DIR}/skin/skin.cpp" "${PT_SHELL_DIR}/skin/assets.cpp" "${PT_SHELL_DIR}/skin/image.cpp"
+            "${PT_SHELL_DIR}/skin/font.cpp" "${PT_SHELL_DIR}/skin/font_raster.cpp")
+    target_include_directories(screen_test PRIVATE "${PT_SHELL_DIR}" "${PT_NATIVE_DIR}")
+    target_link_libraries(screen_test PRIVATE pt-ui SDL2::SDL2-static)
+endif()
