@@ -55,6 +55,11 @@ if(TARGET pt-ui AND PT_TESTED_NATIVE STREQUAL PT_HERE_NATIVE)
     set(SDL_TEST   OFF CACHE BOOL "" FORCE)
     set(SDL_WAYLAND OFF CACHE BOOL "" FORCE)   # as shell/CMakeLists.txt
     set(SDL_PIPEWIRE OFF CACHE BOOL "" FORCE)
+    # The dummy driver is all the test uses: no X11 or sound headers to need.
+    set(SDL_UNIX_CONSOLE_BUILD ON CACHE BOOL "" FORCE)
+    foreach(off X11 KMSDRM ALSA PULSEAUDIO JACK SNDIO HIDAPI)
+        set(SDL_${off} OFF CACHE BOOL "" FORCE)
+    endforeach()
     set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
     add_subdirectory("${PT_NATIVE_DIR}/vendor/SDL2" sdl2 EXCLUDE_FROM_ALL)
     unset(CMAKE_POLICY_VERSION_MINIMUM)
