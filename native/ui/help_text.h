@@ -797,8 +797,8 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
     /* PROJECT_HUMANISE */    {"HUMANISE", "Notes come a little late by", "chance, so it is less stiff.",
      {"Each note waits a random time,",
       "up to this. The grid does not",
-      "move. OFF keeps every note on",
-      "time."},
+      "move. OFF adds no wait. MIDI",
+      "FEEL can still make notes late."},
      {"A+←/→ pick the amount"}},
     /* PROJECT_MIDI */    {"MIDI SETTINGS", "A opens the MIDI screen,", "B comes back here.",
      {"The MIDI devices the app sends",
@@ -1347,7 +1347,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
      {"A add line"}},
 
     // ── MIDI FEEL ────────────────────────────────────────────────────────────────────────────────
-    /* FEEL_ON */    {"MIDI FEEL ON", "ON plays the notes late, as a", "rig does. OFF keeps them exact.",
+    /* FEEL_ON */    {"MIDI FEEL ON", "ON plays the notes late, as a", "rig does. OFF: no rig delay.",
      {},
      {"A+←/→ pick ON or OFF"}},
     /* FEEL_RUNNING */    {"RUNNING STATUS", "Sends a note in 2 bytes, not 3,", "when the box is the same.",

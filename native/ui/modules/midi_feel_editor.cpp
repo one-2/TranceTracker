@@ -189,7 +189,15 @@ void MidiFeelModule::draw(Canvas& c, int x, int y, const MidiFeelState& s) const
         c.text(st.n > 0 ? ms1(st.spread()) : "--", x + SPREAD_X, textY, t.textTitle);
     }
 
-    // ── The footer: what A does here, or what the numbers are ────────────────────────────────────
+    // ── The footer ───────────────────────────────────────────────────────────────────────────────
+    c.label(midi_feel_footer(s), x + 10, y + FOOTER_Y, t.textEmpty);
+}
+
+// ─── The footer ──────────────────────────────────────────────────────────────────────────────────
+std::string midi_feel_footer(const MidiFeelState& s) {
+    const songcore::Project& p = s.project;
+    const songcore::MidiFeel& f = p.midiFeel;
+    const std::vector<FeelRow> rows = feel_rows(f);
     const FeelRow at = s.cursorRow >= 0 && s.cursorRow < static_cast<int>(rows.size())
                            ? rows[static_cast<size_t>(s.cursorRow)]
                            : FeelRow{};
@@ -197,17 +205,17 @@ void MidiFeelModule::draw(Canvas& c, int x, int y, const MidiFeelState& s) const
     if (s.held >= 0)                        footer = "A DROP, B PUT BACK";
     else if (at.kind == FeelRow::Kind::DEVICE && s.cursorColumn == FEEL_COL_PLUG)
                                             footer = "A TAKE THE CABLE";
-    else if (!f.on)                         footer = "FEEL OFF: NOTES ON TIME";
+    else if (!f.on)                         footer = p.humanise > 0 ? "FEEL OFF: HUMANISE STILL ON" : "FEEL OFF: NOTES ON TIME";
     else if (at.kind == FeelRow::Kind::DEVICE &&
              is_external(p, f.devices[static_cast<size_t>(at.device)].instrument))
-                                            footer = "EXTERNAL: NOT DELAYED";
+                                            footer = p.humanise > 0 ? "EXTERNAL: ONLY HUMANISE" : "EXTERNAL: NOT DELAYED";
     else if (at.kind == FeelRow::Kind::DEVICE && s.stats[static_cast<size_t>(at.device)].n > 0) {
         const songcore::FeelStat& st = s.stats[static_cast<size_t>(at.device)];
         footer = std::to_string(st.n) + " NOTES, " + ms1(st.minMs) + " TO " + ms1(st.maxMs) + " MS";
     } else {
         footer = std::to_string(songcore::FEEL_MEASURE_BARS) + " BARS FROM SONG ROW " + hex2(s.startRow);
     }
-    c.label(footer, x + 10, y + FOOTER_Y, t.textEmpty);
+    return footer;
 }
 
 // ─── Cursor ──────────────────────────────────────────────────────────────────────────────────────
