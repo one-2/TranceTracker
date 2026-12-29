@@ -18,14 +18,14 @@ struct Param {
 };
 
 // A value the parameter takes: both hex digits within `top`'s.
-constexpr bool valid(uint8_t value, uint8_t top) { return (value >> 4) <= (top >> 4) && (value & 15) <= (top & 15); }
+constexpr bool takes(uint8_t value, uint8_t top) { return (value >> 4) <= (top >> 4) && (value & 15) <= (top & 15); }
 
 // An edit from `from` to `to`, moved on to the next value the parameter takes, so that no step is one
 // that changes nothing. Past the last one: `top`.
 inline int snap(int from, int to, uint8_t top) {
     const int dir = to >= from ? 1 : -1;
     for (int v = to; v >= 0 && v <= 0xFF; v += dir)
-        if (valid(static_cast<uint8_t>(v), top)) return v;
+        if (takes(static_cast<uint8_t>(v), top)) return v;
     return dir > 0 ? top : 0;
 }
 

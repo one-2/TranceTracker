@@ -78,8 +78,8 @@ static void test_engine(const Engine& e) {
     for (int preset = 0; preset < e.presetCount; ++preset) {
         CHECK(std::strlen(e.presets[preset].name) <= 12, e.name);
         for (int i = 0; i < e.paramCount; ++i) {
-            CHECK(valid(e.params[i].def, e.params[i].top), e.params[i].name);
-            CHECK(valid(e.presets[preset].value[i], e.params[i].top), e.presets[preset].name);
+            CHECK(takes(e.params[i].def, e.params[i].top), e.params[i].name);
+            CHECK(takes(e.presets[preset].value[i], e.params[i].top), e.presets[preset].name);
         }
         first.clear();
         second.clear();
@@ -198,7 +198,7 @@ static void test_digits(const Engine& e, const Digits& d) {
         if (d.also >= 0) v->set(d.also, static_cast<uint8_t>(d.alsoValue));
         if (d.more >= 0) v->set(d.more, static_cast<uint8_t>(d.moreValue));
         const uint8_t value = static_cast<uint8_t>(d.base | n << d.shift);
-        CHECK(valid(value, e.params[d.param].top), e.name);
+        CHECK(takes(value, e.params[d.param].top), e.name);
         v->set(d.param, value);
         v->noteOn(48.0f, 100, false);
         v->render(out.data(), static_cast<int>(out.size()), 48.0f);
