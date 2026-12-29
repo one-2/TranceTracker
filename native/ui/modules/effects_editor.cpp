@@ -75,13 +75,22 @@ int send_level(const songcore::Project& p, int from, int to) {
 struct FxCell {
     const songcore::BusFxParam* param = nullptr;
     int                         index = 0;
+    int                         mverbUnit = -1;   // set on MVERB's PROG, whose list follows UNIT
 };
 FxCell fx_cell(const songcore::Project& p, int bus, int field) {
     if (bus < 0 || field < EFFECTS_FIELD_FX) return {};
     const int index = field - EFFECTS_FIELD_FX;
     const songcore::BusFxType* t = songcore::bus_fx_type(p.fxSlots[static_cast<size_t>(bus)].type);
     if (!t || index >= t->params) return {};
-    return {&t->param[index], index};
+    FxCell out{&t->param[index], index, -1};
+    if (t->type == songcore::BUS_MVERB && index == songcore::BUS_MVERB_PROG)
+        out.mverbUnit = songcore::bus_fx_clamp(t->param[0], p.fxSlots[static_cast<size_t>(bus)].fx[0]);
+    return out;
+}
+
+// The program a stored PROG plays on `unit`.
+int mverb_program(int unit, int stored) {
+    return std::min(std::max(stored, 0), songcore::bus_mverb_programs(unit) - 1);
 }
 
 // A+B: the cells' own default, which older projects play with.
@@ -245,6 +254,15 @@ void draw_cells(Canvas& c, int x, int line1_y, const EffectsLines& lines,
 
             if (const FxCell f = fx_cell(p, bus, field); f.param) {
                 const int v = slot.fx[static_cast<size_t>(f.index)];
+                if (f.mverbUnit >= 0) {   // number and name, no label: together they fill the line
+                    const int program = mverb_program(f.mverbUnit, v);
+                    const int number  = program + songcore::bus_mverb_first(f.mverbUnit);
+                    const std::string text = std::string(number < 10 ? "0" : "") + std::to_string(number) +
+                                             " " + songcore::bus_mverb_name(f.mverbUnit, program);
+                    draw_cursor_cell(c, c.cased(text), xOf(row), yOf(row), s.cursorRow == row,
+                                     t.textValue, t);
+                    continue;
+                }
                 param(f.param->label, row,
                       f.param->names ? c.cased(f.param->names[songcore::bus_fx_clamp(*f.param, v)])
                                      : hex2(v));
@@ -397,6 +415,13 @@ CursorContext EffectModule::cursor_context(const EffectState& s) const {
             const FxCell f = fx_cell(p, ref.bus, ref.field);
             if (!f.param) return cc::none();
             const int v = p.fxSlots[static_cast<size_t>(ref.bus)].fx[static_cast<size_t>(f.index)];
+            if (f.mverbUnit >= 0) {   // up to 100 programs: UP/DOWN step ten
+                CursorContext c = cc::index_cycle(mverb_program(f.mverbUnit, v),
+                                                  songcore::bus_mverb_programs(f.mverbUnit));
+                cc::allow_steps(c.capabilities, true);
+                c.largeStep = 10;
+                return c;
+            }
             return f.param->names ? cc::index_cycle(songcore::bus_fx_clamp(*f.param, v), f.param->count)
                                   : cc::plain_byte(v, f.param->def);
         }

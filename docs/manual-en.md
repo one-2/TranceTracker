@@ -1576,6 +1576,7 @@ A bus sends back only the processed signal. The dry signal is the track itself. 
 | CHORUS | `H` | **MODE** I (0.51 Hz), II (0.84 Hz) or I+II (7.85 Hz, shallow). The KR-106 Juno chorus: mono in, stereo out. |
 | FLANGER | `L` | **RATE** (0.02 to 10 Hz), **DPTH** depth (up to ±2 octaves of delay), **FDBK** feedback (`80` none; above positive, below negative), **MAN** middle delay (0.1 to 10 ms). |
 | PREAMP | `P` | **DRIV** drive (0 to +36 dB), **TONE** low-pass (800 Hz to 20 kHz), **LVL** level (`80` unity). Asymmetric waveshaper, 4x oversampling. |
+| MVERB | `M` | **UNIT** I (MidiVerb), II (MidiVerb II) or FEX (Midifex), **PROG** the program by number and name (I and FEX 1–64, II 0–99), **IN** input level (`80` unity). The units' own programs at their sample rate (23437.5 Hz) on 16-bit data: mono in, stereo out. A new UNIT or PROG fades over and starts empty. |
 
 #### CPU budget
 
@@ -1586,9 +1587,9 @@ its buses and settings. The buses are filled in number order; one that does not 
 MIXER says `NO CPU FOR BUS` and its number. A WAV export on that device leaves it out too. The costs
 and budgets are estimates, not measurements.
 
-| Effect | REVERB | DELAY | FILTER | COMP | CHORUS | FLANGER | PREAMP |
-|---|---|---|---|---|---|---|---|
-| Cost | 24 | 8 | 6 | 6 | 8 | 6 | 12 |
+| Effect | REVERB | DELAY | FILTER | COMP | CHORUS | FLANGER | PREAMP | MVERB |
+|---|---|---|---|---|---|---|---|---|
+| Cost | 24 | 8 | 6 | 6 | 8 | 6 | 12 | 10 |
 
 | Device | Desktop, browser | Android | PortMaster, NextUI | Miyoo Mini |
 |---|---|---|---|---|

@@ -2154,7 +2154,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
     /* MIXER_BUS_RETURN */    {"BUS VOLUME", "How loud this send bus is.", "R+B mutes it, R+A solos it.",
      {"R reverb, D delay, F filter,",
       "C compressor, H chorus,",
-      "L flanger, P preamp.",
+      "L flanger, P preamp, M mverb.",
       "The number is the bus."},
      {"A open bus settings, B close",
       "A+←/→ by 1, A+↑/↓ by 16",
@@ -2207,6 +2207,12 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
      {"*DRIV* how hard. *TONE* dulls",
       "the top. *LVL* 80 is unity."},
      {"A+←/→ by 1, A+↑/↓ by 16",
+      "A+B reset"}},
+    /* FX_BUS_MVERB */    {"MVERB BUS", "Effects of three 16-bit units,", "on what is sent into the bus.",
+     {"*UNIT* I, II or FEX. *IN* 80",
+      "is unity. The third cell picks",
+      "the program by number and name."},
+     {"A+←/→ change a cell",
       "A+B reset"}},
 };
 

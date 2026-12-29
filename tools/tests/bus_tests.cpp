@@ -219,6 +219,45 @@ static void test_fx_cells() {
     }
 }
 
+// MVERB: every program of every unit sounds (DEFEAT alone does not), and some through the bus.
+static void test_mverb() {
+    MverbMachine machine;
+    for (int unit = 0; unit < MverbMachine::UNITS; ++unit) {
+        CHECK(MverbMachine::programs(unit) == bus_mverb_programs(unit));
+        for (int index = 0; index < MverbMachine::programs(unit); ++index) {
+            machine.select(unit, index);
+            uint32_t noise = 1;
+            bool     heard = false;
+            for (int i = 0; i < 40000; ++i) {
+                noise = noise * 1664525u + 1013904223u;
+                int16_t l = 0, r = 0;
+                machine.tick(static_cast<int16_t>(static_cast<int>(noise >> 20) - 2048), l, r);
+                heard = heard || l != 0 || r != 0;
+            }
+            const std::string name = bus_mverb_name(unit, index);
+            if (!heard && name != "DEFEAT" && name != "Defeat") {
+                std::fprintf(stderr, "MVERB unit %d program %d (%s) is silent\n", unit, index, name.c_str());
+                CHECK(false);
+            }
+        }
+        // 20 runs on an LFO on II.
+        for (const int index : {0, 20, 49, 55, 63, 68, 99}) {
+            if (index >= bus_mverb_programs(unit)) continue;
+            for (const float sampleRate : {44100.0f, 48000.0f, 192000.0f}) {
+                BusFxCells cells = bus_fx_defaults(BUS_MVERB);
+                cells[0] = unit;
+                cells[1] = index;
+                const std::vector<float> out = run_fx(BUS_MVERB, cells, sampleRate);
+                bool heard = false;
+                for (const float v : out) heard = heard || v != 0.0f;
+                const std::string name = bus_mverb_name(unit, index);
+                CHECK(heard || name == "DEFEAT" || name == "Defeat");
+                CHECK(run_fx(BUS_MVERB, cells, sampleRate) == out);   // a render repeats
+            }
+        }
+    }
+}
+
 // Every type after DELAY in a song: it sounds, it has a stem, and its cells come back from the file.
 static void test_fx_types(const Project& base) {
     Rig rig;
@@ -237,6 +276,8 @@ static void test_fx_types(const Project& base) {
         CHECK(rig.render(p, 1) == rig.render(base, 1));
 
         for (int i = 0; i < t.params; ++i) p.fxSlots[2].fx[static_cast<size_t>(i)] = t.param[i].count - 1;
+        // The last program of I and of FEX is DEFEAT, which is silent.
+        if (t.type == BUS_MVERB) p.fxSlots[2].fx[BUS_MVERB_PROG] = 20;
         rig.load(p);
         CHECK(rig.host.project().fxSlots[2] == p.fxSlots[2]);
         CHECK(serialize_project(rig.host.project()) == serialize_project(p));
@@ -352,6 +393,8 @@ int main(int argc, char** argv) {
     std::puts("note send ok");
     test_fx_cells();
     std::puts("fx cells ok");
+    test_mverb();
+    std::puts("mverb ok");
     test_fx_types(base);
     std::puts("fx types ok");
     test_budget(base);

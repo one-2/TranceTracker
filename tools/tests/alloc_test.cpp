@@ -89,5 +89,22 @@ int main(int argc, char** argv) {
         CHECK(c.allocations == without.allocations);
         CHECK(c.frees == without.frees);
     }
+
+    // A new UNIT or PROG while the bus runs.
+    auto bus = std::make_unique<FxBus>(BUS_MVERB, 48000.0f);
+    BusFxCells cells = bus_fx_defaults(BUS_MVERB);
+    bus->fx->setParams(cells);
+    allocations = frees = 0;
+    counting = true;
+    for (int block = 0; block < 300; ++block) {
+        cells[0] = (block / 20) % 3;
+        cells[1] = (block / 7) % 100;
+        bus->fx->setParams(cells);
+        for (int i = 0; i < FxBus::BLOCK; ++i) bus->inL[i] = bus->inR[i] = (i & 16) ? 0.5f : -0.5f;
+        bus->process(FxBus::BLOCK);
+    }
+    counting = false;
+    std::printf("mverb program changes: %ld new, %ld delete\n", allocations, frees);
+    CHECK(allocations == 0 && frees == 0);
     return 0;
 }

@@ -231,6 +231,7 @@ HelpTopic bus_fx_topic(const songcore::Project& p, int row, HelpTopic otherwise)
         case songcore::BUS_CHORUS: return HelpTopic::FX_BUS_CHORUS;
         case songcore::BUS_FLANGER: return HelpTopic::FX_BUS_FLANGER;
         case songcore::BUS_PREAMP: return HelpTopic::FX_BUS_PREAMP;
+        case songcore::BUS_MVERB: return HelpTopic::FX_BUS_MVERB;
         default:                   return otherwise;
     }
 }

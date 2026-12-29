@@ -29,6 +29,34 @@ inline constexpr const char* BUS_FILTER_MODES[] = {"LP", "HP"};
 
 inline constexpr const char* BUS_CHORUS_MODES[] = {"I", "II", "I+II"};
 
+inline constexpr const char* BUS_MVERB_UNITS[] = {"I", "II", "FEX"};
+
+// MVERB's program names, per unit, from midiverb_emulator (../effects/vendor/midiverb/README.md).
+inline constexpr const char* BUS_MVERB_NAMES_I[] = {
+#include "../effects/vendor/midiverb/names-midiverb.h"
+};
+inline constexpr const char* BUS_MVERB_NAMES_II[] = {
+#include "../effects/vendor/midiverb/names-midiverb2.h"
+};
+inline constexpr const char* BUS_MVERB_NAMES_FEX[] = {
+#include "../effects/vendor/midiverb/names-midifex.h"
+};
+static_assert(sizeof BUS_MVERB_NAMES_I / sizeof BUS_MVERB_NAMES_I[0] == 64 &&
+              sizeof BUS_MVERB_NAMES_II / sizeof BUS_MVERB_NAMES_II[0] == 100 &&
+              sizeof BUS_MVERB_NAMES_FEX / sizeof BUS_MVERB_NAMES_FEX[0] == 64);
+inline constexpr int BUS_MVERB_PROG = 1;   // the PROG cell's place
+
+/** How many programs a unit has. */
+inline constexpr int bus_mverb_programs(int unit) { return unit == 1 ? 100 : 64; }
+/** The number the unit gives its first program: II counts from 0, I and FEX from 1. */
+inline constexpr int bus_mverb_first(int unit) { return unit == 1 ? 0 : 1; }
+/** A program's name; `unit` and `index` clamp. */
+inline const char* bus_mverb_name(int unit, int index) {
+    const int u = unit < 0 ? 0 : (unit > 2 ? 2 : unit);
+    const int i = index < 0 ? 0 : (index >= bus_mverb_programs(u) ? bus_mverb_programs(u) - 1 : index);
+    return u == 0 ? BUS_MVERB_NAMES_I[i] : u == 1 ? BUS_MVERB_NAMES_II[i] : BUS_MVERB_NAMES_FEX[i];
+}
+
 inline constexpr BusFxType BUS_FX_TYPES[] = {
     {BUS_FILTER, "FILTER", 'F', 4,
      {{"MODE", "filterMode", 0, BUS_FILTER_MODES, 2},
@@ -52,6 +80,10 @@ inline constexpr BusFxType BUS_FX_TYPES[] = {
      {{"DRIV", "preampDrive", 0x60, nullptr, 256},
       {"TONE", "preampTone", 0xC0, nullptr, 256},
       {"LVL", "preampLevel", 0x80, nullptr, 256}}},
+    {BUS_MVERB, "MVERB", 'M', 3,
+     {{"UNIT", "mverbUnit", 1, BUS_MVERB_UNITS, 3},
+      {"PROG", "mverbProgram", 5, nullptr, 100},   // counts from the unit's first program
+      {"IN", "mverbInput", 0x80, nullptr, 256}}},
 };
 
 /** The table row of a type, or null for empty, reverb, delay and a type this build does not know. */
@@ -84,6 +116,7 @@ inline constexpr int bus_cost(int type) {
         case BUS_CHORUS:  return 8;
         case BUS_FLANGER: return 6;
         case BUS_PREAMP:  return 12;
+        case BUS_MVERB:   return 10;
         default:          return 0;
     }
 }

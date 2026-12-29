@@ -220,7 +220,11 @@ inline EffectsLines effects_lines(const songcore::Project* p) {
             out.add(section, effects_bus_row(bus, left), effects_bus_row(bus, right));
         };
         const int type = p->fxSlots[static_cast<size_t>(bus)].type;
-        if (const songcore::BusFxType* fx = songcore::bus_fx_type(type)) {
+        if (type == songcore::BUS_MVERB) {
+            // A program's name is long: PROG has a line to itself.
+            out.add(section, effects_fx_row(bus, 0), effects_fx_row(bus, 2));
+            out.add(section, effects_fx_row(bus, songcore::BUS_MVERB_PROG));
+        } else if (const songcore::BusFxType* fx = songcore::bus_fx_type(type)) {
             for (int i = 0; i < fx->params; i += 2)
                 out.add(section, effects_fx_row(bus, i), i + 1 < fx->params ? effects_fx_row(bus, i + 1) : -1);
         } else if (type == songcore::BUS_REVERB) {

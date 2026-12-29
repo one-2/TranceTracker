@@ -13,6 +13,7 @@
 #include "modules/bus-chorus.h"
 #include "modules/bus-flanger.h"
 #include "modules/bus-preamp.h"
+#include "modules/bus-mverb.h"
 #include "../songcore/seqlock.h"
 #include "send-chain.h"
 
@@ -44,7 +45,8 @@ struct FxBus {
             case songcore::BUS_COMP: fx     = std::make_unique<BusComp>(); break;
             case songcore::BUS_CHORUS: fx     = std::make_unique<BusChorus>(); break;
             case songcore::BUS_FLANGER: fx     = std::make_unique<BusFlanger>(); break;
-            default:                   fx     = std::make_unique<BusPreamp>();   break;
+            case songcore::BUS_PREAMP: fx = std::make_unique<BusPreamp>(); break;
+            default:                   fx     = std::make_unique<BusMverb>();    break;
         }
         reset(sampleRate);
     }

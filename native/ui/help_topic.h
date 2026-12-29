@@ -331,6 +331,7 @@ enum class HelpTopic {
     FX_BUS_CHORUS,
     FX_BUS_FLANGER,
     FX_BUS_PREAMP,
+    FX_BUS_MVERB,
     COUNT
 };
 
