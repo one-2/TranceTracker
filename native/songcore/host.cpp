@@ -105,6 +105,7 @@ void SongcoreHost::stop() {
     if (!engine_) midiIn_.service_requests();
     if (engine_) {
         engine_->clearScheduledNotes();   // the lookahead: notes, kills and param updates
+        engine_->clearSynthParams();      // …and the phrase's parameter changes still in force
         // The sounding voices, RAMPED rather than cut (a cut is a full-scale step). The audio
         // thread finishes the ramp after this returns.
         engine_->stopAllRamped();
@@ -506,6 +507,17 @@ void SongcoreHost::stop_preview(bool cut) {
     // ⚠️ An auditioned TABLE can carry an EQM and no stop follows, so restore here — only while idle.
     if (!seq_.is_playing() && seq_.has_live_project() && engine_->takeTableMasterEqTouched())
         engine_->setMasterEqSlot(project_.masterEqSlot);
+}
+
+void SongcoreHost::hold_step_params(int trackId, const StepParams& p, uint16_t changed) {
+    if (!engine_ || !seq_.is_playing() || trackId < 0 || trackId > 7) return;
+    sync_clock();
+    engine_->holdSynthParams(trackId, p.engine, changed, p.value, seq_.mark_step_params(trackId));
+}
+
+void SongcoreHost::preview_step_params(const StepParams& p) {
+    if (!engine_) return;
+    engine_->scheduleSynthParams(engine_->getCurrentFrame(), AudioEngine::PREVIEW_LANE, p.engine, p.mask, p.value);
 }
 
 PlaybackPosition SongcoreHost::playheads(int trackId) {

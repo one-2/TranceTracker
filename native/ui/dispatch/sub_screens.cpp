@@ -34,6 +34,9 @@ bool InputDispatcher::defer_a_to_release() const {
     if (on_slice_tap_cell()) return true;
 
     switch (s_.currentScreen) {
+        case ScreenType::PARAM:
+            // A opens the panel on the release, so A+B and A+START still reach the slot.
+            return true;
         case ScreenType::INSTRUMENT:
             if (self.instrument_open_at_cursor(/*peek=*/true)) return true;
             break;

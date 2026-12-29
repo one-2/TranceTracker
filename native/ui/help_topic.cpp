@@ -43,6 +43,7 @@ HelpTopic help_screen_topic(ScreenType screen) {
         case ScreenType::SAMPLE_EDITOR: return HelpTopic::SCREEN_SAMPLE_EDITOR;
         case ScreenType::MIDI:          return HelpTopic::SCREEN_MIDI;
         case ScreenType::MIDI_MAP:      return HelpTopic::SCREEN_MIDI_MAP;
+        case ScreenType::PARAM:         return HelpTopic::SCREEN_PARAM;
     }
     return HelpTopic::NONE;
 }
@@ -488,6 +489,11 @@ HelpTopic help_topic(const AppState& s) {
         return (fx == HelpTopic::NONE) ? HelpTopic::SCREEN_EFFECTS : fx;
     }
 
+    // The FX list on a grey command: why it is grey.
+    if (s.fxHelper.isOpen && s.fxHelper.onPanel != songcore::FX_NONE &&
+        s.fxHelper.selected_effect_code() == s.fxHelper.onPanel)
+        return HelpTopic::FX_ON_PANEL;
+
     if (s.arp.isOpen) return arp_topic(s.arp.row, static_cast<songcore::ArpModel>(s.settings.arpModel));
 
     // The TSTRETCH box covers the sample editor's own cells.
@@ -524,6 +530,7 @@ HelpTopic help_topic(const AppState& s) {
                     s.project->instruments[static_cast<size_t>(s.currentInstrument)];
                 const int va = songcore::va_engine_index(ins.instrumentType);
                 if (va >= 0) cell = rack_topic(ins, s.rackCursor[va]);
+                if (s.rack.step < 0 && s.rack.button >= 0) cell = rack_button_topic(s.rack.button);
             }
             break;
         case ScreenType::PROJECT:
@@ -589,6 +596,7 @@ HelpTopic help_screen(const AppState& s) {
     if (theme_editor_up(s))    return HelpTopic::SCREEN_THEME;
     if (send_editor_up(s))     return HelpTopic::SCREEN_EFFECTS;
     if (s.arp.isOpen)          return HelpTopic::SCREEN_ARP;
+    if (s.currentScreen == ScreenType::RACK && s.rack.step >= 0) return HelpTopic::SCREEN_STEP;
     return help_screen_topic(s.currentScreen);
 }
 

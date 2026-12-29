@@ -174,6 +174,11 @@ PasteResult Clipboard::paste(Project& p, ScreenType target, int targetId, int cu
     if (!hasData_) return PasteResult{PasteResult::Kind::NO_CLIPBOARD, 0};
 
     switch (type_) {
+        case ClipboardType::PARAM_SLOTS:
+            if (target != ScreenType::PARAM)
+                return PasteResult{PasteResult::Kind::WRONG_SCREEN, 0};
+            return paste_param_slots(p, targetId, cursorRow);
+
         case ClipboardType::PHRASE_STEPS:
             if (target != ScreenType::PHRASE)
                 return PasteResult{PasteResult::Kind::WRONG_SCREEN, 0};
@@ -195,6 +200,38 @@ PasteResult Clipboard::paste(Project& p, ScreenType target, int targetId, int cu
             return paste_table_rows(p, targetId, cursorRow, cursorColumn);
     }
     return PasteResult{PasteResult::Kind::NO_CLIPBOARD, 0};
+}
+
+void Clipboard::copy_param_slots(const Project& p, int phraseId, int startRow, int endRow) {
+    const songcore::Phrase& phrase = p.phrases[static_cast<size_t>(phraseId)];
+    const int top = std::min(startRow, endRow), bottom = std::max(startRow, endRow);
+    begin_copy(ClipboardType::PARAM_SLOTS, 1, bottom - top + 1);
+    for (int row = top; row <= bottom; ++row) paramItems_.push_back(phrase.steps[static_cast<size_t>(row)].locks);
+}
+
+int Clipboard::delete_param_slots(Project& p, int phraseId, int startRow, int endRow) {
+    songcore::Phrase& phrase = p.phrases[static_cast<size_t>(phraseId)];
+    int changed = 0;
+    for (int row = std::min(startRow, endRow); row <= std::max(startRow, endRow); ++row) {
+        auto& locks = phrase.steps[static_cast<size_t>(row)].locks;
+        if (locks.empty()) continue;
+        locks.clear();
+        ++changed;
+    }
+    return changed;
+}
+
+// An empty slot pastes empty, as an empty note does on PHRASE.
+PasteResult Clipboard::paste_param_slots(Project& p, int phraseId, int cursorRow) {
+    songcore::Phrase& phrase = p.phrases[static_cast<size_t>(phraseId)];
+    int pasted = 0;
+    for (size_t i = 0; i < paramItems_.size(); ++i) {
+        const int row = cursorRow + static_cast<int>(i);
+        if (row < 0 || row >= static_cast<int>(phrase.steps.size())) continue;
+        phrase.steps[static_cast<size_t>(row)].locks = paramItems_[i];
+        ++pasted;
+    }
+    return PasteResult{PasteResult::Kind::SUCCESS, pasted};
 }
 
 PasteResult Clipboard::paste_phrase_steps(Project& p, int phraseId, int cursorRow,
@@ -442,6 +479,7 @@ void Clipboard::clear() {
     chainItems_.clear();
     songItems_.clear();
     tableItems_.clear();
+    paramItems_.clear();
 }
 
 void Clipboard::begin_copy(ClipboardType type, int width, int height) {
@@ -460,6 +498,7 @@ std::string Clipboard::info() const {
         case ClipboardType::CHAIN_ROWS:   t = "CHN"; break;
         case ClipboardType::SONG_CELLS:   t = "SNG"; break;
         case ClipboardType::TABLE_ROWS:   t = "TBL"; break;
+        case ClipboardType::PARAM_SLOTS:  t = "PRM"; break;
     }
     return std::string(t) + ":" + std::to_string(width_) + "x" + std::to_string(height_);
 }

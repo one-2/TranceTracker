@@ -230,6 +230,12 @@ struct MidiRouter {
         emit(ev);
     }
 
+    void ext_step_params(int64_t frame, int track, int phrase, int step, uint16_t rows) {
+        Event ev = base(frame, track, INSTRUMENT_NONE, EV_EXT_STEP_PARAMS);
+        ev.extStepParams = {static_cast<uint8_t>(phrase), static_cast<uint8_t>(step), rows};
+        emit(ev);
+    }
+
     void ext_master_eq_morph(int64_t frame, const ExtEqMorphPayload& bands) {
         Event ev = base(frame, TRACK_GLOBAL, INSTRUMENT_NONE, EV_EXT_MASTER_EQ_MORPH);
         ev.extEqMorph = bands;

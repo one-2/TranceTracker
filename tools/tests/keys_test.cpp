@@ -127,6 +127,7 @@ struct Rig {
         host.poll();
         feed.poll(*g_engine, host, s, static_cast<long long>(now));
         d->poll_preset_rows();
+        d->poll_param_record();
     }
 
     // ── buttons ──
@@ -544,6 +545,37 @@ bool screen_place(HelpTopic t, Setup& out) {
     if (arp_place(t, out) || rack_place(t, out)) return true;
     ScreenType screen;
     switch (t) {
+        case HelpTopic::SCREEN_PARAM:
+            out = [](Rig& r) {
+                r.s.currentScreen = ScreenType::PARAM;
+                r.s.paramCursor   = {0, 1};
+            };
+            return true;
+        case HelpTopic::SCREEN_STEP:
+            out = [](Rig& r) {   // the panel on step 0
+                r.s.currentScreen = ScreenType::PARAM;
+                r.s.paramCursor   = {0, 1};
+                r.a();
+            };
+            return true;
+        case HelpTopic::RACK_PLAY:      case HelpTopic::RACK_STOP:      case HelpTopic::RACK_REC:
+        case HelpTopic::RACK_LOOP:      case HelpTopic::RACK_UNDO:      case HelpTopic::RACK_REDO:
+        case HelpTopic::RACK_UNDO_TAKE: case HelpTopic::RACK_REDO_TAKE:
+            out = [t](Rig& r) {
+                r.s.currentScreen = ScreenType::RACK;
+                r.s.rack.button   = static_cast<int>(t) - static_cast<int>(HelpTopic::RACK_PLAY);
+            };
+            return true;
+        case HelpTopic::FX_ON_PANEL:
+            out = [](Rig& r) {   // the FX list held open on a FIN, on an ACID phrase
+                r.p().phrases[0].steps[0].fx[0].type = songcore::FX_FIN;
+                r.s.currentScreen = ScreenType::PHRASE;
+                r.s.phraseCursor  = {0, PHRASE_FX_COLUMN};
+                r.wait();
+                r.down(Button::A);
+                r.tap(Button::DPAD_UP);
+            };
+            return true;
         case HelpTopic::SET_ARP:
             out = [](Rig& r) {
                 r.s.currentScreen = ScreenType::SETTINGS;
@@ -1549,6 +1581,217 @@ bool check_arp(const Line& line) {
     return true;
 }
 
+// PARAM, the panel on one step, the panel's transport and the grey FX command.
+bool check_record(const Line& line) {
+    const std::string& t = line.text;
+    using T = HelpTopic;
+    const std::string cutoff = songcore::lock_key(synth::va::engine(0), 0, songcore::ParamPart{});
+    const auto        with_change = [&](HelpTopic topic) {   // a change on step 0 of the phrase
+        auto r = at(topic);
+        r->p().phrases[0].steps[0].locks[cutoff] = 0x21;
+        return r;
+    };
+    const auto locks = [](Rig& r, int step) -> std::map<std::string, int>& {
+        return r.p().phrases[0].steps[static_cast<size_t>(step)].locks;
+    };
+
+    if (t == "\u2192 past FX3: knobs per step") {
+        auto r = at(line.topic);
+        r->s.currentScreen       = ScreenType::PHRASE;
+        r->s.phraseCursor.column = 9;
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(r->s.currentScreen == ScreenType::PARAM);
+    } else if (line.topic == T::SCREEN_PARAM) {
+        if (t == "A open the panel") {
+            auto r = at(line.topic);
+            r->a();
+            EXPECT(r->s.currentScreen == ScreenType::RACK && r->s.rack.step == 0);
+        } else if (t == "A+B empty the slot") {
+            auto r = with_change(line.topic);
+            r->aB();
+            EXPECT(locks(*r, 0).empty());
+        } else if (t == "L+B select, B copy") {
+            auto r = with_change(line.topic);
+            r->chord(Button::L_SHIFT, Button::B);
+            EXPECT(r->s.selection.active);
+            r->b();
+            EXPECT(!r->s.selection.active && r->s.currentScreen == ScreenType::PARAM);
+            r->s.paramCursor.row = 5;
+            r->chord(Button::L_SHIFT, Button::A);
+            EXPECT(locks(*r, 5) == locks(*r, 0) && !locks(*r, 5).empty());
+        } else if (t == "L+A cut, or paste here") {
+            auto r = with_change(line.topic);
+            r->chord(Button::L_SHIFT, Button::B);
+            r->chord(Button::L_SHIFT, Button::A);
+            EXPECT(locks(*r, 0).empty());
+            r->s.paramCursor.row = 3;
+            r->wait();
+            r->chord(Button::L_SHIFT, Button::A);
+            EXPECT(locks(*r, 3).size() == 1);
+        } else if (t == "SELECT+B undo" || t == "SELECT+A redo") {
+            auto r = with_change(line.topic);
+            r->aB();
+            r->wait();
+            r->chord(Button::SELECT, Button::B);
+            EXPECT(locks(*r, 0).size() == 1);
+            if (t == "SELECT+A redo") {
+                r->wait();
+                r->chord(Button::SELECT, Button::A);
+                EXPECT(locks(*r, 0).empty());
+            }
+        } else if (t == "START play phrase") {
+            auto r = at(line.topic);
+            r->start();
+            EXPECT(r->host.is_playing());
+        } else if (t == "A+START play this step") {
+            auto r = at(line.topic);
+            r->quiet();
+            r->wait();
+            r->down(Button::A);
+            r->down(Button::START);
+            const float peak = r->run(200);
+            r->up(Button::START);
+            r->up(Button::A);
+            EXPECT(peak > 0.001f);
+            EXPECT(!r->host.is_playing() && r->s.currentScreen == ScreenType::PARAM);
+        } else if (t == "\u2190 or B back to PHRASE") {
+            for (Button way : {Button::DPAD_LEFT, Button::B}) {
+                auto r = at(line.topic);
+                r->tap(way);
+                EXPECT(r->s.currentScreen == ScreenType::PHRASE);
+            }
+        } else {
+            return false;
+        }
+    } else if (line.topic == T::SCREEN_STEP) {
+        if (t == "D-PAD move") {
+            auto r = at(line.topic);
+            const int was = r->s.rackCursor[0];
+            r->tap(Button::DPAD_RIGHT);
+            EXPECT(r->s.rackCursor[0] != was);
+        } else if (t == "A+D-PAD change" || t == "A+B drop the change") {
+            auto r = at(line.topic);
+            const auto patch = r->ins().va;
+            r->aRight();
+            EXPECT(locks(*r, 0).size() == 1 && r->ins().va == patch);
+            if (t == "A+B drop the change") {
+                r->aB();
+                EXPECT(locks(*r, 0).empty() && r->ins().va == patch);
+            }
+        } else if (t == "START play note, or stop") {
+            auto r = at(line.topic);
+            r->quiet();
+            r->wait();
+            r->down(Button::START);
+            const float peak = r->run(200);
+            r->up(Button::START);
+            EXPECT(peak > 0.001f);
+            r->chord(Button::R_SHIFT, Button::START);
+            EXPECT(r->host.is_playing());
+            r->wait();
+            r->tap(Button::START);
+            EXPECT(!r->host.is_playing());
+        } else if (t == "R+START play song") {
+            auto r = at(line.topic);
+            r->chord(Button::R_SHIFT, Button::START);
+            EXPECT(r->host.is_playing());
+        } else if (t == "B back to PARAM") {
+            auto r = at(line.topic);
+            r->tap(Button::B);
+            EXPECT(r->s.currentScreen == ScreenType::PARAM && r->s.rack.step < 0);
+        } else {
+            return false;
+        }
+    } else if (line.topic >= T::RACK_PLAY && line.topic <= T::RACK_REDO_TAKE) {
+        if (t == "A press") {
+            auto r = at(line.topic);
+            const auto press = [&r](RackButton b) {
+                r->s.rack.button = static_cast<int>(b);
+                r->a();
+            };
+            const RackButton own = static_cast<RackButton>(r->s.rack.button);
+            const bool       history = own >= RackButton::UNDO;
+            if (history) {   // one change made on step 0, for the button to act on
+                r->s.currentScreen = ScreenType::PARAM;
+                r->s.paramCursor   = {0, 1};
+                r->a();
+                r->aRight();
+                r->b();
+                r->s.currentScreen = ScreenType::RACK;
+                r->s.rack          = {};
+                EXPECT(locks(*r, 0).size() == 1);
+            }
+            switch (own) {
+                case RackButton::PLAY:
+                    press(own);
+                    EXPECT(r->host.is_playing());
+                    break;
+                case RackButton::STOP:
+                    press(RackButton::PLAY);
+                    press(own);
+                    EXPECT(!r->host.is_playing());
+                    break;
+                case RackButton::REC:
+                    press(own);
+                    EXPECT(r->s.rack.armed);
+                    break;
+                case RackButton::LOOP: {
+                    const int was = r->s.settings.recordLoop;
+                    press(own);
+                    EXPECT(r->s.settings.recordLoop != was);
+                    break;
+                }
+                case RackButton::UNDO:
+                case RackButton::UNDO_TAKE:
+                    press(own);
+                    EXPECT(locks(*r, 0).empty());
+                    break;
+                case RackButton::REDO:
+                case RackButton::REDO_TAKE:
+                    press(RackButton::UNDO);
+                    EXPECT(locks(*r, 0).empty());
+                    press(own);
+                    EXPECT(locks(*r, 0).size() == 1);
+                    break;
+                case RackButton::COUNT: break;
+            }
+        } else if (t == "\u2190/\u2192 next button") {
+            auto r = at(line.topic);
+            const int was = r->s.rack.button;
+            r->tap(was > 0 ? Button::DPAD_LEFT : Button::DPAD_RIGHT);
+            EXPECT(r->s.rack.button >= 0 && r->s.rack.button != was);
+        } else if (t == "\u2191/\u2193 to the panel") {
+            for (Button way : {Button::DPAD_UP, Button::DPAD_DOWN}) {
+                auto r = at(line.topic);
+                r->tap(way);
+                EXPECT(r->s.rack.button < 0 && r->s.currentScreen == ScreenType::RACK);
+            }
+        } else if (t == "B back to INSTRUMENT") {
+            auto r = at(line.topic);
+            r->tap(Button::B);
+            EXPECT(r->s.currentScreen == ScreenType::INSTRUMENT);
+        } else {
+            return false;
+        }
+    } else if (line.topic == T::FX_ON_PANEL) {
+        if (t == "A+SELECT why it is grey") {
+            auto r = at(line.topic);
+            r->tap(Button::SELECT);
+            EXPECT(r->s.helpFull);
+        } else if (t == "A+D-PAD pick another") {
+            auto r = at(line.topic);
+            r->tap(Button::DPAD_RIGHT);
+            r->up(Button::A);
+            EXPECT(!r->s.fxHelper.isOpen && r->p().phrases[0].steps[0].fx[0].type != songcore::FX_FIN);
+        } else {
+            return false;
+        }
+    } else {
+        return false;
+    }
+    return true;
+}
+
 // The lines of the synth panels and their way in that the general rules do not cover.
 bool check_rack(const Line& line) {
     const std::string& t = line.text;
@@ -1562,7 +1805,7 @@ bool check_rack(const Line& line) {
         auto r = at(line.topic);
         r->tap(Button::DPAD_LEFT);
         EXPECT(r->topic() != line.topic);
-    } else if (onPanel && t == "START play instrument") {
+    } else if (onPanel && t == "START play note, or stop") {
         auto r = at(line.topic);
         r->quiet();
         r->wait();
@@ -1570,11 +1813,16 @@ bool check_rack(const Line& line) {
         const float peak = r->run(200);
         r->up(Button::START);
         EXPECT(peak > 0.001f);
+        r->chord(Button::R_SHIFT, Button::START);
+        EXPECT(r->host.is_playing());
+        r->wait();
+        r->tap(Button::START);
+        EXPECT(!r->host.is_playing());
     } else if (onPanel && t == "R+START play song") {
         auto r = at(line.topic);
         r->chord(Button::R_SHIFT, Button::START);
         EXPECT(r->host.is_playing());
-    } else if (onPanel && t == "B back to INSTRUMENT") {
+    } else if (onPanel && (t == "B back to INSTRUMENT" || t == "B back")) {
         auto r = at(line.topic);
         r->tap(Button::B);
         EXPECT(r->s.currentScreen == ScreenType::INSTRUMENT);
@@ -1604,6 +1852,7 @@ bool check_line(const Line& line) {
         EXPECT(r->s.arp.isOpen);
         return true;
     }
+    if (check_record(line)) return true;
     if (check_rack(line)) return true;
 
     if (tp == T::SCREEN_FILE_BROWSER) { check_browser(line); return true; }

@@ -14,6 +14,7 @@ enum class Gesture {
     L_A, L_B, L_R, L_B_A,
     L_UP, L_DOWN, L_LEFT, L_RIGHT,
     SELECT_A, SELECT_B, SELECT_R,
+    A_SELECT,   // A held, then SELECT
     A, B, SELECT, START,
     L_START, R_START,
     STOP_PREVIEW,   // any plain press: silence the audition

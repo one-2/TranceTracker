@@ -31,7 +31,8 @@ enum class ScreenType {
     // Appended; screens are named, never numbered.
     MIDI,       // reached from PROJECT > MIDI; not on the R+DPAD grid
     MIDI_MAP,   // …and from MIDI > MAPPING. Not on the grid either
-    RACK        // a synth engine's panel, from INSTRUMENT's synth drawing; not on the grid
+    RACK,       // a synth engine's panel, from INSTRUMENT's synth drawing; not on the grid
+    PARAM       // the phrase's parameter changes, right of PHRASE's last column; not on the grid
 };
 
 inline const char* screen_label(ScreenType s) {
@@ -54,6 +55,7 @@ inline const char* screen_label(ScreenType s) {
         case ScreenType::MIDI:          return "MIDI";
         case ScreenType::MIDI_MAP:      return "MIDI MAPPING";
         case ScreenType::RACK:          return "RACK";
+        case ScreenType::PARAM:         return "PARAM";
     }
     return "";
 }
@@ -79,6 +81,7 @@ inline const char* screen_short_label(ScreenType s) {
         case ScreenType::MIDI:          return "MI";
         case ScreenType::MIDI_MAP:      return "MM";
         case ScreenType::RACK:          return "RK";
+        case ScreenType::PARAM:         return "PA";
     }
     return "";
 }

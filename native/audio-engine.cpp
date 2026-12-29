@@ -93,6 +93,7 @@ void AudioEngine::stopAll() {
         sfVoices[t].hardStop();
     }
     resetTic00Cursors();   // PLAY starts every table at row 0
+    for (SynthOverride& o : synthOverride_) o = SynthOverride{};
     LOGD("stopAll: voices and SF notes cleared, stream stays running");
 }
 
@@ -360,6 +361,33 @@ void AudioEngine::scheduleTrackPhraseVol(int64_t targetFrame, int trackId, float
 
 void AudioEngine::scheduleVoiceCc(int64_t targetFrame, int trackId, int cc, float value) {
     paramUpdateQueue.schedule({ targetFrame, trackId, cc, value, PARAM_UPDATE_VOICE_CC, 0.0f });
+}
+
+void AudioEngine::scheduleSynthParams(int64_t targetFrame, int trackId, int engine, uint16_t mask,
+                                      const uint8_t* values) {
+    ScheduledParamUpdate u{ targetFrame, trackId, 0, 0.0f, PARAM_UPDATE_SYNTH_PARAMS, 0.0f };
+    u.synthEngine = static_cast<int8_t>(engine);
+    u.synthMask   = mask;
+    for (int i = 0; i < 16; ++i) u.synthValue[i] = values ? values[i] : 0;
+    paramUpdateQueue.schedule(u);
+}
+
+void AudioEngine::holdSynthParams(int trackId, int engine, uint16_t mask, const uint8_t* values,
+                                  int64_t holdUntil) {
+    ScheduledParamUpdate u{ getCurrentFrame(), trackId, 0, 0.0f, PARAM_UPDATE_SYNTH_PARAMS, 0.0f };
+    u.synthEngine    = static_cast<int8_t>(engine);
+    u.synthMask      = mask;
+    for (int i = 0; i < 16; ++i) u.synthValue[i] = values ? values[i] : 0;
+    u.synthHoldUntil = std::max<int64_t>(1, holdUntil);
+    paramUpdateQueue.schedule(u);
+}
+
+void AudioEngine::clearSynthParams() {
+    for (int lane = 0; lane < SF_VOICE_COUNT; ++lane) {
+        ScheduledParamUpdate u{ getCurrentFrame(), lane, 0, 0.0f, PARAM_UPDATE_SYNTH_PARAMS, 0.0f };
+        u.synthHoldUntil = -1;
+        paramUpdateQueue.schedule(u);
+    }
 }
 
 void AudioEngine::scheduleVoiceReverse(int64_t targetFrame, int trackId, bool reverse, bool restart) {  // BCK

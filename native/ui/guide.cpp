@@ -112,6 +112,7 @@ std::string clipboard_words(const Clipboard* clip) {
         case ClipboardType::CHAIN_ROWS:   from = "CHAIN";  break;
         case ClipboardType::SONG_CELLS:   from = "SONG";   break;
         case ClipboardType::TABLE_ROWS:   from = "TABLE";  break;
+        case ClipboardType::PARAM_SLOTS:  from = "PARAM";  break;
     }
     return std::to_string(clip->width()) + "x" + std::to_string(clip->height()) + " from " + from;
 }

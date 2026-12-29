@@ -76,6 +76,10 @@ inline PhraseStep parse_phrase_step(const json& j) {
     s.volume     = get_int(j, "volume",     s.volume);
     parse_fx_slots(j, s.fx);
     drop_off_from_empty(s);
+    if (auto it2 = j.find("params"); it2 != j.end() && it2->is_object())
+        for (const auto& item : it2->items())
+            if (item.value().is_number_integer())
+                s.locks[item.key()] = std::clamp(item.value().get<int>(), 0, 255);
     return s;
 }
 
@@ -802,6 +806,12 @@ inline void emit_phrase_step(JsonWriter& w, const PhraseStep& s) {
     if (s.instrument != 0x00)     w.field_int("instrument", s.instrument);
     if (s.volume     != 0x7F)     w.field_int("volume",     s.volume);
     emit_fx_slots(w, s.fx);
+    if (!s.locks.empty()) {   // only then: a project without changes saves byte for byte as before
+        w.key("params");
+        w.begin_object();
+        for (const auto& [key, value] : s.locks) w.field_int(key.c_str(), value);
+        w.end_object();
+    }
     w.end_object();
 }
 

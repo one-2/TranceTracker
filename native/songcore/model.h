@@ -258,6 +258,8 @@ struct PhraseStep {
     int  instrument = 0x00;
     int  volume     = 0x7F;
     FxSlots fx{};
+    // Parameter changes from this row on (songcore/param_lock.h): control key → the value it shows.
+    std::map<std::string, int> locks{};
 };
 
 /** A step that triggers a note — an OFF does not, and neither does its instrument column. */

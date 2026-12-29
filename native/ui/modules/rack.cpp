@@ -169,7 +169,10 @@ constexpr RackPanel panel(const char* kind, const RackControl (&c)[C], const Rac
 constexpr int PLATE_X      = 22;    // between the rack's ears
 constexpr int PLATE_W      = DESIGN_W - 2 * PLATE_X;
 constexpr int ROWS_TOP     = 56;    // under the name plate
-constexpr int ROWS_BOTTOM  = 448;   // over the key line
+constexpr int ROWS_BOTTOM  = 424;   // over the transport
+constexpr int TRANSPORT_Y  = 427;
+constexpr int TRANSPORT_H  = 20;
+constexpr int KEY_LINE_Y   = 450;
 constexpr int SECTION_HEAD = 18;    // a section's title strip
 constexpr int SECTION_PAD  = 8;     // between two sections
 constexpr int DISPLAY_W    = 150;
@@ -426,65 +429,127 @@ int rack_move(int engine, int index, int dr, int dc) {
     return best;
 }
 
-int rack_get(const RackControl& c, uint8_t byte, uint8_t top) {
-    const int low  = byte & 15;
-    const int code = byte & 7;   // POLY's waveform number
-    switch (c.field) {
-        case RackField::BITS: {
-            if (c.mask == 0xFF) return std::min(byte, top);
-            const int d = std::min((byte >> c.shift) & c.mask, (top >> c.shift) & c.mask);
-            return (d / c.unit) % c.count;
-        }
-        case RackField::SAW:       return (low & 1) == 0 ? 1 : 0;   // 0 2 4 6
-        case RackField::PULSE:     return code == 0 || code == 7 ? 0 : (code + 1) / 2;
-        case RackField::PW_SOURCE: return byte < 0x80 ? 0 : byte < 0xC0 ? 1 : 2;
-        case RackField::PW_AMOUNT: return byte < 0x80 ? byte : byte & 0x3F;
-        case RackField::SUB_TYPE:  return std::min(byte / 85, 2);
-        case RackField::SUB_LEVEL: return byte - 85 * std::min(byte / 85, 2);
-    }
-    return 0;
+songcore::ParamPart rack_part(const RackControl& c) {
+    return {c.field, c.shift, c.mask, c.unit, c.count};
 }
 
+int rack_get(const RackControl& c, uint8_t byte, uint8_t top) { return songcore::part_get(rack_part(c), byte, top); }
+
 int rack_count(const RackControl& c, uint8_t byte, uint8_t top) {
-    switch (c.field) {
-        case RackField::PW_AMOUNT: return byte < 0x80 ? 0x80 : 0x40;
-        case RackField::SUB_LEVEL: return byte < 170 ? 85 : 86;
-        default:                   return c.count > 0 ? c.count : top + 1;
-    }
+    return songcore::part_count(rack_part(c), byte, top);
 }
 
 uint8_t rack_set(const RackControl& c, uint8_t byte, uint8_t top, int value) {
-    value = std::max(0, std::min(value, rack_count(c, byte, top) - 1));
-    const auto waveform = [byte](int saw, int pulse) {
-        const int code = pulse == 0 ? (saw ? 0 : 7) : 2 * pulse - 1 + saw;
-        return static_cast<uint8_t>((byte & ~7) | code);
-    };
-    const RackControl sawOf   = split("", "", RackKind::SWITCH, HelpTopic::NONE, RackField::SAW, 2);
-    const RackControl pulseOf = split("", "", RackKind::SWITCH, HelpTopic::NONE, RackField::PULSE, 4);
-    switch (c.field) {
-        case RackField::BITS: {
-            if (c.mask == 0xFF) return static_cast<uint8_t>(value);
-            int d = std::min((byte >> c.shift) & c.mask, (top >> c.shift) & c.mask);
-            d += (value - (d / c.unit) % c.count) * c.unit;
-            return static_cast<uint8_t>((byte & ~(c.mask << c.shift)) | (d << c.shift));
-        }
-        case RackField::SAW:   return waveform(value, rack_get(pulseOf, byte, top));
-        case RackField::PULSE: return waveform(rack_get(sawOf, byte, top), value);
-        case RackField::PW_SOURCE: {
-            // The slider stays where it stands: by hand it has 80 steps, by the LFO or envelope 40.
-            const bool byHand = byte < 0x80;
-            if (value == 0) return static_cast<uint8_t>(byHand ? byte : (byte & 0x3F) << 1);
-            return static_cast<uint8_t>((value == 1 ? 0x80 : 0xC0) | (byHand ? byte >> 1 : byte & 0x3F));
-        }
-        case RackField::PW_AMOUNT:
-            return static_cast<uint8_t>(byte < 0x80 ? value : (byte & 0xC0) | value);
-        case RackField::SUB_TYPE:
-            return static_cast<uint8_t>(85 * value + std::min(byte - 85 * std::min(byte / 85, 2), value < 2 ? 84 : 85));
-        case RackField::SUB_LEVEL:
-            return static_cast<uint8_t>(85 * std::min(byte / 85, 2) + value);
-    }
-    return byte;
+    return songcore::part_set(rack_part(c), byte, top, value);
 }
+
+std::string rack_key(int engine, int index) {
+    const RackPanel& p = rack_panel(engine);
+    if (index < 0 || index >= p.controlCount) return {};
+    const synth::va::Engine& e     = synth::va::engine(engine);
+    const int                param = param_index(e, p.controls[index].param);
+    return param < 0 ? std::string{} : songcore::lock_key(e, param, rack_part(p.controls[index]));
+}
+
+const RackControl* rack_key_control(const std::string& key) {
+    for (int engine = 0; engine < synth::va::ENGINES; ++engine)
+        for (int i = 0; i < rack_panel(engine).controlCount; ++i)
+            if (rack_key(engine, i) == key) return &rack_panel(engine).controls[i];
+    return nullptr;
+}
+
+// ─── The transport ───────────────────────────────────────────────────────────────────────────────
+
+namespace {
+constexpr const char* BUTTON_NAMES[RACK_BUTTONS] = {"PLAY", "STOP", "REC",       "LOOP",
+                                                    "UNDO", "REDO", "UNDO TAKE", "REDO TAKE"};
+constexpr int         BUTTON_WIDTHS[RACK_BUTTONS] = {58, 58, 46, 58, 58, 58, 118, 118};
+constexpr int         BUTTON_GAP = 3;
+}  // namespace
+
+RackRect rack_button_cell(int button) {
+    int x = PLATE_X + 1;
+    for (int i = 0; i < button && i < RACK_BUTTONS; ++i) x += BUTTON_WIDTHS[i] + BUTTON_GAP;
+    return {x, TRANSPORT_Y, BUTTON_WIDTHS[std::max(0, std::min(button, RACK_BUTTONS - 1))], TRANSPORT_H};
+}
+
+HelpTopic rack_button_topic(int button) {
+    static constexpr HelpTopic TOPICS[RACK_BUTTONS] = {H::RACK_PLAY, H::RACK_STOP, H::RACK_REC,
+                                                       H::RACK_LOOP, H::RACK_UNDO, H::RACK_REDO,
+                                                       H::RACK_UNDO_TAKE, H::RACK_REDO_TAKE};
+    return button >= 0 && button < RACK_BUTTONS ? TOPICS[button] : H::NONE;
+}
+
+void rack_move_with_transport(int engine, int& control, int& button, int dr, int dc) {
+    const RackPanel& p = rack_panel(engine);
+    control            = std::max(0, std::min(control, p.controlCount - 1));
+    const auto centre  = [](const RackRect& r) { return r.x + r.w / 2; };
+    const int  top     = rack_cell(engine, 0).y;
+    const int  bottom  = rack_cell(engine, p.controlCount - 1).y;
+    if (button >= 0) {
+        if (dc != 0) button = std::max(0, std::min(button + dc, RACK_BUTTONS - 1));
+        if (dr == 0) return;
+        // Off the transport: the nearest control of the panel's first or last row.
+        const int row  = dr > 0 ? top : bottom;
+        const int from = centre(rack_button_cell(button));
+        int       best = -1;
+        for (int i = 0; i < p.controlCount; ++i)
+            if (rack_cell(engine, i).y == row &&
+                (best < 0 || std::abs(centre(rack_cell(engine, i)) - from) <
+                                 std::abs(centre(rack_cell(engine, best)) - from)))
+                best = i;
+        control = best;
+        button  = -1;
+        return;
+    }
+    const int y = rack_cell(engine, control).y;
+    if ((dr > 0 && y == bottom) || (dr < 0 && y == top)) {
+        const int from = centre(rack_cell(engine, control));
+        button         = 0;
+        for (int i = 1; i < RACK_BUTTONS; ++i)
+            if (std::abs(centre(rack_button_cell(i)) - from) < std::abs(centre(rack_button_cell(button)) - from))
+                button = i;
+        return;
+    }
+    control = rack_move(engine, control, dr, dc);
+}
+
+namespace {
+
+void draw_transport(Canvas& c, const RackChrome& s, const Theme& t) {
+    if (s.step >= 0) {   // PARAM's step: say which, and how many changes it holds
+        const std::string text = "STEP " + hex1(s.step) + " OF PHRASE " + hex2(s.phrase) + ": " +
+                                 std::to_string(s.changes) + (s.changes == 1 ? " CHANGE" : " CHANGES");
+        centred(c, text, DESIGN_W / 2, TRANSPORT_Y + 4, t.vizWave, TextSize::SMALL);
+        return;
+    }
+    constexpr Argb RED = 0xFFFF3030;
+    for (int i = 0; i < RACK_BUTTONS; ++i) {
+        const RackRect   r      = rack_button_cell(i);
+        const RackButton b      = static_cast<RackButton>(i);
+        const bool       cursor = s.button == i;
+        const bool       rec    = b == RackButton::REC;
+        const bool       lit    = (b == RackButton::PLAY && s.playing) || (b == RackButton::LOOP && s.loop) ||
+                             (rec && s.armed);
+        Argb ink = lit ? (rec ? RED : t.vizWave) : b == RackButton::LOOP ? t.textEmpty : t.textValue;
+        if (cursor) {
+            c.fill_rect(r.x, r.y, r.w, r.h, t.rowCursor);
+            ink = cursor_cell_ink(t);
+        } else {
+            c.stroke_rect(r.x, r.y, r.w, r.h, lit ? ink : t.textEmpty, 1);
+        }
+        // Armed: a red lamp; taking: the whole key red.
+        if (rec && s.recording) {
+            c.fill_rect(r.x + 2, r.y + 2, r.w - 4, r.h - 4, RED);
+            ink = 0xFF000000;
+        } else if (rec && s.armed && cursor) {
+            c.fill_rect(r.x + 2, r.y + r.h - 4, r.w - 4, 2, RED);
+        }
+        centred(c, BUTTON_NAMES[i], r.x + r.w / 2, r.y + 4, ink, TextSize::SMALL);
+    }
+}
+
+}  // namespace
 
 CursorContext rack_context(const songcore::Instrument& ins, int index) {
     const Bound b = bind(ins, index);
@@ -509,7 +574,8 @@ HelpTopic rack_topic(const songcore::Instrument& ins, int index) {
     return b ? b.control->help : HelpTopic::NONE;
 }
 
-void RackModule::draw(Canvas& c, const songcore::Instrument& ins, int cursor, const Theme& t) const {
+void RackModule::draw(Canvas& c, const songcore::Instrument& ins, int cursor, const Theme& t,
+                      const RackChrome& chrome) const {
     c.fill_rect(0, 0, WIDTH, HEIGHT, t.background);
     draw_ears(c, t);
 
@@ -525,9 +591,14 @@ void RackModule::draw(Canvas& c, const songcore::Instrument& ins, int cursor, co
     std::string who = c.cased("INSTRUMENT ") + hex2(ins.id);
     if (!songcore::instrument_has_default_name(ins)) who += "  " + Canvas::clip_text(ins.name, 12);
     c.text(who, PLATE_X + 4, 30, t.textValue);
+    if (!chrome.status.empty())
+        c.text(c.cased(chrome.status),
+               DESIGN_W - PLATE_X - 4 - c.text_width(c.cased(chrome.status)), 10,
+               chrome.statusGood ? t.vizWave : Argb{0xFFFF0000});
     c.fill_rect(PLATE_X, ROWS_TOP - 4, PLATE_W, 2, t.textTitle);
 
-    int first = 0;
+    const int at    = chrome.button >= 0 ? -1 : cursor;   // the control under the cursor
+    int       first = 0;
     for_sections(p, [&](const RackSection& s, const RackRect& r) {
         if (s.count == 0) {
             draw_display(c, r, bind(ins, cursor), t);
@@ -540,14 +611,20 @@ void RackModule::draw(Canvas& c, const songcore::Instrument& ins, int cursor, co
         centred(c, s.title, r.x + r.w / 2, r.y + 3, t.textTitle, TextSize::SMALL);
         for (int i = first; i < first + s.count; ++i) {
             const Bound b = bind(ins, i);
-            if (b) draw_control(c, rack_cell(va, i), b, i == cursor, t);
+            if (!b) continue;
+            const RackRect cell = rack_cell(va, i);
+            draw_control(c, cell, b, i == at, t);
+            // A lamp on each control the step changes.
+            if (chrome.marked >> i & 1) c.fill_rect(cell.x + cell.w - 10, cell.y + 4, 6, 6, t.vizWave);
         }
         first += s.count;
     });
 
-    c.fill_rect(PLATE_X, ROWS_BOTTOM + 2, PLATE_W, 2, t.textTitle);
-    centred(c, "A+D-PAD CHANGE  B BACK  START PLAY  SELECT HELP", WIDTH / 2, ROWS_BOTTOM + 12, t.textParam,
-            TextSize::SMALL);
+    draw_transport(c, chrome, t);
+    c.fill_rect(PLATE_X, KEY_LINE_Y, PLATE_W, 2, t.textTitle);
+    centred(c, chrome.step >= 0 ? "A+D-PAD CHANGE  A+B CLEAR  B BACK  SELECT HELP"
+                                : "A+D-PAD CHANGE  B BACK  START NOTE  SELECT HELP",
+            WIDTH / 2, KEY_LINE_Y + 10, t.textParam, TextSize::SMALL);
 }
 
 }  // namespace pt::ui

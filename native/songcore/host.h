@@ -25,6 +25,7 @@
 #include "render.h"
 #include "router.h"
 #include "sample_editor_ops.h"
+#include "param_lock.h"
 #include "scheduler.h"
 #include "sha1.h"
 #include "trace_writer.h"
@@ -358,6 +359,12 @@ class SongcoreHost {
     // ── feedback ──
 
     // One track's playhead; in SONG mode the eight run independently.
+    // ── A synth's parameter changes by hand (param_lock.h); the phrase's own play through the bus ──
+    // A take's edit on a playing track: heard at once, and kept against the rows already scheduled.
+    void hold_step_params(int trackId, const StepParams& p, uint16_t changed);
+    // The audition lane: what the step under edit plays, or nothing (`engine` -1).
+    void preview_step_params(const StepParams& p);
+
     PlaybackPosition playheads(int trackId);
 
     bool is_playing() const { return seq_.is_playing(); }

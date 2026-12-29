@@ -26,6 +26,7 @@
 #include "ui/modules/modulation.h"
 #include "ui/modules/navigation_map.h"
 #include "ui/modules/oscilloscope.h"
+#include "ui/modules/param_editor.h"
 #include "ui/modules/phrase_editor.h"
 #include "ui/modules/project_editor.h"
 #include "ui/modules/rack.h"
@@ -91,6 +92,7 @@ private:
     HelpPanelModule       helpPanel_;    // instead of the oscilloscope: TOP PANEL is GUIDE, or a button is held
     HelpOverlayModule     helpOverlay_;
     PhraseEditorModule    phraseEditor_;
+    ParamEditorModule     paramEditor_;
     ChainEditorModule     chainEditor_;
     SongEditorModule      songEditor_;
     TableModule           tableModule_;

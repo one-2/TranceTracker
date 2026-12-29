@@ -9,7 +9,8 @@ static_assert(SCHEMA_VERSION == 2, "schema bump requires regenerated goldens + d
 
 static_assert(EV_EXT_PITCH_RATE == 0x01 && EV_EXT_VIBRATO == 0x02 && EV_EXT_TABLE_ROW == 0x03 &&
               EV_EXT_REVERSE == 0x04 && EV_EXT_EQ_SLOT == 0x05 && EV_EXT_MASTER_EQ == 0x06 &&
-              EV_EXT_EQ_MORPH == 0x07 && EV_EXT_MASTER_EQ_MORPH == 0x08 && EV_EXT_CHORD_GLIDE == 0x09,
+              EV_EXT_EQ_MORPH == 0x07 && EV_EXT_MASTER_EQ_MORPH == 0x08 && EV_EXT_CHORD_GLIDE == 0x09 &&
+              EV_EXT_STEP_PARAMS == 0x0A,
               "EXT tags are frozen");
 static_assert(EV_NOTE_OFF == 0x80 && EV_NOTE_ON == 0x90 && EV_CC == 0xB0 &&
               EV_PROGRAM == 0xC0 && EV_PITCH_BEND == 0xE0,

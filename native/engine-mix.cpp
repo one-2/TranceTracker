@@ -844,6 +844,31 @@ void AudioEngine::applyParamUpdate(const ScheduledParamUpdate& upd, BlockMix& b)
             forEachTrackVoice(upd.trackId, [&](auto& v) { v.chordGlideTo(upd.chordSemis, upd.value); });
             break;
         }
+        case PARAM_UPDATE_SYNTH_PARAMS: {
+            if (upd.trackId < 0 || upd.trackId >= SF_VOICE_COUNT) break;
+            SynthOverride& o = synthOverride_[upd.trackId];
+            if (upd.synthHoldUntil < 0) {          // the transport stopped
+                o = SynthOverride{};
+            } else if (upd.synthHoldUntil > 0) {   // by hand
+                if (o.engine != upd.synthEngine) o = SynthOverride{};
+                o.engine = upd.synthEngine;
+                o.mask |= upd.synthMask;
+                for (int i = 0; i < 16; ++i)
+                    if (upd.synthMask >> i & 1) {
+                        o.value[i]     = upd.synthValue[i];
+                        o.holdUntil[i] = upd.synthHoldUntil;
+                    }
+            } else {                               // a row of the phrase: all of them, as of that row
+                if (upd.synthEngine >= 0) o.engine = upd.synthEngine;
+                for (int i = 0; i < 16; ++i) {
+                    if (upd.targetFrame < o.holdUntil[i]) continue;
+                    const uint16_t bit = static_cast<uint16_t>(1u << i);
+                    o.mask = static_cast<uint16_t>((o.mask & ~bit) | (upd.synthMask & bit));
+                    o.value[i] = upd.synthValue[i];
+                }
+            }
+            break;
+        }
         case PARAM_UPDATE_MASTER_EQ_BANDS: {      // EQM under AUS/AUF (global)
             applyEqBandsToModule(masterChain.masterEq, upd.eqBands);
             break;
@@ -1112,6 +1137,7 @@ void AudioEngine::startVaVoice(int v, const ScheduledNote& note, bool sounding) 
     if (index < 0 || !vaReady[index].load(std::memory_order_acquire)) return;   // renders silence, and ends
     const synth::va::Engine&     e  = synth::va::engine(index);
     const songcore::SynthParams& sp = instrumentParams[note.sampleId].synth;
+    const SynthOverride* const o = synthOverride(note.trackId, index);
     const float unit = std::sqrt(std::max(note.volume, 0.0f));
     voice.vaVelocity = std::clamp((int)std::lround(unit * 127.0f), 1, 127);
     voice.vaNote     = 60.0f + 12.0f * log2f(fmaxf(voice.playbackRate, 1.0e-6f)) + voice.pitchOffset;
@@ -1121,6 +1147,7 @@ void AudioEngine::startVaVoice(int v, const ScheduledNote& note, bool sounding) 
         va->reset();
         for (int i = 0; i < e.paramCount && i < synth::va::PARAMS; ++i) {
             voice.vaParams[i] = sp.vaEngine == index ? sp.va[i] : e.params[i].def;
+            if (o && (o->mask >> i & 1)) voice.vaParams[i] = o->value[i];
             va->set(i, voice.vaParams[i]);
         }
         if (note.trackId >= 0 && note.trackId < SF_VOICE_COUNT) va->load(vaCarry[index][note.trackId], sounding);
@@ -1137,12 +1164,16 @@ void AudioEngine::renderVaSource(Voice& voice, float* out, int n, float rate, co
         return;
     }
     // An edit reaches the sounding note; an instrument that is no longer this engine's leaves it alone.
+    // The phrase's parameter changes go over it.
+    const SynthOverride* const o = synthOverride(voice.trackId, index);
     if (sp.vaEngine == index)
-        for (int i = 0; i < synth::va::engine(index).paramCount && i < synth::va::PARAMS; ++i)
-            if (sp.va[i] != voice.vaParams[i]) {
-                voice.vaParams[i] = sp.va[i];
-                for (int k = 0; k <= voice.chordExtra; ++k) voice.vaOf(k)->set(i, sp.va[i]);
+        for (int i = 0; i < synth::va::engine(index).paramCount && i < synth::va::PARAMS; ++i) {
+            const uint8_t want = o && (o->mask >> i & 1) ? o->value[i] : sp.va[i];
+            if (want != voice.vaParams[i]) {
+                voice.vaParams[i] = want;
+                for (int k = 0; k <= voice.chordExtra; ++k) voice.vaOf(k)->set(i, want);
             }
+        }
     voice.vaNote = 60.0f + 12.0f * log2f(fmaxf(rate, 1.0e-6f));
     bool finished = true;
     if (voice.chordExtra == 0) {

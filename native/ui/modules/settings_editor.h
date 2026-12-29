@@ -142,6 +142,9 @@ struct SettingsValues {
     int                   arpModel = 0;
     songcore::ArpSettings arp{};
 
+    // The rack's LOOP: 1 = a take goes on round the phrase, 0 = it ends with the first round.
+    int recordLoop = 0;
+
     // ── Debug ────────────────────────────────────────────────────────────────────────────────────
     bool traceEnabled = false;
 };

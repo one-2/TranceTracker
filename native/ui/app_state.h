@@ -102,6 +102,8 @@ struct AppState {
     CursorPosition midiCursor    = GRID_HOME;
     // MIDI MAPPING: one row per mapping plus ADD; clamped on the way in and after every edit.
     CursorPosition midiMapCursor = GRID_HOME;
+    // PARAM: the row; its one column is the step's slot.
+    CursorPosition paramCursor = GRID_HOME;
     // SETTINGS: the row is a SettingsRow (its number), not a position in the filtered list.
     CursorPosition settingsCursor = GRID_HOME;
 
@@ -134,6 +136,20 @@ struct AppState {
 
     // The control under the cursor on each engine's panel (modules/rack.h).
     int rackCursor[synth::va::ENGINES] = {};
+
+    // The panel's transport, its take, and the step it edits when PARAM opened it.
+    struct RackState {
+        int      button = -1;   // the transport button under the cursor; -1 = on a control
+        bool     armed  = false;
+        int      instrument = -1;   // the one armed: the one on the panel
+        uint32_t take = 0;          // ParamHistory's group for this take
+        int      track = -1;        // the track the take follows; -1 until it plays the armed one
+        int      phrase = -1, lastStep = -1;
+        int      step = -1;         // PARAM's step on the panel; -1 = the instrument itself
+        int      stepPhrase = 0;
+        uint32_t visit = 0;         // ParamHistory's group for this visit to a step
+        int      backInstrument = 0;
+    } rack;
 
     // The TABLE row a voice is on, per FX column (−1 = not running). Read off the voice: a table runs
     // on its own clock, each column separately (ui/engine_feed.h).

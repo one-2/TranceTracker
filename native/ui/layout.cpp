@@ -1,5 +1,8 @@
 #include "ui/layout.h"
 
+#include "ui/navigation.h"
+#include "ui/rack_view.h"
+
 #include "ui/guide.h"
 
 #include <algorithm>
@@ -69,7 +72,43 @@ void TrackerLayout::draw_full_screen(Canvas& c, const AppState& s) {
     } else if (s.currentScreen == ScreenType::RACK) {
         const songcore::Instrument& ins = s.project->instruments[static_cast<size_t>(s.currentInstrument)];
         const int                   va  = songcore::va_engine_index(ins.instrumentType);
-        rack_.draw(c, ins, va >= 0 ? s.rackCursor[va] : 0, t);
+        RackChrome chrome;
+        const AppState::RackState& r = s.rack;
+        chrome.button     = r.step >= 0 ? -1 : r.button;
+        chrome.playing    = s.isPlaying;
+        chrome.armed      = r.armed;
+        chrome.recording  = r.armed && s.isPlaying && r.track >= 0;
+        chrome.loop       = s.settings.recordLoop != 0;
+        chrome.step       = r.step;
+        chrome.phrase     = r.stepPhrase;
+        chrome.status     = s.statusMessage;
+        chrome.statusGood = s.statusSuccess;
+
+        // A step on the panel — PARAM's, or the one that plays — shows its values over the instrument's.
+        const songcore::Phrase* phrase = nullptr;
+        int                     step   = -1;
+        if (r.step >= 0) {
+            phrase         = &s.project->phrases[static_cast<size_t>(r.stepPhrase)];
+            step           = r.step;
+            chrome.changes = static_cast<int>(phrase->steps[static_cast<size_t>(step)].locks.size());
+        } else if (s.isPlaying) {
+            for (int track = 0; track < 8 && step < 0; ++track) {
+                if (r.armed && r.track >= 0 && track != r.track) continue;
+                const TrackPlayhead& ph = s.playheads[track];
+                if (ph.phraseId < 0 || ph.step < 0) continue;
+                const songcore::Phrase& p = s.project->phrases[static_cast<size_t>(ph.phraseId)];
+                if (songcore::step_instrument(p, ph.step) != s.currentInstrument) continue;
+                phrase = &p;
+                step   = ph.step;
+            }
+        }
+        const int cursor = va >= 0 ? s.rackCursor[va] : 0;
+        if (step < 0) {
+            rack_.draw(c, ins, cursor, t, chrome);
+        } else {
+            chrome.marked = rack_marks(ins, *phrase, step);
+            rack_.draw(c, rack_view(ins, *phrase, step), cursor, t, chrome);
+        }
     } else {
         sampleEditor_.draw(c, 0, 0, s.sampleEditor, t);
         if (s.project) draw_stretch_editor(c, s.sampleEditor, s.project->tempo, t);
@@ -133,6 +172,19 @@ PhraseEditorState phrase_state(const AppState& s) {
         ps.songRow     = s.songCursor.row;
         ps.songTrack   = pointer_track(s);
     }
+    return ps;
+}
+
+ParamEditorState param_state(const AppState& s) {
+    const songcore::Project& p = *s.project;
+    ParamEditorState ps{p.phrases[static_cast<size_t>(s.currentPhrase)]};
+    ps.project           = &p;
+    ps.cursorRow         = s.paramCursor.row;
+    ps.currentInstrument = s.currentInstrument;
+    std::copy(std::begin(s.playheads), std::end(s.playheads), std::begin(ps.playheads));
+    ps.selectionMode  = s.selection_mode();
+    ps.isCellSelected = [&s](int row, int col) { return s.is_cell_selected(row, col); };
+    ps.theme          = s.theme;
     return ps;
 }
 
@@ -376,6 +428,7 @@ void TrackerLayout::draw_editor(Canvas& c, const AppState& s) {
 
     switch (s.currentScreen) {
         case ScreenType::PHRASE:     phraseEditor_.draw(c, x, y, phrase_state(s)); break;
+        case ScreenType::PARAM:      paramEditor_.draw(c, x, y, param_state(s)); break;
         case ScreenType::CHAIN:      chainEditor_.draw(c, x, y, chain_state(s)); break;
         case ScreenType::SONG:       songEditor_.draw(c, x, y, song_state(s)); break;
         case ScreenType::TABLE:      tableModule_.draw(c, x, y, table_state(s)); break;
@@ -528,7 +581,7 @@ void TrackerLayout::draw_right_bar(Canvas& c, const AppState& s) const {
     }
 
     NavigationMapState ns;
-    ns.currentScreen      = s.currentScreen;
+    ns.currentScreen      = nav_state_of(s).currentScreen;   // PARAM lights PHRASE
     ns.sourceColumn       = s.previousColumn;
     ns.instrumentFromPool = s.instrumentFromPool;
     ns.rHeld              = s.rHeld;

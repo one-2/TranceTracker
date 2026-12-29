@@ -376,6 +376,10 @@ enum class HelpTopic {
     RACK_HV_PULSE, RACK_HV_SAW, RACK_HV_SUB, RACK_HV_SUBLEVEL, RACK_HV_NOISE, RACK_HV_HPF,
     RACK_HV_VCFENV, RACK_HV_T1, RACK_HV_L1, RACK_HV_T2, RACK_HV_L2, RACK_HV_T3, RACK_HV_L3,
     RACK_HV_T4,
+
+    // PARAM, the panel on one of its steps, the panel's transport and FIN on a panel that has TUNE: appended.
+    SCREEN_PARAM, SCREEN_STEP, RACK_PLAY, RACK_STOP, RACK_REC, RACK_LOOP, RACK_UNDO, RACK_REDO,
+    RACK_UNDO_TAKE, RACK_REDO_TAKE, FX_ON_PANEL,
     COUNT
 };
 

@@ -20,8 +20,14 @@ void InputDispatcher::on_select() {
     s_.helpFull = true;
 }
 
+void InputDispatcher::on_a_select() { route(Gesture::A_SELECT); }
+
 // ⚠️ The press that closes it is consumed by the mapper: the overlay covers the cells.
-void InputDispatcher::on_help_dismiss() { s_.helpFull = false; }
+void InputDispatcher::on_help_dismiss() {
+    s_.helpFull = false;
+    // Help opened from the FX list, and A let go while it was read: the list closes with it, unpicked.
+    if (s_.fxHelper.isOpen && !s_.aHeld) s_.fxHelper = FxHelperState{};
+}
 
 // Each screen that can start an audition stops its own — under the confirm and the FX picker too.
 void InputDispatcher::on_stop_preview() { route(Gesture::STOP_PREVIEW); }
@@ -70,12 +76,13 @@ void InputDispatcher::on_l_start() { route(Gesture::L_START); }
 // How far into the song row you came through the CHAIN or PHRASE on screen sits: whole phrases before
 // its chain row. 0 when the screen was not reached through that song cell.
 static int steps_into_song_row(const AppState& s) {
-    if (s.currentScreen != ScreenType::CHAIN && s.currentScreen != ScreenType::PHRASE) return 0;
+    const bool phraseScreen = s.currentScreen == ScreenType::PHRASE || s.currentScreen == ScreenType::PARAM;
+    if (s.currentScreen != ScreenType::CHAIN && !phraseScreen) return 0;
     const songcore::Project& p = *s.project;
     if (s.currentChain < 0 ||
         songcore::chain_at(p, pointer_track(s), s.songCursor.row) != s.currentChain) return 0;
     const int row = std::clamp(s.chainCursor.row, 0, songcore::CHAIN_ROWS - 1);
-    if (s.currentScreen == ScreenType::PHRASE &&
+    if (phraseScreen &&
         songcore::phrase_at(p, s.currentChain, row) != s.currentPhrase) return 0;
     const songcore::Chain& chain = p.chains[static_cast<size_t>(s.currentChain)];
     int phrases = 0;
@@ -99,6 +106,7 @@ void InputDispatcher::on_r_start() {
         case ScreenType::INST_POOL:
         case ScreenType::MODS:
         case ScreenType::RACK:
+        case ScreenType::PARAM:
             if (host_.is_playing()) {
                 host_.stop();
             } else if (host_.live_mode()) {

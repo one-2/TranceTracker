@@ -16,6 +16,7 @@ bool phrase_has_content(const Phrase& p) {
     const songcore::PhraseStep blank;
     for (const songcore::PhraseStep& s : p.steps) {
         if (s.note != blank.note || s.volume != blank.volume || s.instrument != blank.instrument) return true;
+        if (!s.locks.empty()) return true;
         for (size_t i = 0; i < s.fx.size(); ++i)
             if (s.fx[i] != blank.fx[i]) return true;
     }

@@ -317,6 +317,15 @@ public:
     // ── Live per-note and mixer FX, through the sample-accurate param queue ──
     // A per-voice controller (PAN, REV, DEL, CUT, …) by its CC id (songcore/event.h); `value` is 0-1.
     void scheduleVoiceCc(int64_t targetFrame, int trackId, int cc, float value);
+
+    // ── A phrase's parameter changes (songcore/param_lock.h): a track's synth plays `values` for the
+    // parameters in `mask`, the instrument's own for the rest, on engine `engine` only. A lane is a
+    // track or PREVIEW_LANE. No allocation.
+    void scheduleSynthParams(int64_t targetFrame, int trackId, int engine, uint16_t mask, const uint8_t* values);
+    // A control moved by hand while a take runs: now, on the parameters in `mask`, and what was already
+    // scheduled before `holdUntil` does not take them back.
+    void holdSynthParams(int trackId, int engine, uint16_t mask, const uint8_t* values, int64_t holdUntil);
+    void clearSynthParams();   // every lane, now
     void scheduleVoiceReverse(int64_t targetFrame, int trackId, bool reverse, bool restart);  // BCK
     void scheduleVoiceEqSlot(int64_t targetFrame, int trackId, int slot);              // EQN xx
     void scheduleMasterEqSlot(int64_t targetFrame, int slot);                          // EQM xx
@@ -955,6 +964,18 @@ private:
     NoteQueue noteQueue;
     KillQueue killQueue;
     ParamUpdateQueue paramUpdateQueue;
+    // Audio thread only (and a paused render): what each lane's synth plays over its instrument.
+    struct SynthOverride {
+        int      engine = -1;
+        uint16_t mask = 0;
+        uint8_t  value[16] = {};
+        int64_t  holdUntil[16] = {};
+    };
+    SynthOverride synthOverride_[SF_VOICE_COUNT];
+    const SynthOverride* synthOverride(int lane, int engine) const {
+        return lane >= 0 && lane < SF_VOICE_COUNT && synthOverride_[lane].engine == engine ? &synthOverride_[lane]
+                                                                                        : nullptr;
+    }
     // Each queue is drained once per block into these; reused, so no allocation after warm-up.
     std::vector<ScheduledNote>        noteBatch;
     std::vector<ScheduledKill>        killBatch;
