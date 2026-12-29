@@ -258,6 +258,9 @@ set(PT_VENDORED_ENGINE_SOURCES
         synths/msfa/lfo.cc
         synths/msfa/pitchenv.cc
         synths/msfa/sin.cc)
+# The Open303 classes under the ACID engine (synths/va/acid/open303/README.md).
+file(GLOB PT_OPEN303_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/synths/va/acid/open303/*.cpp)
+list(APPEND PT_VENDORED_ENGINE_SOURCES ${PT_OPEN303_SOURCES})
 if(MSVC)
     # M_PI. PUBLIC: sampler-voice.h uses it in a header.
     target_compile_definitions(pockettracker PUBLIC _USE_MATH_DEFINES)

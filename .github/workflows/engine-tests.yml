@@ -55,13 +55,16 @@ jobs:
           head/alloc_test ../tools/tests/fixtures/v2_basic.ptp
 
       - name: Synth engine tests
-        run: build/head/va_tests
+        run: |
+          build/head/va_tests
+          cd build && head/va_tracker_test
 
       - name: Bus tests under AddressSanitizer
         run: |
           cmake -S tools/tests -B build/asan -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_C_FLAGS=-fsanitize=address -DCMAKE_CXX_FLAGS=-fsanitize=address \
             -DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address
-          cmake --build build/asan -j "$(nproc)" --target bus_tests va_tests
+          cmake --build build/asan -j "$(nproc)" --target bus_tests va_tests va_tracker_test
           build/asan/va_tests
+          (cd build && ASAN_OPTIONS=detect_leaks=0 asan/va_tracker_test)
           cd build && ASAN_OPTIONS=detect_leaks=0 asan/bus_tests ../tools/tests/fixtures/v2_basic.ptp

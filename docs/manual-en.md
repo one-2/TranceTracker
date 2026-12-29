@@ -875,6 +875,28 @@ in a `.pti` file.
 - An OFF, or letting go of a MIDI key, releases the engine's envelope and the ADSR on VOL. The note
   ends when the engine is silent or the VOL envelopes finish.
 
+#### ACID
+
+A bass synth after the TB-303. The filters and envelopes are from Open303.
+
+| Parameter | What it does |
+|---|---|
+| WAVE | `00` saw, `FF` square, a mix between |
+| CUTOFF | Filter frequency |
+| RESO | Filter resonance |
+| ENVMOD | How far the envelope opens the filter |
+| DECAY | Envelope decay of a note without accent, 200 ms to 2 s |
+| ACCENT | How much louder and brighter an accented note is |
+| SLIDE | Glide time of a slide, up to 200 ms |
+| TUNE | Fine tune. `80` = in tune, one semitone down or up at the ends |
+| DRIVE | Distortion at the output |
+
+- **Accent** comes from the V column. V `64`–`7F` accents the note. V `63` or less does not. A new step
+  has V `7F`, so it is accented.
+- An accented note has a decay of 200 ms. DECAY does not change it.
+- **Slide**: put `LEG` or `PSL` on the note to slide into.
+- A note that you hold fades out, as on the 303.
+
 ### Volume chain
 
 Volume is applied in this order:
