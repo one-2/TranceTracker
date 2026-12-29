@@ -1814,6 +1814,7 @@ Navigate here: **R+UP** from SONG or CHAIN.
 | TEMPO | BPM. |
 | TEMPO — TAP | Press RIGHT from the tempo value to reach **TAP**, then press A in time with the tempo you want and the number follows your taps. The first tap starts the count and each one after it refines the reading, so tap at least twice. Leave it alone for three seconds and the next press starts a fresh count. |
 | TRANSPOSE | Global semitone offset applied to all tracks. |
+| HUMANISE | OFF, 5, 10, 20 or 30 MS. Each note comes late by a random time, up to the amount. See [MIDI-FEEL.md](MIDI-FEEL.md). |
 
 ### File operations
 
@@ -1827,6 +1828,7 @@ Navigate here: **R+UP** from SONG or CHAIN.
 | CLEAN SEQ | Remove unused chains and phrases (with confirmation dialog). |
 | CLEAN INST | Remove unused instruments (with confirmation dialog). |
 | SETTINGS | Open the SETTINGS screen (press A). |
+| MIDI FEEL | Open the MIDI FEEL screen (press A). It makes notes late as a hardware MIDI rig does. Press **A** on a plug to take it, move it with UP/DOWN, press **A** to drop it or **B** to put it back. See [MIDI-FEEL.md](MIDI-FEEL.md). |
 | MIDI | Open the MIDI screen (press A) — see [section 22](#22-midi-screen). |
 
 A song whose files have gone missing from their own folders plays the copies in its `Songs/` folder, and a collected song whose copies are gone plays the originals.
