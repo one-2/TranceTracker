@@ -29,7 +29,7 @@ const ui::ScreenType SCREENS[] = {
     ui::ScreenType::TABLE,    ui::ScreenType::PROJECT,     ui::ScreenType::GROOVE,   ui::ScreenType::SCALE,
     ui::ScreenType::MODS,     ui::ScreenType::INST_POOL,   ui::ScreenType::MIXER,    ui::ScreenType::EFFECTS,
     ui::ScreenType::SETTINGS, ui::ScreenType::MIDI,        ui::ScreenType::MIDI_MAP, ui::ScreenType::FILE_BROWSER,
-    ui::ScreenType::SAMPLE_EDITOR};
+    ui::ScreenType::SAMPLE_EDITOR, ui::ScreenType::BOOM,      ui::ScreenType::RACK,     ui::ScreenType::MIDI_FEEL};
 
 bool full_screen(ui::ScreenType s) {
     return s == ui::ScreenType::FILE_BROWSER || s == ui::ScreenType::SAMPLE_EDITOR;
@@ -50,6 +50,7 @@ const struct { const char* name; void (*open)(ui::AppState&); } POPUPS[] = {
     {"qwerty", [](ui::AppState& s) { s.qwerty.isOpen = true; }},
     {"theme", [](ui::AppState& s) { s.currentScreen = ui::ScreenType::SETTINGS; s.themeEditor.isOpen = true; }},
     {"eq", [](ui::AppState& s) { s.eq.isOpen = true; }},
+    {"arp", [](ui::AppState& s) { s.arp.isOpen = true; }},
     {"send", [](ui::AppState& s) { s.sendEditor.isOpen = true; }},
     {"stretch", [](ui::AppState& s) {
          s.currentScreen = ui::ScreenType::SAMPLE_EDITOR;
