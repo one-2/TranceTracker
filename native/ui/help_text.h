@@ -7,6 +7,7 @@
 // `static_assert` below checks both.
 
 #include <cstddef>
+#include <utility>
 #include <initializer_list>
 
 #include "ui/help_topic.h"
@@ -3063,18 +3064,35 @@ constexpr bool help_line_ok(const char* s, bool body = false) {
     return n <= HELP_MAX_CHARS && marks % 2 == 0;
 }
 
+constexpr bool help_entry_ok(const HelpEntry& e) {
+    if (!help_line_ok(e.line1) || !help_line_ok(e.line2) || !help_line_ok(e.line3)) return false;
+    for (const char* b : e.body)
+        if (!help_line_ok(b, true)) return false;
+    for (const char* k : e.keys)
+        if (!help_line_ok(k)) return false;
+    for (const char* g : e.guide)
+        if (!help_line_ok(g)) return false;
+    for (const char* g : e.guideEmpty)
+        if (!help_line_ok(g)) return false;
+    return true;
+}
+
+// One constant of its own for each topic: clang stops a single constant after 2^20 steps, and the whole
+// table takes more.
+template <size_t I>
+inline constexpr bool help_entry_ok_at = help_entry_ok(HELP_ENTRIES[I]);
+
+template <size_t... I>
+constexpr bool help_entries_ok(std::index_sequence<I...>) {
+    const bool ok[] = {help_entry_ok_at<I>...};
+    for (bool one : ok)
+        if (!one) return false;
+    return true;
+}
+
 constexpr bool help_table_ok() {
-    for (const HelpEntry& e : HELP_ENTRIES) {
-        if (!help_line_ok(e.line1) || !help_line_ok(e.line2) || !help_line_ok(e.line3)) return false;
-        for (const char* b : e.body)
-            if (!help_line_ok(b, true)) return false;
-        for (const char* k : e.keys)
-            if (!help_line_ok(k)) return false;
-        for (const char* g : e.guide)
-            if (!help_line_ok(g)) return false;
-        for (const char* g : e.guideEmpty)
-            if (!help_line_ok(g)) return false;
-    }
+    if (!help_entries_ok(std::make_index_sequence<sizeof(HELP_ENTRIES) / sizeof(HELP_ENTRIES[0])>{}))
+        return false;
     for (const GuideScreenLines& l : GUIDE_L)
         if (!help_line_ok(l.line[0]) || !help_line_ok(l.line[1])) return false;
     for (const char* const* pair : {GUIDE_R_NOWHERE, GUIDE_L_ELSEWHERE, GUIDE_SELECT, GUIDE_SELECTION,
