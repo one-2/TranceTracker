@@ -16,6 +16,8 @@ endif()
 add_subdirectory("${RADIO_DIR}" radio EXCLUDE_FROM_ALL)
 
 add_executable(stream stream.cpp)
+# radiocore exports no include directory of its own.
+target_include_directories(stream PRIVATE "${RADIO_DIR}/src")
 target_link_libraries(stream PRIVATE radiocore pt-ui)
 target_compile_options(stream PRIVATE -Wall -Wextra)
 if(EMSCRIPTEN)
