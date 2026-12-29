@@ -91,8 +91,12 @@ int next_track() {
 void follow() {
     ui::AppState&                    s = g->state;
     const songcore::PlaybackPosition p = host().playheads(g->track);
-    s.songCursor.column = g->track;
-    if (p.songRow >= 0) s.songCursor.row = p.songRow;
+    // The SONG cursor's columns are 1-8 for tracks 0-7.
+    s.songCursor.column = g->track + 1;
+    if (p.songRow >= 0) {
+        s.songCursor.row = p.songRow;
+        ui::scroll_song_to_row(s, p.songRow);
+    }
     if (p.chainId >= 0) s.currentChain = p.chainId;
     if (p.chainRow >= 0) s.chainCursor.row = p.chainRow;
     if (p.phraseId < 0) return;
@@ -172,7 +176,7 @@ EXPORT uint8_t* stream_draw(double nowMs) {
 
 // trance-radio's state (style, section, bar, units_started) as JSON.
 EXPORT const char* stream_state() {
-    g_reply = g->radio->command("{\"cmd\":\"get_state\"}");
+    g_reply = g->radio->state_json();
     return g_reply.c_str();
 }
 
