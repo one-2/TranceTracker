@@ -164,6 +164,15 @@ async function run() {
   writeFileSync(join(shots, 'playing.png'), Buffer.from(await capture(), 'base64'));
   await tap('space');
 
+  // A file that the user chooses lands in the app's folder.
+  const wav = join(shots, 'picked.wav');
+  writeFileSync(wav, 'RIFF');
+  const { root } = await send('DOM.getDocument');
+  const { nodeId } = await send('DOM.querySelector', { nodeId: root.nodeId, selector: '#files' });
+  await send('DOM.setFileInputFiles', { nodeId, files: [wav] });
+  await until('the chosen file', `Module.FS.analyzePath('/pt/PocketTracker/Samples/picked.wav').exists`, 10000);
+  check(true, 'a chosen file lands in Samples');
+
   // Files survive a reload.
   await evaluate(`Module.FS.writeFile('/pt/smoke.txt', 'kept')`);
   await sleep(2000);

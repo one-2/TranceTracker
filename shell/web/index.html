@@ -43,6 +43,11 @@
   </div>
 </div>
 
+<h2>Your own sounds</h2>
+<p><input type="file" id="files" multiple accept=".sf2,.sf3,.wav"> <span id="added"></span></p>
+<p>SF2 and SF3 files go to Soundfonts, WAV files go to Samples. They stay in this browser and are not sent
+to the server. In the app: INSTRUMENT screen, TYPE row, LOAD.</p>
+
 <h2>Which original platforms can and cannot run it</h2>
 <p id="status-updated">No status.json.</p>
 <table id="platforms" hidden><thead><tr><th>Platform</th><th>Build</th><th>Tests</th><th>Device</th><th>Note</th></tr></thead><tbody></tbody></table>
@@ -96,6 +101,20 @@ function visibility() {
   else Module._ptweb_show();
 }
 document.addEventListener('visibilitychange', visibility);
+
+// ── Your own sounds: into the app's folders, in this browser only ──
+$('files').addEventListener('change', async (e) => {
+  if (!ready) { $('added').textContent = 'Wait until the tracker runs, then choose the files again.'; return; }
+  const added = [];
+  for (const f of e.target.files) {
+    const dir = '/pt/PocketTracker/' + (/\.sf[23]$/i.test(f.name) ? 'Soundfonts' : 'Samples');
+    Module.FS.mkdirTree(dir);
+    Module.FS.writeFile(dir + '/' + f.name, new Uint8Array(await f.arrayBuffer()));
+    added.push(f.name);
+  }
+  $('added').textContent = 'Added ' + added.length + ': ' + added.join(', ');
+  e.target.blur();   // the keys go back to the tracker
+});
 
 // ── build.json and status.json: both may be absent ──
 async function getJson(name) {
