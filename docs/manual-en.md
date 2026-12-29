@@ -1550,7 +1550,7 @@ There are eight send buses. Bus 1 is the reverb (REV) and bus 2 is the delay (DE
 empty until you add them. Each bus holds one effect: a reverb or a delay.
 
 - **Add:** move to the `+` right of the last return and press **A**. Choose **REVERB** or **DELAY**.
-  The return is named `RV3` or `DL3` (effect and bus number).
+  The return is named `R3` (reverb) or `D3` (delay): effect and bus number.
 - **Edit:** press **A** on a return. **B** closes the editor.
 - **Feed from an instrument:** in the bus editor or its EFFECTS section, set **INST xx**, the send of
   the current instrument (the one shown on INSTRUMENT).

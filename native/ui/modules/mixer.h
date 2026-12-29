@@ -68,9 +68,11 @@ private:
 
     void draw_stereo_meter(Canvas& c, int x, int y, int h, float level_l, float level_r,
                            bool is_selected, bool is_muted, const Theme& t, int peak_idx_l,
-                           int peak_idx_r, unsigned steps);
-    void draw_segmented_bar(Canvas& c, int x, int y, int h, int bar_h_px, const Theme& t) const;
-    void draw_peak_marker(Canvas& c, int x, int y, int h, int peak_idx, const Theme& t) const;
+                           int peak_idx_r, unsigned steps, int bar_w = 20);
+    void draw_segmented_bar(Canvas& c, int x, int y, int h, int bar_h_px, const Theme& t,
+                            int bar_w) const;
+    void draw_peak_marker(Canvas& c, int x, int y, int h, int peak_idx, const Theme& t,
+                          int bar_w) const;
     void update_peak(int idx, int level_px, bool is_muted);
 };
 

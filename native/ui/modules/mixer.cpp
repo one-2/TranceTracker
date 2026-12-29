@@ -62,6 +62,17 @@ constexpr int MROW3_Y = MROW2_Y + ROW_HEIGHT;                           // 290
 constexpr int MSTR_LABEL_X = MASTER_X - 65;   // 369
 constexpr int MSTR_VALUE_X = MASTER_X + 5;    // 439
 
+// The optional buses' returns stand between DEL's and the master labels: narrower and closer, so
+// their outlines span 114..367 (module x) and the labels start at 369.
+constexpr int BUS_BAR_W         = 16;
+constexpr int BUS_METER_W       = BUS_BAR_W + BAR_SEP + BUS_BAR_W;            // 34
+constexpr int BUS_METER_SPACING = 43;
+constexpr int BUS_FIRST_X       = FIRST_METER_X + 2 * METER_SPACING;          // 116
+static_assert(BUS_FIRST_X + (songcore::BUS_EXTRA_COUNT - 1) * BUS_METER_SPACING + BUS_METER_W +
+                      METER_BORDER <= MSTR_LABEL_X,
+              "MIXER's last bus meter runs into the master labels");
+static_assert(2 * CHAR_W - CHAR_SPACING < BUS_METER_SPACING, "two bus names run together");
+
 // LED segments, chunkier than the visualizer's so they do not read as a solid bar.
 constexpr int SEG_H    = 4;
 constexpr int SEG_GAP  = 1;
@@ -166,18 +177,18 @@ void MixerModule::draw(Canvas& c, int x, int y, const MixerState& s) {
     // ── The optional buses' returns, and `+` on the first free column ────────────────────────────
     const int addColumn = mixer_add_column(p);
     for (int bus = songcore::BUS_EXTRA_FIRST; bus < songcore::BUS_COUNT; ++bus) {
-        const int  mX  = x + FIRST_METER_X + bus * METER_SPACING;
-        const int  cx  = mX + (BAR_W + BAR_SEP + BAR_W) / 2;
+        const int  mX  = x + BUS_FIRST_X + (bus - songcore::BUS_EXTRA_FIRST) * BUS_METER_SPACING;
+        const int  cx  = mX + BUS_METER_W / 2;
         const bool sel = (cur == MixerCell::BUS_WET && s.cursorColumn == bus);
         if (songcore::bus_exists(p, bus)) {
             const songcore::BusSlot& slot = p.fxSlots[static_cast<size_t>(bus)];
             const int at = (bus - songcore::BUS_EXTRA_FIRST) * 2;
             draw_stereo_meter(c, mX, y + SEND_METER_TOP, SEND_METER_H, peak_at(s.busPeaks, at),
                               peak_at(s.busPeaks, at + 1), sel, /*is_muted=*/slot.mute, t, 22 + at,
-                              23 + at, steps);
+                              23 + at, steps, BUS_BAR_W);
             const std::string name =
-                (slot.type == songcore::BUS_REVERB ? "RV" : "DL") + std::to_string(bus + 1);
-            draw_cell_label(c, c.cased(name), cx - (3 * CHAR_W) / 2, y + SEND_HEADER_Y, sel, t);
+                (slot.type == songcore::BUS_REVERB ? "R" : "D") + std::to_string(bus + 1);
+            draw_cell_label(c, c.cased(name), cx - (2 * CHAR_W) / 2, y + SEND_HEADER_Y, sel, t);
             draw_cursor_cell(c, hex2(slot.wet), cx - (2 * CHAR_W) / 2, y + SEND_VALUE_Y, sel,
                              slot.mute ? t.textEmpty : t.textValue, t);
         } else {
@@ -217,18 +228,18 @@ void MixerModule::draw(Canvas& c, int x, int y, const MixerState& s) {
 
 void MixerModule::draw_stereo_meter(Canvas& c, int x, int y, int h, float level_l, float level_r,
                                     bool is_selected, bool is_muted, const Theme& t, int peak_idx_l,
-                                    int peak_idx_r, unsigned steps) {
+                                    int peak_idx_r, unsigned steps, int bar_w) {
     const Argb border = is_selected ? t.rowCursor : t.meterBorder;
-    const int  rX     = x + BAR_W + BAR_SEP;
+    const int  rX     = x + bar_w + BAR_SEP;
 
     // ⚠️ `y`/`h` stay the outer box the text rows are placed off; the trough is what the inside uses.
     const int inY = y + METER_INSET;
     const int inH = h - 2 * METER_INSET;
 
     // One border around the pair, then each channel's trough.
-    c.fill_rect(x - METER_BORDER, y - 1, BAR_W + BAR_SEP + BAR_W + 2 * METER_BORDER, h + 2, border);
-    c.fill_rect(x, inY, BAR_W, inH, t.meterBackground);
-    c.fill_rect(rX, inY, BAR_W, inH, t.meterBackground);
+    c.fill_rect(x - METER_BORDER, y - 1, bar_w + BAR_SEP + bar_w + 2 * METER_BORDER, h + 2, border);
+    c.fill_rect(x, inY, bar_w, inH, t.meterBackground);
+    c.fill_rect(rX, inY, bar_w, inH, t.meterBackground);
 
     const int lhPx = level_to_height_px(level_l, inH);
     const int rhPx = level_to_height_px(level_r, inH);
@@ -241,20 +252,20 @@ void MixerModule::draw_stereo_meter(Canvas& c, int x, int y, int h, float level_
 
     // A muted track's peaks are forced to zero, so the trough is empty and the marker falls.
     if (!is_muted) {
-        draw_segmented_bar(c, x, inY, inH, lhPx, t);
-        draw_segmented_bar(c, rX, inY, inH, rhPx, t);
+        draw_segmented_bar(c, x, inY, inH, lhPx, t, bar_w);
+        draw_segmented_bar(c, rX, inY, inH, rhPx, t, bar_w);
     }
 
     // After the bars, so a marker on the trough shows.
-    draw_peak_marker(c, x, inY, inH, peak_idx_l, t);
-    draw_peak_marker(c, rX, inY, inH, peak_idx_r, t);
+    draw_peak_marker(c, x, inY, inH, peak_idx_l, t, bar_w);
+    draw_peak_marker(c, rX, inY, inH, peak_idx_r, t, bar_w);
 }
 
 void MixerModule::draw_segmented_bar(Canvas& c, int x, int y, int h, int bar_h_px,
-                                     const Theme& t) const {
+                                     const Theme& t, int bar_w) const {
     const int barBottom = y + h;
     for (int dy = 0; dy + SEG_H <= bar_h_px; dy += SEG_STEP) {
-        c.fill_rect(x, barBottom - dy - SEG_H, BAR_W, SEG_H, segment_color(dy, h, t));
+        c.fill_rect(x, barBottom - dy - SEG_H, bar_w, SEG_H, segment_color(dy, h, t));
     }
 }
 
@@ -279,7 +290,7 @@ bool MixerModule::peaks_at_rest() const {
 }
 
 void MixerModule::draw_peak_marker(Canvas& c, int x, int y, int h, int peak_idx,
-                                   const Theme& t) const {
+                                   const Theme& t, int bar_w) const {
     const float peakPx = peakHoldPx_[peak_idx];
     if (peakPx <= 0.0f) return;
 
@@ -288,7 +299,7 @@ void MixerModule::draw_peak_marker(Canvas& c, int x, int y, int h, int peak_idx,
     const int peakTop = y + h - peakDy - SEG_H;
     if (peakTop < y) return;   // full scale would draw above the meter
 
-    c.fill_rect(x, peakTop, BAR_W, SEG_H, segment_color(peakDy, h, t));
+    c.fill_rect(x, peakTop, bar_w, SEG_H, segment_color(peakDy, h, t));
 }
 
 // ─── Cursor ──────────────────────────────────────────────────────────────────────────────────────
