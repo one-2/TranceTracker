@@ -17,7 +17,8 @@ from check import record
 PKG = "com.conanizer.pockettracker.debug"
 ACTIVITY = f"{PKG}/com.conanizer.pockettracker.MainActivity"
 STATUS = re.compile(r"(play|stop)  frame (\d+).*?voices +(\d+).*?cpu ([\d.]+)% max ([\d.]+)% late (\d+)")
-KEY_ENTER, KEY_SPACE = "66", "62"   # the app's A and START
+# The app's A and START on the touch skin of the pixel_5 AVD (1080x2340). Injected key events do not reach it.
+BUTTON_A, BUTTON_START = (920, 1600), (670, 2125)
 
 
 def adb(*args, check=True, data=None):
@@ -30,6 +31,11 @@ def adb(*args, check=True, data=None):
 
 def text(*args):
     return adb(*args, check=False).decode(errors="replace")
+
+
+def press(button):
+    x, y = (str(v) for v in button)
+    adb("shell", "input", "swipe", x, y, x, y, "150")   # held long enough for the app to poll it
 
 
 def pid():
@@ -83,17 +89,17 @@ def main():
         adb("logcat", "-c")
         adb("shell", "am", "start", "-W", "-n", ACTIVITY)
         time.sleep(20)
-        adb("shell", "input", "keyevent", KEY_ENTER)
+        press(BUTTON_A)
         time.sleep(5)
 
         stage = "play"
-        adb("shell", "input", "keyevent", KEY_SPACE)
+        press(BUTTON_START)
         time.sleep(30)
         screenshot(out / "playing.png")
         for service in ("media.audio_flinger", "media.aaudio"):
             (out / f"{service}.txt").write_text(text("shell", "dumpsys", service))
         time.sleep(30)
-        adb("shell", "input", "keyevent", KEY_SPACE)
+        press(BUTTON_START)
         time.sleep(5)
         log = text("logcat", "-d")
         (out / "logcat-play.txt").write_text(log)
