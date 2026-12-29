@@ -410,6 +410,11 @@ enum class HelpTopic {
     TT_DRUM_STEP,
     TT_PATTERN,
     TT_LENGTH,
+    SCREEN_TT_SYNTH,
+    TT_NOTE_STEP,
+    TT_ACCENT,
+    TT_SLIDE,
+    TT_KNOB,
     COUNT
 };
 

@@ -1,8 +1,10 @@
 #include "tabletop/draw.h"
 
 #include "songcore/drum_steps.h"
+#include "tabletop/synth.h"
 #include "ui/helpers.h"
 #include "ui/modules/help_panel.h"
+#include "ui/modules/rack.h"
 
 namespace pt::tabletop {
 
@@ -20,6 +22,9 @@ constexpr int LEN_X = 494, LEN_W = 130;
 constexpr int PAD_Y = 72, PAD_H = 28, PAD_W = 52, PAD_X = 14, PAD_STEP = 56;
 constexpr int INFO_Y = 140;
 constexpr int LANE_Y = 222, LANE_H = 9;
+// ACID and MONO: two rows of knobs, a line, the accent and slide lanes, the note names.
+constexpr int KNOB_Y = 92, KNOB_ROW_H = 72, KNOB_R = 16, KNOBS_X = 8, KNOBS_W = 624;
+constexpr int SYNTH_INFO_Y = 226, ACCENT_Y = 258, SLIDE_Y = 280, FLAG_H = 14, NAME_Y = 306;
 constexpr int LED_Y = 325, STEP_Y = 338, STEP_H = 56, STEP_W = 33, NUMBER_Y = STEP_Y + STEP_H + 8;
 constexpr int step_x(int i) { return 20 + i * 37 + (i / 4) * 5; }
 static_assert(PAT_X + (PATTERNS - 1) * PAT_STEP + PAT_W < LEN_X, "LENGTH sits right of the patterns");
@@ -41,6 +46,15 @@ void draw_title(Canvas& c, const DrawState& s) {
     const Device& d = s.state.rig.device[s.state.device];
     c.text(c.cased(KINDS[s.state.device].name), 10, 7, t.textTitle);
     if (d.instrument >= 0) c.text(c.cased("INST ") + songcore::hex2(d.instrument), 150, 7, t.textParam);
+    if (d.kind != DeviceKind::DRUM) {
+        // Its one track, or MUTE; SHARED when other tracks play the instrument and hear the knobs.
+        const int  track = d.trackCount > 0 ? d.tracks[0] : -1;
+        const bool mute  = track >= 0 && s.project.tracks[static_cast<size_t>(track)].mute;
+        c.text(track < 0 ? std::string("---") : mute ? c.cased("MUTE") : "T" + std::to_string(track + 1), 286,
+               7, mute ? t.meterHigh : t.textParam);
+        if (d.instrument >= 0 && track >= 0 && (tracks_playing(s.project, d.instrument) & ~(1u << track)))
+            c.text(c.cased("SHARED"), 362, 7, t.textTitle);
+    }
     if (s.playing) c.text(">", 470, 7, t.textPlayhead);
     c.text(std::to_string(s.tempo), 492, 7, t.textValue);
     c.label("BPM", 560, 7, t.textParam);
@@ -135,6 +149,106 @@ void draw_step(Canvas& c, const Theme& t, int i, int number, bool on, bool taken
             cursor ? t.textValue : past ? t.textEmpty : t.textParam, TextSize::SMALL);
 }
 
+// X2, X3: more than one SONG cell plays the phrase under the cursor, so an edit changes them all.
+void draw_uses(Canvas& c, const DrawState& s, int track, int y) {
+    const DeviceView& v = s.state.cursor();
+    if (!s.status.empty() || track < 0) return;
+    const int id   = step_phrase(s.project, track, v.pattern, v.at());
+    const int uses = id < 0 ? 0 : phrase_uses(s.project, id);
+    if (uses > 1) c.text(c.cased("X") + std::to_string(uses), 360, y, s.theme.textTitle);
+}
+
+// One cell of the accent or the slide lane.
+void draw_flag(Canvas& c, const Theme& t, int i, int y, bool on, Argb ink, bool past, bool cursor) {
+    const int x = step_x(i) + 2;
+    c.fill_rect(x, y, STEP_W - 4, FLAG_H, on && !past ? ink : t.background);
+    c.stroke_rect(x, y, STEP_W - 4, FLAG_H, t.textEmpty);
+    if (cursor) c.stroke_rect(x - 3, y - 3, STEP_W + 2, FLAG_H + 6, t.rowCursor, 2);
+}
+
+void draw_knobs(Canvas& c, const DrawState& s) {
+    const Theme&      t = s.theme;
+    const Device&     d = s.state.rig.device[s.state.device];
+    const DeviceView& v = s.state.cursor();
+    const synth::va::Engine& e = synth::va::engine(songcore::va_engine_index(KINDS[s.state.device].type));
+    const songcore::Instrument fresh;
+    const songcore::Instrument& ins =
+        d.instrument >= 0 ? s.project.instruments[static_cast<size_t>(d.instrument)] : fresh;
+
+    const int perRow = knobs_per_row(e.paramCount), w = KNOBS_W / perRow;
+    for (int i = 0; i < e.paramCount; ++i) {
+        const int  cx     = KNOBS_X + (i % perRow) * w + w / 2, cy = KNOB_Y + (i / perRow) * KNOB_ROW_H;
+        const bool cursor = v.row == Row::KNOBS && v.knob == i;
+        const int  value  = songcore::va_value(ins, e, i);
+        pt::ui::draw_knob(c, cx, cy, KNOB_R, static_cast<double>(value) / e.params[i].top,
+                          value == e.params[i].def && e.params[i].def == 0x80, t);
+        centred(c, c.cased(e.params[i].name), cx, cy + KNOB_R + 7, cursor ? t.textValue : t.textParam,
+                TextSize::SMALL);
+        centred(c, songcore::hex2(value), cx, cy + KNOB_R + 23, t.textValue, TextSize::SMALL);
+        if (cursor) c.stroke_rect(cx - 37, cy - KNOB_R - 5, 74, 2 * KNOB_R + 43, t.rowCursor, 3);
+    }
+}
+
+void draw_synth(Canvas& c, const DrawState& s) {
+    const Theme&      t      = s.theme;
+    const Device&     d      = s.state.rig.device[s.state.device];
+    const DeviceView& v      = s.state.cursor();
+    const int         track  = d.trackCount > 0 ? d.tracks[0] : -1;
+    const int         length = pattern_length(s.project, d, v.pattern);
+    const int         first  = v.page * BLOCK;
+    const bool        acid   = d.kind == DeviceKind::ACID;
+    draw_patterns(c, s, length);
+    draw_knobs(c, s);
+
+    // The line in the middle: a message, else what the cursor is on.
+    std::string info = s.status;
+    if (info.empty()) {
+        const std::string step = c.cased("STEP ") + std::to_string(v.at() + 1);
+        if (v.row == Row::ACCENT) info = c.cased("ACCENT, ") + step;
+        else if (v.row == Row::SLIDE) info = c.cased("SLIDE, ") + step;
+        else info = step;
+        // A transposed chain plays the stored note elsewhere.
+        const int chain = track < 0 ? -1 : songcore::chain_at(s.project, track, v.pattern);
+        if (chain >= 0) {
+            const songcore::Chain& ch  = s.project.chains[static_cast<size_t>(chain)];
+            const int              row = block_row(ch, v.page);
+            if (row >= 0 && ch.transposeValues[static_cast<size_t>(row)] != 0) info += c.cased(" TSP");
+        }
+    }
+    c.text(info, 20, SYNTH_INFO_Y, s.status.empty() ? t.textValue : t.textTitle);
+    draw_uses(c, s, track, SYNTH_INFO_Y);
+    // The lanes' colours.
+    if (s.status.empty()) {
+        if (acid) {
+            c.fill_rect(430, SYNTH_INFO_Y + 4, 10, 8, t.meterHigh);
+            c.text(c.cased("ACCENT"), 446, SYNTH_INFO_Y + 3, t.textParam, TextSize::SMALL);
+        }
+        c.fill_rect(540, SYNTH_INFO_Y + 4, 10, 8, t.textValue);
+        c.text(c.cased("SLIDE"), 556, SYNTH_INFO_Y + 3, t.textParam, TextSize::SMALL);
+    }
+
+    const int head = playing_step(s, track, v.pattern);
+    for (int i = 0; i < BLOCK; ++i) {
+        const int  at   = first + i;
+        const bool past = at >= length;
+        const songcore::PhraseStep* st = track < 0 ? nullptr : find_step(s.project, track, v.pattern, at);
+        const bool own = st && songcore::step_has_note(*st) && st->instrument == d.instrument;
+        const bool off = st && songcore::note_is_off(st->note);
+        if (acid)
+            draw_flag(c, t, i, ACCENT_Y, own && st->volume >= ACCENT_FROM, t.meterHigh, past,
+                      v.row == Row::ACCENT && v.step == i);
+        draw_flag(c, t, i, SLIDE_Y, own && has_slide(*st), t.textValue, past, v.row == Row::SLIDE && v.step == i);
+        if (own || off) {
+            std::string name = songcore::note_name(st->note);
+            if (name.size() == 3 && name[1] == '-') name.erase(1, 1);   // "A-1" reads "A1"
+            centred(c, name, step_x(i) + STEP_W / 2, NAME_Y,
+                    past ? t.textEmpty : v.step == i ? t.textValue : t.textParam, TextSize::SMALL);
+        }
+        draw_step(c, t, i, at + 1, own, st && songcore::step_has_note(*st) && !own, past,
+                  v.row == Row::STEPS && v.step == i, head == at);
+    }
+}
+
 void draw_drums(Canvas& c, const DrawState& s) {
     const Theme&      t = s.theme;
     const Device&     d = s.state.rig.device[s.state.device];
@@ -179,12 +293,7 @@ void draw_drums(Canvas& c, const DrawState& s) {
         if (v.row == Row::STEPS) info += c.cased(", STEP ") + std::to_string(v.at() + 1);
     }
     c.text(info, 20, INFO_Y, s.status.empty() ? t.textValue : t.textTitle);
-    // A phrase that more than one SONG cell plays: an edit changes them all.
-    if (const int track = drum_track(d, voice); s.status.empty() && track >= 0) {
-        const int id   = step_phrase(s.project, track, v.pattern, v.at());
-        const int uses = id < 0 ? 0 : phrase_uses(s.project, id);
-        if (uses > 1) c.text(c.cased("X") + std::to_string(uses), 560, INFO_Y, t.textTitle);
-    }
+    draw_uses(c, s, drum_track(d, voice), INFO_Y);
 
     // Every drum's steps at once, the pad's lane framed.
     bool taken[BLOCK] = {};
@@ -223,7 +332,8 @@ void draw(Canvas& c, const DrawState& s) {
     draw_title(c, s);
     c.fill_rect(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, t.rowEvery4th);
     c.stroke_rect(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, t.textEmpty, 2);
-    draw_drums(c, s);
+    if (s.state.rig.device[s.state.device].kind == DeviceKind::DRUM) draw_drums(c, s);
+    else draw_synth(c, s);
     draw_hints(c, s);
 }
 

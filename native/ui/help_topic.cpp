@@ -456,13 +456,22 @@ HelpTopic theme_cell_topic(int row, int channel) {
 
 // TABLETOP: the drum machine's pads and steps.
 HelpTopic tabletop_topic(const pt::tabletop::State& t) {
+    namespace tt = pt::tabletop;
     switch (t.cursor().row) {
-        case pt::tabletop::Row::PATTERN:
-            return t.cursor().slot == pt::tabletop::SLOT_LENGTH ? HelpTopic::TT_LENGTH : HelpTopic::TT_PATTERN;
-        case pt::tabletop::Row::PADS:  return HelpTopic::TT_DRUM_PAD;
-        case pt::tabletop::Row::STEPS: break;
+        case tt::Row::PATTERN:
+            return t.cursor().slot == tt::SLOT_LENGTH ? HelpTopic::TT_LENGTH : HelpTopic::TT_PATTERN;
+        case tt::Row::PADS:   return HelpTopic::TT_DRUM_PAD;
+        case tt::Row::KNOBS:  return HelpTopic::TT_KNOB;
+        case tt::Row::ACCENT: return HelpTopic::TT_ACCENT;
+        case tt::Row::SLIDE:  return HelpTopic::TT_SLIDE;
+        case tt::Row::STEPS:  break;
     }
-    return HelpTopic::TT_DRUM_STEP;
+    return tt::KINDS[t.device].kind == tt::DeviceKind::DRUM ? HelpTopic::TT_DRUM_STEP : HelpTopic::TT_NOTE_STEP;
+}
+
+HelpTopic tabletop_screen(const pt::tabletop::State& t) {
+    return pt::tabletop::KINDS[t.device].kind == pt::tabletop::DeviceKind::DRUM ? HelpTopic::SCREEN_TT_DRUM
+                                                                                : HelpTopic::SCREEN_TT_SYNTH;
 }
 
 // The sample editor. SLICE's second cell is SENS or BY by slice method; FILE's CHOP exists only with
@@ -658,7 +667,7 @@ HelpTopic help_topic(const AppState& s) {
 }
 
 HelpTopic help_screen(const AppState& s) {
-    if (s.tabletop.open)       return HelpTopic::SCREEN_TT_DRUM;
+    if (s.tabletop.open)       return tabletop_screen(s.tabletop);
     if (s.eq.isOpen)           return HelpTopic::SCREEN_EQ;
     if (theme_editor_up(s))    return HelpTopic::SCREEN_THEME;
     if (send_editor_up(s))     return HelpTopic::SCREEN_EFFECTS;

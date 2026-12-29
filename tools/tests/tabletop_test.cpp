@@ -112,7 +112,6 @@ bool fx_equal(const FxSlot& a, const FxSlot& b) { return a.type == b.type && a.v
 // left equals the song as it is.
 bool only_shown_changed(const Project& before, const Project& after, const tt::Rig& rig) {
     Project expected = before;
-    const tt::Device& d = rig.device[0];
     bool ok = true;
     const auto fail = [&](const char* why, int a, int b) {
         std::printf("  not allowed: %s (%d, %d)\n", why, a, b);
@@ -125,73 +124,111 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
     expected.reverbMute = after.reverbMute;
     expected.delayMute = after.delayMute;
 
-    // A phrase no chain had may be taken, written and, by a shorter length, let go again.
-    std::vector<bool> shownPhrase(after.phrases.size(), true);
+    // Which panels show each phrase: bit n = device n. A phrase no chain had may be taken by any,
+    // written and, by a shorter length, let go again.
+    std::vector<unsigned> shown(after.phrases.size(), (1u << tt::DEVICES) - 1);
     for (const songcore::Chain& c : before.chains)
         for (const int ref : c.phraseRefs)
-            if (ref >= 0) shownPhrase[static_cast<size_t>(ref)] = false;
-    for (size_t id = 0; id < shownPhrase.size(); ++id)
-        shownPhrase[id] = shownPhrase[id] && tt::phrase_is_fresh(before.phrases[id]);
-    for (int i = 0; i < d.trackCount; ++i) {
-        const size_t t = static_cast<size_t>(d.tracks[i]);
-        const std::vector<int>&was = before.tracks[t].chainRefs, &is = after.tracks[t].chainRefs;
-        // A new chain goes into an empty cell of a pattern.
-        for (size_t row = 0; row < std::max(was.size(), is.size()); ++row) {
-            const int w = row < was.size() ? was[row] : -1, n = row < is.size() ? is[row] : -1;
-            if (w != n && (w != -1 || row >= tt::PATTERNS)) fail("song cell", static_cast<int>(t), static_cast<int>(row));
-        }
-        expected.tracks[t].chainRefs = is;
-        for (int pattern = 0; pattern < tt::PATTERNS; ++pattern) {
-            const int c = songcore::chain_at(after, static_cast<int>(t), pattern);
-            if (c < 0) continue;
-            const songcore::Chain &cw = before.chains[static_cast<size_t>(c)], &cn = after.chains[static_cast<size_t>(c)];
-            for (size_t row = 0; row < cn.phraseRefs.size(); ++row) {
-                // Length adds rows and takes rows off; it does not swap the phrase of one.
-                if (cw.phraseRefs[row] != cn.phraseRefs[row] && cw.phraseRefs[row] != -1 && cn.phraseRefs[row] != -1)
-                    fail("chain row", c, static_cast<int>(row));
-                if (cn.phraseRefs[row] >= 0) shownPhrase[static_cast<size_t>(cn.phraseRefs[row])] = true;
-                if (cw.phraseRefs[row] >= 0) shownPhrase[static_cast<size_t>(cw.phraseRefs[row])] = true;
+            if (ref >= 0) shown[static_cast<size_t>(ref)] = 0;
+    for (size_t id = 0; id < shown.size(); ++id)
+        if (!tt::phrase_is_fresh(before.phrases[id])) shown[id] = 0;
+
+    for (int k = 0; k < tt::DEVICES; ++k) {
+        const tt::Device& d = rig.device[k];
+        for (int i = 0; i < d.trackCount; ++i) {
+            const size_t t = static_cast<size_t>(d.tracks[i]);
+            const std::vector<int>&was = before.tracks[t].chainRefs, &is = after.tracks[t].chainRefs;
+            // A new chain goes into an empty cell of a pattern.
+            for (size_t row = 0; row < std::max(was.size(), is.size()); ++row) {
+                const int w = row < was.size() ? was[row] : -1, n = row < is.size() ? is[row] : -1;
+                if (w != n && (w != -1 || row >= tt::PATTERNS))
+                    fail("song cell", static_cast<int>(t), static_cast<int>(row));
             }
-            expected.chains[static_cast<size_t>(c)].phraseRefs = cn.phraseRefs;
+            expected.tracks[t].chainRefs = is;
+            for (int pattern = 0; pattern < tt::PATTERNS; ++pattern) {
+                const int c = songcore::chain_at(after, static_cast<int>(t), pattern);
+                if (c < 0) continue;
+                const songcore::Chain &cw = before.chains[static_cast<size_t>(c)],
+                                      &cn = after.chains[static_cast<size_t>(c)];
+                for (size_t row = 0; row < cn.phraseRefs.size(); ++row) {
+                    // Length adds rows and takes rows off; it does not swap the phrase of one.
+                    if (cw.phraseRefs[row] != cn.phraseRefs[row] && cw.phraseRefs[row] != -1 &&
+                        cn.phraseRefs[row] != -1)
+                        fail("chain row", c, static_cast<int>(row));
+                    if (cn.phraseRefs[row] >= 0) shown[static_cast<size_t>(cn.phraseRefs[row])] |= 1u << k;
+                    if (cw.phraseRefs[row] >= 0) shown[static_cast<size_t>(cw.phraseRefs[row])] |= 1u << k;
+                }
+                expected.chains[static_cast<size_t>(c)].phraseRefs = cn.phraseRefs;
+            }
         }
     }
 
     for (size_t id = 0; id < after.phrases.size(); ++id) {
-        if (!shownPhrase[id]) continue;
+        if (!shown[id]) continue;
+        // BOOM's panel shows HIT; ACID's and MONO's show LEG (the slide) and OFF. All show HOP 00.
+        bool drum = false, synth = false;
+        std::vector<int> instruments;
+        for (int k = 0; k < tt::DEVICES; ++k) {
+            if (!(shown[id] >> k & 1)) continue;
+            (rig.device[k].kind == tt::DeviceKind::DRUM ? drum : synth) = true;
+            instruments.push_back(rig.device[k].instrument);
+        }
+        const auto mine = [&](int instrument) {
+            return std::find(instruments.begin(), instruments.end(), instrument) != instruments.end();
+        };
         for (size_t i = 0; i < after.phrases[id].steps.size(); ++i) {
             const PhraseStep &w = before.phrases[id].steps[i], &n = after.phrases[id].steps[i];
             const int at = static_cast<int>(i), pid = static_cast<int>(id);
-            // Only HIT commands, and the HOP 00 that ends a short pattern, come and go.
-            const auto shownFx = [](const FxSlot& f) {
-                return f.type == songcore::FX_NONE || f.type == songcore::FX_HIT ||
+            const auto shownFx = [&](const FxSlot& f, bool writes) {
+                return f.type == songcore::FX_NONE || (drum && f.type == songcore::FX_HIT) ||
+                       (synth && f.type == songcore::FX_LEG && (!writes || (f.value == 0 && !f.off))) ||
                        (f.type == songcore::FX_HOP && f.value == 0 && !f.off);
             };
             for (size_t k = 0; k < w.fx.size(); ++k)
-                if (!fx_equal(w.fx[k], n.fx[k]) && (!shownFx(w.fx[k]) || !shownFx(n.fx[k]))) fail("command", pid, at);
-            // The note is the drum machine's or nobody's.
+                if (!fx_equal(w.fx[k], n.fx[k]) && (!shownFx(w.fx[k], false) || !shownFx(n.fx[k], true)))
+                    fail("command", pid, at);
+            // The note is one of the panel's own or nobody's.
             if (w.note != n.note || w.instrument != n.instrument || w.volume != n.volume) {
-                if (songcore::step_has_note(w) && w.instrument != d.instrument) fail("another sound's note", pid, at);
-                if (songcore::step_has_note(n) && n.instrument != d.instrument) fail("note of no device", pid, at);
                 const PhraseStep none;
-                if (!songcore::step_has_note(n) &&
-                    (n.note != none.note || n.instrument != none.instrument || n.volume != none.volume))
-                    fail("values without a note", pid, at);
+                if (songcore::step_has_note(w) && !mine(w.instrument)) fail("another sound's note", pid, at);
+                if (songcore::step_has_note(n) && !mine(n.instrument)) fail("note of no device", pid, at);
+                if (!songcore::step_has_note(n)) {
+                    const bool off = synth && songcore::note_is_off(n.note);
+                    // Taking a note off leaves the columns as a new step has them; an OFF only sets the note.
+                    const bool reset = n.instrument == none.instrument && n.volume == none.volume;
+                    const bool kept  = n.instrument == w.instrument && n.volume == w.volume;
+                    if ((n.note != none.note && !off) || (!reset && !(kept && !songcore::step_has_note(w))))
+                        fail("values without a note", pid, at);
+                }
             }
             expected.phrases[id].steps[i] = n;
         }
     }
 
-    // A new device: a free slot becomes BOOM.
-    if (d.instrument >= 0) {
+    // A new device: a free slot becomes its type. A knob sets a parameter of its own engine.
+    for (int k = 0; k < tt::DEVICES; ++k) {
+        const tt::Device& d = rig.device[k];
+        if (d.instrument < 0) continue;
         const size_t i = static_cast<size_t>(d.instrument);
         const songcore::Instrument& was = before.instruments[i];
-        if (was.instrumentType != InstrumentType::BOOM &&
-            after.instruments[i].instrumentType == InstrumentType::BOOM) {
+        const InstrumentType type = tt::KINDS[k].type;
+        if (was.instrumentType != type && after.instruments[i].instrumentType == type) {
             if (!songcore::instrument_is_free(was) || !songcore::instrument_has_default_name(was))
                 fail("a slot in use", d.instrument, 0);
-            expected.instruments[i].instrumentType   = InstrumentType::BOOM;
+            expected.instruments[i].instrumentType   = type;
             expected.instruments[i].name             = after.instruments[i].name;
             expected.instruments[i].transposeEnabled = after.instruments[i].transposeEnabled;
+        }
+        const int engine = songcore::va_engine_index(type);
+        if (engine < 0) continue;
+        const std::string key = synth::va::engine(engine).key();
+        const auto patch = after.instruments[i].va.find(key);
+        if (patch == after.instruments[i].va.end()) expected.instruments[i].va.erase(key);
+        else {
+            const auto had = was.va.find(key);
+            if (patch->second.preset != (had == was.va.end() ? 0 : had->second.preset))
+                fail("preset", d.instrument, 0);
+            expected.instruments[i].va[key] = patch->second;
         }
     }
 
@@ -577,6 +614,102 @@ void test_queue() {
     std::printf("ok: a queued pattern waits for the end of this one\n");
 }
 
+// ─── ACID and MONO ───────────────────────────────────────────────────────────────────────────────
+
+const PhraseStep* synth_step(App& a, int i) {
+    return tt::find_step(a.p(), a.s.tabletop.rig.device[a.s.tabletop.device].tracks[0], a.view().pattern, i);
+}
+
+void on(App& a, tt::Row row, int step) {
+    a.view().row  = row;
+    a.view().step = step;
+}
+
+void test_synth() {
+    App a;
+    a.open();
+    a.chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+    CHECK(a.s.tabletop.device == 1 && a.s.tabletop.rig.device[1].tracks[0] == 3);
+    CHECK(a.s.tabletop.rig.device[2].tracks[0] == 4);
+
+    // A note, an accent, a slide.
+    on(a, tt::Row::STEPS, 0);
+    a.a();
+    const int id = a.s.tabletop.rig.device[1].instrument;
+    CHECK(id >= 0 && a.p().instruments[static_cast<size_t>(id)].instrumentType == InstrumentType::ACID);
+    CHECK(a.p().instruments[static_cast<size_t>(id)].transposeEnabled);
+    CHECK(synth_step(a, 0)->note == songcore::note_from_midi(36) && synth_step(a, 0)->volume == 0x60);
+    on(a, tt::Row::ACCENT, 0);
+    a.a();
+    on(a, tt::Row::SLIDE, 0);
+    a.a();
+    CHECK(synth_step(a, 0)->volume == 0x7F && synth_step(a, 0)->fx[0].type == songcore::FX_LEG);
+    // A step without a note takes neither.
+    std::string before = a.blob();
+    on(a, tt::Row::ACCENT, 1);
+    a.a();
+    CHECK(a.blob() == before && a.s.statusMessage == "NO NOTE ON THIS STEP");
+
+    // The pitch moves, and the next note takes it.
+    on(a, tt::Row::STEPS, 0);
+    a.chord(Button::A, Button::DPAD_UP);
+    a.chord(Button::A, Button::DPAD_RIGHT);
+    on(a, tt::Row::STEPS, 8);
+    a.a();
+    CHECK(songcore::note_to_midi(synth_step(a, 8)->note) == 49 && synth_step(a, 8)->volume == 0x60);
+
+    // A knob changes the instrument.
+    a.view().row  = tt::Row::KNOBS;
+    a.view().knob = 1;
+    a.chord(Button::A, Button::DPAD_UP);
+    const synth::va::Engine& acid = synth::va::acid_engine();
+    CHECK(songcore::va_value(a.p().instruments[static_cast<size_t>(id)], acid, 1) == acid.params[1].def + 16);
+    a.chord(Button::A, Button::B);
+    CHECK(songcore::va_value(a.p().instruments[static_cast<size_t>(id)], acid, 1) == acid.params[1].def);
+
+    // Another sound's note stays.
+    PhraseStep* s = tt::make_step(a.p(), 3, 0, 2);
+    s->note = Note{0, 4};
+    s->instrument = 9;
+    before = a.blob();
+    on(a, tt::Row::STEPS, 2);
+    a.a();
+    a.chord(Button::A, Button::B);
+    CHECK(a.blob() == before && a.s.statusMessage == "STEP HAS ANOTHER SOUND");
+
+    // MONO has its own instrument and track, and both play.
+    a.chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+    on(a, tt::Row::STEPS, 4);
+    a.a();
+    const int mono = a.s.tabletop.rig.device[2].instrument;
+    CHECK(mono >= 0 && mono != id && synth_step(a, 4)->volume == 0x7F);
+    CHECK(synth_step(a, 4)->note == songcore::note_from_midi(48));
+    a.run(600);
+    a.tap(Button::START);
+    CHECK(a.run(200) > 0.01f);
+    a.latch(Button::A);   // MONO alone
+    CHECK(!a.p().tracks[4].mute && a.p().tracks[3].mute);
+    a.run(200);
+    CHECK(a.run(800) > 0.01f);
+    a.tap(Button::START);
+
+    // The same devices are read from the song again.
+    a.close();
+    a.open();
+    CHECK(a.s.tabletop.rig.device[1].instrument == id && a.s.tabletop.rig.device[1].tracks[0] == 3);
+    CHECK(a.s.tabletop.rig.device[2].instrument == mono && a.s.tabletop.rig.device[2].tracks[0] == 4);
+    std::printf("ok: ACID and MONO: notes, accent, slide and knobs go into the song\n");
+}
+
+// What a song leaves for the three devices: the tracks each gets.
+void report_tracks(const std::string& path) {
+    App a;
+    const Project song = a.r.open(path);
+    const tt::Rig rig  = tt::read_rig(song);
+    std::printf("tracks in %s: BOOM %d, ACID %d, MONO %d\n", path.c_str(), rig.device[0].trackCount,
+                rig.device[1].trackCount, rig.device[2].trackCount);
+}
+
 // ─── Screens ─────────────────────────────────────────────────────────────────────────────────────
 
 std::string g_shots;
@@ -656,6 +789,50 @@ void shots() {
     shot(a, "08-steps-past-end");
 }
 
+// A bass line on ACID, a few notes on MONO.
+void synth_shots() {
+    App a;
+    a.open();
+    a.chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+    shot(a, "09-acid-empty");
+    const int line[] = {33, 0, 45, 36, 33, 0, 40, 33, 0, 45, 43, 0, 33, 36, 0, 38};
+    for (int i = 0; i < 16; ++i) {
+        if (line[i] == 0) continue;
+        a.view().note = line[i];
+        on(a, tt::Row::STEPS, i);
+        a.a();
+    }
+    for (const int i : {6, 12}) {
+        on(a, tt::Row::ACCENT, i);
+        a.a();
+    }
+    for (const int i : {3, 10}) {
+        on(a, tt::Row::SLIDE, i);
+        a.a();
+    }
+    on(a, tt::Row::STEPS, 5);
+    a.chord(Button::A, Button::B);   // an OFF
+    a.view().row  = tt::Row::KNOBS;
+    a.view().knob = 1;
+    a.run(400);
+    a.tap(Button::START);
+    a.run(150);
+    shot(a, "10-acid-knobs-playing");
+    a.tap(Button::START);
+    on(a, tt::Row::SLIDE, 3);
+    shot(a, "11-acid-slide");
+    a.chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+    for (const int i : {0, 6, 12}) {
+        on(a, tt::Row::STEPS, i);
+        a.a();
+    }
+    a.view().row  = tt::Row::KNOBS;
+    a.view().knob = 12;
+    shot(a, "12-mono-knobs");
+    a.s.helpFull = true;
+    shot(a, "13-mono-knob-help");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -679,8 +856,13 @@ int main(int argc, char** argv) {
     test_playing();
     test_length();
     test_queue();
+    test_synth();
+    for (int i = 2; i < argc; ++i) report_tracks(argv[i]);
     test_only_shown(std::vector<std::string>(argv + 2, argv + argc));
-    if (!g_shots.empty()) shots();
+    if (!g_shots.empty()) {
+        shots();
+        synth_shots();
+    }
     std::filesystem::remove_all(g_dir);
     return 0;
 }

@@ -11,8 +11,8 @@
 
 namespace pt::tabletop {
 
-enum class DeviceKind { DRUM };
-inline constexpr int DEVICES          = 1;
+enum class DeviceKind { DRUM, ACID, MONO };
+inline constexpr int DEVICES          = 3;
 inline constexpr int MAX_DEVICE_TRACKS = 3;
 
 struct Device {
@@ -36,6 +36,8 @@ struct KindDef {
 };
 inline constexpr KindDef KINDS[DEVICES] = {
     {DeviceKind::DRUM, "BOOM", songcore::InstrumentType::BOOM, 3, 0},
+    {DeviceKind::ACID, "ACID", songcore::InstrumentType::ACID, 1, 3},
+    {DeviceKind::MONO, "MONO", songcore::InstrumentType::MONO, 1, 4},
 };
 
 // The drum machine's groups, one per track: the kick; snare, clap and rim; hats, cymbal, toms, bell.

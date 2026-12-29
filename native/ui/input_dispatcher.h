@@ -1049,6 +1049,16 @@ class InputDispatcher {
     int           tabletop_instrument();     // the device's, made on first use
     void          tabletop_hear();           // the drum under the cursor
     void          tabletop_toggle(bool remove);
+    songcore::PhraseStep* tabletop_step(int track, int length);   // the step under the cursor, to write
+    bool          tabletop_step_fits(int track, int length);      // false says why on the status line
+    void          tabletop_note();                 // A on ACID's or MONO's step
+    void          tabletop_erase();                // A+B on it
+    void          tabletop_pitch(int semitones);
+    void          tabletop_accent();
+    void          tabletop_slide();
+    void          tabletop_knob(int by, bool reset);
+    songcore::PhraseStep* tabletop_own_note();     // the cursor's step when it has the device's note
+    void          tabletop_device(int by);
     void          tabletop_start();
     void          tabletop_clamp_page(int device);
     bool          tabletop_length_fits(int track, int length);   // false says why on the status line

@@ -7,7 +7,27 @@
 namespace pt::tabletop {
 
 // The rows of a device panel, top to bottom.
-enum class Row { PATTERN, PADS, STEPS };
+enum class Row { PATTERN, PADS, KNOBS, STEPS, ACCENT, SLIDE };
+
+// Top to bottom on each kind: BOOM has drums; ACID and MONO have knobs, and lanes under the steps.
+inline bool kind_has_row(DeviceKind kind, Row row) {
+    switch (row) {
+        case Row::PATTERN:
+        case Row::STEPS:  return true;
+        case Row::PADS:   return kind == DeviceKind::DRUM;
+        case Row::KNOBS:
+        case Row::SLIDE:  return kind != DeviceKind::DRUM;
+        case Row::ACCENT: return kind == DeviceKind::ACID;   // only ACID has an accent
+    }
+    return false;
+}
+
+// The next row of the panel above (-1) or below (+1) `row`; `row` itself at the end.
+inline Row row_beside(DeviceKind kind, Row row, int by) {
+    for (int r = static_cast<int>(row) + by; r >= 0 && r <= static_cast<int>(Row::SLIDE); r += by)
+        if (kind_has_row(kind, static_cast<Row>(r))) return static_cast<Row>(r);
+    return row;
+}
 
 // The PATTERN row: the eight patterns, then LENGTH.
 inline constexpr int SLOT_LENGTH = PATTERNS;
@@ -26,6 +46,8 @@ struct DeviceView {
     int pad     = 0;   // the drum being edited, an index into PAD_VOICE
     int page    = 0;   // which 16 steps are on the panel
     int step    = 0;   // 0..15, of the page
+    int knob    = 0;   // ACID and MONO: the knob under the cursor
+    int note    = 36;  // the MIDI note a new step takes: the last one used
 
     int at() const { return page * BLOCK + step; }   // the step of the pattern under the cursor
 };
@@ -37,6 +59,8 @@ struct State {
     DeviceView view[DEVICES];
     Stash      stash;              // phrases a shorter length took off
     bool       liveBefore = false;   // SONG's LIVE mode as the popup found it
+
+    State() { view[2].note = 48; }   // MONO starts an octave over ACID
 
     DeviceView&       cursor() { return view[device]; }
     const DeviceView& cursor() const { return view[device]; }
