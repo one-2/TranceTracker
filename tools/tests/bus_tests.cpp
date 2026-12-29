@@ -235,7 +235,8 @@ static void test_fx_cells() {
         }
         auto bus = std::make_unique<FxBus>(t.type, 48000.0f);
         bus->fx->setParams(bus_fx_defaults(t.type));
-        for (int block = 0; block < 200; ++block) bus->process(FxBus::BLOCK);
+        // Longer than the longest quiet span of a type.
+        for (int block = 0; block < 15 * 48000 / FxBus::BLOCK; ++block) bus->process(FxBus::BLOCK);
         CHECK(bus->fx->sleep.asleep);
         for (int i = 0; i < FxBus::BLOCK; ++i) CHECK(bus->wetL[i] == 0.0f && bus->wetR[i] == 0.0f);
     }
@@ -262,7 +263,7 @@ static void test_wake() {
     for (const BusFxType& t : BUS_FX_TYPES) {
         auto bus = std::make_unique<FxBus>(t.type, 48000.0f);
         bus->fx->setParams(bus_fx_defaults(t.type));
-        run_sine(*bus, 48000.0f, 200, 0.0f);
+        run_sine(*bus, 48000.0f, 15 * 48000 / FxBus::BLOCK, 0.0f);   // longer than the longest span
         CHECK(bus->fx->sleep.asleep);
         bool heard = false;
         for (const float v : run_sine(*bus, 48000.0f, 200, 0.5f)) heard = heard || v != 0.0f;
