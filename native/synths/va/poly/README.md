@@ -68,6 +68,7 @@ The upstream headers also hold Juno-6 and Juno-60 code and tables. POLY does not
 | CUTOFF, RESO, ENV, LFOVCF, KYBD | VCF. ENV: 80 is zero, above opens, below closes |
 | ATK, DEC, SUS, REL | ADSR |
 | RATE, DELAY, LFODCO | LFO |
+| DEC, REL, RATE | 00..7F, the steps of the instrument's own sliders |
 
 ## Differences from KR-106
 
