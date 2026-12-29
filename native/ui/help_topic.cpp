@@ -482,6 +482,7 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t) {
         const int          device = t.rig.seq[t.seq].part[sv.part];
         switch (sv.row) {
             case tt::SeqRow::PATTERN:
+                if (device >= 0 && t.view[device].slot == tt::SLOT_REC) return HelpTopic::TT_REC;
                 return device >= 0 && t.view[device].slot == tt::SLOT_LENGTH ? HelpTopic::TT_SEQ_LENGTH
                                                                              : HelpTopic::TT_SEQ_PATTERN;
             case tt::SeqRow::PARTS: return HelpTopic::TT_SEQ_PART;
@@ -540,6 +541,7 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t) {
     }
     switch (t.cursor().row) {
         case tt::Row::PATTERN:
+            if (t.cursor().slot == tt::SLOT_REC) return HelpTopic::TT_REC;
             return t.cursor().slot == tt::SLOT_LENGTH ? HelpTopic::TT_LENGTH : HelpTopic::TT_PATTERN;
         case tt::Row::PADS:   return HelpTopic::TT_DRUM_PAD;
         case tt::Row::KNOBS:  return HelpTopic::TT_KNOB;

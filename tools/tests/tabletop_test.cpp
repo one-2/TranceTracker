@@ -185,6 +185,284 @@ struct App {
     }
 };
 
+// ─── Recording ───────────────────────────────────────────────────────────────────────────────────
+
+// Audio with the frames of the screen between it, as the app runs: the recorder watches each frame.
+void frames(App& a, int blocks) {
+    float out[512];
+    for (int i = 0; i < blocks; ++i) {
+        if (i % 3 == 0) {
+            a.now += 16;
+            a.d->set_now(static_cast<long long>(a.now));
+            a.r.host.poll();
+        }
+        a.r.engine->processLiveBlock(out, 256, 2, static_cast<float>(AudioEngine::SAMPLE_RATE));
+    }
+}
+
+// Runs until `track` is on step `step` of its phrase, from its start.
+void run_to(App& a, int track, int step) {
+    for (int i = 0; i < 4000 && a.r.host.playheads(track).phraseStep == step; ++i) frames(a, 1);
+    for (int i = 0; i < 4000 && a.r.host.playheads(track).phraseStep != step; ++i) frames(a, 1);
+    CHECK(a.r.host.playheads(track).phraseStep == step);
+}
+
+// A key of a MIDI keyboard down (velocity > 0) or up, through the host's input.
+void midi(App& a, int note, int velocity) {
+    a.now += 16;
+    a.d->set_now(static_cast<long long>(a.now));
+    a.r.host.poll();   // the route the drain plays through
+    const uint8_t bytes[3] = {static_cast<uint8_t>(velocity ? 0x90 : 0x80), static_cast<uint8_t>(note),
+                              static_cast<uint8_t>(velocity)};
+    a.r.host.midi_in_sink().on_bytes(bytes, 3);
+    frames(a, 4);
+}
+
+int hits(App& a, int voice, int i) {
+    const tt::Device& d = a.drum();
+    const PhraseStep* s = tt::find_step(a.p(), tt::drum_track(d, voice), 0, i);
+    return s && d.instrument >= 0 ? songcore::drum_step_mask(*s, d.instrument) >> voice & 1 : 0;
+}
+
+void pad_tap(App& a, int pad) {
+    a.view().row = tt::Row::PADS;
+    a.view().pad = pad;
+    a.tap(Button::A);
+}
+
+constexpr int PAD_BD = 0, PAD_SD = 1, PAD_CH = 4;
+
+void test_record_step() {
+    App a;
+    a.open();
+    a.hit(PAD_BD, 12);   // a hit that stands before REC
+    a.view().step = 0;
+    const std::string before = a.music();
+
+    a.chord(Button::R_SHIFT, Button::START);
+    CHECK(a.s.tabletop.rec.armed && !a.r.host.is_playing());
+    pad_tap(a, PAD_BD);
+    pad_tap(a, PAD_SD);
+    CHECK(hits(a, synth::drums::BD, 0) && hits(a, synth::drums::SD, 1) && !hits(a, synth::drums::BD, 1));
+    CHECK(a.view().step == 2);
+    for (int i = 2; i < 16; ++i) pad_tap(a, PAD_BD);
+    // One loop, and REC goes off; the cursor is back at the start.
+    CHECK(!a.s.tabletop.rec.armed && a.view().step == 0 && a.view().page == 0);
+    const std::string full = a.music();
+    pad_tap(a, PAD_SD);
+    CHECK(a.music() == full);   // off: a pad only plays
+
+    a.chord(Button::L_SHIFT, Button::B);
+    CHECK(a.music() == before);
+    a.chord(Button::L_SHIFT, Button::B);
+    CHECK(a.music() == before && a.s.statusMessage.find("NO TAKE") != std::string::npos);
+
+    // Until stopped: it goes round, and undo takes one pass at a time.
+    a.view().row  = tt::Row::PATTERN;
+    a.view().slot = tt::SLOT_REC;
+    a.chord(Button::A, Button::DPAD_UP);
+    a.a();
+    CHECK(a.s.tabletop.rec.armed && a.s.tabletop.rec.loop);
+    for (int i = 0; i < 16; ++i) pad_tap(a, PAD_BD);
+    const std::string first = a.music();
+    pad_tap(a, PAD_SD);
+    CHECK(a.s.tabletop.rec.armed && hits(a, synth::drums::SD, 0) && a.view().step == 1);
+    a.chord(Button::L_SHIFT, Button::B);
+    CHECK(a.music() == first && !a.s.tabletop.rec.armed);
+    a.chord(Button::L_SHIFT, Button::B);
+    CHECK(a.music() == before);
+    std::printf("ok: step record writes the pads, stops after one loop, and undo restores the song\n");
+}
+
+void test_record_live() {
+    App a;
+    a.open();
+    a.hit(PAD_BD, 0);
+    const std::string before = a.music();
+    const int track = tt::drum_track(a.drum(), synth::drums::SD);   // no steps yet: REC gives it a chain
+
+    a.view().step = 0;
+    a.chord(Button::R_SHIFT, Button::START);
+    a.tap(Button::START);
+    CHECK(a.r.host.playing_song() && a.s.tabletop.rec.armed);
+    // Early in a step: that step. Late in it: the next one.
+    run_to(a, track, 3);
+    pad_tap(a, PAD_SD);
+    CHECK(hits(a, synth::drums::SD, 3) && a.view().step == 0);
+    run_to(a, track, 6);
+    frames(a, 17);   // a step is 22 blocks at 128 BPM
+    CHECK(a.r.host.playheads(track).phraseStep == 6);
+    pad_tap(a, PAD_SD);
+    CHECK(hits(a, synth::drums::SD, 7) && !hits(a, synth::drums::SD, 6));
+    CHECK(a.s.tabletop.rec.armed);
+    run_to(a, track, 15);
+    CHECK(a.s.tabletop.rec.armed);
+    run_to(a, track, 2);
+    CHECK(!a.s.tabletop.rec.armed);   // the loop's end
+    pad_tap(a, PAD_SD);
+    CHECK(!hits(a, synth::drums::SD, 2));
+
+    // Late in the last step is the first of the next loop, and that end does not stop the take.
+    a.chord(Button::R_SHIFT, Button::START);
+    run_to(a, track, 15);
+    frames(a, 17);
+    pad_tap(a, PAD_SD);
+    CHECK(hits(a, synth::drums::SD, 0));
+    run_to(a, track, 2);
+    CHECK(a.s.tabletop.rec.armed);
+    pad_tap(a, PAD_SD);
+    CHECK(hits(a, synth::drums::SD, 2));
+    run_to(a, track, 15);
+    run_to(a, track, 1);
+    CHECK(!a.s.tabletop.rec.armed);
+
+    a.tap(Button::START);
+    a.chord(Button::L_SHIFT, Button::B);
+    a.chord(Button::L_SHIFT, Button::B);
+    for (int i = 0; i < 16; ++i) CHECK(!hits(a, synth::drums::SD, i));
+    CHECK(hits(a, synth::drums::BD, 0));
+
+    // STOP ends recording.
+    a.chord(Button::R_SHIFT, Button::START);
+    a.tap(Button::START);
+    frames(a, 4);
+    a.tap(Button::START);
+    frames(a, 4);
+    CHECK(!a.s.tabletop.rec.armed);
+    std::printf("ok: live record from the pads goes to the nearest step and stops at the loop's end\n");
+}
+
+void test_record_midi() {
+    App a;
+    a.open_table();
+    CHECK(a.place(tt::DeviceKind::MONO) || a.s.tabletop.rig.count > 0);
+    int synth = -1;
+    for (int i = 0; i < a.s.tabletop.rig.count; ++i)
+        if (a.s.tabletop.rig.device[i].kind == tt::DeviceKind::MONO) synth = i;
+    CHECK(synth >= 0);
+    a.s.tabletop.cell = synth;
+    a.a();
+    CHECK(a.s.tabletop.panel());
+    const tt::Device& d     = a.s.tabletop.rig.device[synth];
+    const int         track = d.tracks[0];
+    const auto note = [&](int i) {
+        const PhraseStep* s = tt::find_step(a.p(), track, 0, i);
+        return !s ? std::string("--") : songcore::note_is_off(s->note) ? std::string("OFF")
+               : songcore::step_has_note(*s) ? std::to_string(songcore::note_to_midi(s->note)) : std::string("--");
+    };
+    // Not armed: a key writes nothing.
+    midi(a, 50, 100);
+    midi(a, 50, 0);
+    CHECK(note(0) == "--");
+
+    // The first REC makes the synth its instrument, which undo leaves: it is no note.
+    a.chord(Button::R_SHIFT, Button::START);
+    a.chord(Button::R_SHIFT, Button::START);
+    const std::string before = a.music();
+
+    a.chord(Button::R_SHIFT, Button::START);
+    CHECK(a.s.tabletop.rec.armed);
+    midi(a, 50, 100);
+    CHECK(note(0) == "50" && a.view().step == 0);   // the cursor moves when the key is up
+    midi(a, 50, 0);
+    CHECK(a.view().step == 1);
+    // Keys held together share the step; the last one stays.
+    midi(a, 52, 100);
+    midi(a, 55, 100);
+    midi(a, 52, 0);
+    CHECK(a.view().step == 1);
+    midi(a, 55, 0);
+    CHECK(note(1) == "55" && a.view().step == 2);
+    const PhraseStep* s = tt::find_step(a.p(), track, 0, 1);
+    CHECK(s && s->volume == 100 && s->instrument == d.instrument);
+    a.chord(Button::L_SHIFT, Button::B);
+    CHECK(a.music() == before);
+
+    // Live: on the step, and an OFF where the key is let go.
+    a.chord(Button::R_SHIFT, Button::START);
+    a.view().step = 9;
+    a.tap(Button::START);
+    CHECK(a.s.tabletop.rec.armed);
+    run_to(a, track, 4);
+    midi(a, 60, 90);
+    CHECK(note(4) == "60");
+    run_to(a, track, 7);
+    midi(a, 60, 0);
+    CHECK(note(7) == "OFF");
+    run_to(a, track, 14);
+    run_to(a, track, 2);
+    CHECK(!a.s.tabletop.rec.armed);
+    a.tap(Button::START);
+    a.chord(Button::L_SHIFT, Button::B);
+    CHECK(a.music() == before);
+
+    // REC follows the screen. On the drum machine a key's pitch is the drum, whatever the octave.
+    a.chord(Button::R_SHIFT, Button::START);
+    for (int i = 0; i < 4 && a.s.tabletop.device != 0; ++i) a.chord(Button::R_SHIFT, Button::DPAD_LEFT);
+    CHECK(a.s.tabletop.rig.device[a.s.tabletop.device].kind == tt::DeviceKind::DRUM);
+    a.view().page = a.view().step = 0;
+    CHECK(a.s.tabletop.rec.armed);
+    midi(a, 60 + synth::drums::SD, 100);
+    midi(a, 36 + synth::drums::CH, 100);
+    midi(a, 60 + synth::drums::SD, 0);
+    midi(a, 36 + synth::drums::CH, 0);
+    CHECK(hits(a, synth::drums::SD, 0) && hits(a, synth::drums::CH, 0) && a.view().step == 1);
+    std::printf("ok: a MIDI keyboard records step by step and live, with its OFF\n");
+}
+
+void test_record_song() {
+    App a;
+    a.open();
+    a.hit(PAD_BD, 0);
+    a.hit(PAD_SD, 4);
+    const tt::Device d    = a.drum();
+    const int        kick = tt::drum_track(d, synth::drums::BD);
+    const int        snr  = tt::drum_track(d, synth::drums::SD);
+    const std::string before = a.music();
+    const auto cell = [&](int track, int row) { return tt::cell_at(a.p(), track, row); };
+
+    a.view().row  = tt::Row::PATTERN;
+    a.view().slot = tt::SLOT_REC;
+    a.chord(Button::A, Button::DPAD_RIGHT);
+    a.a();
+    CHECK(a.s.tabletop.rec.armed && a.s.tabletop.rec.song && a.music() == before);
+    a.tap(Button::START);
+    frames(a, 30);
+    // The snare's track is muted through the pass.
+    a.p().tracks[static_cast<size_t>(snr)].mute = true;
+    frames(a, 330);   // a bar at 128 BPM is 352 blocks
+    CHECK(!a.s.tabletop.rec.armed);
+    a.p().tracks[static_cast<size_t>(snr)].mute = false;
+    const int row = tt::PATTERNS + 1;
+    CHECK(cell(kick, row) == cell(kick, 0) && cell(kick, row) >= 0);
+    CHECK(cell(snr, row) >= 0 && cell(snr, row) != cell(snr, 0));
+    CHECK(tt::chain_is_silent(a.p(), cell(snr, row), 16));
+    for (int t = 0; t < 8; ++t) CHECK(cell(t, row - 1) < 0 && cell(t, row + 1) < 0);
+    a.chord(Button::L_SHIFT, Button::B);
+    CHECK(a.music() == before);
+
+    // Until stopped: a row a pass, and the next take goes below after an empty row.
+    a.tap(Button::START);
+    a.view().row  = tt::Row::PATTERN;
+    a.view().slot = tt::SLOT_REC;
+    a.chord(Button::A, Button::DPAD_UP);
+    a.a();
+    a.tap(Button::START);
+    frames(a, 352 * 3 + 40);
+    a.tap(Button::START);
+    frames(a, 4);
+    CHECK(!a.s.tabletop.rec.armed);
+    CHECK(cell(kick, row) >= 0 && cell(kick, row + 1) >= 0 && cell(kick, row + 2) >= 0 && cell(kick, row + 3) < 0);
+    a.a();
+    a.tap(Button::START);
+    frames(a, 352 + 40);
+    a.tap(Button::START);
+    CHECK(cell(kick, row + 3) < 0 && cell(kick, row + 4) >= 0);
+    a.chord(Button::L_SHIFT, Button::B);
+    CHECK(cell(kick, row + 4) < 0 && cell(kick, row + 2) >= 0);
+    std::printf("ok: a take writes SONG rows below the patterns, silence for a muted bar, and undoes\n");
+}
+
 // ─── Only what it shows ──────────────────────────────────────────────────────────────────────────
 
 bool fx_equal(const FxSlot& a, const FxSlot& b) { return a.type == b.type && a.value == b.value && a.off == b.off; }
@@ -750,7 +1028,6 @@ void test_only_shown(const std::vector<std::string>& songs) {
 
 // ─── What a press does ───────────────────────────────────────────────────────────────────────────
 
-constexpr int PAD_BD = 0, PAD_SD = 1, PAD_CH = 4;
 
 int mask_at(App& a, int i) {
     int mask = 0;
@@ -2189,6 +2466,22 @@ void live_shots() {
     shot(a, "36-live4-cable-in-hand");
 }
 
+void record_shots() {
+    App a;
+    a.open();
+    a.hit(PAD_BD, 0);
+    a.hit(PAD_BD, 4);
+    a.view().row  = tt::Row::PATTERN;
+    a.view().slot = tt::SLOT_REC;
+    shot(a, "50-rec-off");
+    a.a();
+    a.tap(Button::START);
+    frames(a, 40);
+    shot(a, "51-rec-armed-playing");
+    a.tap(Button::SELECT);
+    shot(a, "52-rec-help");
+}
+
 void crate_shots() {
     install_kit();
     App a;
@@ -2342,6 +2635,10 @@ int main(int argc, char** argv) {
     test_layout();
     test_live();
     test_crate();
+    test_record_step();
+    test_record_live();
+    test_record_midi();
+    test_record_song();
     test_sequencers();
     test_minikey();
     test_sequencer_sound();
@@ -2356,6 +2653,7 @@ int main(int argc, char** argv) {
         seq_shots();
         live_shots();
         crate_shots();
+        record_shots();
     }
     std::filesystem::remove_all(g_dir);
     return 0;

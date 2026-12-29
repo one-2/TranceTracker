@@ -123,6 +123,16 @@ const struct { const char* name; void (*open)(ui::AppState&); } POPUPS[] = {
          s.tabletop.rig.count          = 1;
          s.tabletop.rig.device[0].kind = pt::tabletop::DeviceKind::CRATE;
      }},
+    {"tabletop-rec", [](ui::AppState& s) {
+         s.currentScreen               = ui::ScreenType::PROJECT;
+         s.tabletop.open               = true;
+         s.tabletop.screen             = pt::tabletop::Screen::DEVICE;
+         s.tabletop.rig.count          = 1;
+         s.tabletop.rig.device[0].kind = pt::tabletop::DeviceKind::ACID;
+         s.tabletop.view[0].row        = pt::tabletop::Row::PATTERN;
+         s.tabletop.view[0].slot       = pt::tabletop::SLOT_REC;
+         s.tabletop.rec.armed          = true;
+     }},
     {"tabletop-cables", [](ui::AppState& s) {
          s.currentScreen   = ui::ScreenType::PROJECT;
          s.tabletop.open   = true;

@@ -85,13 +85,31 @@ canvas, fonts and themes of the tracker.
 | Hold R, press left or right | Previous or next device |
 | Hold R, press up or down | Table, or mixer |
 | R+B, R+A, L+R | Mute, solo, play all |
-| L+B, L+A | Select, then cut or paste |
+| R+START | REC on or off |
+| L+B | Undo the last take |
 | START | Play or stop |
 | L+START | Queue the whole pattern row |
 | SELECT | Help for the control under the cursor |
 
 B acts when you release it, because B also pages. Each line of this table needs a help entry in
 `help_text.h` and a check in `keys_test`.
+
+### Record
+
+REC is the last button of the pattern row. R+START flips it from anywhere on a device or a sequencer.
+
+| Setting | A+direction on REC | Default |
+|---|---|---|
+| What a take writes: the pattern's notes, or SONG rows | left, right | Notes |
+| Where it ends: after one loop, or at REC off or STOP | up, down | One loop |
+
+- Only the device on screen records. REC follows the screen.
+- Stopped, a pad or a MIDI key writes the step under the cursor. The cursor moves on. Keys held together
+  share a step.
+- Playing, the note goes to the nearest step. A synth key that is let go writes an OFF on a later empty step.
+- A take to SONG writes the chain each track of the device played, one row a pass, below the patterns and
+  after an empty row. A pass muted for more than half of it gets a silent chain.
+- L+B, or A+B on REC, undoes the last take. The tabletop keeps 32 takes until another song is loaded.
 
 ### Related branches
 

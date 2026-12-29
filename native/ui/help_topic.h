@@ -436,6 +436,8 @@ enum class HelpTopic {
     TT_LIVE_DEPTH, TT_LIVE_ECHO, TT_LIVE_MASTER, SCREEN_TT_LIVE_CABLES, TT_LIVE_CABLE_HELD,
     // CRATE, the pad sampler.
     SCREEN_TT_CRATE, TT_CRATE_PAD, TT_CRATE_STEP, TT_CRATE_ACCENT, TT_CRATE_TUNE, TT_CRATE_KNOB, TT_CRATE_SAMPLE,
+    // The REC button of a device's panel.
+    TT_REC,
     COUNT
 };
 

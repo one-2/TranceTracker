@@ -464,6 +464,13 @@ class Sequencer {
     // The latest row stamped at or before `currentFrame`, else −1.
     int step_in_force(int trackId, int64_t currentFrame) const;
 
+  public:
+    // The frame the row `trackId` is on started at, and the frame its next row starts at (the walk is
+    // ahead of the clock); -1 where there is none. For a note recorded live.
+    void row_frames(int trackId, int64_t& now, int64_t& next) const;
+
+  private:
+
     // Drop entries more than a phrase in the past; run on every read.
     template <typename C>
     static void prune_past(C& c, int64_t currentFrame, int64_t framesPerPhrase) {

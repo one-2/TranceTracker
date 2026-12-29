@@ -27,6 +27,11 @@ void InputDispatcher::open_tabletop() {
     t.stash      = tt::Stash{};
     t.groupFader = tt::GroupFader{};
     t.jack       = 0;
+    t.rec.end();
+    t.rec.armed  = false;
+    t.rec.device = -1;
+    tabletopKeys_.owner = this;
+    host_.set_midi_in_recorder(&tabletopKeys_);
     // A view stays where it was while the same kind of device stands there.
     for (int i = 0; i < t.rig.count; ++i)
         if (t.view[i].kind != static_cast<int>(t.rig.device[i].kind))
@@ -52,6 +57,9 @@ void InputDispatcher::tabletop_clamp_page(int device) {
 
 // Stopped, SONG's LIVE mode goes back to what it was. Playing, it stays: the song must not move on.
 void InputDispatcher::close_tabletop() {
+    tabletop_record_end();
+    s_.tabletop.rec.armed = false;
+    host_.set_midi_in_recorder(nullptr);
     s_.tabletop.open = false;
     if (!host_.is_playing()) host_.set_live_mode(s_.tabletop.liveBefore);
 }
@@ -980,6 +988,7 @@ void InputDispatcher::tabletop_pattern(int pattern) {
 void InputDispatcher::tabletop_queue_row() {
     const int pattern = s_.tabletop.cursor().pattern;
     tabletop_all_show(pattern);
+    if (s_.tabletop.rec.armed && !s_.tabletop.rec.song) tabletop_record_cells();
     if (!host_.playing_song()) {
         if (host_.is_playing()) host_.stop();   // a chain or a phrase on its own
         host_.play_song_live(pattern, 0xFF);
@@ -998,6 +1007,7 @@ void InputDispatcher::tabletop_start() {
     }
     const int pattern = s_.tabletop.cursor().pattern;
     tabletop_all_show(pattern);
+    if (s_.tabletop.rec.armed && !s_.tabletop.rec.song) tabletop_record_cells();
     host_.play_song_live(pattern, 0xFF);
 }
 
@@ -1351,6 +1361,18 @@ void InputDispatcher::tabletop_mini_key() {
         }
         return;
     }
+    tt::Recorder& r = t.rec;
+    if (r.armed && !r.song && host_.playing_song()) {
+        // Live record: the key sounds, and its note goes to the nearest step.
+        const int id = tabletop_instrument();
+        if (id >= 0) {
+            host_.set_preview_track(tabletop_track());
+            host_.preview_note(id, songcore::note_from_midi(midi), /*durationFrames=*/0);
+        }
+        tabletop_record_hit(midi, -1, -1, /*advance=*/false);
+        return;
+    }
+    const tt::Snapshot before = tt::snapshot(host_.project());
     if (songcore::PhraseStep* own = tabletop_own_note()) {
         v.note = midi;
         if (songcore::note_to_midi(own->note) != midi) {
@@ -1366,6 +1388,11 @@ void InputDispatcher::tabletop_mini_key() {
             v.note = was;
             return;
         }
+    }
+    if (r.armed && !r.song) {
+        tabletop_record_add(before, /*note=*/true);
+        tabletop_record_advance();
+        return;
     }
     // A HOP on the first row leaves a pattern of no steps: there is nowhere to move on to.
     const int length = std::max(tt::pattern_length(host_.project(), d, v.pattern), 1);
@@ -1504,9 +1531,23 @@ void InputDispatcher::tabletop_seq_gesture(Gesture g) {
         default: break;
     }
     if (tabletop_common(g)) return;
+    if (g == Gesture::L_B) {
+        tabletop_undo();
+        return;
+    }
     // The rest writes to the part's synth.
     if (!wired) {
         set_status(s_, "NO CABLE ON THIS PART", false);
+        return;
+    }
+    if (g == Gesture::R_START) {
+        tabletop_record_switch();
+        return;
+    }
+    if (sv.row == tt::SeqRow::PATTERN && v.slot == tt::SLOT_REC &&
+        (g == Gesture::A || g == Gesture::A_A || g == Gesture::A_LEFT || g == Gesture::A_RIGHT ||
+         g == Gesture::A_UP || g == Gesture::A_DOWN || g == Gesture::A_B)) {
+        tabletop_rec_gesture(g);
         return;
     }
     const tt::Device& d        = t.rig.device[t.device];
@@ -1527,7 +1568,7 @@ void InputDispatcher::tabletop_seq_gesture(Gesture g) {
         case Gesture::A_A:
             switch (sv.row) {
                 case tt::SeqRow::PATTERN:
-                    if (v.slot != tt::SLOT_LENGTH) tabletop_pattern(v.slot);
+                    if (v.slot < tt::PATTERNS) tabletop_pattern(v.slot);
                     break;
                 case tt::SeqRow::PARTS: break;
                 case tt::SeqRow::KNOBS:
@@ -1616,6 +1657,21 @@ void InputDispatcher::tabletop_panel_gesture(Gesture g) {
         else if (!tt::is_drum(d.kind) && v.row == tt::Row::STEPS) tabletop_pitch(big ? big * 12 : small);
     };
 
+    if (g == Gesture::R_START) {
+        tabletop_record_switch();
+        return;
+    }
+    if (g == Gesture::L_B) {
+        tabletop_undo();
+        return;
+    }
+    if (v.row == tt::Row::PATTERN && v.slot == tt::SLOT_REC &&
+        (g == Gesture::A || g == Gesture::A_A || g == Gesture::A_LEFT || g == Gesture::A_RIGHT ||
+         g == Gesture::A_UP || g == Gesture::A_DOWN || g == Gesture::A_B)) {
+        tabletop_rec_gesture(g);
+        return;
+    }
+
     switch (g) {
         case Gesture::DPAD_LEFT:  move(-1); break;
         case Gesture::DPAD_RIGHT: move(+1); break;
@@ -1632,9 +1688,12 @@ void InputDispatcher::tabletop_panel_gesture(Gesture g) {
         case Gesture::A_A:
             switch (v.row) {
                 case tt::Row::PATTERN:
-                    if (v.slot != tt::SLOT_LENGTH) tabletop_pattern(v.slot);
+                    if (v.slot < tt::PATTERNS) tabletop_pattern(v.slot);
                     break;
-                case tt::Row::PADS:   tabletop_hear(); break;
+                case tt::Row::PADS:
+                    tabletop_hear();
+                    tabletop_record_hit(crate ? v.pad : tt::PAD_VOICE[v.pad], -1, -1, /*advance=*/true);
+                    break;
                 case tt::Row::KNOBS:  break;
                 case tt::Row::STEPS:
                     if (drum) tabletop_toggle(/*remove=*/false);

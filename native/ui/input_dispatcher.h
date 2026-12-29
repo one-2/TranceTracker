@@ -1089,6 +1089,30 @@ class InputDispatcher {
     void          tabletop_queue_row();            // L+START
     void          tabletop_midi_gesture(Gesture g);      // the cable screen's MIDI page
     void          tabletop_place_seq(tabletop::SeqKind kind);
+    // Recording (layers/tabletop_record.cpp). The device on screen is the one armed.
+    int           tabletop_record_device() const;    // -1: none on screen
+    void          tabletop_record_switch();          // REC on or off
+    void          tabletop_rec_gesture(Gesture g);   // the REC button's own
+    void          tabletop_record_tick();            // each frame: the loop's end, the take to SONG
+    void          tabletop_record_song();
+    void          tabletop_record_end();             // the take running ends
+    void          tabletop_record_cells();           // the armed pattern gets its chains
+    void          tabletop_record_launch();          // and plays, while the song does
+    void          tabletop_record_add(const tabletop::Snapshot& was, bool note);
+    bool          tabletop_record_position(int track, int64_t frame, int& pattern, int& step, bool* round);
+    bool          tabletop_record_note(int key, int velocity, int track, int pattern, int at);
+    void          tabletop_record_hit(int key, int velocity, int64_t frame, bool advance);
+    void          tabletop_record_advance();
+    void          tabletop_midi_key(const songcore::MidiInMessage& msg, int64_t frame);
+    void          tabletop_undo();
+    void          tabletop_play_keys(int& instrument, int& track, int& voices) const;
+
+    struct TabletopKeys : songcore::IMidiInObserver {
+        InputDispatcher* owner = nullptr;
+        void on_midi_in(const songcore::MidiInMessage& msg, const songcore::Event* events, int count) override {
+            owner->tabletop_midi_key(msg, count > 0 ? events[0].frame : -1);
+        }
+    } tabletopKeys_;
     void          tabletop_seq_sync();                   // the panel's device is the part's
     void          tabletop_seq_gesture(Gesture g);
     void          tabletop_seq_note();                   // A on a sequencer's step

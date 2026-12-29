@@ -99,6 +99,7 @@ void SongcoreHost::drain_midi_in() {
             }
         }
         if (midiInObserver_) midiInObserver_->on_midi_in(seen.msg, seen.events, seen.count);
+        if (midiInRecorder_) midiInRecorder_->on_midi_in(seen.msg, seen.events, seen.count);
     }
 }
 

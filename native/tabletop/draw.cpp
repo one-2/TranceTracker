@@ -20,8 +20,8 @@ namespace {
 
 constexpr int PANEL_X = 8, PANEL_Y = 36, PANEL_W = 624, PANEL_H = 392;
 constexpr int HINT_Y  = PANEL_Y + PANEL_H + 4;
-constexpr int PAT_Y = 44, PAT_H = 20, PAT_W = 40, PAT_X = 116, PAT_STEP = 46;
-constexpr int LEN_X = 494, LEN_W = 130;
+constexpr int PAT_Y = 44, PAT_H = 20, PAT_W = 40, PAT_X = 62, PAT_STEP = 46;
+constexpr int LEN_X = 434, LEN_W = 112, REC_X = 554, REC_W = 70;
 constexpr int PAD_Y = 72, PAD_H = 28, PAD_W = 52, PAD_X = 14, PAD_STEP = 56;
 constexpr int INFO_Y = 140;
 constexpr int LANE_Y = 222, LANE_H = 9;
@@ -45,6 +45,7 @@ constexpr int SEQ_KNOB_Y = 154, KEY_Y = 208, KEY_H = 36, KEY_W = 36, KEY_STEP = 
 constexpr int KEY_INFO_Y = 258, PREVIEW_Y = 290, VEL_Y = 214, VEL_H = 66, GATE_Y = 290;
 constexpr int step_x(int i) { return 20 + i * 37 + (i / 4) * 5; }
 static_assert(PAT_X + (PATTERNS - 1) * PAT_STEP + PAT_W < LEN_X, "LENGTH sits right of the patterns");
+static_assert(LEN_X + LEN_W < REC_X && REC_X + REC_W <= PANEL_X + PANEL_W, "and REC right of it");
 static_assert(step_x(15) + STEP_W <= PANEL_X + PANEL_W, "sixteen steps fit");
 static_assert(PAD_X + (PADS - 1) * PAD_STEP + PAD_W <= PANEL_X + PANEL_W, "the pads fit");
 static_assert(CELL_X + TABLE_COLUMNS * (CELL_W + CELL_GAP) - CELL_GAP <= PANEL_X + PANEL_W &&
@@ -156,7 +157,7 @@ void draw_patterns(Canvas& c, const DrawState& s, int length, int cursor) {
     const Theme&      t = s.theme;
     const Device&     d = s.state.rig.device[s.state.device];
     const DeviceView& v = s.state.cursor();
-    c.text(c.cased("PATTERN"), 20, PAT_Y + 4, t.textParam, TextSize::SMALL);
+    c.text(c.cased("PTN"), 20, PAT_Y + 4, t.textParam, TextSize::SMALL);
 
     for (int i = 0; i < PATTERNS; ++i) {
         const int  x     = PAT_X + i * PAT_STEP;
@@ -188,6 +189,14 @@ void draw_patterns(Canvas& c, const DrawState& s, int length, int cursor) {
     centred(c, c.cased("LEN ") + std::to_string(length), LEN_X + LEN_W / 2, PAT_Y + 3, t.textValue);
     if (cursor == SLOT_LENGTH)
         c.stroke_rect(LEN_X - 3, PAT_Y - 3, LEN_W + 6, PAT_H + 6, t.rowCursor, 3);
+
+    // REC, lit while it is on; SONG where a take writes SONG's rows.
+    const Recorder& r = s.state.rec;
+    c.fill_rect(REC_X, PAT_Y, REC_W, PAT_H, r.armed ? t.meterHigh : t.background);
+    c.stroke_rect(REC_X, PAT_Y, REC_W, PAT_H, r.armed ? t.meterHigh : t.textParam, 2);
+    centred(c, c.cased(r.song ? "SONG" : "REC"), REC_X + REC_W / 2, PAT_Y + 3, r.armed ? t.background : t.textValue);
+    if (cursor == SLOT_REC)
+        c.stroke_rect(REC_X - 3, PAT_Y - 3, REC_W + 6, PAT_H + 6, t.rowCursor, 3);
 }
 
 // One of the sixteen step buttons; `past` is a step after the pattern's end.

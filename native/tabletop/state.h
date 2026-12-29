@@ -4,6 +4,7 @@
 
 #include "songcore/arp.h"
 #include "tabletop/live.h"
+#include "tabletop/record.h"
 #include "tabletop/rig.h"
 
 namespace pt::tabletop {
@@ -36,9 +37,10 @@ inline Row row_beside(DeviceKind kind, Row row, int by) {
     return row;
 }
 
-// The PATTERN row: the eight patterns, then LENGTH.
+// The PATTERN row: the eight patterns, then LENGTH, then REC.
 inline constexpr int SLOT_LENGTH = PATTERNS;
-inline constexpr int SLOTS       = PATTERNS + 1;
+inline constexpr int SLOT_REC    = PATTERNS + 1;
+inline constexpr int SLOTS       = PATTERNS + 2;
 
 // The drum pads left to right, by group (rig.h).
 inline constexpr int PADS = synth::drums::VOICES;
@@ -246,6 +248,7 @@ struct State {
     LiveRow    liveRow    = LiveRow::FILTER;
     MixRow     mixRow     = MixRow::FADER;
     GroupFader groupFader;
+    Recorder   rec;
 
     DeviceView&       cursor() { return view[device]; }
     const DeviceView& cursor() const { return view[device]; }

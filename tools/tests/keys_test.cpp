@@ -533,7 +533,7 @@ std::vector<Setup> candidates() {
             open_panel(r, 0);
             r.s.tabletop.cursor().row = row;
         });
-    for (const int slot : {0, pt::tabletop::SLOT_LENGTH})
+    for (const int slot : {0, pt::tabletop::SLOT_LENGTH, pt::tabletop::SLOT_REC})
         out.push_back([=](Rig& r) {
             open_panel(r, 0);
             r.s.tabletop.cursor().row  = pt::tabletop::Row::PATTERN;
@@ -557,7 +557,7 @@ std::vector<Setup> candidates() {
     for (const pt::tabletop::SeqRow row : {pt::tabletop::SeqRow::PARTS, pt::tabletop::SeqRow::KNOBS,
                                            pt::tabletop::SeqRow::STEPS})
         out.push_back([=](Rig& r) { open_seq(r, pt::tabletop::SeqKind::QUADKEY, row); });
-    for (const int slot : {0, pt::tabletop::SLOT_LENGTH})
+    for (const int slot : {0, pt::tabletop::SLOT_LENGTH, pt::tabletop::SLOT_REC})
         out.push_back([=](Rig& r) {
             open_seq(r, pt::tabletop::SeqKind::QUADKEY, pt::tabletop::SeqRow::PATTERN);
             r.s.tabletop.cursor().slot = slot;
@@ -777,6 +777,13 @@ bool screen_place(HelpTopic t, Setup& out) {
             return true;
         case HelpTopic::TT_CABLE_HELD:
             out = [](Rig& r) { open_cables(r); r.a(); };
+            return true;
+        case HelpTopic::TT_REC:
+            out = [](Rig& r) {
+                open_panel(r, 0);
+                r.s.tabletop.cursor().row  = pt::tabletop::Row::PATTERN;
+                r.s.tabletop.cursor().slot = pt::tabletop::SLOT_REC;
+            };
             return true;
         case HelpTopic::SCREEN_TT_CRATE:
             out = [](Rig& r) { open_crate(r); };
@@ -2636,7 +2643,10 @@ void check_seq(const Line& line) {
         EXPECT(d.cursor().slot == 1);
         r->tap(Button::DPAD_LEFT);
         EXPECT(d.cursor().slot == 0);
-    } else if (t == "\u2190/\u2192 go to the patterns") {
+    } else if (t == "\u2190 patterns, \u2192 REC") {
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(d.cursor().slot == tt::SLOT_REC);
+        r->tap(Button::DPAD_LEFT);
         r->tap(Button::DPAD_LEFT);
         EXPECT(d.cursor().slot == tt::PATTERNS - 1);
     } else if (t == "A+\u2190/\u2192 1 step less or more" || t == "A+\u2191/\u2193 16 steps more or less" ||
@@ -3036,11 +3046,68 @@ bool check_crate(const Line& line) {
     return true;
 }
 
+// The REC button's own lines, and REC's button from any device panel. False: a line every panel has.
+bool check_rec(const Line& line) {
+    const std::string& t = line.text;
+    if (line.topic != HelpTopic::TT_REC && t != "R+START record on or off") return false;
+    auto           r = at(line.topic);
+    tt::State&     d = r->s.tabletop;
+    tt::Recorder&  rec = d.rec;
+    if (line.topic == HelpTopic::TT_REC) EXPECT(help_topic(r->s) == HelpTopic::TT_REC);   // SELECT shows it here
+    if (t == "R+START record on or off") {
+        r->chord(Button::R_SHIFT, Button::START);
+        EXPECT(rec.armed && d.open && !r->host.is_playing());
+        r->chord(Button::R_SHIFT, Button::START);
+        EXPECT(!rec.armed);
+    } else if (t == "A record on or off") {
+        r->a();
+        EXPECT(rec.armed);
+        r->a();
+        EXPECT(!rec.armed);
+    } else if (t == "A+\u2190/\u2192 notes or song rows") {
+        r->chord(Button::A, Button::DPAD_RIGHT);
+        EXPECT(rec.song && !rec.armed);
+        r->chord(Button::A, Button::DPAD_LEFT);
+        EXPECT(!rec.song);
+    } else if (t == "A+\u2191/\u2193 one loop or no end") {
+        r->chord(Button::A, Button::DPAD_UP);
+        EXPECT(rec.loop);
+        r->chord(Button::A, Button::DPAD_DOWN);
+        EXPECT(!rec.loop);
+    } else if (t == "A+B undo last take" || t == "L+B undo last take") {
+        r->a();
+        d.cursor().row = tt::Row::PADS;
+        const auto music = [&] {
+            songcore::Project copy = r->p();
+            copy.tabletop = {};
+            return songcore::serialize_project(copy);
+        };
+        r->a();   // step record: a hit on the step, and on
+        const std::string one = music();
+        EXPECT(tt_drums(*r, 0) != 0 && d.cursor().step == 1);
+        d.cursor().row  = tt::Row::PATTERN;
+        d.cursor().slot = tt::SLOT_REC;
+        if (t[0] == 'A') r->aB();
+        else r->chord(Button::L_SHIFT, Button::B);
+        EXPECT(tt_drums(*r, 0) == 0 && !rec.armed && d.open && music() != one);
+    } else if (t == "\u2190 LEN, \u2192 patterns") {
+        r->tap(Button::DPAD_LEFT);
+        EXPECT(d.cursor().slot == tt::SLOT_LENGTH);
+        r->tap(Button::DPAD_RIGHT);
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(d.cursor().slot == 0);
+    } else {
+        return false;
+    }
+    return true;
+}
+
 bool check_tabletop(const Line& line) {
     const std::string& t  = line.text;
     const HelpTopic    tp = line.topic;
     using T = HelpTopic;
-    if (tp != T::PROJECT_TABLETOP && (tp < T::SCREEN_TT_DRUM || tp > T::TT_CRATE_SAMPLE)) return false;
+    if (tp != T::PROJECT_TABLETOP && (tp < T::SCREEN_TT_DRUM || tp > T::TT_REC)) return false;
+    if (tp >= T::SCREEN_TT_DRUM && check_rec(line)) return true;
 
     if (t == "A open TABLETOP") {
         auto r = at(tp);
@@ -3067,7 +3134,7 @@ bool check_tabletop(const Line& line) {
     };
     const auto midi = [&](Rig& r) { return songcore::note_to_midi(here(r)->note); };
 
-    if (tp >= T::SCREEN_TT_CRATE && check_crate(line)) return true;
+    if (tp >= T::SCREEN_TT_CRATE && tp < T::TT_REC && check_crate(line)) return true;
     if (tp >= T::TT_TABLE_LIVE && tp < T::SCREEN_TT_CRATE) {
         check_live(line);
         return true;
@@ -3199,14 +3266,14 @@ bool check_tabletop(const Line& line) {
         EXPECT(view(*r).slot == 1);
         r->tap(Button::DPAD_LEFT);
         r->tap(Button::DPAD_LEFT);
-        EXPECT(view(*r).slot == tt::SLOT_LENGTH);
-    } else if (t == "\u2190/\u2192 go to the patterns") {
+        EXPECT(view(*r).slot == tt::SLOT_REC);
+    } else if (t == "\u2190 patterns, \u2192 REC") {
         auto r = at(tp);
         r->tap(Button::DPAD_LEFT);
         EXPECT(view(*r).slot == tt::PATTERNS - 1);
         r->tap(Button::DPAD_RIGHT);
         r->tap(Button::DPAD_RIGHT);
-        EXPECT(view(*r).slot == 0);
+        EXPECT(view(*r).slot == tt::SLOT_REC);
     } else if (t == "B+\u2191/\u2193 next or last pattern") {
         auto r = at(tp);
         r->chord(Button::B, Button::DPAD_UP);
