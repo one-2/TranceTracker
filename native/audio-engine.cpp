@@ -145,6 +145,13 @@ void AudioEngine::getTrackActiveNotes(int* out, int trackCount) {
     }
 }
 
+bool AudioEngine::isInstrumentSounding(int instrId) {
+    const VoiceView& view = voiceView();
+    for (int v = 0; v < MAX_VOICES; v++)
+        if (view.sampler[v].active && view.sampler[v].instrId == instrId) return true;
+    return false;
+}
+
 int AudioEngine::getSampleRate() {
     return deviceSampleRate.load(std::memory_order_relaxed);
 }

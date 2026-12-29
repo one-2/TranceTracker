@@ -57,6 +57,9 @@ struct InstrumentEditorState {
     // still draws on every build.
     bool allowOscLoop = true;
 
+    // The pose of the synth engine's drawing (ui/modules/synth_art.h): 0 at rest, -1 not drawn.
+    int synthArtFrame = -1;
+
     Theme theme = theme_classic();
 
     songcore::InstrumentType type() const { return instrument.instrumentType; }
@@ -82,6 +85,9 @@ class InstrumentEditorModule {
 public:
     static constexpr int WIDTH  = 510;
     static constexpr int HEIGHT = 392;
+
+    // Where the synth's drawing starts, from the module's left: right of the parameters' values.
+    static constexpr int ART_X = 216;
 
     void draw(Canvas& c, int x, int y, const InstrumentEditorState& s) const;
 

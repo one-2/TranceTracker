@@ -1886,7 +1886,7 @@ All value rows are edited with **A + D-pad**. A single **A** press is reserved f
 
 | Setting | Options | Description |
 |---|---|---|
-| LAYOUT | PORTRAIT (+ SKIN) | On a touchscreen device the app lays itself out as the portrait device skin, and the row's real control is the **SKIN** column beside it: **NORM** (beige casing, dark labels), **DARK** (slate casing, white labels) or **TRNS** (no casing at all — see-through keys and labels drawn in your theme's colours, with the tracker across the full width of the screen). PocketTracker picks portrait, landscape or fullscreen for you from the screen shape and from whether it finds physical buttons; a mode column appears only on a device that has both a touchscreen and a controller (see below). |
+| LAYOUT | PORTRAIT (+ SKIN) | On a touchscreen device the app lays itself out as the portrait device skin, and the row's real control is the **SKIN** column beside it: **NORM** (beige casing, dark labels), **DARK** (slate casing, white labels), **OLED** (black casing and keys with a thin outline, grey labels) or **TRNS** (no casing at all — see-through keys and labels drawn in your theme's colours, with the tracker across the full width of the screen). PocketTracker picks portrait, landscape or fullscreen for you from the screen shape and from whether it finds physical buttons; a mode column appears only on a device that has both a touchscreen and a controller (see below). |
 | SCALING | INT / BILINEAR | Screen scaling algorithm. INT = crisp pixel-perfect integer scaling. BILINEAR = smooth subpixel scaling. |
 | AUDIO OUT | SYSTEM / an ASIO driver | **Windows only.** Where the sound goes. **SYSTEM** plays through Windows' own output. Picking an installed ASIO driver (your audio interface's, or ASIO4ALL) plays straight to it, with much less delay between a press and the sound. The switch happens at once; the buffer size is set in the driver's own control panel. A driver usually takes the interface for itself, so other programs may go quiet on it while PocketTracker plays. If the driver cannot be opened — another program holds it, or the interface is unplugged — the app keeps playing through the previous output and says why. Unplugged while playing, it moves to **SYSTEM** (AUDIO OUT LOST) and goes back to the interface when it is plugged in again. |
 | BTN SOUND | ON / OFF (+ VOL) | Play a click sound on button press. The **VOL** sub-column to its right sets click volume (`00`–`FF`). |
@@ -1901,6 +1901,7 @@ All value rows are edited with **A + D-pad**. A single **A** press is reserved f
 | TOP PANEL | OCTA / OCTA.F / SPCT.P / EMPTY / HINTS | What the strip across the top shows: a visualizer, nothing, or hints (see §3 for descriptions). |
 | FONT | 5X5 / UNSCII / SLIM, then UPPER / lower / Title | The font every screen is drawn in, and how the app's own words are written: all capitals, all small letters, or a capital at the start of each word. Names you typed, numbers and notes are shown as they are. |
 | THEME | theme name > | Shows the current theme name. Press A to open the THEME EDITOR. |
+| SYNTH ART | ON / OFF | ON (the default): on the INSTRUMENT screen, ACID, POLY, MONO and HOOVER show a drawing of the synth they copy, in the theme's colours. It moves while the instrument plays |
 | TEMPLATE | SAVE / CLEAR | SAVE stores the current project as a template for new projects. CLEAR removes the saved template. |
 | ABXY | AUTO / XBOX / NINTENDO | Which face button your controller has **printed** A. Appears only while a controller is attached. **AUTO** trusts the controller and is right for a handheld's built-in pad and for a real Switch pad. Use **NINTENDO** if A is the right-hand button but the app reads it as B - common with 8BitDo pads in XInput mode, which report themselves as Xbox controllers. **XBOX** = A is the bottom button. Keyboard keys are never affected. |
 | RESUME | ASK / AUTO | What happens to unsaved work after the app is killed in the background. **ASK** shows a "RECOVER WORK?" prompt on the next launch; **AUTO** silently restores the autosave (use on ROMs that kill the app when backgrounded, e.g. Miyoo Flip / Ayaneo). |
@@ -1939,7 +1940,7 @@ The top row steps through the themes in `PocketTracker/Themes` and saves or load
 
 | Cursor position (channel) | Action |
 |---|---|
-| 0 — theme name | A+LEFT/RIGHT to step through the built-in themes (CLASSIC, AMBER, BLUE, MONO, BUBBLEGUM, BLUE OLED, AMBER OLED), then your own `.ptt` files in the Themes folder, in file-name order. If you have changed a colour by hand and not saved it, a step — or a ROLL of the colours — first offers **SAVE**, **DISCARD** or **CANCEL**; colours that only came from a ROLL are let go without asking |
+| 0 — theme name | A+LEFT/RIGHT to step through the built-in themes (CLASSIC, AMBER, BLUE, MONO, BUBBLEGUM, BLUE OLED, AMBER OLED, PHOSPHOR), then your own `.ptt` files in the Themes folder, in file-name order. If you have changed a colour by hand and not saved it, a step — or a ROLL of the colours — first offers **SAVE**, **DISCARD** or **CANCEL**; colours that only came from a ROLL are let go without asking |
 | 1 — SAVE | Press A to save the current theme to a `.ptt` file |
 | 2 — LOAD | Press A to load a theme from a `.ptt` file |
 
@@ -2018,6 +2019,7 @@ ROW CURSOR and ROW SELECT are the two blocks text is read *against*, so pick the
 | MONO | Grayscale — pure black/white/grey, no color |
 | BUBBLEGUM | Teal and pink on a near-black green |
 | AMBER OLED, BLUE OLED | AMBER and BLUE on a pure black background, for OLED screens |
+| PHOSPHOR | Green on black, like an old green monitor |
 
 ---
 
@@ -3178,7 +3180,7 @@ Swap `VTR` for `VMV` to fade the whole mix instead, or for `REV` to open a rever
 
 1. Navigate to SETTINGS (PROJECT → SETTINGS row → A).
 2. Move to the THEME row and press **A** to open the THEME EDITOR.
-3. On row 0, use A+LEFT/RIGHT on the theme name to step through the themes (CLASSIC, AMBER, BLUE, MONO, BUBBLEGUM, BLUE OLED, AMBER OLED, and any you have saved).
+3. On row 0, use A+LEFT/RIGHT on the theme name to step through the themes (CLASSIC, AMBER, BLUE, MONO, BUBBLEGUM, BLUE OLED, AMBER OLED, PHOSPHOR, and any you have saved).
 4. Move down to any color row, then LEFT/RIGHT to select R/G/B, and A+LEFT/RIGHT to adjust.
 5. When you are happy with the look, move back to row 0, move RIGHT to SAVE, and press A.
 
