@@ -41,6 +41,12 @@ inline constexpr Arm ARMS[] = {
     { songcore::FX_FIN,    true,  false },
     { songcore::FX_TMB,    true,  false },
     { songcore::FX_CLR,    true,  false },
+    { songcore::FX_SN3,    true,  false },
+    { songcore::FX_SN4,    true,  false },
+    { songcore::FX_SN5,    true,  false },
+    { songcore::FX_SN6,    true,  false },
+    { songcore::FX_SN7,    true,  false },
+    { songcore::FX_SN8,    true,  false },
     { songcore::FX_LPO,    false, false },  // a relative STEP, so a ramp over it has nothing to interpolate
     { songcore::FX_TIM,    true,  false },  // the delay's echo time; a ramp over it is the tape swoop
 };

@@ -194,6 +194,10 @@ void InputDispatcher::mute_solo_targets(int (&out)[8], int& count) const {
                 case MixerCell::TRACK_VOL: out[count++] = s_.mixerCursorColumn;      break;
                 case MixerCell::REV_WET:   out[count++] = songcore::MIX_CH_REVERB;   break;
                 case MixerCell::DLY_WET:   out[count++] = songcore::MIX_CH_DELAY;    break;
+                case MixerCell::BUS_WET:
+                    if (songcore::bus_exists(*s_.project, s_.mixerCursorColumn))
+                        out[count++] = songcore::MIX_CH_REVERB + s_.mixerCursorColumn;
+                    break;
                 case MixerCell::MASTER_VOL:
                 case MixerCell::MASTER_EQ:
                 case MixerCell::MASTER_FX:
@@ -229,11 +233,11 @@ void InputDispatcher::toggle_mute_solo(bool solo) {
         for (int i = 0; i < count; ++i)
             if (bool* m = songcore::mix_channel_mute(p, targets[i])) *m = !*m;
     } else {
-        // The targets' kind is the eight tracks, or the two returns. A return heard alone also turns
+        // The targets' kind is the eight tracks, or the returns. A return heard alone also turns
         // the tracks' own sound off; they keep feeding it.
         const bool returns = targets[0] >= songcore::MIX_CH_REVERB;
         const int  first   = returns ? songcore::MIX_CH_REVERB : 0;
-        const int  last    = returns ? songcore::MIX_CH_DELAY : 7;
+        const int  last    = returns ? songcore::MIX_CH_COUNT - 1 : 7;
         bool on[MIX_CHANNELS] = {};
         for (int i = 0; i < count; ++i) on[targets[i]] = true;
 
@@ -255,6 +259,7 @@ void InputDispatcher::restore_full_playback() {
     Project& p = host_.edit_project();
     for (songcore::Track& t : p.tracks) t.mute = false;
     p.reverbMute = p.delayMute = p.dryMute = false;
+    for (songcore::BusSlot& slot : p.fxSlots) slot.mute = false;
     s_.lastClearable = AppState::Clearable::NONE;
     host_.push_globals();
 }

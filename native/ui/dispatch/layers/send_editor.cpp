@@ -7,12 +7,13 @@ namespace pt::ui {
 
 GestureResult InputDispatcher::send_editor_layer(Gesture g) {
     int& row = s_.sendEditor.cursorRow;
+    const EffectsLines lines = effects_lines(s_.project);
     switch (g) {
         // EFFECTS' own walk, kept inside the one section on screen.
-        case Gesture::DPAD_UP:    row = effects_next_row_in_section(row, -1); break;
-        case Gesture::DPAD_DOWN:  row = effects_next_row_in_section(row, +1); break;
-        case Gesture::DPAD_LEFT:  row = effects_step_column(row, -1); break;
-        case Gesture::DPAD_RIGHT: row = effects_step_column(row, +1); break;
+        case Gesture::DPAD_UP:    row = effects_next_row_in_section(lines, row, -1); break;
+        case Gesture::DPAD_DOWN:  row = effects_next_row_in_section(lines, row, +1); break;
+        case Gesture::DPAD_LEFT:  row = effects_step_column(lines, row, -1); break;
+        case Gesture::DPAD_RIGHT: row = effects_step_column(lines, row, +1); break;
 
         case Gesture::A_UP:    send_editor_edit(pt::ui::increment_fast); break;
         case Gesture::A_DOWN:  send_editor_edit(pt::ui::decrement_fast); break;
@@ -41,21 +42,28 @@ GestureResult InputDispatcher::send_editor_layer(Gesture g) {
 }
 
 void InputDispatcher::open_send_editor(EffectsSection section) {
+    open_bus_editor(static_cast<int>(section));
+}
+
+void InputDispatcher::open_bus_editor(int section) {
     s_.sendEditor           = SendEditorState{};
     s_.sendEditor.isOpen    = true;
-    s_.sendEditor.cursorRow = effects_section_first_row(section);
+    s_.sendEditor.cursorRow = effects_section_first_row(effects_lines(s_.project), section);
 }
 
 void InputDispatcher::send_editor_edit(InputAction (*fn)(const CursorContext&)) {
     EffectState es{*s_.project};
-    es.cursorRow = s_.sendEditor.cursorRow;
+    es.cursorRow  = s_.sendEditor.cursorRow;
+    es.instrument = s_.currentInstrument;
     es.reverb    = s_.presetRows[static_cast<size_t>(PresetRow::REVERB)];
     es.delay     = s_.presetRows[static_cast<size_t>(PresetRow::DELAY)];
 
     const InputAction action = fn(effects_.cursor_context(es));
     if (action.type == ActionType::NONE) return;
     // `mark_modified` pushes the globals while the editor is open (`on_globals_screen`).
-    const EffectInputResult r = effects_.handle_input(host_.edit_project(), es.cursorRow, action);
+    const EffectInputResult r = effects_.handle_input(host_.edit_project(), es.cursorRow, action,
+                                                      s_.currentInstrument);
+    if (r.instrument >= 0) host_.push_instrument(r.instrument);
     if (r.modified || (r.presetRow != PresetRow::NONE && preset_step(r.presetRow, r.presetIndex)))
         mark_modified();
 }

@@ -68,6 +68,8 @@ inline constexpr EffectDef EFFECTS[] = {
     {FX_CHD, "CHD", 0xFF},
     {FX_LEG, "LEG", 0xFF},
     {FX_TMB, "TMB", 0xFF}, {FX_CLR, "CLR", 0xFF},
+    {FX_SN3, "SN3", 0xFF}, {FX_SN4, "SN4", 0xFF}, {FX_SN5, "SN5", 0xFF},
+    {FX_SN6, "SN6", 0xFF}, {FX_SN7, "SN7", 0xFF}, {FX_SN8, "SN8", 0xFF},
     {FX_LPO, "LPO", 0xFF},
     {FX_MPG, "MPG", 0x7F}, {FX_MPB, "MPB", 0xFF},
     {FX_CCA, "CCA", 0xFF}, {FX_CCB, "CCB", 0xFF}, {FX_CCC, "CCC", 0xFF}, {FX_CCD, "CCD", 0xFF},

@@ -180,6 +180,7 @@ struct AppState {
     float    trackPeaks[16] = {};   // L/R per track
     float    masterPeaks[2] = {};
     float    sendPeaks[4]   = {};   // revL, revR, delL, delR
+    float    busPeaks[12]   = {};   // L/R of the optional buses 3..8
     unsigned peaksVersion   = 0;
 
     Selection selection{};

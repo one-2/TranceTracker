@@ -6,6 +6,19 @@
 
 namespace songcore {
 
+// The send buses. 0 is REV and 1 is DEL, always there; 2..7 are optional. A removed bus leaves a
+// hole: numbers do not move.
+inline constexpr int BUS_COUNT       = 8;
+inline constexpr int BUS_REV         = 0;
+inline constexpr int BUS_DEL         = 1;
+inline constexpr int BUS_EXTRA_FIRST = 2;
+inline constexpr int BUS_EXTRA_COUNT = BUS_COUNT - BUS_EXTRA_FIRST;
+
+// What an optional bus holds. Stored — append, never insert.
+inline constexpr int BUS_EMPTY  = 0;
+inline constexpr int BUS_REVERB = 1;
+inline constexpr int BUS_DELAY  = 2;
+
 struct ReverbCells {
     int algo  = 0;      // which reverb reads the rest (`kReverbAlgo*`); stored — append, never insert
     int size  = 0x60;   // the room's dimensions; 0x60 is exactly the original room
@@ -36,6 +49,15 @@ struct DelayCells {
                tone == o.tone && wobble == o.wobble && reverbSend == o.reverbSend;
     }
     bool operator!=(const DelayCells& o) const { return !(*this == o); }
+};
+
+// One optional bus's settings as the engine takes them; only the cells of its type are read.
+// A delay's `reverbSend` is not read here: a bus sends through its send list.
+struct BusCells {
+    ReverbCells reverb;
+    DelayCells  delay;
+    int         wet     = 0x80;
+    int         inputEq = -1;
 };
 
 }  // namespace songcore

@@ -4,6 +4,7 @@
 
 #include "ui/fx_preset_bank.h"
 #include "ui/fx_preset_io.h"     // .ptr / .ptd
+#include "ui/mixer_cell_layout.h"
 
 #include <algorithm>
 #include <string>
@@ -60,6 +61,33 @@ bool InputDispatcher::effects_preset_action(int row) {
 
 bool InputDispatcher::effects_release_action(int row, bool peek) {
     const songcore::Project& p = host_.project();
+    // An optional bus's cells: REMOVE asks first; TIME and INP EQ answer as REV's and DEL's do.
+    if (effects_is_bus_row(row)) {
+        const int bus = effects_row_bus(row), field = effects_row_field(row);
+        if (bus < songcore::BUS_EXTRA_FIRST || !songcore::bus_exists(p, bus)) return false;
+        const songcore::BusSlot& slot = p.fxSlots[static_cast<size_t>(bus)];
+        if (field == EFFECTS_FIELD_REMOVE) {
+            if (!peek) {
+                s_.confirm.open(ConfirmDialogState::Kind::REMOVE_BUS);
+                s_.confirm.step = bus;
+            }
+            return true;
+        }
+        if (field == EffectModule::ROW_DLY_TIME) {
+            if (!peek) {
+                songcore::DelayCells& d = host_.edit_project().fxSlots[static_cast<size_t>(bus)].delay;
+                d.sync = !d.sync;
+                if (d.sync) d.time = std::min(std::max(d.time, 0), 11);
+                mark_modified();
+            }
+            return true;
+        }
+        if (field == EffectModule::ROW_REV_EQ || field == EffectModule::ROW_DLY_EQ) {
+            if (!peek) open_eq_editor(std::max(0, slot.inputEq), EqCallerContext::bus_in(bus));
+            return true;
+        }
+        return false;
+    }
     // TIME toggles free ↔ synced; the value is re-clamped into the 12 note lengths on the way in.
     if (row == EffectModule::ROW_DLY_TIME) {
         if (!peek) {
@@ -116,6 +144,35 @@ bool InputDispatcher::save_delay_preset_as(const std::string& dir, const std::st
     return ok;
 }
 
+// ─── The optional buses: add and remove ─────────────────────────────────────────────────────────
+
+void InputDispatcher::ask_add_bus(int bus) {
+    s_.confirm.open(ConfirmDialogState::Kind::ADD_BUS, ConfirmDialogState::BUS_REVERB_CHOICE);
+    s_.confirm.step = bus;
+}
+
+void InputDispatcher::add_bus(int bus, int type) {
+    if (bus < songcore::BUS_EXTRA_FIRST || bus >= songcore::BUS_COUNT) return;
+    songcore::Project& p = host_.edit_project();
+    songcore::remove_bus(p, bus);   // nothing a file left on the empty slot carries over
+    p.fxSlots[static_cast<size_t>(bus)].type = type;
+    mark_modified();
+}
+
+void InputDispatcher::remove_bus(int bus) {
+    songcore::Project& p = host_.edit_project();
+    songcore::remove_bus(p, bus);
+    mark_modified();
+    host_.push_params();   // the instruments' sends into it, as well as the globals
+    close_send_editor();
+    // Neither cursor may stand on a cell that is gone.
+    if (s_.currentScreen == ScreenType::MIXER && s_.mixerMasterRow == 1 &&
+        !mixer_cell_exists(1, s_.mixerCursorColumn, &p))
+        s_.mixerCursorColumn = mixer_add_column(p);
+    if (effects_section_of(effects_lines(&p), s_.effectsCursorRow) < 0)
+        s_.effectsCursorRow = EffectModule::ROW_MASTER_TYPE;
+}
+
 // ─── The cursor and the edit ─────────────────────────────────────────────────────────────────────
 
 CursorContext InputDispatcher::mixer_context() const {
@@ -143,7 +200,8 @@ songcore::MapTarget InputDispatcher::mixer_knob() const {
 CursorContext InputDispatcher::effects_context() const {
     const Project& p = *s_.project;
     EffectState es{p};
-    es.cursorRow = s_.effectsCursorRow;
+    es.cursorRow  = s_.effectsCursorRow;
+    es.instrument = s_.currentInstrument;
     es.reverb    = s_.presetRows[static_cast<size_t>(PresetRow::REVERB)];
     es.delay     = s_.presetRows[static_cast<size_t>(PresetRow::DELAY)];
     return effects_.cursor_context(es);
@@ -151,7 +209,9 @@ CursorContext InputDispatcher::effects_context() const {
 
 bool InputDispatcher::effects_edit(const InputAction& action) {
     Project& p = host_.edit_project();
-    const EffectInputResult r = effects_.handle_input(p, s_.effectsCursorRow, action);
+    const EffectInputResult r =
+        effects_.handle_input(p, s_.effectsCursorRow, action, s_.currentInstrument);
+    if (r.instrument >= 0) host_.push_instrument(r.instrument);
     if (r.presetRow != PresetRow::NONE) return preset_step(r.presetRow, r.presetIndex);
     return r.modified;
 }

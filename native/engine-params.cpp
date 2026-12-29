@@ -190,6 +190,7 @@ void AudioEngine::setDelayCharacter(bool pong, int toneHex, int wobbleHex) {
 void AudioEngine::setDelayReverbSend(int sendHex) {
     busSettings.delayReverbSend = sendHex; busSettings.pushed = true;
     delayToReverbSend = sendHex / 255.0f;
+    publishBusRouting();
 }
 
 void AudioEngine::setReverbCharacter(int preHex, int widthHex, int modHex) {

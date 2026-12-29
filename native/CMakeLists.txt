@@ -167,6 +167,7 @@ set(ENGINE_CORE_SOURCES
         engine-soundfont.cpp
         engine-tables.cpp
         engine-mix.cpp
+        engine-buses.cpp
         # The synths' sound sources; the sampler voice plays them. FM runs on MSFA (synths/msfa).
         synths/fm.cpp
         synths/msfa/dx7_scaling.cc

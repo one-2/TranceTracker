@@ -48,6 +48,12 @@ void AudioEngine::setDeviceSampleRate(int sr) {
     effectsSampleRate = sr;
     resetEffectState();     // reads the rate just stored; the buses are at factory defaults now
     prepareReverb();
+    for (auto& bus : fxOwned_) {
+        FxBus::Params p;
+        if (bus && bus->reverb && bus->published.try_read(p))
+            bus->reverb->dragonfly.prepare(p.cells.reverb.algo, p.cells.reverb.decay, p.cells.reverb.size,
+                                           p.cells.reverb.damp, p.cells.reverb.mod, static_cast<float>(sr));
+    }
     busReplayRequested.store(true, std::memory_order_release);
 }
 
@@ -500,6 +506,7 @@ void AudioEngine::decayPeaks() {
     for (int t = 0; t < 8; t++) { fall(trackPeaksL[t]); fall(trackPeaksR[t]); }
     for (float* p : { &masterPeakL, &masterPeakR, &sendPeakRevL, &sendPeakRevR, &sendPeakDelL, &sendPeakDelR })
         fall(*p);
+    for (int k = 0; k < songcore::BUS_EXTRA_COUNT; k++) { fall(fxPeakL_[k]); fall(fxPeakR_[k]); }
 }
 
 void AudioEngine::decayWaveform() {
@@ -676,6 +683,8 @@ void AudioEngine::resetEffectState() {
     reverbSend.reset(sr);   // also reseeds the reverb's LCG
     MacroBank::reseed();    // and the MACRO models' noise, so a render repeats
     delaySend.reset(sr);
+    for (auto& bus : fxOwned_)
+        if (bus) bus->reset(sr);
     masterChain.reset(sr);
     // Not replayed here: a render must depend on the project alone.
     LOGD("🎬 Effect chains reset to clean state");

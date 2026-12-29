@@ -1,0 +1,187 @@
+// The send buses: what the control thread sets for buses 3..8 and the routing between all eight, and
+// the audio thread's part — the buses in order, their feeds into each other, their returns.
+#include "audio-engine.h"
+#include "effects/primitives/finite.h"
+
+namespace {
+inline float peak_hold(float peak, float x) {
+    x = fabsf(x);
+    return x > peak ? x : peak;
+}
+// One level's ramp across the block (walkMixerRamps).
+inline float ramp_at(float start, float end, int i, int numFrames) {
+    return start + (end - start) * ((float)(i + 1) / (float)numFrames);
+}
+}  // namespace
+
+// ─── Control thread ──────────────────────────────────────────────────────────────────────────────
+
+void AudioEngine::setFxBus(int bus, int type, const songcore::BusCells& cells, float bpm) {
+    const int k = bus - songcore::BUS_EXTRA_FIRST;
+    if (k < 0 || k >= songcore::BUS_EXTRA_COUNT) return;
+    if (type != songcore::BUS_REVERB && type != songcore::BUS_DELAY) type = songcore::BUS_EMPTY;
+
+    const float sr = static_cast<float>(getSampleRate());
+    std::unique_ptr<FxBus>& owned = fxOwned_[k];
+    const bool rebuild = (owned ? owned->type : songcore::BUS_EMPTY) != type;
+    std::unique_ptr<FxBus> built;
+    if (rebuild && type != songcore::BUS_EMPTY) built = std::make_unique<FxBus>(type, sr);
+
+    // Settings first, so the block that first sees a new bus finds them.
+    if (FxBus* target = rebuild ? built.get() : owned.get()) {
+        const songcore::ReverbCells& r = cells.reverb;
+        if (target->reverb) target->reverb->dragonfly.prepare(r.algo, r.decay, r.size, r.damp, r.mod, sr);
+        FxBus::Params p;
+        p.cells = cells;
+        p.bpm   = bpm;
+        target->published.publish(p);
+        fxReturnGain_[k].store(cells.wet / 255.0f, std::memory_order_relaxed);
+    }
+
+    if (rebuild) {
+        fxBus_[k].store(built.get());        // seq_cst, as the wait below
+        waitForAudioBlockBoundary();         // the old one is out of every block now
+        owned = std::move(built);            // and is freed here
+    }
+}
+
+void AudioEngine::setBusRouting(const songcore::BusMatrix& sends) {
+    busSends_ = sends;
+    publishBusRouting();
+}
+
+void AudioEngine::publishBusRouting() {
+    songcore::BusMatrix m = busSends_;
+    for (int i = 0; i < songcore::BUS_COUNT; ++i) m[i][i] = 0;
+    m[songcore::BUS_DEL][songcore::BUS_REV] = static_cast<uint8_t>(busSettings.delayReverbSend);
+    BusRouting r;
+    r.order = songcore::bus_order(m);
+    m[songcore::BUS_DEL][songcore::BUS_REV] = 0;   // mixed by delayToReverbSend
+    r.level = m;
+    routingPublisher_.publish(r);
+}
+
+void AudioEngine::setFxBusMute(int bus, bool muted) {
+    const int k = bus - songcore::BUS_EXTRA_FIRST;
+    if (k < 0 || k >= songcore::BUS_EXTRA_COUNT) return;
+    fxMuted_[k].store(muted, std::memory_order_relaxed);
+}
+
+void AudioEngine::setInstrumentBusSends(int instrId,
+                                        const std::array<int, songcore::BUS_EXTRA_COUNT>& hex) {
+    if (instrId < 0 || instrId >= 256) return;
+    for (int k = 0; k < songcore::BUS_EXTRA_COUNT; ++k)
+        instrumentParams.edit(instrId).busSend[k] = hex[static_cast<size_t>(k)] / 255.0f;
+    instrumentParams.publish(instrId);
+}
+
+void AudioEngine::getFxBusPeaks(float* outBuffer) {
+    std::lock_guard<std::mutex> lock(peakMutex);
+    for (int k = 0; k < songcore::BUS_EXTRA_COUNT; ++k) {
+        outBuffer[k * 2]     = fxPeakL_[k];
+        outBuffer[k * 2 + 1] = fxPeakR_[k];
+    }
+}
+
+// ─── Audio thread ────────────────────────────────────────────────────────────────────────────────
+
+// Which buses this block has, and the routing. Neither allocates nor waits.
+void AudioEngine::syncFxBuses() {
+    for (int k = 0; k < songcore::BUS_EXTRA_COUNT; ++k) blockBus_[k] = fxBus_[k].load();
+    routingPublisher_.read(routing_, routingSeen_);
+}
+
+// The cells in the order applyBusSettings applies the reverb's and the delay's.
+void AudioEngine::applyFxBusParams() {
+    for (FxBus* bus : blockBus_) {
+        if (!bus || !bus->published.read(bus->live, bus->seen)) continue;
+        const songcore::BusCells& c = bus->live.cells;
+        if (bus->reverb) {
+            bus->reverb->setParams(c.reverb.decay, c.reverb.damp, c.reverb.size);
+            bus->reverb->setAlgo(c.reverb.algo);
+            bus->reverb->setCharacter(c.reverb.pre, c.reverb.width, c.reverb.mod);
+            applyEqPresetToModule(bus->reverb->inputEq, c.inputEq);
+        } else {
+            if (c.delay.sync) bus->delay->setTimeSync(c.delay.time, bus->live.bpm);
+            else              bus->delay->setTimeFree(c.delay.time);
+            bus->delay->feedback = c.delay.feedback / 255.0f;
+            bus->delay->setCharacter(c.delay.pong, c.delay.tone, c.delay.wobble);
+            applyEqPresetToModule(bus->delay->inputEq, c.inputEq);
+        }
+    }
+}
+
+// Every bus in the routing's order, each feeding those that have not run yet. The tap is the module's
+// output, above the return's WET and mute.
+void AudioEngine::processBuses(const BlockMix& b) {
+    const int numFrames = b.numFrames;
+    for (FxBus* bus : blockBus_) {
+        if (!bus) continue;
+        copy_finite(bus->inL, bus->inL, numFrames);
+        copy_finite(bus->inR, bus->inR, numFrames);
+    }
+
+    bool ran[songcore::BUS_COUNT] = {};
+    for (const uint8_t at : routing_.order) {
+        const float* wetL = nullptr;
+        const float* wetR = nullptr;
+        if (at == songcore::BUS_DEL) {
+            delaySend.process(dlySendBufL, dlySendBufR, dlyWetL, dlyWetR, numFrames);
+            if (b.dlyToRevStart > 0.0f || b.dlyToRevEnd > 0.0f) {
+                for (int i = 0; i < numFrames; i++) {
+                    const float feed = ramp_at(b.dlyToRevStart, b.dlyToRevEnd, i, numFrames);
+                    revSendBufL[i] += dlyWetL[i] * feed;
+                    revSendBufR[i] += dlyWetR[i] * feed;
+                }
+            }
+            wetL = dlyWetL; wetR = dlyWetR;
+        } else if (at == songcore::BUS_REV) {
+            reverbSend.process(revSendBufL, revSendBufR, revWetL, revWetR, numFrames);
+            wetL = revWetL; wetR = revWetR;
+        } else if (FxBus* bus = blockBus_[at - songcore::BUS_EXTRA_FIRST]) {
+            bus->process(numFrames);
+            wetL = bus->wetL; wetR = bus->wetR;
+        }
+        ran[at] = true;
+        if (!wetL) continue;
+
+        for (int to = 0; to < songcore::BUS_COUNT; ++to) {
+            const float start = b.busSendStart[at][to], end = b.busSendEnd[at][to];
+            if (ran[to] || (start <= 0.0f && end <= 0.0f)) continue;
+            float* inL = nullptr;
+            float* inR = nullptr;
+            if (to == songcore::BUS_REV)      { inL = revSendBufL; inR = revSendBufR; }
+            else if (to == songcore::BUS_DEL) { inL = dlySendBufL; inR = dlySendBufR; }
+            else if (FxBus* dest = blockBus_[to - songcore::BUS_EXTRA_FIRST]) { inL = dest->inL; inR = dest->inR; }
+            if (!inL) continue;
+            for (int i = 0; i < numFrames; i++) {
+                const float level = ramp_at(start, end, i, numFrames);
+                inL[i] += wetL[i] * level;
+                inR[i] += wetR[i] * level;
+            }
+        }
+    }
+}
+
+void AudioEngine::mixFxReturns(const BlockMix& b) {
+    float* const output       = b.output;
+    const int    numFrames    = b.numFrames;
+    const int    channelCount = b.channelCount;
+    for (int k = 0; k < songcore::BUS_EXTRA_COUNT; ++k) {
+        const FxBus* bus = blockBus_[k];
+        if (!bus) continue;
+        // Stem modes 11..16 are buses 3..8.
+        const bool heard = stemsMode == 0 || stemsMode == 11 + k;
+        for (int i = 0; i < numFrames; i++) {
+            const float g = ramp_at(b.fxReturnStart[k], b.fxReturnEnd[k], i, numFrames) *
+                            ramp_at(b.fxGateStart[k], b.fxGateEnd[k], i, numFrames);
+            const float l = bus->wetL[i] * g, r = bus->wetR[i] * g;
+            if (heard) {
+                output[i * channelCount]     += l;
+                output[i * channelCount + 1] += r;
+            }
+            frameFxPeakL_[k] = peak_hold(frameFxPeakL_[k], l);
+            frameFxPeakR_[k] = peak_hold(frameFxPeakR_[k], r);
+        }
+    }
+}

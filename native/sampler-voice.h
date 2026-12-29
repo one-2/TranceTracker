@@ -381,6 +381,7 @@ struct Voice : public IAudioVoice {
 
         reverbSend.set(instrParams.reverbSend, false);
         delaySend.set(instrParams.delaySend, false);
+        for (int k = 0; k < songcore::BUS_EXTRA_COUNT; ++k) busSend[k].set(instrParams.busSend[k], false);
 
         tableId = tblId;
         tableTranspose = 0.0f;

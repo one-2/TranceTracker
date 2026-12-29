@@ -20,7 +20,8 @@ namespace pt::ui {
 
 struct EffectState {
     const songcore::Project& project;
-    int   cursorRow = 0;   // see the ROW_* constants
+    int   cursorRow = 0;   // see the ROW_* constants, and effects_bus_row
+    int   instrument = 0;  // whose send an optional bus's INST cell edits
     PresetRowView reverb{}, delay{};   // the two preset rows: the Reverbs and Delays folders
     Theme theme     = theme_classic();
 };
@@ -29,7 +30,7 @@ struct EffectState {
 // REV or DEL cell. ⚠️ A modal — `currentScreen` still names the screen underneath.
 struct SendEditorState {
     bool isOpen    = false;
-    int  cursorRow = 0;   // an EffectsRow, never leaving the section drawn
+    int  cursorRow = 0;   // a row id, never leaving the section drawn
 };
 
 struct EffectInputResult {
@@ -37,6 +38,7 @@ struct EffectInputResult {
     // A preset row asks for a file of its folder; the dispatcher loads it (or asks first).
     PresetRow presetRow   = PresetRow::NONE;
     int       presetIndex = -1;
+    int       instrument  = -1;   // whose send changed: the engine takes it with the instrument
 };
 
 class EffectModule {
@@ -80,7 +82,7 @@ public:
     songcore::MapTarget map_target(const EffectState& s) const;
 
     EffectInputResult handle_input(songcore::Project& project, int cursor_row,
-                                   const InputAction& action) const;
+                                   const InputAction& action, int instrument = 0) const;
 };
 
 // The send editor's box over the finished frame; no-op when closed. `effects` gives the cells, the

@@ -128,6 +128,12 @@ void push_global_effects(Engine& engine, const Project& project, MixerHeld held 
     engine.setDelayCharacter(project.delay.pong, project.delay.tone, project.delay.wobble);
     engine.setDelayInputEq(project.delayInputEq);
     engine.setDelayReverbSend(project.delay.reverbSend);
+    for (int bus = BUS_EXTRA_FIRST; bus < BUS_COUNT; ++bus) {
+        const BusSlot& s = project.fxSlots[static_cast<size_t>(bus)];
+        engine.setFxBus(bus, s.type, BusCells{s.reverb, s.delay, s.wet, s.inputEq},
+                        static_cast<float>(tempo_in_force(project)));
+    }
+    engine.setBusRouting(bus_matrix(project));
     if (!held.masterEq) engine.setMasterEqSlot(project.masterEqSlot);   // -1 = bypass
 }
 
@@ -143,6 +149,8 @@ void push_mixer(Engine& engine, const Project& project, MixerHeld held = {}) {
     }
     // The other channels the chords can name; ungated for the same reason.
     engine.setBusMutes(project.reverbMute, project.delayMute, project.dryMute);
+    for (int bus = BUS_EXTRA_FIRST; bus < BUS_COUNT; ++bus)
+        engine.setFxBusMute(bus, project.fxSlots[static_cast<size_t>(bus)].mute);
     if (!held.masterFader) engine.setMasterVolume(hex_to_float(project.masterVolume));
     engine.setOttDepth(project.ottDepth);
     engine.setMasterFx(project.masterBusFx);

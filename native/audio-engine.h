@@ -13,6 +13,7 @@
 #include <vector>
 #include <algorithm>
 #include <array>
+#include "songcore/bus_graph.h"
 #include "songcore/device_clock.h"
 #include "songcore/program.h"
 #include "songcore/seqlock.h"
@@ -23,6 +24,7 @@
 #include "instrument-params.h"
 #include "macro-source.h"
 #include "table-store.h"
+#include "effects/fx-bus.h"
 #include "effects/send-chain.h"
 #include "effects/master-chain.h"
 
@@ -412,6 +414,24 @@ public:
     void setDelayInputEq(int slot);
     void setMasterEqSlot(int slot);
 
+    // ===================================
+    // THE OPTIONAL BUSES 3..8 (`bus` is 2..7)
+    // ===================================
+
+    // Builds, rebuilds or frees the bus for `type` (songcore BUS_*; an unknown one is empty) and
+    // publishes its settings. Control thread only: it allocates, frees, and waits for a block edge.
+    void setFxBus(int bus, int type, const songcore::BusCells& cells, float bpm);
+
+    // Every bus-to-bus send. [DEL][REV] is ignored: that feed is setDelayReverbSend.
+    void setBusRouting(const songcore::BusMatrix& sends);
+
+    void setFxBusMute(int bus, bool muted);
+
+    void setInstrumentBusSends(int instrId, const std::array<int, songcore::BUS_EXTRA_COUNT>& hex);
+
+    // [bus3L, bus3R, … bus8L, bus8R]
+    void getFxBusPeaks(float* outBuffer);
+
     // Did a table row's EQM move the master bus? Reading clears it. This is the engine's half of the
     // restore on stop (songcore/host.h stop()) — the scheduler never sees a table row.
     bool takeTableMasterEqTouched() { return tableMasterEqTouched.exchange(false, std::memory_order_relaxed); }
@@ -465,8 +485,8 @@ public:
     // The song BPM the table tic is locked to. Set before any note fires.
     void setTempo(int tempo);
 
-    // 0 = full mix, 1-8 = track N-1, 9 = reverb return, 10 = delay return. Non-zero bypasses OTT,
-    // DUST and the master EQ.
+    // 0 = full mix, 1-8 = track N-1, 9 = reverb return, 10 = delay return, 11-16 = the return of bus
+    // 3-8. Non-zero bypasses OTT, DUST and the master EQ.
     void setStemsMode(int mode) { stemsMode = mode; }
 
     // ── The metronome ────────────────────────────────────────────────────────────────────────────
@@ -520,6 +540,11 @@ private:
         float   revReturnStart, revReturnEnd, dlyReturnStart, dlyReturnEnd;   // the returns' WET
         float   dlyToRevStart, dlyToRevEnd;                                   // the delay's feed into the reverb
         float   masterVolStart, masterVolEnd;
+        // The optional buses' mute gates and WET, and every bus-to-bus send but DEL → REV.
+        float   fxGateStart[songcore::BUS_EXTRA_COUNT],   fxGateEnd[songcore::BUS_EXTRA_COUNT];
+        float   fxReturnStart[songcore::BUS_EXTRA_COUNT], fxReturnEnd[songcore::BUS_EXTRA_COUNT];
+        float   busSendStart[songcore::BUS_COUNT][songcore::BUS_COUNT];
+        float   busSendEnd[songcore::BUS_COUNT][songcore::BUS_COUNT];
         int     previewTrack;         // the track the preview lane borrows its fader from, or -1
         bool    previewBorrows;
     };
@@ -668,6 +693,46 @@ private:
     uint32_t          busApplied[BUS_GROUPS] = {};
     std::atomic<bool> busReplayRequested{false};   // setDeviceSampleRate: apply every group again
     void applyBusSettings();
+
+    // ── The optional buses ───────────────────────────────────────────────────────────────────────
+    static_assert(FxBus::BLOCK == PROCESS_SUBBLOCK, "a bus's buffers are one sub-block long");
+    // Control thread: what exists. The audio thread sees it through `fxBus_`.
+    std::unique_ptr<FxBus> fxOwned_[songcore::BUS_EXTRA_COUNT];
+    std::atomic<FxBus*>    fxBus_[songcore::BUS_EXTRA_COUNT] = {};
+    FxBus*                 blockBus_[songcore::BUS_EXTRA_COUNT] = {};   // audio thread, one block
+
+    struct BusRouting {
+        songcore::BusMatrix level{};
+        songcore::BusOrder  order = songcore::BUS_DEFAULT_ORDER;
+    };
+    songcore::BusMatrix      busSends_{};   // control thread
+    SeqPublisher<BusRouting> routingPublisher_;
+    BusRouting               routing_;      // audio thread
+    uint32_t                 routingSeen_ = 0;
+    void publishBusRouting();               // control thread: the order is computed here
+
+    std::atomic<float> fxReturnGain_[songcore::BUS_EXTRA_COUNT] = {};
+    std::atomic<bool>  fxMuted_[songcore::BUS_EXTRA_COUNT] = {};
+    // Audio thread: where each ramp has got to.
+    float fxReturnRamp_[songcore::BUS_EXTRA_COUNT] = {};
+    float fxGate_[songcore::BUS_EXTRA_COUNT] = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f};
+    float busSendRamp_[songcore::BUS_COUNT][songcore::BUS_COUNT] = {};
+
+    float frameFxPeakL_[songcore::BUS_EXTRA_COUNT] = {}, frameFxPeakR_[songcore::BUS_EXTRA_COUNT] = {};
+    float fxPeakL_[songcore::BUS_EXTRA_COUNT] = {},      fxPeakR_[songcore::BUS_EXTRA_COUNT] = {};
+
+    void syncFxBuses();       // audio thread, first in the block
+    void applyFxBusParams();  // audio thread, after the EQ presets are in
+    void processBuses(const BlockMix& b);
+    void mixFxReturns(const BlockMix& b);
+    // The optional sends of a voice that are worth mixing this block: their bus indices 0..5.
+    int audibleBusSends(const Ramp (&sends)[songcore::BUS_EXTRA_COUNT],
+                        int (&out)[songcore::BUS_EXTRA_COUNT]) const {
+        int n = 0;
+        for (int k = 0; k < songcore::BUS_EXTRA_COUNT; ++k)
+            if (blockBus_[k] && sends[k].audible()) out[n++] = k;
+        return n;
+    }
     void prepareReverb();   // control thread — the one place the reverb's engines are allocated
 
     Voice voices[MAX_VOICES];

@@ -19,6 +19,7 @@
 #include "voice_codes.h"
 #include "program.h"   // PROGRAM_SLOTS — the engine's program table is one row per instrument
 #include "send_cells.h"
+#include "bus_graph.h"
 
 namespace songcore {
 
@@ -473,6 +474,7 @@ struct Instrument {
     int sfBank = 0, sfPreset = 0;
     SFOverrides sfOverrides{};
     int reverbSend = 0x00, delaySend = 0x00;
+    std::array<int, BUS_EXTRA_COUNT> fxSends{};   // to buses 3..8
     int eqSlot = -1;
     int slicingMode = 0;
     std::vector<int64_t> sliceMarkers;
@@ -511,6 +513,7 @@ inline void keep_instrument_place(Instrument& to, const Instrument& from) {
     to.pan          = from.pan;
     to.reverbSend   = from.reverbSend;
     to.delaySend    = from.delaySend;
+    to.fxSends      = from.fxSends;
     to.eqSlot       = from.eqSlot;
     to.tableId      = from.tableId;
     to.tableTicRate = from.tableTicRate;
@@ -582,8 +585,24 @@ inline int resolve_cc_param(const Instrument& ins, uint8_t param) {
 
 // The .ptp / .pti format a writer stamps. What is in memory is always this format; older files are
 // migrated on load (project_io.h).
-inline constexpr int PROJECT_FORMAT_VERSION = 2;
+inline constexpr int PROJECT_FORMAT_VERSION = 3;
 inline constexpr int PRESET_FORMAT_VERSION  = 2;
+
+// One send bus. ⚠️ A removed bus goes back to `BusSlot{}`, and its number stays empty.
+struct BusSlot {
+    int         type = BUS_EMPTY;   // BUS_* (send_cells.h)
+    ReverbCells reverb;
+    DelayCells  delay;              // its `reverbSend` is not read: see `send`
+    int         wet = 0x80, inputEq = -1;
+    bool        mute = false;
+    std::string preset;             // the preset row's label
+    std::array<int, BUS_COUNT> send{};   // level to each bus, 00-FF
+};
+inline bool operator==(const BusSlot& a, const BusSlot& b) {
+    return a.type == b.type && a.reverb == b.reverb && a.delay == b.delay && a.wet == b.wet &&
+           a.inputEq == b.inputEq && a.mute == b.mute && a.preset == b.preset && a.send == b.send;
+}
+inline bool operator!=(const BusSlot& a, const BusSlot& b) { return !(a == b); }
 
 struct Project {
     int version = 0;
@@ -607,6 +626,9 @@ struct Project {
     // sound but NOT what they feed the returns: muting the tracks instead would starve a return heard alone.
     bool reverbMute = false, delayMute = false, dryMute = false;
     int masterEqSlot = -1;
+    // Per bus: an optional bus's effect (3..8), and every bus's sends to the others. REV's and DEL's
+    // own cells are the fields above; of their slots only `send` is read.
+    std::array<BusSlot, BUS_COUNT> fxSlots{};
     std::vector<Phrase>     phrases;              // 256
     std::vector<Chain>      chains;               // 256
     std::vector<Track>      tracks;               // 8
@@ -626,6 +648,47 @@ struct Project {
     std::vector<MidiMapping> midiMappings;
 };
 
+/** Is there a bus at this number? REV and DEL always. */
+inline bool bus_exists(const Project& p, int bus) {
+    if (bus == BUS_REV || bus == BUS_DEL) return true;
+    if (bus < 0 || bus >= BUS_COUNT) return false;
+    const int type = p.fxSlots[static_cast<size_t>(bus)].type;
+    return type == BUS_REVERB || type == BUS_DELAY;
+}
+
+/** The sends between buses that exist, DEL → REV (the delay's `reverbSend`) among them. */
+inline BusMatrix bus_matrix(const Project& p) {
+    BusMatrix m{};
+    for (int i = 0; i < BUS_COUNT; ++i) {
+        for (int j = 0; j < BUS_COUNT; ++j) {
+            if (i == j || !bus_exists(p, i) || !bus_exists(p, j)) continue;
+            const int level = (i == BUS_DEL && j == BUS_REV)
+                                  ? p.delay.reverbSend
+                                  : p.fxSlots[static_cast<size_t>(i)].send[static_cast<size_t>(j)];
+            m[static_cast<size_t>(i)][static_cast<size_t>(j)] =
+                static_cast<uint8_t>(level < 0 ? 0 : (level > 255 ? 255 : level));
+        }
+    }
+    return m;
+}
+
+/** Sets a send; false, changing nothing, when it would close a loop. */
+inline bool set_bus_send(Project& p, int from, int to, int level) {
+    if (from == to || !bus_exists(p, from) || !bus_exists(p, to)) return false;
+    if (level > 0 && bus_send_makes_loop(bus_matrix(p), from, to)) return false;
+    if (from == BUS_DEL && to == BUS_REV) p.delay.reverbSend = level;
+    else p.fxSlots[static_cast<size_t>(from)].send[static_cast<size_t>(to)] = level;
+    return true;
+}
+
+/** Takes an optional bus away, with every send to and from it. The other numbers do not move. */
+inline void remove_bus(Project& p, int bus) {
+    if (bus < BUS_EXTRA_FIRST || bus >= BUS_COUNT) return;
+    p.fxSlots[static_cast<size_t>(bus)] = BusSlot{};
+    for (BusSlot& s : p.fxSlots) s.send[static_cast<size_t>(bus)] = 0;
+    for (Instrument& i : p.instruments) i.fxSends[static_cast<size_t>(bus - BUS_EXTRA_FIRST)] = 0;
+}
+
 // The tempo the app plays at: a leading clock's, else the song's TEMPO.
 inline int tempo_in_force(const Project& p) { return p.clockTempo > 0 ? p.clockTempo : p.tempo; }
 
@@ -634,14 +697,19 @@ inline bool track_audible(const Project& p, int trackId) {
     return !p.tracks[static_cast<size_t>(trackId)].mute;
 }
 
-// The mixer's ten channels: 0-7 the tracks, 8 and 9 the reverb and delay returns.
+// The mixer's channels: 0-7 the tracks, then one per send return in bus order (8 reverb, 9 delay,
+// 10-15 the optional buses).
 constexpr int MIX_CH_REVERB = 8;
 constexpr int MIX_CH_DELAY  = 9;
+constexpr int MIX_CH_COUNT  = MIX_CH_REVERB + BUS_COUNT;
 
 // Null for a channel the project does not have.
 inline bool* mix_channel_mute(Project& p, int ch) {
     if (ch == MIX_CH_REVERB) return &p.reverbMute;
     if (ch == MIX_CH_DELAY)  return &p.delayMute;
+    if (ch > MIX_CH_DELAY && ch < MIX_CH_COUNT)   // an empty slot takes no mute
+        return bus_exists(p, ch - MIX_CH_REVERB) ? &p.fxSlots[static_cast<size_t>(ch - MIX_CH_REVERB)].mute
+                                                 : nullptr;
     if (ch >= 0 && ch < static_cast<int>(p.tracks.size())) return &p.tracks[static_cast<size_t>(ch)].mute;
     return nullptr;
 }

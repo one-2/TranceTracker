@@ -114,6 +114,10 @@ void InputDispatcher::apply_caller_eq_slot_change(int new_slot) {
             }
             break;
         }
+        case EqCallerContext::Kind::BUS_IN:
+            p.fxSlots[static_cast<size_t>(s_.eq.caller.instrId)].inputEq = new_slot;
+            host_.push_globals();   // re-publishes the bus, which rebuilds its EQ
+            break;
         case EqCallerContext::Kind::SAMPLE_EDITOR_FX:
             // The editor's session, not the document; its EQ is read on APPLY.
             s_.sampleEditor.fxEqSlot = new_slot;

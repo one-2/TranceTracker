@@ -1,5 +1,6 @@
 #pragma once
 #include "songcore/program.h"   // SynthParams
+#include "songcore/send_cells.h"   // BUS_EXTRA_COUNT
 
 // One band in Hz/dB/Q, filled by setInstrumentEqSlot().
 struct EqBandData {
@@ -35,6 +36,7 @@ struct InstrumentParams {
 
     float reverbSend = 0.0f;   // 0-1
     float delaySend  = 0.0f;
+    float busSend[songcore::BUS_EXTRA_COUNT] = {};   // buses 3..8, 0-1
 
     // In frames, replacing startPoint/endPoint when set (-1 = unset) — the sample editor's exact audition.
     // Cleared by every setInstrumentParams push; read at the trigger, so it changes the next note only.

@@ -427,9 +427,9 @@ another track brings it in beside the soloed one, and R + A on another track mov
 A muted track draws its numbers dimmed — its chain IDs on SONG, its fader value on MIXER — and stops
 feeding the reverb and delay.
 
-**The send returns.** On MIXER the chord also works on the REV and DEL strips. Muting one drops that
-effect out of the mix; soloing one leaves you with just the reverb or just the delay, while the
-tracks go on feeding it. Soloing a track leaves the returns as they are.
+**The send returns.** On MIXER the chord also works on every return strip: REV, DEL and the buses
+3–8. Muting one drops that effect out of the mix; soloing one leaves you with that return alone, while
+the tracks go on feeding it. Soloing a track leaves the returns as they are.
 
 ---
 
@@ -1201,7 +1201,7 @@ threes under a volume moving in fours.
 ```
 
 A table `AUS` can move **VOL**, **PAN**, **CUT**, **RES**, **LPF**, **HPF**, **BPF**, **DRV**, **FIN**,
-**TMB**, **CLR**, **TIM**, **EQN** and **EQM**; anything else to its left is
+**TMB**, **CLR**, **SN3**–**SN8**, **TIM**, **EQN** and **EQM**; anything else to its left is
 passed over. The fade follows the playhead of the column holding the value it is moving — `CUT` in
 FX1 above, so that fade runs at FX1's speed whichever column the `AUS` sits in. **HOP steers it** —
 back to the `AUS` row restarts it, into the middle picks it up there, past the `AUF` ends it. A `TIC`
@@ -1544,6 +1544,24 @@ faders back there.
 
 The master column also has stereo send peak meters showing REV and DEL bus levels.
 
+### Send buses
+
+There are eight send buses. Bus 1 is the reverb (REV) and bus 2 is the delay (DEL). Buses 3–8 are
+empty until you add them. Each bus holds one effect: a reverb or a delay.
+
+- **Add:** move to the `+` right of the last return and press **A**. Choose **REVERB** or **DELAY**.
+  The return is named `RV3` or `DL3` (effect and bus number).
+- **Edit:** press **A** on a return. **B** closes the editor.
+- **Feed from an instrument:** in the bus editor or its EFFECTS section, set **INST xx**, the send of
+  the current instrument (the one shown on INSTRUMENT).
+- **Feed from one note:** `SN3`–`SN8` (§23).
+- **Feed another bus:** the **TO** cells. A send that would close a loop is refused and its cell is
+  grey. The delay's **REV** cell is its send to the reverb.
+- **Remove:** **REMOVE** in the bus editor, then **A** to confirm. Its sends are cleared. The other
+  buses keep their numbers.
+
+An empty bus uses no memory and no CPU. A project with buses 3–8 is saved in a newer format.
+
 > [!WARNING]
 > Red meters mean the master limiter is working hard. The output won't clip, but heavy limiting can colour the sound. Lower individual track volumes to give the limiter more headroom.
 
@@ -1559,7 +1577,9 @@ The master column also has stereo send peak meters showing REV and DEL bus level
 | A + LEFT/RIGHT | Increase / decrease value by 1 |
 | A + UP/DOWN | Increase / decrease value by 16 |
 | A (on the master EQ cell) | Open EQ EDITOR. A + LEFT/RIGHT picks the EQ slot. |
-| A (on REV or DEL) | Open the reverb's or the delay's settings. B closes them. |
+| A (on a return) | Open that bus's settings. B closes them. |
+| A (on `+`) | Add a reverb or a delay bus. |
+| R + B / R + A (on a return) | Mute / solo the return. |
 
 ---
 
@@ -1611,6 +1631,14 @@ The delay return volume is set on the MIXER screen (DEL row in master column).
 
 > [!WARNING]
 > **FDBK** values near `FF` make the delay self-oscillate: the tone holds at a steady level of its own and does not stop when you stop playing. Pull FDBK back below `E0` to end it. Start around `60`–`80` and increase carefully while listening to the master meter.
+
+### Buses 3–8
+
+Each added bus has its own section below DELAY. It has the reverb or delay cells above (without the
+preset line, SAVE and LOAD), its **TO** sends, **INST xx** and **REMOVE**. MIDI mapping does not reach
+these cells. The EQ EDITOR shows no spectrum for a bus 3–8 input.
+
+The REV and DEL sections also list their **TO** sends to other buses.
 
 ### Master bus
 
@@ -1728,6 +1756,9 @@ stereo mix or a set of stems.
 A **part** is a run of song rows with a fully empty row above and below it — the same blocks playback
 loops (section 6). Since each part loops on its own, a project can hold several unrelated sketches;
 this panel is how you export one of them without the others.
+
+**EXPORT → STEMS** writes one file per track, one for the reverb and delay returns that are fed
+(`_reverb`, `_delay`), and one for each bus 3–8 that is fed (`_bus3` … `_bus8`).
 
 > [!TIP]
 > REPEAT plays the rows through again in a single pass rather than joining several files, so the
@@ -2412,6 +2443,13 @@ delay send.
 
 ---
 
+### SN3 – SN8 `XX` — Bus Send (per note)
+
+Sends **this note only** to bus 3–8 at level `XX` (`00`–`FF`), as `REV` does for bus 1. `AUS`/`AUF`
+fade it. It does nothing when the bus is empty. It is not sent to MIDI gear.
+
+---
+
 ### EQN `XX` — EQ (per note)
 
 Applies EQ preset slot `XX` (`00`–`7F`) to **this note only**. Edit the presets in the EQ EDITOR (§18).
@@ -2509,6 +2547,7 @@ skipping any that are not:
 | `PAN` | the stereo position |
 | `REV` | the reverb send |
 | `DEL` | the delay send |
+| `SN3`–`SN8` | the send into bus 3–8 |
 | `VTR` | this track's fader |
 | `VMV` | the master fader |
 | `TIM` | the delay time — the repeats bend in pitch as it moves |
@@ -3477,6 +3516,9 @@ exports and sample-editor saves keep their own folders.
 | A + LEFT / RIGHT | ±1 |
 | A + UP / DOWN | ±16 |
 | A (on master EQ) | Open EQ EDITOR |
+| A (on a return) | Open the bus editor |
+| A (on `+`) | Add a bus |
+| R + B / R + A | Mute / solo a track or a return |
 
 ---
 
@@ -3541,6 +3583,7 @@ Open with **A** on an EQ cell.
 | BCK | Direction | `0X` | Sampler: 00=reverse 01=forward; flip live to scratch |
 | REV | Reverb Send | `XX` | Per-note reverb send level |
 | DEL | Delay Send | `XX` | Per-note delay send level |
+| SN3–SN8 | Bus Send | `XX` | Per-note send level into bus 3–8 |
 | EQN | EQ (note) | `XX` | Per-note EQ preset slot (00–7F) |
 | EQM | EQ (mixer) | `XX` | Master EQ preset slot; holds till next EQM, resets on stop |
 | VTR | Track Fader | `XX` | This track's MIXER fader; replaces it, **persists**, restored on stop |

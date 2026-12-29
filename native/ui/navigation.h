@@ -220,7 +220,7 @@ inline void go_to_screen(AppState& s, const NavResult& r) {
     }
 
     // MIXER: back to the fader above, which exists in every column.
-    if (r.screen == ScreenType::MIXER && !mixer_cell_exists(s.mixerMasterRow, s.mixerCursorColumn)) {
+    if (r.screen == ScreenType::MIXER && !mixer_cell_exists(s.mixerMasterRow, s.mixerCursorColumn, s.project)) {
         s.mixerMasterRow    = 0;
         s.mixerCursorColumn = (s.mixerCursorColumn >= 0 && s.mixerCursorColumn <= 8)
                                   ? s.mixerCursorColumn

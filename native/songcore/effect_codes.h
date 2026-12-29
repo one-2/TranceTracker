@@ -145,6 +145,14 @@ constexpr int FX_LEG      = 0x40;
 constexpr int FX_TMB      = 0x41;  // TMB  TIMBRE (00-FF)
 constexpr int FX_CLR      = 0x42;  // CLR  COLOR  (00-FF)
 
+// This note's send into one of the optional buses 3..8 (00-FF), as REV's and DEL's. Six in a row.
+constexpr int FX_SN3      = 0x43;
+constexpr int FX_SN4      = 0x44;
+constexpr int FX_SN5      = 0x45;
+constexpr int FX_SN6      = 0x46;
+constexpr int FX_SN7      = 0x47;
+constexpr int FX_SN8      = 0x48;
+
 }  // namespace songcore
 
 #endif

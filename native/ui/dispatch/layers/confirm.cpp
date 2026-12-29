@@ -58,6 +58,16 @@ void InputDispatcher::confirm_accept() {
             start_new_project();
             break;
 
+        case ConfirmDialogState::Kind::ADD_BUS:
+            if (argv != ConfirmDialogState::BUS_CANCEL_CHOICE)
+                add_bus(stepv, argv == ConfirmDialogState::BUS_DELAY_CHOICE ? songcore::BUS_DELAY
+                                                                            : songcore::BUS_REVERB);
+            break;
+
+        case ConfirmDialogState::Kind::REMOVE_BUS:
+            remove_bus(stepv);
+            break;
+
         case ConfirmDialogState::Kind::CHANGE_TYPE:
             if (argv != ConfirmDialogState::TYPE_CANCEL)
                 toggle_instrument_type(stepv, /*keepSettings=*/argv == ConfirmDialogState::TYPE_KEEP);
