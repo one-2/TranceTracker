@@ -369,6 +369,7 @@ void AudioEngine::scheduleSynthParams(int64_t targetFrame, int trackId, int engi
     u.synthEngine = static_cast<int8_t>(engine);
     u.synthMask   = mask;
     for (int i = 0; i < 16; ++i) u.synthValue[i] = values ? values[i] : 0;
+    u.synthSeq = ++synthSeq_;
     paramUpdateQueue.schedule(u);
 }
 
@@ -379,6 +380,7 @@ void AudioEngine::holdSynthParams(int trackId, int engine, uint16_t mask, const 
     u.synthMask      = mask;
     for (int i = 0; i < 16; ++i) u.synthValue[i] = values ? values[i] : 0;
     u.synthHoldUntil = std::max<int64_t>(1, holdUntil);
+    u.synthSeq       = ++synthSeq_;
     paramUpdateQueue.schedule(u);
 }
 
@@ -386,6 +388,7 @@ void AudioEngine::clearSynthParams() {
     for (int lane = 0; lane < SF_VOICE_COUNT; ++lane) {
         ScheduledParamUpdate u{ getCurrentFrame(), lane, 0, 0.0f, PARAM_UPDATE_SYNTH_PARAMS, 0.0f };
         u.synthHoldUntil = -1;
+        u.synthSeq       = ++synthSeq_;
         paramUpdateQueue.schedule(u);
     }
 }

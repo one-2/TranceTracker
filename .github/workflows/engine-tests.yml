@@ -96,6 +96,9 @@ jobs:
       - name: Arpeggio generator tests
         run: cd build && head/arp_test
 
+      - name: Parameter changes on a step
+        run: cd build && head/param_test ../tools/tests/fixtures/v2_basic.ptp
+
       # docs: AGENTS.md, "Orders of the owner". One screen size; touch on the simulated buttons only.
       - name: Screen size and touch
         run: |

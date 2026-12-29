@@ -239,10 +239,11 @@ struct ScheduledParamUpdate {
     uint16_t synthMask = 0;
     uint8_t  synthValue[16] = {};
     int64_t  synthHoldUntil = 0;  // > 0: set by hand; keeps these against what was scheduled before it
+    uint32_t synthSeq = 0;        // the order they were sent in, on one frame; 0 for every other action
     uint32_t gen = 0;        // stamped by the queue — see CancelLedger
 
     bool operator>(const ScheduledParamUpdate& other) const {
-        return targetFrame > other.targetFrame;
+        return targetFrame != other.targetFrame ? targetFrame > other.targetFrame : synthSeq > other.synthSeq;
     }
 };
 

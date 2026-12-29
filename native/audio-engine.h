@@ -972,6 +972,7 @@ private:
         int64_t  holdUntil[16] = {};
     };
     SynthOverride synthOverride_[SF_VOICE_COUNT];
+    uint32_t      synthSeq_ = 0;   // the sending thread's
     const SynthOverride* synthOverride(int lane, int engine) const {
         return lane >= 0 && lane < SF_VOICE_COUNT && synthOverride_[lane].engine == engine ? &synthOverride_[lane]
                                                                                         : nullptr;
