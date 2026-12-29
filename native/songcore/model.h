@@ -680,6 +680,9 @@ inline bool operator==(const BusSlot& a, const BusSlot& b) {
 inline bool operator!=(const BusSlot& a, const BusSlot& b) { return !(a == b); }
 
 // ─── MIDI FEEL: the timing of a hardware MIDI rig (midi_feel.h, docs/MIDI-FEEL.md) ──────────────
+constexpr int HUMANISE_MS_MAX   = 50;
+// The amounts HUMANISE offers, OFF first.
+constexpr std::array<int, 5> HUMANISE_MS = {0, 5, 10, 20, 30};
 constexpr int FEEL_DEVICES      = 8;
 constexpr int FEEL_OUTPUTS      = 4;      // the sequencer's MIDI OUT sockets, A to D
 constexpr int FEEL_JITTER_MAX   = 200;    // tenths of a ms
@@ -759,6 +762,8 @@ struct Project {
     // Which knob moves which parameter — song content; the knobs' channel is in settings.json.
     std::vector<MidiMapping> midiMappings;
 
+    // HUMANISE: the most a note comes late by chance, in ms. 0 is off. It needs no rig.
+    int      humanise = 0;
     MidiFeel midiFeel;
 };
 

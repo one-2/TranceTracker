@@ -1,8 +1,8 @@
 #ifndef POCKETTRACKER_SONGCORE_MIDI_FEEL_H
 #define POCKETTRACKER_SONGCORE_MIDI_FEEL_H
 
-// MIDI FEEL: how late each note of a hardware rig sounds. docs/MIDI-FEEL.md has the model and where
-// its numbers come from.
+// How late each note sounds: HUMANISE (a small random time) and MIDI FEEL (a hardware rig).
+// docs/MIDI-FEEL.md has the model and where its numbers come from.
 //
 // The sequencer walks one track at a time, so the notes of one tick do not arrive together. The line
 // holds the events and lets them go once every track has passed their frame, when the send order of
@@ -60,10 +60,13 @@ inline int feel_hops(const MidiFeel& f, int device) {
     return hops;
 }
 
+// HUMANISE draws apart from the rig's jitter: a seed above the rig's 00-FF.
+constexpr int HUMANISE_SEED = 0x100;
+
 // 0 up to 1, from the seed and the note alone: the same note in the same place draws the same.
 inline double feel_random(int seed, int64_t frame, int track, int instrument, int note) {
     uint64_t z = static_cast<uint64_t>(frame) * 0x9E3779B97F4A7C15ULL ^
-                 (static_cast<uint64_t>(seed & 0xFF) << 40) ^ (static_cast<uint64_t>(track & 0xFF) << 24) ^
+                 (static_cast<uint64_t>(seed & 0x1FF) << 40) ^ (static_cast<uint64_t>(track & 0xFF) << 24) ^
                  (static_cast<uint64_t>(instrument & 0xFF) << 16) ^ static_cast<uint64_t>(note & 0xFF);
     // splitmix64
     z += 0x9E3779B97F4A7C15ULL;
@@ -106,32 +109,45 @@ class FeelLine {
         batch_.assign(held_.begin(), split);
         held_.erase(held_.begin(), split);
 
-        // By frame; on one frame the notes first, in the order the rig sends them: socket by socket,
-        // down each cable.
+        // By frame. On one frame the events keep the order the sequencer wrote them in: a note-off
+        // written before a note-on stays before it.
+        std::stable_sort(batch_.begin(), batch_.end(),
+                         [](const Event& a, const Event& b) { return a.frame < b.frame; });
+
+        // The order the rig sends the notes of one tick: socket by socket, down each cable.
         const auto rank = [&](const Event& e) {
-            if (e.type != EV_NOTE_ON) return 1000;
             const int d = feel_device_of(project, e.instrument);
             return d < 0 ? 999 : project.midiFeel.devices[static_cast<size_t>(d)].output * 100 + d;
         };
-        std::stable_sort(batch_.begin(), batch_.end(), [&](const Event& a, const Event& b) {
-            if (a.frame != b.frame) return a.frame < b.frame;
-            const int ra = rank(a), rb = rank(b);
-            return ra != rb ? ra < rb : a.track < b.track;
-        });
 
-        for (Event& ev : batch_) {
+        for (size_t from = 0, to = 0; from < batch_.size(); from = to) {
+            const int64_t frame = batch_[from].frame;
+            notes_.clear();
+            for (to = from; to < batch_.size() && batch_[to].frame == frame; ++to)
+                if (batch_[to].type == EV_NOTE_ON && batch_[to].track < TRACKS) notes_.push_back(to);
+            std::stable_sort(notes_.begin(), notes_.end(), [&](size_t a, size_t b) {
+                const int ra = rank(batch_[a]), rb = rank(batch_[b]);
+                return ra != rb ? ra < rb : batch_[a].track < batch_[b].track;
+            });
+
             // A LIVE launch went back in time: what the cables were sending is gone.
-            if (ev.frame < lastFrame_) idle_cables();
-            lastFrame_ = ev.frame;
-            if (ev.track < TRACKS) {
-                const int t = ev.track;
-                if (ev.type == EV_NOTE_ON) delay_[t] = note_delay(ev, project, sampleRate);
-                // A track's events keep their order: a note-off does not pass the note after it.
-                const int64_t at = std::max(ev.frame + delay_[t], lastOut_[t]);
-                lastOut_[t] = at;
-                ev.frame = at;
+            if (frame < lastFrame_) idle_cables();
+            lastFrame_ = frame;
+            // The delays first, so all that a track does on this tick is as late as its note.
+            for (size_t i : notes_)
+                delay_[batch_[i].track] = note_delay(batch_[i], project, sampleRate);
+
+            for (size_t i = from; i < to; ++i) {
+                Event& ev = batch_[i];
+                if (ev.track < TRACKS) {
+                    const int t = ev.track;
+                    // A track's events keep their order: a note-off does not pass the note after it.
+                    const int64_t at = std::max(ev.frame + delay_[t], lastOut_[t]);
+                    lastOut_[t] = at;
+                    ev.frame = at;
+                }
+                out(ev);
             }
-            out(ev);
         }
     }
 
@@ -147,10 +163,23 @@ class FeelLine {
         lastFrame_ = std::numeric_limits<int64_t>::min();
     }
 
-    // Frames this note is late by. A chord with no strum of its own gets the one the cable gives it.
+    // Frames this note is late by.
     int64_t note_delay(Event& ev, const Project& project, int sampleRate) {
-        const int d = feel_device_of(project, ev.instrument);
-        if (d < 0) return 0;
+        const double usPerFrame = 1000000.0 / sampleRate;
+        double       human      = 0.0;
+        if (project.humanise > 0)
+            human = feel_random(HUMANISE_SEED, ev.frame - start_, ev.track, ev.instrument, ev.noteOn.note) *
+                    project.humanise * 1000.0;
+        const int d = project.midiFeel.on ? feel_device_of(project, ev.instrument) : -1;
+        if (d < 0) return std::llround(human / usPerFrame);
+        const double us = rig_delay_us(ev, project, d, sampleRate) + human;
+        if (stats_ != nullptr && ev.frame < statsUntil_) (*stats_)[static_cast<size_t>(d)].add(us / 1000.0);
+        return std::llround(us / usPerFrame);
+    }
+
+    // The rig's part, for a note of device `d`. A chord with no strum of its own gets the one the
+    // cable gives it.
+    double rig_delay_us(Event& ev, const Project& project, int d, int sampleRate) {
         const MidiFeel&   f   = project.midiFeel;
         const FeelDevice& dev = f.devices[static_cast<size_t>(d)];
         const int         out = dev.output;
@@ -174,13 +203,12 @@ class FeelLine {
         }
 
         const double random = feel_random(f.seed, ev.frame - start_, ev.track, ev.instrument, n.note);
-        const double us = (sent - writtenUs) + first * MIDI_BYTE_US + feel_hops(f, d) * f.thru +
-                          dev.response * 100.0 + random * f.jitter * 100.0;
-        if (stats_ != nullptr && ev.frame < statsUntil_) (*stats_)[static_cast<size_t>(d)].add(us / 1000.0);
-        return std::llround(us / usPerFrame);
+        return (sent - writtenUs) + first * MIDI_BYTE_US + feel_hops(f, d) * f.thru + dev.response * 100.0 +
+               random * f.jitter * 100.0;
     }
 
-    std::vector<Event> held_, batch_;
+    std::vector<Event>  held_, batch_;
+    std::vector<size_t> notes_;   // the note-ons of one tick, in the order they are sent
     int64_t start_     = 0;
     int64_t lastFrame_ = std::numeric_limits<int64_t>::min();
     double  busyUs_[FEEL_OUTPUTS]     = {};            // when each cable is free, from `start_`

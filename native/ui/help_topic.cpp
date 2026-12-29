@@ -145,6 +145,7 @@ HelpTopic project_cell_topic(int row, int column) {
             return column == 1 ? HelpTopic::PROJECT_COMPACT_SEQ : HelpTopic::PROJECT_COMPACT_INST;
         case ProjectRow::SYSTEM:    return HelpTopic::PROJECT_SYSTEM;
         case ProjectRow::FEEL:      return HelpTopic::PROJECT_FEEL;
+        case ProjectRow::HUMANISE:  return HelpTopic::PROJECT_HUMANISE;
         case ProjectRow::MIDI:      return HelpTopic::PROJECT_MIDI;
         case ProjectRow::EXIT:      return HelpTopic::PROJECT_EXIT;
         case ProjectRow::COLLECT:   return HelpTopic::PROJECT_COLLECT;

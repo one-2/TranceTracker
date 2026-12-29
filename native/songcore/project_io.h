@@ -594,6 +594,8 @@ inline Project parse_project(const json& j) {
               if ((int)p.midiMappings.size() >= MIDI_MAP_MAX) break;
               if (e.is_object()) p.midiMappings.push_back(parse_midi_mapping(e));
           } }
+    { const int ms = get_int(j, "humanise", 0);
+      p.humanise = ms < 0 ? 0 : (ms > HUMANISE_MS_MAX ? HUMANISE_MS_MAX : ms); }
     parse_midi_feel(j, p);
     cut_bus_loops(p);
     return p;
@@ -1251,6 +1253,7 @@ inline std::string serialize_project(const Project& p) {
         }
         w.end_array();
     }
+    if (p.humanise != 0) w.field_int("humanise", p.humanise);
     // Omitted whole while untouched, as the buses below. Fields guarded against their defaults.
     if (p.midiFeel != MidiFeel{}) {
         const MidiFeel& f = p.midiFeel;

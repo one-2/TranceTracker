@@ -221,6 +221,61 @@ static void test_save_load() {
     CHECK(back.midiFeel == p.midiFeel);
 }
 
+// HUMANISE alone, no rig: each note late by its own random time, up to the amount.
+static void test_humanise() {
+    Project p = three_tracks();
+    for (int t = 0; t < 3; ++t)
+        for (int r = 1; r < 16; ++r) p.chains[static_cast<size_t>(t)].phraseRefs[static_cast<size_t>(r)] = t;
+    p.humanise = 20;
+    const auto a = late_us(p);   // late_us turns MIDI FEEL off, not HUMANISE
+    CHECK(a.empty() == false);
+    Project off = p;
+    off.humanise = 0;
+    std::vector<int64_t> grid, got;
+    for (const Event& e : walk(off)) if (e.type == EV_NOTE_ON) grid.push_back(e.frame);
+    for (const Event& e : walk(p))   if (e.type == EV_NOTE_ON) got.push_back(e.frame);
+    CHECK(grid.size() == got.size() && grid.size() == 96);
+    std::sort(grid.begin(), grid.end());
+    std::sort(got.begin(), got.end());
+    double sum = 0.0, lo = 1e9, hi = -1e9;
+    for (size_t i = 0; i < grid.size(); ++i) {
+        const double ms = static_cast<double>(got[i] - grid[i]) * 1000.0 / SR;
+        sum += ms;
+        lo = std::min(lo, ms);
+        hi = std::max(hi, ms);
+    }
+    // Pairs are sorted apart, so this bounds the whole set: 96 draws of 0..20 ms.
+    CHECK(lo >= 0.0 && hi <= 20.03);
+    const double mean = sum / static_cast<double>(grid.size());
+    std::printf("humanise 20 ms: n=%zu mean=%.2f min=%.2f max=%.2f\n", grid.size(), mean, lo, hi);
+    CHECK(mean > 7.0 && mean < 13.0 && lo < 3.0 && hi > 17.0);
+    CHECK(walk(p).size() == walk(off).size());
+
+    const Project back = parse_project(json::parse(serialize_project(p)));
+    CHECK(back.humanise == 20);
+    CHECK(serialize_project(off).find("humanise") == std::string::npos);
+}
+
+// A note-off and a note-on on one tick of one track keep the order the sequencer wrote them in.
+static void test_order_on_a_tick() {
+    Project p = three_tracks();
+    for (int s = 0; s < 16; ++s) {
+        PhraseStep& st = p.phrases[0].steps[static_cast<size_t>(s)];
+        st.note = Note::C4();
+        st.instrument = 0;
+        st.fx[0] = FxSlot{FX_KILL, 0x00};
+    }
+    const auto kinds = [](const Project& q) {
+        std::map<int, std::vector<int>> v;
+        for (const Event& e : walk(q)) v[e.track].push_back(static_cast<int>(e.type));
+        return v;
+    };
+    const auto plain = kinds(p);
+    Project late = rig(p, {2, 1, 0});
+    late.humanise = 30;
+    CHECK(kinds(late) == plain);
+}
+
 // Through the engine: with FEEL off the bytes are those of a song that has no rig; with it on the
 // render repeats to the byte, and another seed gives another file.
 static void test_render() {
@@ -244,9 +299,51 @@ static void test_render() {
     CHECK(r.render(on) == felt);
     on.midiFeel.seed = 9;
     CHECK(r.render(on) != felt);
+
+    Project human = p;
+    human.humanise = 10;
+    const std::string loose = r.render(human);
+    CHECK(audible(loose) && loose != plain);
+    CHECK(r.render(human) == loose);
+    human.humanise = 0;
+    CHECK(r.render(human) == plain);
+}
+
+// In the audio itself a late note starts on the very frame the model names, not on a block edge.
+static void test_sample_resolution() {
+    Rig     r;
+    Project p = make_default_project();
+    PhraseStep& st = p.phrases[0].steps[4];
+    st.note = Note::C4();
+    st.instrument = 0;
+    p.chains[0].phraseRefs[0] = 0;
+    if (p.tracks[0].chainRefs.empty()) p.tracks[0].chainRefs.assign(1, -1);
+    p.tracks[0].chainRefs[0] = 0;
+    auto routing = std::make_unique<Routing>();
+    set_instrument_type(static_cast<AudioEngine*>(nullptr), p, 0, InstrumentType::FM, false, *routing);
+
+    // The first frame after the 44-byte header that is not silent (16-bit stereo).
+    const auto onset = [&](const Project& q) {
+        const std::string wav = r.render(q);
+        for (size_t i = 44; i < wav.size(); ++i)
+            if (wav[i] != 0) return static_cast<int64_t>((i - 44) / 4);
+        CHECK(!"silent");
+        return int64_t{0};
+    };
+    const int64_t base = onset(p);
+    Project late = rig(p, {0});
+    for (int response : {1, 50, 137}) {   // 0.1, 5.0, 13.7 ms
+        late.midiFeel.devices[0].response = response;
+        const auto us = late_us(late);
+        // late_us walks at SR; the engine renders at its own rate.
+        const int64_t want = std::llround(us.begin()->second * AudioEngine::SAMPLE_RATE / 1e6);
+        const int64_t got = onset(late) - base;
+        CHECK(std::llabs(got - want) <= 1);
+    }
 }
 
 int main() {
+    test_sample_resolution();
     test_queue_order();
     test_running_status();
     test_hops();
@@ -257,6 +354,8 @@ int main() {
     test_live_equals_render();
     test_measure();
     test_save_load();
+    test_humanise();
+    test_order_on_a_tick();
     test_render();
     std::puts("feel_test: OK");
     return 0;

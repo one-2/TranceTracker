@@ -90,6 +90,37 @@ int main(int argc, char** argv) {
     if (argc > 1) outDir = argv[1];
     Ui u;
 
+    // PROJECT > HUMANISE: A+D-PAD steps OFF, 5, 10, 20, 30 MS.
+    u.s.currentScreen = ScreenType::PROJECT;
+    u.s.projectCursor = {static_cast<int>(ProjectRow::TRANSPOSE), 1};
+    u.d->on_dpad_down();
+    CHECK(u.s.projectCursor.row == static_cast<int>(ProjectRow::HUMANISE));
+    songcore::Project& song = u.host.edit_project();
+    CHECK(song.humanise == 0);
+    u.shot("project-humanise-off");
+    for (int want : {5, 10, 20, 30}) {
+        u.d->on_a_right();
+        CHECK(song.humanise == want);
+    }
+    u.d->on_a_right();             // past the end it wraps, as the other values do
+    CHECK(song.humanise == 0);
+    u.d->on_a_left();
+    CHECK(song.humanise == 30);
+    u.d->on_a_left();
+    CHECK(song.humanise == 20);
+    u.d->on_a_up();
+    CHECK(song.humanise == 30);
+    u.d->on_a_down();
+    CHECK(song.humanise == 20);
+    CHECK(u.s.project_dirty());
+    u.shot("project-humanise-on");
+    u.d->on_select();
+    u.shot("project-humanise-help");
+    u.d->on_help_dismiss();
+    for (int i = 0; i < 3; ++i) u.d->on_a_left();
+    CHECK(song.humanise == 0);
+    CHECK(u.feel() == songcore::MidiFeel{});   // HUMANISE sets no rig
+
     // PROJECT > MIDI FEEL: A opens the screen, B comes back.
     u.s.currentScreen = ScreenType::PROJECT;
     u.s.projectCursor = {static_cast<int>(ProjectRow::FEEL), 1};
@@ -108,7 +139,6 @@ int main(int argc, char** argv) {
         u.d->on_button_a();
     }
     CHECK(u.order() == (std::vector<int>{0, 1, 2, 3, 4}));
-    CHECK(u.s.project_dirty());
 
     // A+RIGHT switches FEEL on; the delays appear.
     u.to_row(0);

@@ -121,11 +121,12 @@ struct MidiRouter {
         for (int i = 0; i < count_; ++i) consumers_[i]->on_stop();
     }
 
-    // ── MIDI FEEL (midi_feel.h) ──
-    // Before a fill: whether its events wait in the line. With FEEL off they go straight through.
+    // ── HUMANISE and MIDI FEEL (midi_feel.h) ──
+    // Before a fill: whether its events wait in the line. With both off they go straight through.
     void feel_fill(const Project& project, int sample_rate) {
-        if (!project.midiFeel.on) feel_release(FeelLine::ALL, project, sample_rate);
-        holding_ = project.midiFeel.on;
+        const bool late = project.humanise > 0 || project.midiFeel.on;
+        if (!late) feel_release(FeelLine::ALL, project, sample_rate);
+        holding_ = late;
     }
     // After a fill: every track has passed `before`.
     void feel_release(int64_t before, const Project& project, int sample_rate) {
