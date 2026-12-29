@@ -6,7 +6,8 @@ It adds send buses, effects, synth engines, a web preview and a phone test chann
 ## Orders of the owner
 
 1. **Chiptune is banned from all demos and radio.** No drums from a chip-like synth model, no dry raw
-   pulse or square lead, no fast square arpeggios.
+   pulse or square lead, no fast square arpeggios. The demo and radio style is hypnotic, minimal,
+   repetitive, progressive Frankfurt trance. No long melodies.
 2. **Every shortcut does what its label says.** A change to input or help text needs a check of both.
 3. **SELECT text follows the upstream help style.** Short, plain words. No jargon. Instructions
    ("hold R, press up"), not "button X selects y". Explain a product name briefly ("MVERB: big
@@ -16,6 +17,14 @@ It adds send buses, effects, synth engines, a web preview and a phone test chann
 5. Where open projects already distribute a tool or its data files, use what they distribute.
 6. No premature optimisation. No optimisation of code outside the task.
 7. The owner tries a change before it goes to upstream or into `trance`.
+8. **The top of the screen names a held shortcut.** While L, R, B, A, SELECT or START is held, the top
+   panel says what it does, on every TOP PANEL setting. A popup prints its own buttons. The file browser
+   already names its SELECT keys there, so only L and R raise the panel on it. Check: `keys_test`.
+9. **The screen keeps the same size at all times.** No screen, popup, theme, skin or line of text may
+   grow, shrink or push it. SCALING and a controller plugged in change it, at the user's own request.
+   Checks: `screen_test`, `shell/web/smoke.mjs`, `shell/web/stream/smoke.mjs`.
+10. **No touch or mouse input on the screen.** The only touch input is on the simulated buttons. No tap,
+    no drag. Checks: `screen_test`, `tools/ci/input_check.py`.
 
 ## Branches
 
@@ -39,7 +48,11 @@ build/head/va_tests && (cd build && head/va_tracker_test)
 python3 tools/demo/make_demo.py build/demo.ptp && cmp build/demo.ptp shell/web/demo.ptp
 build/head/demo_test shell/web/demo.ptp build/demo.wav build/demo-resaved.json
 python3 tools/ci/demo_check.py shell/web/demo.ptp build/demo-resaved.json build/demo.wav
+(cd build && head/keys_test && head/look_tests && head/screen_test)
+python3 tools/ci/input_check.py
 ```
+
+`tools/tests/` matches `/tools/` in `.gitignore`: add a new file there with `git add -f`.
 
 - `.github/workflows/engine-tests.yml` is the reference list. A version-2 project must render the same
   bytes as on upstream commit `7eb13e43`.
