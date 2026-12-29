@@ -56,7 +56,7 @@ struct Spec {
     std::string baseline;              // the row to subtract to get one part's cost; empty for a load
     songcore::Project project;
     int    tracks    = TRACKS;         // tracks 0..tracks-1 play instruments 0..tracks-1
-    bool   chords    = false;
+    unsigned chords  = 0;              // bit t: track t plays four-note chords
     double minVoices = 0.0;            // a run with fewer sounding voices is invalid
     double minRms    = 0.01;           // 0 = silence is right
     bool   needSends = false;          // REV and DEL must sound
@@ -203,7 +203,7 @@ Spec heavy_load() {
             ins.macroColor  = 0x60;
         }
     }
-    spec.chords    = true;
+    spec.chords    = 0xC7;             // the sampler and MACRO tracks
     spec.minVoices = 7.5;
     spec.needSends = true;
     return spec;
@@ -334,12 +334,19 @@ std::vector<Spec> part_specs() {
         {InstrumentType::HOOVER, &synth::va::hoover_engine()},
     };
     for (const auto& [type, e] : engines)
-        for (const int voices : {1, 8}) specs.push_back(synth_part(type, *e, voices));
+        for (const int voices : {1, 8}) {
+            specs.push_back(synth_part(type, *e, voices));
+            if (!e->chords) continue;
+            Spec chord = synth_part(type, *e, voices);
+            chord.name += " chord";
+            chord.chords = 0xFF;
+            specs.push_back(chord);
+        }
     return specs;
 }
 
 void trigger(AudioEngine& engine, const songcore::Project& project, const songcore::Routing& routing,
-             bool* tableLoaded, bool chords, int track, int64_t frame, int count) {
+             bool* tableLoaded, unsigned chords, int track, int64_t frame, int count) {
     using namespace songcore;
     static const int SCALE[8] = {0, 3, 5, 7, 10, 12, 15, 17};
     Event ev{};
@@ -353,7 +360,7 @@ void trigger(AudioEngine& engine, const songcore::Project& project, const songco
     n.volGainBits = f32_bits(1.0f);
     n.panBits     = f32_bits(0.2f + 0.08f * static_cast<float>(track));
     n.start = n.slice = n.tableId = n.tableRow = -1;
-    if (chords && (track < 3 || track >= 6)) {
+    if (chords >> track & 1) {
         n.chordCount = 4;
         const int8_t chord[4] = {0, 4, 7, 11};
         for (int i = 0; i < 4; ++i) {

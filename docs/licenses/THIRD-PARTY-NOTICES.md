@@ -340,7 +340,7 @@ it adapted from Odin 2's `Korg35Filter`. sst-filters: copyright 2019-2025 the Su
   `native/synths/va/poly/README.md`
 - The half-band resampler coefficients are the same as Laurent de Soras' HIIR library (WTFPL).
 
-## DCO-2 (HOOVER synth engine)
+## DCO-2 (SUCKER synth engine)
 
 - Where: `native/synths/va/hoover/` (files and SHA-256 sums: its `README.md`).
 - Source: https://github.com/fredconte-code/dco-2, commit `3233613cd16d1dfc1f2a41ed6660c9133c16fdc4`.
@@ -618,6 +618,19 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
 ---
+
+## Factory sounds — CC0-1.0
+
+The files in `factory-sounds/` (`assets/factory-sounds/` in the APK) are in the public domain under CC0 1.0
+(`factory-sounds-CC0-1.0.txt`). No credit is required. We give it:
+
+- [Sonic Pi samples](https://github.com/sonic-pi-net/sonic-pi/tree/main/etc/samples), from Freesound users,
+  Arovane and The Black Dog
+- [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE), Versilian Studios; the upright piano by
+  Simon Dalzell (Ivy Audio)
+- [VCSL](https://github.com/sgossner/VCSL), Versilian Studios
+
+`factory-sounds/SOURCES.tsv` and `SOUNDFONT-SOURCES.tsv` give the commit and SHA-256 of each file.
 
 ## SDL2 — zlib licence (**shipped on Windows and in the APK**, linked-not-shipped on the handhelds)
 

@@ -176,7 +176,7 @@ val stageLicenseAssets = tasks.register<StageLicenseAssets>("stageLicenseAssets"
     outputDir.set(layout.buildDirectory.dir("generated/licenseAssets"))
 }
 
-// The demo song, in debug builds only (shell/android/demo-install.h). Copied at build time, so
+// The demo song (shell/demo-song.h), beside the factory sounds in every build. Copied at build time, so
 // shell/web/demo.ptp stays the one source.
 abstract class StageDemoAsset : DefaultTask() {
     @get:InputFile abstract val demo: RegularFileProperty
@@ -186,13 +186,33 @@ abstract class StageDemoAsset : DefaultTask() {
 
     @TaskAction
     fun stage() {
-        demo.get().asFile.copyTo(outputDir.get().asFile.resolve("demo.ptp"), overwrite = true)
+        demo.get().asFile.copyTo(outputDir.get().asFile.resolve("factory-sounds/demo.ptp"), overwrite = true)
     }
 }
 
 val stageDemoAsset = tasks.register<StageDemoAsset>("stageDemoAsset") {
     demo.set(rootProject.layout.projectDirectory.file("shell/web/demo.ptp"))
     outputDir.set(layout.buildDirectory.dir("generated/demoAsset"))
+}
+
+// The factory sounds (shell/factory-sounds.h), in every build.
+abstract class StageSoundAssets : DefaultTask() {
+    @get:InputDirectory abstract val sounds: DirectoryProperty
+
+    // Becomes `assets/` in the APK.
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun stage() {
+        val dir = outputDir.get().asFile.resolve("factory-sounds")
+        dir.deleteRecursively()
+        sounds.get().asFile.copyRecursively(dir)
+    }
+}
+
+val stageSoundAssets = tasks.register<StageSoundAssets>("stageSoundAssets") {
+    sounds.set(rootProject.layout.projectDirectory.dir("sounds"))
+    outputDir.set(layout.buildDirectory.dir("generated/soundAssets"))
 }
 
 androidComponents {
@@ -205,10 +225,9 @@ androidComponents {
             it.versionName.set("mobile-test-$n")
         }
     }
-    onVariants(selector().withBuildType("debug")) { variant ->
-        variant.sources.assets?.addGeneratedSourceDirectory(stageDemoAsset, StageDemoAsset::outputDir)
-    }
     onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(stageDemoAsset, StageDemoAsset::outputDir)
+        variant.sources.assets?.addGeneratedSourceDirectory(stageSoundAssets, StageSoundAssets::outputDir)
         variant.sources.assets?.addGeneratedSourceDirectory(
             stageLicenseAssets, StageLicenseAssets::outputDir
         )

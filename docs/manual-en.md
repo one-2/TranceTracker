@@ -276,21 +276,27 @@ lists every control it has. Any button closes it, and that press does nothing el
 
 #### Hints
 
-With **SETTINGS → TOP PANEL** set to **HINTS**, the top panel shows three lines that follow the cursor: what
-the cell is, then its two main controls. On an empty cell of SONG, CHAIN or PHRASE they say how to fill it.
-The two control lines change with what you hold:
+**While you hold a button, the top panel names what it does**, whatever TOP PANEL is set to. Let go and the
+panel shows its picture again. With **SETTINGS → TOP PANEL** set to **HINTS**, the lines stay up all the time
+and follow the cursor: what the cell is, then its two main controls. On an empty cell of SONG, CHAIN or PHRASE
+they say how to fill it. The two control lines change with what you hold:
 
 | Held | The hints show |
 |---|---|
 | R | The screens R + D-pad leads to from here, by name, and what else R does on this screen |
 | L | What the clipboard holds, and what L does on this screen |
 | B | The B combinations of this screen |
+| A | The A combinations of this cell |
+| SELECT | That a tap opens help |
+| START | What START plays |
 | A, on a frequency or a time | The value in Hz or ms |
 | A, on CRUSH or DWNSMPL | The bits left, or the rate. On a sampler the rate is the file's own on the ROOT note, and moves with the note |
 | *(a selection is up)* | The size of the selection, and the buttons that work on it |
 
 On SONG in LIVE mode the lines say what START does there. A status message takes the first line while it
-lasts. The sample editor and the file browser have no top panel, so they have no hints.
+lasts. A popup prints its own buttons, so the panel stays away from it. The sample editor shows the lines over
+its title while a button is held. The file browser does the same for L and R; its top line already names the
+SELECT combinations.
 
 The app asks once, when it starts, whether to turn the hints on.
 
@@ -602,6 +608,7 @@ Notes are written as pitch + octave: `C-4`, `C#4`, `D-4`, … `G-9`. Range is **
 | R + B on a command | Switch it off / on — it stays in its cell, drawn dim, and plays as an empty one. Let go of B before R to switch it back; a selection switches every command in it |
 | L + R | Switch every command in this phrase back on — one thing per press, most recent first, as with muted tracks |
 | L + D-pad | Fill rows from the cell under the cursor — see *Fill* below |
+| R + A | Open ARP, the arpeggio generator — see *Arpeggio generator* below |
 | START | Play current phrase (loops) |
 
 ### Fill
@@ -650,6 +657,49 @@ cursor or edit something else.
 > [!TIP]
 > Put a kick on the first row and press **L + RIGHT** three times for a kick on every 4th row. For a
 > melody, type one note, fill every 2nd row, then press **L + UP** until you like it.
+
+### Arpeggio generator
+
+**R + A** opens ARP over the phrase. Put in up to eight notes, set how they play, and press **A** on
+**WRITE**: ordinary notes and commands go into the 16 steps. The pattern repeats and is cut where the
+phrase ends. The right-hand column shows what will be written. A phrase that holds anything is asked
+about first. An empty chord starts with the notes of the phrase; **L + A** takes them again.
+
+**SETTINGS → ARP** picks the settings: **JD-08** (after the Roland synth) or **SUMMIT** (after the
+Novation synth). The chord and the settings are kept in `settings.json`, not in the song.
+
+| Input | Action |
+|---|---|
+| D-pad | Move |
+| A + D-pad | Change the value |
+| A + B | Reset it; on a note, empty it |
+| A | Put a note; new SEED; WRITE |
+| START | Hear the result without writing it; again to stop |
+| L + LEFT / RIGHT | START: begin one note of the pattern earlier or later |
+| R + RIGHT | Go to the next phrase and carry the pattern on |
+| R + LEFT | Go back a phrase |
+| B + D-pad | Switch phrase |
+| B | Close |
+
+**START** is the note of the pattern that opens the phrase. The same chord and settings with START
+raised by the notes of the first phrase (A + UP on the START row) continue it.
+
+The Summit's 33 **RHYTHM** patterns are **our own**. Novation does not publish theirs.
+
+**What the cells can hold.** A step is 12 ticks. Late notes are written with `LAT`, short ones with
+`KIL`, and a chord (CHORD1, CHORD2) with `CHD`. At rates **16T** and **32**, and with some negative
+SHUFFLE, a step holds two notes. They are written with `ARC` and `ARP`, or `RPT` for the same note
+twice. Such a step needs full-length notes, one volume, and notes at most 15 semitones apart. Where a
+setting cannot be written, the line beside WRITE says why and nothing is written. `=6T` is an exact
+length in ticks; `NEAR 4T` is rounded.
+
+- `CHD` plays only its own sixteen chords. A three-note chord gets its lowest note again an octave up.
+- CHORD2 keeps CHANCE at 100: a `CHD` cell cannot drop one note.
+- ACID, MONO and EXTERNAL instruments play one note of a `CHD`.
+- `ARC` stays set on the track: a later `ARP` without its own `ARC` uses that speed and direction.
+- `ARP` and `RPT` run on into empty steps. The last step of a 16T or 32 phrase runs into the next
+  phrase until a note or a command there stops it.
+- A falling pair on step 0 takes the volume and commands of the note played before it.
 
 ### FX columns
 
@@ -853,7 +903,7 @@ after a MIDI key is let go. See [How a note ends](#how-a-note-ends).
 > [!TIP]
 > The models differ a lot in level: a plain wave such as `SQR3` is far louder than `BELL` or `PLUK`. Balance them with VOL.
 
-### Synth engine instruments (ACID, POLY, MONO, HOOVER)
+### Synth engine instruments (ACID, POLY, MONO, SUCKER)
 
 Each engine is a synth with no file to load. TYPE names the engine. A build offers only the engines it
 contains. A project that uses an engine this build does not contain stays silent on that instrument and
@@ -874,7 +924,13 @@ ROOT, DETUNE, TIC, VOL, TSP, PAN, DRIVE, FILTER, CRUSH, FREQ, DWNSMPL, RES, REV,
 modulation slots and the pitch commands work as on the other synths. **INST PRESET** saves the settings
 in a `.pti` file.
 
-- A track plays one note of the engine at a time. A chord command plays the note of the row only.
+- A track plays one note of the engine at a time. A chord counts as one note.
+- **CHD on POLY and HOOVER** plays a chord, as on a sample. Each note of the chord is a whole voice of the
+  synth, with its own envelopes and filter. Inversions, strums, slides and the level are the same as
+  CHD's elsewhere. Four notes cost about four times the CPU of one note.
+- **CHD on ACID and MONO** does nothing: the hardware plays one note. The row's note plays.
+- **Older projects:** a CHD on a POLY or HOOVER note did nothing before. It now plays the chord. Delete the
+  CHD to get the single note again.
 - A note that slides in with `LEG` or `PSL`, while a note of the same instrument sounds, does not
   restart the envelopes.
 - The note's volume goes to the engine as velocity. The engine decides what velocity does.
@@ -987,7 +1043,7 @@ instrument:
 | Nothing at all | Ends at the sample's END | Ends when every AHD or ADSR on VOL has finished (an ADSR only after its release). With none, never | Ends when the SoundFont's sound does | Ends after LEN ticks; LEN `00` never |
 | Stopping playback | A short fade | A short fade | A short fade | A note-off |
 
-A synth engine note (ACID, POLY, MONO, HOOVER) follows its engine's envelopes; see its section above.
+A synth engine note (ACID, POLY, MONO, SUCKER) follows its engine's envelopes; see its section above.
 
 An FM note is also an exception: its patch has envelopes of its own. An OFF, or letting go of a MIDI key, lets
 them release, and the note ends when they have faded out.
@@ -2205,7 +2261,7 @@ Persists across steps. Configure with **ARC**.
 
 The row's note plays as a chord of four notes, on its own track and through the instrument's one
 filter and effects. `X` picks the chord, `Y` how its notes are laid out. Hold **A** on the value to
-see the chord's name and notes in the top panel.
+see the chord's name and notes in the top panel. ACID and MONO instruments play the row's note only.
 
 | X | Chord | X | Chord |
 |---|---|---|---|

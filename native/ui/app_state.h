@@ -19,6 +19,7 @@
 #include "ui/modules/file_browser.h"
 #include "ui/modules/groove_editor.h"   // GROOVE_COL_TICK
 #include "ui/modules/qwerty_keyboard.h"
+#include "ui/modules/arp_editor.h"
 #include "ui/modules/render_dialog.h"
 #include "ui/modules/sample_editor.h"
 #include "ui/modules/midi_settings.h"   // AudioLoad
@@ -351,7 +352,7 @@ struct AppState {
     int           lastEditedFxValue    = 0;
 
     // A is down. While it is, a value under the cursor whose context names a unit is spelled out in
-    // the status line's place (value_hint.h).
+    // the top panel (value_hint.h).
     bool aHeld = false;
 
     // B, L and R are down, as the mapper sees them (a ONE HAND lock counts): the guide then tells what
@@ -359,6 +360,9 @@ struct AppState {
     bool bHeld = false;
     bool lHeld = false;
     bool rHeld = false;
+    // SELECT and START, likewise.
+    bool selectHeld = false;
+    bool startHeld  = false;
 
     // The cell under the cursor, as its screen describes it to the edit handlers; none while a layer
     // is up. Set by the dispatcher, asked at draw time so it is never a frame behind. Empty = no hints.
@@ -390,6 +394,9 @@ struct AppState {
 
     // Which rows go into the file (ui/modules/render_dialog.h).
     RenderDialogState renderDialog{};
+
+    // ARP, over PHRASE (ui/modules/arp_editor.h). What it generates from is in `settings`.
+    ArpEditorState arp{};
 
     // Unsaved work: bumped only by `mark_modified`; SAVE / LOAD / NEW align the two.
     int projectVersion      = 0;

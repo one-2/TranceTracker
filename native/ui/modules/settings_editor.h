@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "songcore/arp.h"
 #include "songcore/midi_map.h"   // MIDI_CTL_CH_ALL — what the CTL CH row starts on
 #include "ui/canvas.h"
 #include "ui/cursor.h"
@@ -136,6 +137,10 @@ struct SettingsValues {
     int         audioOutCount = 1;
 
     // ⚠️ TOP PANEL lives on the theme (`Theme::visualizerType`), carried across a theme change.
+
+    // ── ARP — which model's settings the generator shows (songcore::ArpModel), and what it holds ──
+    int                   arpModel = 0;
+    songcore::ArpSettings arp{};
 
     // ── Debug ────────────────────────────────────────────────────────────────────────────────────
     bool traceEnabled = false;

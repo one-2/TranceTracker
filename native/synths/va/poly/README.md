@@ -74,7 +74,7 @@ The upstream headers also hold Juno-6 and Juno-60 code and tables. POLY does not
 
 | Item | KR-106 | POLY |
 |---|---|---|
-| Voices | 6 to 10, one shared LFO, noise source and HPF | one voice with its own LFO, noise source and HPF |
+| Voices | 6 to 10, one shared LFO, noise source and HPF | one a note, up to 4 for a chord (CHD), each with its own LFO, noise source and HPF. Notes that start together have LFOs and noise in step; strummed notes do not |
 | Settings | polyBLEP oscillators, 2x oversampling (defaults); 1x and 4x, wavetable also | the defaults only |
 | Models | Juno-6, 60, 106 | 106 |
 | Output gain | master volume | fixed 0.5 |

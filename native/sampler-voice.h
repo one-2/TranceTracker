@@ -282,10 +282,18 @@ struct Voice : public IAudioVoice {
     // A virtual-analog note: the engine instance this slot plays (the AudioEngine's), null for any other
     // note; the pitch and velocity it last had; the parameters it was last given.
     synth::va::Voice* va = nullptr;
+    // A chord on an engine that takes one: `va` plays the lowest note, these the others, up to
+    // chordExtra. vaPending: the notes a strum has not struck yet, bit k for note k.
+    synth::va::Voice* vaChord[CHORD_EXTRA] = {};
+    uint8_t vaPending = 0;
     float   vaNote = 60.0f;
     int     vaVelocity = 127;
     bool    vaReleased = false;
     uint8_t vaParams[synth::va::PARAMS] = {};
+
+    // Note k of a virtual-analog voice, 0 the lowest: its instance and its pitch.
+    synth::va::Voice* vaOf(int k) const { return k == 0 ? va : vaChord[k - 1]; }
+    float vaNoteOf(int k) const { return k == 0 ? vaNote : vaNote + 12.0f * log2f(chordRatioNow(k - 1)); }
 
     // Still holding its note — not fading, not released: what a LEG note can take over.
     bool holdsNote() const {
@@ -322,6 +330,7 @@ struct Voice : public IAudioVoice {
         macroModel = -1;
         macroDcIn = macroDcOut = 0.0f;
         va = nullptr;
+        vaPending = 0;
         vaReleased = false;
         trackId = track;
         playbackRate = rate;
@@ -656,7 +665,7 @@ struct Voice : public IAudioVoice {
     // they have.
     bool releasesItself() {
         if (va) {
-            va->noteOff();
+            for (int k = 0; k <= chordExtra; ++k) vaOf(k)->noteOff();
             vaReleased = true;
         } else if (isSynth && synthType == songcore::PROGRAM_FM) {
             fm.key_up();
@@ -691,8 +700,11 @@ struct Voice : public IAudioVoice {
         if (isActive && isSynth) {   // no place to go back to: the note starts over
             fm.start();
             if (va) {
-                va->noteOff();   // a gate that stays up starts nothing over (MONO in GATE trigger mode)
-                va->noteOn(vaNote, vaVelocity, false);
+                for (int k = 0; k <= chordExtra; ++k) {
+                    if (vaPending >> k & 1) continue;   // its strum will strike it
+                    vaOf(k)->noteOff();   // a gate that stays up starts nothing over (MONO in GATE trigger mode)
+                    vaOf(k)->noteOn(vaNoteOf(k), vaVelocity, false);
+                }
                 vaReleased = false;
             }
             synthDone = false;

@@ -270,7 +270,7 @@ void InputDispatcher::toggle_instrument_type(int delta, bool keepSettings) {
     name.settle(ins);
 
     // Row 0's TYPE cell exists in every layout: nothing to clamp.
-    set_status(s_, std::string("TYPE: ") + songcore::instrument_type_name(next), true);
+    set_status(s_, std::string("TYPE: ") + songcore::instrument_type_label(next), true);
 }
 
 // ─── FM's patches ────────────────────────────────────────────────────────────────────────────────

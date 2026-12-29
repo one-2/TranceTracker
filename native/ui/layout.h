@@ -85,11 +85,10 @@ private:
     void draw_right_bar(Canvas& c, const AppState& s) const;
     void draw_button_locks(Canvas& c, const AppState& s) const;
     void draw_status_line(Canvas& c, const AppState& s) const;
-    bool draw_value_hint(Canvas& c, const AppState& s) const;
     void draw_selection_clipboard(Canvas& c, const AppState& s) const;
 
     OscilloscopeModule    oscilloscope_;
-    HelpPanelModule       helpPanel_;    // instead of the oscilloscope when TOP PANEL is GUIDE
+    HelpPanelModule       helpPanel_;    // instead of the oscilloscope: TOP PANEL is GUIDE, or a button is held
     HelpOverlayModule     helpOverlay_;
     PhraseEditorModule    phraseEditor_;
     ChainEditorModule     chainEditor_;
