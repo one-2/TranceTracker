@@ -898,6 +898,25 @@ A bass synth after the TB-303. The filters and envelopes are from Open303.
 - **Slide**: put `LEG` or `PSL` on the note to slide into.
 - A note that you hold fades out, as on the 303.
 
+#### MONO
+
+A monophonic synth after the SH-101. The sound engine is from Mz101. MONO costs more CPU than the other
+engines.
+
+| Parameter | What it does |
+|---|---|
+| OSC | First hex digit: saw level. Second digit: pulse level |
+| PW | `00`–`7F` pulse width by hand, `80`–`BF` by the LFO, `C0`–`FF` by the envelope |
+| SUB | `00`–`54` one octave down, square. `55`–`A9` two down, square. `AA`–`FF` two down, pulse. The level rises in each band |
+| NOISE | Noise level |
+| CUTOFF, RESO | Filter frequency and resonance |
+| ENV, KYBD | How much the envelope and the key move the filter |
+| MOD | `80` none. Above: LFO to the filter. Below: LFO to the pitch |
+| LFO | LFO rate |
+| ATTACK, DECAY, SUSTN, RELSE | The envelope |
+| PORTA | `00` off. Else the glide time, between overlapping notes |
+| SW | First hex digit, LFO wave: `0` triangle, `1` square, `2` random, `3` noise. Second digit, envelope trigger: `0` GATE+TRIG, `1` GATE, `2` LFO; `3`–`5` the same with the volume on the gate |
+
 ### Volume chain
 
 Volume is applied in this order:

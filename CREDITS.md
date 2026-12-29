@@ -18,7 +18,7 @@ PocketTracker stands on a lot of excellent open-source work. Thank you to everyo
 | [Braids](https://github.com/pichenettes/eurorack/tree/master/braids) and [stmlib](https://github.com/pichenettes/stmlib) by Émilie Gillet | MIT | The oscillators of the MACRO instrument: 47 synthesis models |
 | [Open303](https://github.com/RobinSchmidt/Open303) by Robin Schmidt | MIT | The filters and envelopes of the ACID instrument |
 | [Ultramaster KR-106](https://github.com/kayrockscreenprinting/ultramaster_kr106) | GPL-3.0 | The POLY instrument, and the CHORUS send effect |
-| [lemus](https://github.com/lemus-dev/lemus) | AGPL-3.0 | The circuit model of the MONO instrument |
+| [Mz101](https://github.com/simozzer/Mz101) by Simon Moscrop | AGPL-3.0 | The sound engine of the MONO instrument |
 | [DCO-2](https://github.com/fredconte-code/dco-2) by Conte Audio Lab | GPL-3.0-only | The HOOVER instrument |
 | [KissFFT](https://github.com/mborgerding/kissfft) | BSD-3-Clause | FFT for spectrum analyzer and transient detection |
 | [Dragonfly Reverb](https://github.com/michaelwillis/dragonfly-reverb) | GPL-3.0 | The HALL, ROOM, PLATE and FOIL reverbs |
