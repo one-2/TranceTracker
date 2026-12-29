@@ -212,10 +212,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "song or theme. It shows only",
       "files of that kind. You can also",
       "copy, move, rename and delete",
-      "files here.",
-      "",
-      "*GET* opens a web page with free",
-      "samples."},
+      "files here."},
      {"↑/↓ move, ←/→ page",
       "A open folder or pick file",
       "START play file",
@@ -2313,6 +2310,15 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "web page with free samples. OFF",
       "hides it."},
      {"A+D-PAD on/off"}},
+    /* FILE_GET */       {"GET: free samples", "Opens a web page with a free", "sample pack.",
+     {"Your web browser opens a page",
+      "at MusicRadar, a music site.",
+      "The screen shows the address,",
+      "too. If no page opens, type it",
+      "on a phone or computer. GET ROW",
+      "in SETTINGS hides this row."},
+     {"A open the page",
+      "A or B close the address"}},
 };
 
 // ─── The guide's own lines (ui/guide.h) ──────────────────────────────────────────────────────────

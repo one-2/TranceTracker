@@ -65,6 +65,9 @@ int main(int argc, char** argv) {
     CHECK(state->fileBrowser.items[static_cast<size_t>(row)].displayName == "GET");
     while (state->fileBrowser.cursor != row) dispatch.on_dpad_down();
     shot(*state, "browser-get-row");
+    state->helpFull = true;   // what SELECT shows
+    shot(*state, "help-get-row");
+    state->helpFull = false;
 
     // SELECT+B on it deletes nothing and asks nothing.
     dispatch.on_select_b();
@@ -99,6 +102,9 @@ int main(int argc, char** argv) {
     state->settingsCursor.row    = static_cast<int>(SettingsRow::GET_ROW);
     state->settingsCursor.column = 1;
     shot(*state, "settings-get-row");
+    state->helpFull = true;
+    shot(*state, "help-settings-get-row");
+    state->helpFull = false;
     CHECK(state->settings.getRow);
     dispatch.on_a_left();
     CHECK(!state->settings.getRow);

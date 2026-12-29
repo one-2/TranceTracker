@@ -7,6 +7,7 @@
 #include "ui/fx_columns.h"
 #include "ui/instrument_row_layout.h"
 #include "ui/mixer_cell_layout.h"
+#include "ui/modules/file_browser.h"
 #include "ui/modules/groove_editor.h"
 #include "ui/modules/midi_map_editor.h"
 #include "ui/modules/modulation.h"
@@ -534,6 +535,10 @@ HelpTopic help_topic(const AppState& s) {
                                      static_cast<int>(s.project->midiMappings.size()))
                        ? HelpTopic::MAP_ADD
                        : midi_map_cell_topic(s.midiMapCursor.column);
+            break;
+        case ScreenType::FILE_BROWSER:
+            if (s.fileBrowser.current() && s.fileBrowser.current()->path == GET_ROW_PATH)
+                cell = HelpTopic::FILE_GET;
             break;
         default:
             break;

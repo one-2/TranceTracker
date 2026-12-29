@@ -338,6 +338,7 @@ enum class HelpTopic {
     FX_BUS_MVERB,
 
     SET_GET_ROW,   // appended
+    FILE_GET,      // the sample browser's GET row
     COUNT
 };
 
