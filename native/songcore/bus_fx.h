@@ -72,4 +72,23 @@ inline int bus_fx_clamp(const BusFxParam& p, int v) {
     return v < 0 ? 0 : (v >= p.count ? p.count - 1 : v);
 }
 
+// ─── CPU cost ────────────────────────────────────────────────────────────────────────────────────
+// ⚠️ ASSUMED, not measured: rough units of audio-thread time per bus, to hold against a platform's
+// budget (ui/platform_caps.h). A reverb is priced for its dearest algorithm.
+inline constexpr int bus_cost(int type) {
+    switch (type) {
+        case BUS_REVERB:  return 24;
+        case BUS_DELAY:   return 8;
+        case BUS_FILTER:  return 6;
+        case BUS_COMP:    return 6;
+        case BUS_CHORUS:  return 6;
+        case BUS_FLANGER: return 6;
+        case BUS_PREAMP:  return 12;
+        default:          return 0;
+    }
+}
+
+// No budget: what an engine nobody has told runs every bus.
+inline constexpr int BUS_BUDGET_NONE = 1 << 20;
+
 }  // namespace songcore

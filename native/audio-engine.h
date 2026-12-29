@@ -13,6 +13,7 @@
 #include <vector>
 #include <algorithm>
 #include <array>
+#include "songcore/bus_fx.h"
 #include "songcore/bus_graph.h"
 #include "songcore/device_clock.h"
 #include "songcore/program.h"
@@ -426,6 +427,10 @@ public:
     void setBusRouting(const songcore::BusMatrix& sends);
 
     void setFxBusMute(int bus, bool muted);
+    // CPU units the optional buses may take (songcore::bus_cost). The setup that pushes a project
+    // reads it; the engine itself builds whatever setFxBus asks for. Control thread.
+    void setBusBudget(int units) { busBudget_ = units; }
+    int  busBudget() const { return busBudget_; }
 
     void setInstrumentBusSends(int instrId, const std::array<int, songcore::BUS_EXTRA_COUNT>& hex);
 
@@ -698,6 +703,7 @@ private:
     static_assert(FxBus::BLOCK == PROCESS_SUBBLOCK, "a bus's buffers are one sub-block long");
     // Control thread: what exists. The audio thread sees it through `fxBus_`.
     std::unique_ptr<FxBus> fxOwned_[songcore::BUS_EXTRA_COUNT];
+    int                    busBudget_ = songcore::BUS_BUDGET_NONE;
     std::atomic<FxBus*>    fxBus_[songcore::BUS_EXTRA_COUNT] = {};
     FxBus*                 blockBus_[songcore::BUS_EXTRA_COUNT] = {};   // audio thread, one block
 

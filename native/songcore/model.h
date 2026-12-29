@@ -710,6 +710,25 @@ inline void init_bus(Project& p, int bus, int type) {
     s.fx   = bus_fx_defaults(type);
 }
 
+/** Units the running optional buses before `end` take: each in number order, if it still fits.
+ *  REV and DEL always run and are not counted. */
+inline int bus_budget_used(const Project& p, int budget, int end = BUS_COUNT) {
+    int used = 0;
+    for (int bus = BUS_EXTRA_FIRST; bus < end && bus < BUS_COUNT; ++bus) {
+        if (!bus_exists(p, bus)) continue;
+        const int cost = bus_cost(p.fxSlots[static_cast<size_t>(bus)].type);
+        if (used + cost <= budget) used += cost;
+    }
+    return used;
+}
+
+/** Does this bus run under `budget`? A bus that does not keeps all its data. */
+inline bool bus_runs(const Project& p, int bus, int budget) {
+    if (!bus_exists(p, bus)) return false;
+    if (bus < BUS_EXTRA_FIRST) return true;
+    return bus_budget_used(p, budget, bus) + bus_cost(p.fxSlots[static_cast<size_t>(bus)].type) <= budget;
+}
+
 // The tempo the app plays at: a leading clock's, else the song's TEMPO.
 inline int tempo_in_force(const Project& p) { return p.clockTempo > 0 ? p.clockTempo : p.tempo; }
 

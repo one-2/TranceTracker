@@ -7,6 +7,7 @@
 #include "common.h"
 #include "songcore/effect_codes.h"
 #include "songcore/render.h"
+#include "ui/platform_caps.h"
 
 using namespace songcore;
 
@@ -247,6 +248,38 @@ static void test_fx_types(const Project& base) {
     CHECK(rig.render(base) == dry);
 }
 
+// The CPU budget: buses in number order while they fit; the project keeps the others.
+static void test_budget(const Project& base) {
+    Project p = base;
+    add_bus(p, 2, BUS_REVERB);
+    add_bus(p, 3, BUS_DELAY);
+    add_bus(p, 4, BUS_FILTER);
+    p.instruments[0].fxSends = {0xC0, 0xC0, 0xC0, 0, 0, 0};
+    const int budget = bus_cost(BUS_REVERB) + bus_cost(BUS_FILTER);
+    CHECK(bus_cost(BUS_DELAY) > bus_cost(BUS_FILTER));
+    CHECK(bus_runs(p, BUS_REV, 0) && bus_runs(p, BUS_DEL, 0));
+    CHECK(bus_runs(p, 2, budget) && !bus_runs(p, 3, budget) && bus_runs(p, 4, budget));
+    CHECK(!bus_runs(p, 2, 0) && !bus_runs(p, 5, BUS_BUDGET_NONE));
+    CHECK(bus_budget_used(p, budget) == budget);
+    CHECK(pt::ui::platform_bus_budget() >= BUS_EXTRA_COUNT * bus_cost(BUS_REVERB));   // this is a desktop
+    for (int type = BUS_REVERB; type <= BUS_TYPE_LAST; ++type) CHECK(bus_cost(type) > 0);
+
+    Rig rig;
+    const std::string all = rig.render(p);
+    Project fitting = p;
+    remove_bus(fitting, 3);
+    const std::string without = rig.render(fitting);
+    CHECK(all != without);
+
+    rig.engine->setBusBudget(budget);
+    CHECK(rig.render(p) == without);                                       // bus 4 is left out
+    CHECK(serialize_project(rig.host.project()) == serialize_project(p));  // and nothing is lost
+
+    rig.host.set_bus_budget(BUS_BUDGET_NONE);
+    CHECK(rig.engine->busBudget() == BUS_BUDGET_NONE);
+    CHECK(rig.render(p) == all);
+}
+
 // Buses freed and built under a running audio thread; CI runs this under AddressSanitizer too.
 // Bus 3+k holds type (pass + k) % the number of types (empty among them), so every call but a few of the first pass frees or builds one.
 // A voice sends into all six and they feed each other. Each swap follows the start of a new block,
@@ -321,6 +354,8 @@ int main(int argc, char** argv) {
     std::puts("fx cells ok");
     test_fx_types(base);
     std::puts("fx types ok");
+    test_budget(base);
+    std::puts("budget ok");
     test_swap_while_running(base);
     std::puts("swap ok");
     return 0;

@@ -1,6 +1,5 @@
 #include "ui/modules/confirm_dialog.h"
 
-#include "songcore/bus_fx.h"
 #include "ui/helpers.h"
 
 #include <algorithm>
@@ -119,11 +118,12 @@ void draw_choice_box(Canvas& c, const std::string& question, const std::vector<c
 
 // ADD A BUS: too many answers for a row, so a column.
 void draw_column_box(Canvas& c, const std::string& question, const std::vector<const char*>& answers,
-                     int chosen, const Theme& t) {
+                     int chosen, int budgetFree, const Theme& t) {
     constexpr int LINE = 24;
     constexpr int PAD  = 16;
     const int count = static_cast<int>(answers.size());
-    const int boxH  = DLG_LINE_PITCH + count * LINE + 2 * PAD;
+    // Two lines under the answers stay free for the reason a greyed one gives.
+    const int boxH  = DLG_LINE_PITCH + count * LINE + 2 * PAD + 2 * DLG_LINE_PITCH;
     const int boxX  = (DESIGN_W - BOX_W) / 2;
     const int boxY  = (DESIGN_H - boxH) / 2;
     draw_modal_box(c, boxX, boxY, BOX_W, boxH, t);
@@ -132,8 +132,21 @@ void draw_column_box(Canvas& c, const std::string& question, const std::vector<c
     c.text(title, boxX + (BOX_W - c.text_width(title)) / 2, boxY + PAD, t.textTitle);
     for (int i = 0; i < count; ++i) {
         const std::string label = c.cased(answers[static_cast<size_t>(i)]);
+        // Every answer but the last (CANCEL) is a bus type, in the order of its number.
+        const bool fits = i == count - 1 || songcore::bus_cost(i + 1) <= budgetFree;
         draw_cursor_cell(c, label, boxX + (BOX_W - c.text_width(label)) / 2,
-                         boxY + PAD + DLG_LINE_PITCH + 8 + i * LINE, i == chosen, t.textValue, t);
+                         boxY + PAD + DLG_LINE_PITCH + 8 + i * LINE, i == chosen,
+                         fits ? t.textValue : t.textEmpty, t);
+    }
+
+    if (chosen < count - 1 && songcore::bus_cost(chosen + 1) > budgetFree) {
+        const std::string why[2] = {
+            c.cased("CPU BUDGET FULL"),
+            c.cased("NEEDS " + std::to_string(songcore::bus_cost(chosen + 1)) + " FREE " +
+                    std::to_string(std::max(0, budgetFree)))};
+        for (int k = 0; k < 2; ++k)
+            c.text(why[k], boxX + (BOX_W - c.text_width(why[k])) / 2,
+                   boxY + PAD + DLG_LINE_PITCH + 16 + count * LINE + k * DLG_LINE_PITCH, t.textParam);
     }
 }
 
@@ -145,7 +158,7 @@ void draw_confirm_dialog(Canvas& c, const ConfirmDialogState& s, const Theme& t)
     const std::vector<const char*> answers = confirm_choices(s.kind);
     if (answers.empty()) draw_confirm_box(c, confirm_dialog_title(s.kind), t);
     else if (s.kind == ConfirmDialogState::Kind::ADD_BUS)
-        draw_column_box(c, confirm_dialog_title(s.kind), answers, s.arg, t);
+        draw_column_box(c, confirm_dialog_title(s.kind), answers, s.arg, s.budgetFree, t);
     else draw_choice_box(c, confirm_dialog_title(s.kind), confirm_dialog_note(s.kind), answers, s.arg, t);
 }
 

@@ -226,6 +226,12 @@ void SongcoreHost::push_globals() {
     push_mixer(*engine_, project_, held_by_song());
 }
 
+void SongcoreHost::set_bus_budget(int units) {
+    if (!engine_ || units == engine_->busBudget()) return;
+    engine_->setBusBudget(units);
+    push_globals();
+}
+
 AudioEngine::BlockTiming SongcoreHost::block_timing() const {
     return engine_ ? engine_->getBlockTiming() : AudioEngine::BlockTiming{};
 }

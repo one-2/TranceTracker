@@ -465,6 +465,11 @@ endif()
 # PUBLIC: pt-ui's headers include songcore's, so a consumer gets the sequencer and the engine with it.
 target_link_libraries(pt-ui PUBLIC songcore)
 
+# ui/platform_caps.h: the handhelds' bus budget. The option is shell/CMakeLists.txt's.
+if(PT_HANDHELD)
+    target_compile_definitions(pt-ui PUBLIC PT_HANDHELD=1)
+endif()
+
 # std_filesystem.cpp asks Windows where `Documents` is (shell32, ole32). MSVC links both by default;
 # MinGW does not.
 if(WIN32)

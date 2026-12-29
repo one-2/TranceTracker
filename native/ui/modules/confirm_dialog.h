@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-#include "songcore/send_cells.h"
+#include "songcore/bus_fx.h"
 #include "ui/canvas.h"
 #include "ui/theme.h"
 
@@ -68,6 +68,8 @@ struct ConfirmDialogState {
     int arg = 0;
     // CHANGE_TYPE's direction (±1), so A+LEFT still steps backwards after the answer.
     int step = 0;
+    // ADD_BUS: the CPU units still free; an effect that costs more is greyed.
+    int budgetFree = songcore::BUS_BUDGET_NONE;
 
     bool is_open() const     { return kind != Kind::NONE; }
     void open(Kind k, int a = 0) { kind = k; arg = a; step = 0; }

@@ -65,8 +65,14 @@ void InputDispatcher::confirm_accept() {
             break;
 
         case ConfirmDialogState::Kind::ADD_BUS:
-            if (argv != ConfirmDialogState::BUS_CANCEL_CHOICE)
+            if (argv == ConfirmDialogState::BUS_CANCEL_CHOICE) break;
+            ask_add_bus(stepv);   // again, for the budget as it is now
+            if (songcore::bus_cost(argv + 1) <= s_.confirm.budgetFree) {
+                s_.confirm.close();
                 add_bus(stepv, argv + 1);
+            } else {
+                s_.confirm.arg = argv;   // a greyed answer: the question stays, saying why
+            }
             break;
 
         case ConfirmDialogState::Kind::REMOVE_BUS:

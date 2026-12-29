@@ -1577,6 +1577,23 @@ A bus sends back only the processed signal. The dry signal is the track itself. 
 | FLANGER | `L` | **RATE** (0.02 to 10 Hz), **DPTH** depth (up to ±2 octaves of delay), **FDBK** feedback (`80` none; above positive, below negative), **MAN** middle delay (0.1 to 10 ms). |
 | PREAMP | `P` | **DRIV** drive (0 to +36 dB), **TONE** low-pass (800 Hz to 20 kHz), **LVL** level (`80` unity). Asymmetric waveshaper, 4x oversampling. |
 
+#### CPU budget
+
+ Each effect has a cost, and each device has a budget for buses 3–8. MIXER shows the
+audio engine's load above `+` (or beside the title when all eight buses exist). The add list shows an
+effect that does not fit in grey and says what it needs. A project made on a faster device keeps all
+its buses and settings. The buses are filled in number order; one that does not fit is silent, and
+MIXER says `NO CPU FOR BUS` and its number. A WAV export on that device leaves it out too. The costs
+and budgets are estimates, not measurements.
+
+| Effect | REVERB | DELAY | FILTER | COMP | CHORUS | FLANGER | PREAMP |
+|---|---|---|---|---|---|---|---|
+| Cost | 24 | 8 | 6 | 6 | 6 | 6 | 12 |
+
+| Device | Desktop, browser | Android | PortMaster, NextUI | Miyoo Mini |
+|---|---|---|---|---|
+| Budget | 200 | 96 | 60 | 30 |
+
 > [!WARNING]
 > Red meters mean the master limiter is working hard. The output won't clip, but heavy limiting can colour the sound. Lower individual track volumes to give the limiter more headroom.
 
@@ -1593,7 +1610,7 @@ A bus sends back only the processed signal. The dry signal is the track itself. 
 | A + UP/DOWN | Increase / decrease value by 16 |
 | A (on the master EQ cell) | Open EQ EDITOR. A + LEFT/RIGHT picks the EQ slot. |
 | A (on a return) | Open that bus's settings. B closes them. |
-| A (on `+`) | Add a reverb or a delay bus. |
+| A (on `+`) | Open the list of bus effects. |
 | R + B / R + A (on a return) | Mute / solo the return. |
 
 ---
@@ -1649,8 +1666,8 @@ The delay return volume is set on the MIXER screen (DEL row in master column).
 
 ### Buses 3–8
 
-Each added bus has its own section below DELAY. It has the reverb or delay cells above (without the
-preset line, SAVE and LOAD), its **TO** sends, **INS xx** and **REMOVE**. MIDI mapping does not reach
+Each added bus has its own section below DELAY. It has its effect's cells (a reverb or a delay: the
+cells above, without the preset line, SAVE and LOAD; other effects: see **Bus effects**), its **TO** sends, **INS xx** and **REMOVE**. MIDI mapping does not reach
 these cells. The EQ EDITOR shows no spectrum for a bus 3–8 input.
 
 The REV and DEL sections also list their **TO** sends to other buses.

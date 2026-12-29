@@ -130,7 +130,9 @@ void push_global_effects(Engine& engine, const Project& project, MixerHeld held 
     engine.setDelayReverbSend(project.delay.reverbSend);
     for (int bus = BUS_EXTRA_FIRST; bus < BUS_COUNT; ++bus) {
         const BusSlot& s = project.fxSlots[static_cast<size_t>(bus)];
-        engine.setFxBus(bus, s.type, BusCells{s.reverb, s.delay, s.wet, s.inputEq, s.fx},
+        // A bus past the CPU budget is not built; the project keeps it.
+        const int type = bus_runs(project, bus, engine.busBudget()) ? s.type : BUS_EMPTY;
+        engine.setFxBus(bus, type, BusCells{s.reverb, s.delay, s.wet, s.inputEq, s.fx},
                         static_cast<float>(tempo_in_force(project)));
     }
     engine.setBusRouting(bus_matrix(project));

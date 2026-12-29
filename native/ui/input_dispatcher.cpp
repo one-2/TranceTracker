@@ -44,6 +44,7 @@ void InputDispatcher::set_now(long long now_ms) {
         host_.set_midi_learn_armed(true);
     run_midi_learn();
     s_.midiInCcChannel = host_.last_cc_channel();
+    host_.set_bus_budget(s_.caps.busBudget);
     const AudioEngine::BlockTiming bt = host_.block_timing();
     s_.audioLoad = AudioLoad{bt.blockFrames, bt.sampleRate, bt.meanLoad, bt.worstLoad};
 }
