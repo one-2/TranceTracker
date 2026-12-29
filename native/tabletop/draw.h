@@ -27,6 +27,7 @@ struct DrawState {
     int                          blinkPhaseMs = 0;
     const float*                 trackPeaks   = nullptr;   // 16, L and R a track; the desk's meters
     const float*                 masterPeaks  = nullptr;   // 2
+    bool                         midi         = false;     // the shelf lists MIDI OUT
 };
 
 void draw(pt::ui::Canvas& c, const DrawState& s);

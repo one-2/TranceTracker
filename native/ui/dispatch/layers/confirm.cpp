@@ -80,7 +80,8 @@ void InputDispatcher::confirm_accept() {
             break;
 
         case ConfirmDialogState::Kind::ARP_OVERWRITE:
-            arp_write(/*confirmed=*/true);
+            if (s_.tabletop.open) tabletop_arp_write(/*confirmed=*/true);   // MINIKEY's WRITE
+            else arp_write(/*confirmed=*/true);
             break;
 
         case ConfirmDialogState::Kind::CHANGE_TYPE:

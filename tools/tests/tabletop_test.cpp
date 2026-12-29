@@ -7,11 +7,15 @@
 #include <cstring>
 #include <filesystem>
 #include <random>
+#include <set>
 
 #include "songcore/drum_steps.h"
 #include "songcore/project_io.h"
 #include "tabletop/pattern_view.h"
 #include "tabletop/rig.h"
+#include "tabletop/step_edit.h"
+#include "tabletop/synth.h"
+#include "tabletop/state.h"
 #include "ui/button_mapper.h"
 #include "ui/engine_feed.h"
 #include "ui/input_dispatcher.h"
@@ -52,6 +56,12 @@ struct App {
 
     Project&    p() { return r.host.edit_project(); }
     std::string blob() { return songcore::serialize_project(p()); }
+    // The song without the table.
+    std::string music() {
+        Project copy  = p();
+        copy.tabletop = {};
+        return songcore::serialize_project(copy);
+    }
     tt::DeviceView& view() { return s.tabletop.cursor(); }
     tt::Device&     drum() { return s.tabletop.rig.device[0]; }
 
@@ -75,16 +85,65 @@ struct App {
     }
     void a() { now += 1000; tap(Button::A); }
 
-    void open() {
+    // The table.
+    void open_table() {
         s.currentScreen = ScreenType::PROJECT;
         s.projectCursor = {static_cast<int>(ProjectRow::TABLETOP), 1};
         a();
-        CHECK(s.tabletop.open);
+        CHECK(s.tabletop.open && s.tabletop.screen == tt::Screen::TABLE);
     }
+    // The table's first device: the drum machine, where the song has room for one.
+    void open() {
+        open_table();
+        s.tabletop.cell = s.tabletop.device = 0;
+        a();
+        CHECK(s.tabletop.panel());
+    }
+    // B to the table, B out.
     void close() {
-        tap(Button::B);
+        for (int i = 0; i < 3 && s.tabletop.open; ++i) tap(Button::B);
         CHECK(!s.tabletop.open);
     }
+    // A on the table's ADD place, then on the shelf's device.
+    bool place(tt::DeviceKind kind) {
+        while (s.tabletop.screen != tt::Screen::TABLE) tap(Button::B);
+        s.tabletop.cell = tt::table_count(s.tabletop.rig) - 1;
+        a();
+        CHECK(s.tabletop.screen == tt::Screen::SHELF);
+        const int tab = kind == tt::DeviceKind::DRUM ? 0 : 1;
+        while (s.tabletop.tab != tab) tap(Button::DPAD_RIGHT);
+        tt::DeviceKind list[tt::KIND_COUNT];
+        const int      n = tt::shelf_list(tab, this->s.caps.midi, list);
+        int            want = -1;
+        for (int i = 0; i < n; ++i)
+            if (list[i] == kind) want = i;
+        CHECK(want >= 0);
+        while (s.tabletop.item != want) tap(Button::DPAD_DOWN);
+        const int count = s.tabletop.rig.count;
+        a();
+        return s.tabletop.rig.count == count + 1;
+    }
+    // A sequencer from the shelf onto the table.
+    bool place_seq(tt::SeqKind kind) {
+        while (s.tabletop.screen != tt::Screen::TABLE) tap(Button::B);
+        s.tabletop.cell = tt::table_count(s.tabletop.rig) - 1;
+        a();
+        while (s.tabletop.tab != tt::SHELF_SEQS) tap(Button::DPAD_RIGHT);
+        while (s.tabletop.item != static_cast<int>(kind)) tap(Button::DPAD_DOWN);
+        const int count = tt::seq_count(s.tabletop.rig);
+        a();
+        const bool placed = tt::seq_count(s.tabletop.rig) == count + 1;
+        while (s.tabletop.screen != tt::Screen::TABLE) tap(Button::B);
+        return placed;
+    }
+    // From the table onto the sequencer's screen.
+    void open_seq(tt::SeqKind kind) {
+        while (s.tabletop.screen != tt::Screen::TABLE) tap(Button::B);
+        s.tabletop.cell = tt::seq_cell(s.tabletop.rig, kind);
+        a();
+        CHECK(s.tabletop.screen == tt::Screen::SEQ);
+    }
+    tt::SeqView& seq_view() { return s.tabletop.seqView[s.tabletop.seq]; }
     // A hit of the drum on pad `pad` on step `i`, by the buttons.
     void hit(int pad, int i) {
         view().row  = tt::Row::STEPS;
@@ -111,7 +170,8 @@ bool fx_equal(const FxSlot& a, const FxSlot& b) { return a.type == b.type && a.v
 
 // Copies into `expected` (the song as it was) every change TABLETOP may make, and says whether what is
 // left equals the song as it is.
-bool only_shown_changed(const Project& before, const Project& after, const tt::Rig& rig) {
+bool only_shown_changed(const Project& before, const Project& after, const tt::Rig& rig,
+                        const std::vector<tt::Device>& devices, bool sequencers = false) {
     Project expected = before;
     bool ok = true;
     const auto fail = [&](const char* why, int a, int b) {
@@ -121,6 +181,7 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
 
     // Mutes are on the panel, and R+A moves all of them.
     for (size_t t = 0; t < after.tracks.size(); ++t) expected.tracks[t].mute = after.tracks[t].mute;
+    expected.tabletop = after.tabletop;   // the table and its cables
     expected.dryMute = after.dryMute;
     expected.reverbMute = after.reverbMute;
     expected.delayMute = after.delayMute;
@@ -128,27 +189,32 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
     // The desk: every track's fader and MIX, and REV, DEL and PAN of each strip's instrument.
     for (size_t t = 0; t < after.tracks.size(); ++t) expected.tracks[t].volume = after.tracks[t].volume;
     expected.masterVolume = after.masterVolume;
+    std::vector<int> strips;
     for (int t = 0; t < tt::STRIPS; ++t)
-        for (const Project* song : {&before, &after}) {
-            const int id = tt::strip_instrument(*song, rig, t);
-            if (id < 0) continue;
-            const size_t i = static_cast<size_t>(id);
-            expected.instruments[i].reverbSend = after.instruments[i].reverbSend;
-            expected.instruments[i].delaySend  = after.instruments[i].delaySend;
-            expected.instruments[i].pan        = after.instruments[i].pan;
-        }
+        for (const Project* song : {&before, &after})
+            for (const tt::Rig& table : {rig, tt::Rig{}}) strips.push_back(tt::strip_instrument(*song, table, t));
+    for (const tt::Device& d : devices) strips.push_back(d.instrument);
+    for (const int id : strips) {
+        if (id < 0) continue;
+        const size_t i = static_cast<size_t>(id);
+        expected.instruments[i].reverbSend = after.instruments[i].reverbSend;
+        expected.instruments[i].delaySend  = after.instruments[i].delaySend;
+        expected.instruments[i].pan        = after.instruments[i].pan;
+    }
 
-    // Which panels show each phrase: bit n = device n. A phrase no chain had may be taken by any,
-    // written and, by a shorter length, let go again.
-    std::vector<unsigned> shown(after.phrases.size(), (1u << tt::DEVICES) - 1);
+    // Which panels show each phrase. A phrase no chain had may be taken by any, written and, by a
+    // shorter length, let go again.
+    std::vector<std::set<size_t>> shown(after.phrases.size());
+    std::vector<bool>             unused(after.phrases.size(), true);
     for (const songcore::Chain& c : before.chains)
         for (const int ref : c.phraseRefs)
-            if (ref >= 0) shown[static_cast<size_t>(ref)] = 0;
+            if (ref >= 0) unused[static_cast<size_t>(ref)] = false;
     for (size_t id = 0; id < shown.size(); ++id)
-        if (!tt::phrase_is_fresh(before.phrases[id])) shown[id] = 0;
+        if (unused[id] && tt::phrase_is_fresh(before.phrases[id]))
+            for (size_t k = 0; k < devices.size(); ++k) shown[id].insert(k);
 
-    for (int k = 0; k < tt::DEVICES; ++k) {
-        const tt::Device& d = rig.device[k];
+    for (size_t k = 0; k < devices.size(); ++k) {
+        const tt::Device& d = devices[k];
         for (int i = 0; i < d.trackCount; ++i) {
             const size_t t = static_cast<size_t>(d.tracks[i]);
             const std::vector<int>&was = before.tracks[t].chainRefs, &is = after.tracks[t].chainRefs;
@@ -169,8 +235,8 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
                     if (cw.phraseRefs[row] != cn.phraseRefs[row] && cw.phraseRefs[row] != -1 &&
                         cn.phraseRefs[row] != -1)
                         fail("chain row", c, static_cast<int>(row));
-                    if (cn.phraseRefs[row] >= 0) shown[static_cast<size_t>(cn.phraseRefs[row])] |= 1u << k;
-                    if (cw.phraseRefs[row] >= 0) shown[static_cast<size_t>(cw.phraseRefs[row])] |= 1u << k;
+                    if (cn.phraseRefs[row] >= 0) shown[static_cast<size_t>(cn.phraseRefs[row])].insert(k);
+                    if (cw.phraseRefs[row] >= 0) shown[static_cast<size_t>(cw.phraseRefs[row])].insert(k);
                 }
                 expected.chains[static_cast<size_t>(c)].phraseRefs = cn.phraseRefs;
             }
@@ -178,14 +244,13 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
     }
 
     for (size_t id = 0; id < after.phrases.size(); ++id) {
-        if (!shown[id]) continue;
-        // BOOM's panel shows HIT; ACID's and MONO's show LEG (the slide) and OFF. All show HOP 00.
+        if (shown[id].empty()) continue;
+        // BOOM's panel shows HIT; a synth's shows LEG (the slide) and OFF. All show HOP 00.
         bool drum = false, synth = false;
         std::vector<int> instruments;
-        for (int k = 0; k < tt::DEVICES; ++k) {
-            if (!(shown[id] >> k & 1)) continue;
-            (rig.device[k].kind == tt::DeviceKind::DRUM ? drum : synth) = true;
-            instruments.push_back(rig.device[k].instrument);
+        for (const size_t k : shown[id]) {
+            (devices[k].kind == tt::DeviceKind::DRUM ? drum : synth) = true;
+            instruments.push_back(devices[k].instrument);
         }
         const auto mine = [&](int instrument) {
             return std::find(instruments.begin(), instruments.end(), instrument) != instruments.end();
@@ -196,6 +261,11 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
             const auto shownFx = [&](const FxSlot& f, bool writes) {
                 return f.type == songcore::FX_NONE || (drum && f.type == songcore::FX_HIT) ||
                        (synth && f.type == songcore::FX_LEG && (!writes || (f.value == 0 && !f.off))) ||
+                       // A sequencer also shows the gate, the shift, the chance and the arpeggio.
+                       (sequencers && synth && !f.off &&
+                        (f.type == songcore::FX_KILL || f.type == songcore::FX_LAT || f.type == songcore::FX_CHA ||
+                         f.type == songcore::FX_ARC || f.type == songcore::FX_ARPEGGIO ||
+                         f.type == songcore::FX_REPEAT)) ||
                        (f.type == songcore::FX_HOP && f.value == 0 && !f.off);
             };
             for (size_t k = 0; k < w.fx.size(); ++k)
@@ -219,31 +289,36 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
         }
     }
 
-    // A new device: a free slot becomes its type. A knob sets a parameter of its own engine.
-    for (int k = 0; k < tt::DEVICES; ++k) {
-        const tt::Device& d = rig.device[k];
+    // A new device: a free slot becomes its type. A knob sets a value of its own kind.
+    for (const tt::Device& d : devices) {
         if (d.instrument < 0) continue;
         const size_t i = static_cast<size_t>(d.instrument);
         const songcore::Instrument& was = before.instruments[i];
-        const InstrumentType type = tt::KINDS[k].type;
-        if (was.instrumentType != type && after.instruments[i].instrumentType == type) {
-            if (!songcore::instrument_is_free(was) || !songcore::instrument_has_default_name(was))
-                fail("a slot in use", d.instrument, 0);
-            expected.instruments[i].instrumentType   = type;
-            expected.instruments[i].name             = after.instruments[i].name;
-            expected.instruments[i].transposeEnabled = after.instruments[i].transposeEnabled;
+        const songcore::Instrument& is  = after.instruments[i];
+        const InstrumentType type = tt::kind_def(d.kind).type;
+        const bool made = tt::instrument_in_use(is) && !tt::instrument_in_use(was);
+        if (made) {
+            if (is.instrumentType != type) fail("a slot of the wrong type", d.instrument, 0);
+            expected.instruments[i].instrumentType   = is.instrumentType;
+            expected.instruments[i].name             = is.name;
+            expected.instruments[i].transposeEnabled = is.transposeEnabled;
+        } else if (was.instrumentType != is.instrumentType) {
+            fail("a slot in use", d.instrument, 0);
         }
-        const int engine = songcore::va_engine_index(type);
-        if (engine < 0) continue;
-        const std::string key = synth::va::engine(engine).key();
-        const auto patch = after.instruments[i].va.find(key);
-        if (patch == after.instruments[i].va.end()) expected.instruments[i].va.erase(key);
-        else {
-            const auto had = was.va.find(key);
-            if (patch->second.preset != (had == was.va.end() ? 0 : had->second.preset))
-                fail("preset", d.instrument, 0);
-            expected.instruments[i].va[key] = patch->second;
+        if (const synth::va::Engine* e = tt::engine_of(d.kind)) {
+            const std::string key = e->key();
+            const auto patch = is.va.find(key);
+            if (patch == is.va.end()) expected.instruments[i].va.erase(key);
+            else {
+                const auto had = was.va.find(key);
+                if (patch->second.preset != (had == was.va.end() ? 0 : had->second.preset))
+                    fail("preset", d.instrument, 0);
+                expected.instruments[i].va[key] = patch->second;
+            }
+            continue;
         }
+        for (int k = 0; k < tt::knob_count(d.kind); ++k)
+            tt::set_knob(expected.instruments[i], d.kind, k, tt::knob_at(is, d.kind, k).value);
     }
 
     if (songcore::serialize_project(expected) != songcore::serialize_project(after)) {
@@ -262,25 +337,52 @@ void test_checker() {
     Project bad = before;
     bad.tempo = 99;
     std::printf("(four refusals expected)\n");
-    CHECK(!only_shown_changed(before, bad, a.s.tabletop.rig));
+    const std::vector<tt::Device> on(a.s.tabletop.rig.device, a.s.tabletop.rig.device + a.s.tabletop.rig.count);
+    CHECK(!only_shown_changed(before, bad, a.s.tabletop.rig, on));
     bad = before;
     bad.phrases[200].steps[3].volume = 1;
-    CHECK(!only_shown_changed(before, bad, a.s.tabletop.rig));
+    CHECK(!only_shown_changed(before, bad, a.s.tabletop.rig, on));
     bad = before;
     bad.phrases[0].steps[3].fx[0] = FxSlot{songcore::FX_HOP, 4, false};
-    CHECK(!only_shown_changed(before, bad, a.s.tabletop.rig));
+    CHECK(!only_shown_changed(before, bad, a.s.tabletop.rig, on));
     bad = before;
     bad.instruments[50].pan = 1;   // no strip has it
-    CHECK(!only_shown_changed(before, bad, a.s.tabletop.rig));
+    CHECK(!only_shown_changed(before, bad, a.s.tabletop.rig, on));
     std::printf("ok: the checker sees a change the tabletop may not make\n");
 }
 
+// Every device that has been on the table, with the tracks and the instrument it had.
+void remember(const tt::Rig& rig, std::vector<tt::Device>& seen) {
+    for (int k = 0; k < rig.count; ++k) {
+        const tt::Device& d = rig.device[k];
+        const bool had = std::any_of(seen.begin(), seen.end(), [&](const tt::Device& o) {
+            return o.kind == d.kind && o.instrument == d.instrument && o.trackCount == d.trackCount &&
+                   std::equal(o.tracks, o.tracks + tt::MAX_DEVICE_TRACKS, d.tracks);
+        });
+        if (!had) seen.push_back(d);
+    }
+}
+
 // Every button the popup takes, pressed at random.
-void mash(App& a, unsigned seed, int presses) {
+bool mash(App& a, unsigned seed, int presses, std::vector<tt::Device>& seen) {
+    bool sequencers = false;   // one stood on the table
     std::mt19937 rng(seed);
     const Button way[] = {Button::DPAD_UP, Button::DPAD_DOWN, Button::DPAD_LEFT, Button::DPAD_RIGHT};
     for (int i = 0; i < presses; ++i) {
         a.now += rng() % 400;
+        remember(a.s.tabletop.rig, seen);
+        sequencers = sequencers || tt::seq_count(a.s.tabletop.rig) > 0;
+        // The table's places are few: now and then, jump to a screen.
+        if (rng() % 60 == 0) {
+            while (a.s.tabletop.screen != tt::Screen::TABLE) a.tap(Button::B);
+            a.s.tabletop.cell = static_cast<int>(rng() % static_cast<unsigned>(tt::table_count(a.s.tabletop.rig)));
+            // Half the jumps go to a sequencer, where there is one.
+            const int seqs = tt::seq_count(a.s.tabletop.rig);
+            if (seqs > 0 && rng() % 2)
+                a.s.tabletop.cell = a.s.tabletop.rig.count + static_cast<int>(rng() % static_cast<unsigned>(seqs));
+            a.a();
+        }
+        if (rng() % 25 == 0 && a.s.tabletop.screen != tt::Screen::TABLE) a.tap(Button::B);
         switch (rng() % 12) {
             case 0: case 1: case 2: a.tap(way[rng() % 4]); break;
             case 3: case 4: case 5: a.tap(Button::A); break;
@@ -295,6 +397,69 @@ void mash(App& a, unsigned seed, int presses) {
             default: if (rng() % 4 == 0) a.tap(Button::START); a.run(2); break;
         }
         CHECK(a.s.tabletop.open);
+        remember(a.s.tabletop.rig, seen);
+    }
+    return sequencers || tt::seq_count(a.s.tabletop.rig) > 0;
+}
+
+// The sequencers' writes seen in random runs, so that the check of them is not empty.
+struct Written {
+    int lat = 0, cha = 0, kil = 0, off = 0, arps = 0;
+};
+
+// Random presses on the sequencers' screens only: the cursor is put anywhere, then a button.
+void mash_seq(App& a, unsigned seed, int presses, std::vector<tt::Device>& seen, Written& written) {
+    std::mt19937 rng(seed);
+    const auto   any = [&](int n) { return static_cast<int>(rng() % static_cast<unsigned>(n)); };
+    const Button way[] = {Button::DPAD_UP, Button::DPAD_DOWN, Button::DPAD_LEFT, Button::DPAD_RIGHT};
+    for (int i = 0; i < presses; ++i) {
+        a.now += rng() % 400;
+        if (a.s.confirm.is_open()) {   // WRITE asking before it writes over
+            a.s.statusMessage.clear();
+            a.tap(any(3) ? Button::A : Button::B);
+            written.arps += a.s.statusMessage.rfind("WRITTEN", 0) == 0;
+            continue;
+        }
+        if (a.s.tabletop.screen != tt::Screen::SEQ || any(200) == 0)
+            a.open_seq(any(2) ? tt::SeqKind::QUADKEY : tt::SeqKind::MINIKEY);
+        const bool mini = a.s.tabletop.seq == static_cast<int>(tt::SeqKind::MINIKEY);
+        if (any(3) == 0) {
+            tt::SeqView& sv = a.seq_view();
+            sv.row          = static_cast<tt::SeqRow>(any(5));
+            while (!tt::seq_has_row(static_cast<tt::SeqKind>(a.s.tabletop.seq), sv.row))
+                sv.row = static_cast<tt::SeqRow>(any(5));
+            sv.knob = any(mini ? (a.s.tabletop.arp ? tt::MINI_KNOBS : tt::MINI_SEQ_KNOBS) : tt::STEP_KNOBS);
+            sv.key  = any(a.s.tabletop.arp ? tt::PIANO_KEYS + 1 : tt::PIANO_KEYS);
+            a.view().slot = any(tt::SLOTS);
+            if (any(2)) a.view().step = any(tt::BLOCK);
+        }
+        a.s.statusMessage.clear();
+        switch (any(12)) {
+            case 0: case 1: case 2: case 3: case 4: a.tap(Button::A); break;
+            case 5: case 6: case 7: {
+                // Now and then many presses one way: a gate goes from HOLD down to parts of a step.
+                const Button to = way[any(4)];
+                for (int n = any(5) ? 1 : 10; n > 0; --n) a.chord(Button::A, to);
+                break;
+            }
+            case 8: a.chord(Button::A, any(3) ? Button::START : Button::B); break;
+            case 9: a.chord(Button::B, way[any(4)]); break;
+            case 10: a.chord(Button::R_SHIFT, any(2) ? Button::DPAD_LEFT : Button::DPAD_RIGHT); break;
+            default: a.tap(way[any(4)]); break;
+        }
+        written.arps += a.s.statusMessage.rfind("WRITTEN", 0) == 0;
+        CHECK(a.s.tabletop.open);
+        remember(a.s.tabletop.rig, seen);
+        if (i % 20 == 19 || i + 1 == presses)
+            for (const songcore::Phrase& ph : a.p().phrases)
+                for (const PhraseStep& s : ph.steps) {
+                    written.off += songcore::note_is_off(s.note);
+                    for (const songcore::FxSlot& f : s.fx) {
+                        written.lat += f.type == songcore::FX_LAT;
+                        written.cha += f.type == songcore::FX_CHA && (f.value & 0x0F) == 0x0F;
+                        written.kil += f.type == songcore::FX_KILL;
+                    }
+                }
     }
 }
 
@@ -346,17 +511,57 @@ void test_only_shown(const std::vector<std::string>& songs) {
     }
     for (const auto& song : all) {
         int changed = 0;
-        for (unsigned seed = 1; seed <= 4; ++seed) {
+        size_t most = 0;
+        // Seeds 7 to 12 start with both sequencers on the table, 10 to 12 with a chord to arpeggiate.
+        for (unsigned seed = 1; seed <= 12; ++seed) {
             App a(&song.second);
             const std::string start = a.blob();
-            a.open();
+            a.open_table();
             CHECK(a.blob() == start);   // opening writes nothing
             const Project before = a.p();
-            mash(a, seed, 1500);
-            CHECK(only_shown_changed(before, a.p(), a.s.tabletop.rig));
-            changed += a.blob() != start;
+            const std::string music = a.music();
+            std::vector<tt::Device> seen;
+            if (seed > 6) {
+                a.place_seq(tt::SeqKind::MINIKEY);
+                a.place_seq(tt::SeqKind::QUADKEY);
+            }
+            if (seed > 9) {
+                a.s.tabletop.arp         = true;
+                a.s.tabletop.chord.notes = {48, 52, 55, -1, -1, -1, -1, -1};
+            }
+            const bool sequencers = mash(a, seed, 2500, seen) || seed > 6;
+            CHECK(only_shown_changed(before, a.p(), a.s.tabletop.rig, seen, sequencers));
+            changed += a.music() != music;
+            most = std::max(most, seen.size());
         }
-        std::printf("ok: %s: only what the panel shows changed (%d of 4 runs wrote)\n", song.first.c_str(), changed);
+        std::printf("ok: %s: only what the panel shows changed (%d of 12 runs wrote, up to %zu devices)\n",
+                    song.first.c_str(), changed, most);
+
+        Written written;
+        for (unsigned seed = 1; seed <= 6; ++seed) {
+            App a(&song.second);
+            a.open_table();
+            const Project before = a.p();
+            std::vector<tt::Device> seen;
+            remember(a.s.tabletop.rig, seen);
+            a.place_seq(tt::SeqKind::MINIKEY);
+            a.place_seq(tt::SeqKind::QUADKEY);
+            // Every part onto a synth: the ones a new sequencer left out, too. A busy song can have none.
+            int       targets[tt::MAX_DEVICES];
+            const int synths = tt::midi_targets(a.s.tabletop.rig, targets);
+            if (synths == 0) break;
+            for (int k = 0, n = 0; k < tt::SEQ_KINDS; ++k)
+                for (int part = 0; part < tt::SEQS[k].parts; ++part)
+                    tt::cable_part(a.s.tabletop.rig, static_cast<tt::SeqKind>(k), part, targets[n++ % synths]);
+            mash_seq(a, seed, 4000, seen, written);
+            CHECK(only_shown_changed(before, a.p(), a.s.tabletop.rig, seen, /*sequencers=*/true));
+        }
+        // A new song has room for everything, so the runs must have used every writer.
+        if (song.first == "a new song")
+            CHECK(written.lat > 0 && written.cha > 0 && written.kil > 0 && written.off > 0 && written.arps > 0);
+        std::printf("ok: %s: the sequencers change only what they show (seen: %d LAT, %d CHA, %d KIL, %d OFF, "
+                    "%d arpeggios)\n",
+                    song.first.c_str(), written.lat, written.cha, written.kil, written.off, written.arps);
     }
 }
 
@@ -380,6 +585,7 @@ void test_new_song() {
     CHECK(a.blob() == empty);
 
     a.open();
+    CHECK(a.s.tabletop.rig.count == 3 && a.drum().kind == tt::DeviceKind::DRUM);
     CHECK(a.drum().instrument < 0 && a.drum().trackCount == 3);   // tracks, no instrument yet
     a.close();
 }
@@ -436,16 +642,25 @@ void test_refusals() {
     a.hit(PAD_CH + 1, 3);   // the open hat would need a HIT
     CHECK(a.blob() == before && a.s.statusMessage == "STEP FULL, NO FREE FX COLUMN");
 
-    // No free track: every track plays the synth, none the drum machine.
+    // No free track: every track plays the synth, so there is no drum machine and none can be added.
     Project full = busy_song(8, 7);
     for (songcore::Phrase& ph : full.phrases)
         for (PhraseStep& step : ph.steps)
             if (songcore::step_has_note(step)) step.instrument = 1;
     App b(&full);
-    b.open();
+    b.open_table();
     before = b.blob();
+    // The pool's BOOM stands there with no track; ACID has the one it plays.
+    CHECK(b.s.tabletop.rig.count == 2 && b.drum().trackCount == 0);
+    CHECK(b.s.tabletop.rig.device[1].kind == tt::DeviceKind::ACID && b.s.tabletop.rig.device[1].trackCount == 1);
+    b.a();
+    CHECK(b.s.tabletop.panel());
     for (int i = 0; i < 16; ++i) b.hit(PAD_CH, i);
-    CHECK(b.drum().trackCount == 0 && b.blob() == before && b.s.statusMessage == "NO FREE TRACK");
+    CHECK(b.blob() == before && b.s.statusMessage == "NO FREE TRACK");
+    b.tap(Button::B);
+    CHECK(!b.place(tt::DeviceKind::DRUM) && b.s.statusMessage == "NEEDS 3 FREE TRACKS");
+    CHECK(!b.place(tt::DeviceKind::MONO) && b.s.statusMessage == "NO FREE TRACK");
+    CHECK(b.blob() == before);
     std::printf("ok: a refused step writes nothing\n");
 }
 
@@ -730,7 +945,7 @@ void test_desk() {
     const auto way = [&](Button d) { a.chord(Button::A, d); };
 
     a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
-    CHECK(a.s.tabletop.desk && a.s.tabletop.open && a.s.tabletop.strip == 0);
+    CHECK(a.s.tabletop.desk() && a.s.tabletop.open && a.s.tabletop.strip == 0);
     // Up from the fader: MUTE, PAN, DEL, REV.
     for (int i = 0; i < 6; ++i) a.tap(Button::DPAD_UP);
     CHECK(a.s.tabletop.deskRow == tt::DeskRow::REV);
@@ -784,18 +999,532 @@ void test_desk() {
     a.tap(Button::START);
 
     a.tap(Button::B);
-    CHECK(!a.s.tabletop.desk && a.s.tabletop.open);
+    CHECK(a.s.tabletop.panel() && a.s.tabletop.open);
     a.close();
     std::printf("ok: the desk turns REV, DEL, PAN, MUTE, the faders and MIX\n");
 }
 
-// What a song leaves for the three devices: the tracks each gets.
+// The table: add, take off and get back.
+void test_table() {
+    App a;
+    const std::string empty = a.blob();
+    a.open_table();
+    CHECK(a.s.tabletop.rig.count == 3);
+    CHECK(a.place(tt::DeviceKind::POLY));
+    CHECK(a.s.tabletop.rig.count == 4 && a.s.tabletop.cell == 3 && a.s.tabletop.rig.device[3].tracks[0] == 5);
+    CHECK(a.music() == empty && a.p().tabletop.present);   // on the table, not yet in the music
+    // A note on it makes its instrument.
+    a.a();
+    CHECK(a.s.tabletop.panel());
+    on(a, tt::Row::STEPS, 0);
+    a.a();
+    const int poly = a.s.tabletop.rig.device[3].instrument;
+    CHECK(poly >= 0 && a.p().instruments[static_cast<size_t>(poly)].instrumentType == InstrumentType::POLY);
+    CHECK(a.p().instruments[static_cast<size_t>(poly)].name == "POLY");
+    // Taken off, its step stays; added again, it gets its track and its sound back.
+    a.tap(Button::B);
+    const std::string with = a.music();
+    a.chord(Button::A, Button::B);
+    CHECK(a.s.tabletop.rig.count == 3 && a.music() == with);
+    CHECK(a.place(tt::DeviceKind::POLY));
+    CHECK(a.s.tabletop.rig.device[3].instrument == poly && a.s.tabletop.rig.device[3].tracks[0] == 5);
+    CHECK(a.music() == with);
+    // Two tracks are left: no drum machine, two more synths, then none.
+    CHECK(!a.place(tt::DeviceKind::DRUM) && a.s.statusMessage == "NEEDS 3 FREE TRACKS");
+    CHECK(a.place(tt::DeviceKind::ACID) && a.place(tt::DeviceKind::FM));
+    CHECK(!a.place(tt::DeviceKind::MACRO) && a.s.statusMessage == "NO FREE TRACK");
+    CHECK(a.s.tabletop.rig.count == 6 && a.music() == with);
+    // Two of one kind keep apart: the second ACID takes a slot of its own.
+    int acids[2], n = 0;
+    for (int k = 0; k < a.s.tabletop.rig.count; ++k)
+        if (a.s.tabletop.rig.device[k].kind == tt::DeviceKind::ACID) {
+            while (a.s.tabletop.screen != tt::Screen::TABLE) a.tap(Button::B);
+            a.s.tabletop.cell = k;
+            a.a();
+            on(a, tt::Row::STEPS, 2);
+            a.a();
+            acids[n++] = a.s.tabletop.rig.device[k].instrument;
+        }
+    CHECK(n == 2 && acids[0] >= 0 && acids[1] >= 0 && acids[0] != acids[1]);
+    std::printf("ok: devices go on the table and off it, and the song keeps their steps\n");
+}
+
+// Each kind of device: every knob and every lane, and nothing else of the song.
+void test_every_kind() {
+    for (int k = 0; k < tt::KIND_COUNT; ++k) {
+        const tt::DeviceKind kind = static_cast<tt::DeviceKind>(k);
+        App a;
+        a.open_table();
+        while (a.s.tabletop.rig.count > 0) {   // an empty table
+            a.s.tabletop.cell = 0;
+            a.chord(Button::A, Button::B);
+        }
+        const Project before = a.p();
+        CHECK(a.place(kind));
+        const int at = a.s.tabletop.rig.count - 1;
+        a.a();
+        CHECK(a.s.tabletop.panel() && a.s.tabletop.device == at);
+        const tt::Device& d = a.s.tabletop.rig.device[at];
+        if (kind == tt::DeviceKind::DRUM) {
+            a.hit(PAD_BD, 0);
+        } else {
+            on(a, tt::Row::STEPS, 0);
+            a.a();
+            a.chord(Button::A, Button::DPAD_UP);
+            on(a, tt::Row::SLIDE, 0);
+            a.a();
+        }
+        CHECK(d.instrument >= 0);
+        const songcore::Instrument& ins = a.p().instruments[static_cast<size_t>(d.instrument)];
+        CHECK(ins.instrumentType == tt::kind_def(kind).type && ins.name == tt::kind_def(kind).name);
+        int turned = 0;
+        for (int i = 0; kind != tt::DeviceKind::DRUM && i < tt::knob_count(kind); ++i) {
+            a.view().row  = tt::Row::KNOBS;
+            a.view().knob = i;
+            const int was = tt::knob_at(ins, kind, i).value;
+            const tt::Field field = tt::knob_at(ins, kind, i).field;
+            a.s.statusMessage.clear();
+            a.chord(Button::A, Button::DPAD_RIGHT);
+            if (tt::knob_at(ins, kind, i).value == was) a.chord(Button::A, Button::DPAD_LEFT);
+            if (kind == tt::DeviceKind::MIDI) {
+                // No CC picked: the knob says so and writes nothing.
+                CHECK(tt::knob_at(ins, kind, i).value == was && a.s.statusMessage == "SET THE CC ON INSTRUMENT");
+                continue;
+            }
+            CHECK(tt::knob_at(ins, kind, i).value != was);
+            ++turned;
+            if (field == tt::Field::FILTER) continue;   // CUT and RES need it on
+            a.chord(Button::A, Button::B);
+            CHECK(tt::knob_at(ins, kind, i).value == tt::knob_at(ins, kind, i).def);
+        }
+        std::vector<tt::Device> seen;
+        remember(a.s.tabletop.rig, seen);
+        CHECK(only_shown_changed(before, a.p(), a.s.tabletop.rig, seen));
+        std::printf("ok: %s: a step and %d knobs, nothing else\n", tt::kind_def(kind).name, turned);
+    }
+
+    // CUT with the filter off writes nothing; a CC knob turns once INSTRUMENT has picked its CC.
+    App a;
+    a.open_table();
+    CHECK(a.place(tt::DeviceKind::MACRO));
+    a.a();
+    a.view().row  = tt::Row::KNOBS;
+    a.view().knob = 3;
+    const std::string before = a.blob();
+    a.chord(Button::A, Button::DPAD_UP);
+    CHECK(a.blob() == before && a.s.statusMessage == "TURN FILT UP FIRST");
+    a.view().knob = 2;
+    a.chord(Button::A, Button::DPAD_RIGHT);
+    const int id = a.s.tabletop.rig.device[a.s.tabletop.device].instrument;
+    CHECK(a.p().instruments[static_cast<size_t>(id)].filterType == "lp");
+    a.view().knob = 3;
+    a.chord(Button::A, Button::DPAD_UP);
+    CHECK(a.p().instruments[static_cast<size_t>(id)].filterCut == 16);
+
+    App m;
+    m.p().instruments[7].instrumentType   = InstrumentType::EXTERNAL;
+    m.p().instruments[7].name             = "GEAR";
+    m.p().instruments[7].midiCC[0].cc     = 74;
+    m.open_table();
+    CHECK(m.place(tt::DeviceKind::MIDI));
+    CHECK(m.s.tabletop.rig.device[m.s.tabletop.device].instrument == 7);
+    m.a();
+    m.view().row  = tt::Row::KNOBS;
+    m.view().knob = 0;
+    m.chord(Button::A, Button::DPAD_RIGHT);
+    CHECK(m.p().instruments[7].midiCC[0].value == 0);
+    for (int i = 0; i < 9; ++i) m.chord(Button::A, Button::DPAD_UP);
+    CHECK(m.p().instruments[7].midiCC[0].value == 127);
+    m.chord(Button::A, Button::B);
+    CHECK(m.p().instruments[7].midiCC[0].value == -1);
+    std::printf("ok: a filter off and a CC not picked write nothing\n");
+}
+
+// The cables, and the table kept in the song.
+void test_layout() {
+    App a;
+    a.open_table();
+    CHECK(a.blob().find("\"tabletop\"") == std::string::npos);
+    CHECK(a.place(tt::DeviceKind::FM));
+    CHECK(a.p().tabletop.present && a.p().tabletop.devices.size() == 4 && a.p().tabletop.inputs.empty());
+    CHECK(a.p().tabletop.devices[3].type == "FM" && a.p().tabletop.devices[3].instrument == -1);
+
+    // FM's cable to input 1: the strips swap, and the notes stay where they are.
+    a.chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+    CHECK(a.s.tabletop.screen == tt::Screen::CABLES);
+    for (int i = 0; i < 5; ++i) a.tap(Button::DPAD_DOWN);
+    a.a();
+    for (int i = 0; i < 5; ++i) a.tap(Button::DPAD_UP);
+    a.a();
+    CHECK(a.s.tabletop.rig.input[0] == 5 && a.s.tabletop.rig.input[5] == 0);
+    CHECK(a.p().tabletop.inputs == (std::vector<int>{5, 1, 2, 3, 4, 0, 6, 7}));
+    // The desk's first strip is that track now.
+    a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
+    a.s.tabletop.strip = 0;
+    for (int i = 0; i < 4; ++i) a.tap(Button::DPAD_DOWN);
+    a.chord(Button::A, Button::DPAD_DOWN);
+    CHECK(a.p().tracks[5].volume == 0xEF && a.p().tracks[0].volume == 0xFF);
+    a.a();
+    a.tap(Button::DPAD_UP);
+    a.a();
+    CHECK(a.p().tracks[5].mute && !a.p().tracks[0].mute);
+    a.close();
+
+    // The file, read again, has the same table.
+    const std::string blob = a.blob();
+    const Project     back = songcore::parse_project(nlohmann::json::parse(blob));
+    CHECK(back.tabletop == a.p().tabletop);
+    App b(&back);
+    b.open_table();
+    CHECK(b.s.tabletop.rig.count == 4 && b.s.tabletop.rig.input[0] == 5 && b.s.tabletop.rig.input[5] == 0);
+    CHECK(b.s.tabletop.rig.device[3].kind == tt::DeviceKind::FM && b.s.tabletop.rig.device[3].tracks[0] == 5);
+
+    // An empty table stays empty.
+    while (b.s.tabletop.rig.count > 0) {
+        b.s.tabletop.cell = 0;
+        b.chord(Button::A, Button::B);
+    }
+    b.close();
+    b.open_table();
+    CHECK(b.s.tabletop.rig.count == 0 && b.p().tabletop.present);
+
+    // A song changed on the tracker's screens: the instrument is another type, a cable list is broken.
+    App c;
+    c.open();
+    c.a();   // a kick on the step under the cursor
+    c.close();
+    Project p = c.p();
+    p.tabletop = tt::to_layout(c.s.tabletop.rig);
+    const int boom = p.tabletop.devices[0].instrument;
+    CHECK(boom >= 0);
+    p.instruments[static_cast<size_t>(boom)].instrumentType = InstrumentType::SAMPLER;
+    p.tabletop.inputs = {0, 0, 0, 0, 0, 0, 0, 0};
+    p.tabletop.devices.push_back({"THEREMIN", 3, {7}});
+    p.tabletop.devices.push_back({"ACID", 500, {0, 99, -1}});
+    const tt::Rig rig = tt::layout_rig(p);
+    CHECK(rig.count == 4 && rig.device[0].instrument < 0 && rig.input[3] == 3);
+    CHECK(rig.device[3].kind == tt::DeviceKind::ACID && rig.device[3].trackCount == 0);
+    std::printf("ok: the cables set the desk, and the song keeps the table\n");
+}
+
+// The sequencers: what their knobs and keys write on the steps of the synth they are cabled to.
+void test_sequencers() {
+    App a;
+    a.open_table();
+    CHECK(a.place_seq(tt::SeqKind::QUADKEY));
+    const tt::Rig& rig  = a.s.tabletop.rig;
+    const tt::Seq& quad = rig.seq[static_cast<int>(tt::SeqKind::QUADKEY)];
+    // BOOM takes no MIDI: parts 1 and 2 go to ACID and MONO.
+    CHECK(quad.part[0] == 1 && quad.part[1] == 2 && quad.part[2] == -1 && quad.part[3] == -1);
+    CHECK(tt::table_count(rig) == 6 && a.s.tabletop.cell == 3);
+    CHECK(a.p().tabletop.seqs.size() == 1 && a.p().tabletop.seqs[0].type == "QUADKEY");
+    a.s.statusMessage.clear();
+    CHECK(!a.place_seq(tt::SeqKind::QUADKEY) && a.s.statusMessage == "ALREADY ON THE TABLE");
+
+    a.open_seq(tt::SeqKind::QUADKEY);
+    const int  acid = rig.device[1].tracks[0], mono = rig.device[2].tracks[0];
+    const auto at   = [&](int track, int step) -> PhraseStep {
+        const PhraseStep* s = tt::find_step(a.p(), track, 0, step);
+        return s ? *s : PhraseStep{};
+    };
+    const auto step = [&](int i) {
+        a.seq_view().row = tt::SeqRow::STEPS;
+        a.view().step    = i;
+    };
+    const auto knob = [&](tt::StepKnob k, Button way) {
+        a.seq_view().row  = tt::SeqRow::KNOBS;
+        a.seq_view().knob = static_cast<int>(k);
+        a.s.statusMessage.clear();
+        a.chord(Button::A, way);
+    };
+    step(0);
+    a.a();
+    CHECK(songcore::step_has_note(at(acid, 0)) && at(acid, 0).instrument == rig.device[1].instrument);
+    CHECK(at(acid, 0).volume == songcore::ACID_NEW_NOTE_VOLUME);
+
+    const int note = songcore::note_to_midi(at(acid, 0).note);
+    knob(tt::StepKnob::PITCH, Button::DPAD_RIGHT);
+    CHECK(songcore::note_to_midi(at(acid, 0).note) == note + 1);
+    knob(tt::StepKnob::PITCH, Button::DPAD_UP);
+    CHECK(songcore::note_to_midi(at(acid, 0).note) == note + 13);
+    knob(tt::StepKnob::PITCH, Button::B);
+    CHECK(songcore::note_to_midi(at(acid, 0).note) == tt::kind_def(tt::DeviceKind::ACID).note);
+
+    knob(tt::StepKnob::VEL, Button::DPAD_RIGHT);
+    CHECK(at(acid, 0).volume == songcore::ACID_NEW_NOTE_VOLUME + 1);
+    knob(tt::StepKnob::VEL, Button::DPAD_UP);
+    knob(tt::StepKnob::VEL, Button::DPAD_UP);
+    CHECK(at(acid, 0).volume == 0x7F);
+    knob(tt::StepKnob::VEL, Button::B);
+    CHECK(at(acid, 0).volume == songcore::ACID_NEW_NOTE_VOLUME);
+
+    // GATE: HOLD, then whole steps as an OFF, then parts of a step as KIL.
+    step(13);
+    a.a();
+    CHECK(tt::gate_of(a.p(), acid, 0, 13, 16) == tt::GATE_HOLD);
+    knob(tt::StepKnob::GATE, Button::DPAD_LEFT);
+    CHECK(songcore::note_is_off(at(acid, 15).note) && tt::gate_of(a.p(), acid, 0, 13, 16) == 24);
+    knob(tt::StepKnob::GATE, Button::DPAD_LEFT);
+    CHECK(songcore::note_is_off(at(acid, 14).note) && at(acid, 15).note == songcore::Note::EMPTY());
+    knob(tt::StepKnob::GATE, Button::DPAD_LEFT);
+    CHECK(at(acid, 14).note == songcore::Note::EMPTY() && at(acid, 13).fx[0].type == songcore::FX_KILL &&
+          at(acid, 13).fx[0].value == 11);
+    knob(tt::StepKnob::GATE, Button::DPAD_RIGHT);
+    CHECK(songcore::note_is_off(at(acid, 14).note) && at(acid, 13).fx[0].type == songcore::FX_NONE);
+    knob(tt::StepKnob::GATE, Button::B);
+    CHECK(at(acid, 14).note == songcore::Note::EMPTY() &&
+          tt::gate_of(a.p(), acid, 0, 13, 16) == tt::GATE_HOLD);
+    // The OFF stays before the next note.
+    step(0);
+    knob(tt::StepKnob::GATE, Button::DPAD_LEFT);
+    CHECK(songcore::note_is_off(at(acid, 12).note) && songcore::step_has_note(at(acid, 13)));
+    knob(tt::StepKnob::GATE, Button::B);
+
+    // SHIFT is LAT; CHANCE is a CHA that stands first, so it gates the note.
+    knob(tt::StepKnob::SHIFT, Button::DPAD_RIGHT);
+    CHECK(at(acid, 0).fx[0].type == songcore::FX_LAT && at(acid, 0).fx[0].value == 1);
+    knob(tt::StepKnob::CHANCE, Button::DPAD_LEFT);
+    CHECK(at(acid, 0).fx[0].type == songcore::FX_CHA && at(acid, 0).fx[0].value == 0xEF);
+    CHECK(at(acid, 0).fx[1].type == songcore::FX_LAT && at(acid, 0).fx[1].value == 1);
+    knob(tt::StepKnob::GATE, Button::DPAD_LEFT);   // the OFF
+    for (int i = 0; i < 4; ++i) knob(tt::StepKnob::GATE, Button::DPAD_DOWN);
+    CHECK(at(acid, 0).fx[0].type == songcore::FX_CHA && at(acid, 0).fx[2].type == songcore::FX_KILL);
+    knob(tt::StepKnob::CHANCE, Button::B);
+    CHECK(at(acid, 0).fx[0].type == songcore::FX_NONE && at(acid, 0).fx[1].type == songcore::FX_LAT);
+    knob(tt::StepKnob::SHIFT, Button::B);
+    knob(tt::StepKnob::GATE, Button::B);
+    CHECK(tt::fx_count(at(acid, 0)) == 0);
+
+    // A full step, and one whose first column is taken: nothing is written.
+    PhraseStep& full = a.p().phrases[static_cast<size_t>(tt::step_phrase(a.p(), acid, 0, 0))].steps[0];
+    for (songcore::FxSlot& f : full.fx) f = songcore::FxSlot{songcore::FX_VOLUME, 0x40, false};
+    std::string was = a.blob();
+    knob(tt::StepKnob::SHIFT, Button::DPAD_RIGHT);
+    CHECK(a.blob() == was && a.s.statusMessage == "STEP FULL, NO FREE FX COLUMN");
+    knob(tt::StepKnob::CHANCE, Button::DPAD_LEFT);
+    CHECK(a.blob() == was && a.s.statusMessage == "FX1 IS TAKEN");
+    knob(tt::StepKnob::GATE, Button::DPAD_LEFT);   // HOLD to an OFF needs no column
+    CHECK(songcore::note_is_off(at(acid, 12).note));
+    knob(tt::StepKnob::GATE, Button::B);
+    for (songcore::FxSlot& f : full.fx) f = songcore::FxSlot{};
+    full.fx[0] = songcore::FxSlot{songcore::FX_KILL, 3, true};   // switched off: not read, not written over
+    CHECK(tt::gate_of(a.p(), acid, 0, 0, 13) == tt::GATE_HOLD);
+    was = a.blob();
+    knob(tt::StepKnob::CHANCE, Button::DPAD_LEFT);
+    CHECK(a.blob() == was && a.s.statusMessage == "FX1 IS TAKEN");
+    full.fx[0] = songcore::FxSlot{};
+
+    // A off takes the note with its OFF, its shift and its chance.
+    knob(tt::StepKnob::GATE, Button::DPAD_LEFT);
+    knob(tt::StepKnob::SHIFT, Button::DPAD_RIGHT);
+    knob(tt::StepKnob::CHANCE, Button::DPAD_LEFT);
+    step(0);
+    a.a();
+    CHECK(!songcore::step_has_note(at(acid, 0)) && tt::fx_count(at(acid, 0)) == 0);
+    CHECK(at(acid, 12).note == songcore::Note::EMPTY());
+
+    // Part 2 writes MONO's track; part 3 has no cable and writes nothing.
+    a.chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+    step(2);
+    a.a();
+    CHECK(songcore::step_has_note(at(mono, 2)) && at(mono, 2).instrument == rig.device[2].instrument);
+    a.chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+    CHECK(a.seq_view().row == tt::SeqRow::PARTS);
+    was = a.blob();
+    a.tap(Button::DPAD_DOWN);
+    CHECK(a.seq_view().row == tt::SeqRow::PARTS);
+    a.s.statusMessage.clear();
+    a.a();
+    a.chord(Button::A, Button::DPAD_UP);
+    CHECK(a.blob() == was && a.s.statusMessage == "NO CABLE ON THIS PART");
+
+    // MIDI: part 3 to ACID. The cable is saved and no note moves.
+    a.tap(Button::B);
+    a.chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+    a.tap(Button::DPAD_RIGHT);
+    CHECK(a.s.tabletop.screen == tt::Screen::CABLES && a.s.tabletop.cablePage == 1);
+    const std::string music = a.music();
+    a.tap(Button::DPAD_DOWN);
+    a.tap(Button::DPAD_DOWN);
+    a.a();
+    CHECK(a.s.tabletop.midiHeld == 2);
+    a.a();
+    CHECK(quad.part[2] == 1 && a.music() == music);
+    CHECK(a.p().tabletop.seqs[0].parts == (std::vector<int>{1, 2, 1, -1}));
+    a.chord(Button::A, Button::B);
+    CHECK(quad.part[2] == -1 && a.music() == music);
+    a.a();
+    a.tap(Button::DPAD_DOWN);
+    a.a();
+    CHECK(quad.part[2] == 2);
+
+    // The file keeps the cables. Taking ACID off pulls its cable and keeps the others on their synths.
+    const Project back = songcore::parse_project(nlohmann::json::parse(a.blob()));
+    CHECK(back.tabletop == a.p().tabletop);
+    const tt::Rig read = tt::layout_rig(back);
+    CHECK(read.seq[1].placed && read.seq[1].part[0] == 1 && read.seq[1].part[1] == 2 && read.seq[1].part[2] == 2);
+    a.tap(Button::B);
+    a.s.tabletop.cell = 1;
+    a.chord(Button::A, Button::B);
+    CHECK(quad.part[0] == -1 && quad.part[1] == 1 && quad.part[2] == 1 && rig.device[1].kind == tt::DeviceKind::MONO);
+    a.s.tabletop.cell = tt::seq_cell(rig, tt::SeqKind::QUADKEY);
+    a.chord(Button::A, Button::B);
+    CHECK(tt::seq_count(rig) == 0 && a.p().tabletop.seqs.empty() && a.music() == music);
+    std::printf("ok: QUADKEY writes pitch, gate, velocity, shift and chance, and its cables are saved\n");
+}
+
+// MINIKEY: keys into steps, and the arpeggio.
+void test_minikey() {
+    App a;
+    a.open_table();
+    CHECK(a.place_seq(tt::SeqKind::MINIKEY));
+    const tt::Rig& rig = a.s.tabletop.rig;
+    CHECK(rig.seq[0].part[0] == 1);
+    a.open_seq(tt::SeqKind::MINIKEY);
+    const int  track = rig.device[1].tracks[0];
+    const auto midi  = [&](int step) {
+        const PhraseStep* s = tt::find_step(a.p(), track, 0, step);
+        return s && songcore::step_has_note(*s) ? songcore::note_to_midi(s->note) : -1;
+    };
+    const auto key = [&](int k) {
+        a.seq_view().row = tt::SeqRow::KEYS;
+        a.seq_view().key = k;
+        a.a();
+    };
+    // Stepping: each key goes on the marked step, and the mark moves on.
+    a.view().step = 0;
+    key(0);
+    key(4);
+    CHECK(midi(0) == 48 && midi(1) == 52 && a.view().step == 2);
+    a.chord(Button::A, Button::DPAD_UP);
+    CHECK(a.s.tabletop.octave == 4);
+    a.view().step = 1;
+    key(4);
+    CHECK(midi(1) == 64 && a.view().step == 2);
+    a.chord(Button::A, Button::DPAD_DOWN);
+
+    // Arpeggio: the keys held, then WRITE. The notes of step mode are its own: it asks first.
+    a.seq_view().row  = tt::SeqRow::KNOBS;
+    a.seq_view().knob = 0;
+    a.a();
+    CHECK(a.s.tabletop.arp);
+    std::string was = a.blob();
+    a.s.statusMessage.clear();
+    key(tt::KEY_WRITE);
+    CHECK(a.blob() == was && a.s.statusMessage == "PRESS A KEY FIRST");
+    key(0);
+    key(4);
+    key(7);
+    CHECK(a.blob() == was);   // holding keys writes nothing
+    CHECK(a.s.tabletop.chord.notes[0] == 48 && a.s.tabletop.chord.notes[2] == 55);
+    key(tt::KEY_WRITE);
+    CHECK(a.s.confirm.is_open() && a.blob() == was);
+    a.tap(Button::B);
+    CHECK(!a.s.confirm.is_open() && a.blob() == was && a.s.tabletop.open);
+    key(tt::KEY_WRITE);
+    a.a();
+    CHECK(!a.s.confirm.is_open() && midi(0) == 48 && midi(1) == 52 && midi(2) == 55 && midi(3) == 48);
+    CHECK(midi(15) >= 0);
+    // The notes take the volume of a new ACID note: no accent.
+    CHECK(tt::find_step(a.p(), track, 0, 0)->volume == songcore::ACID_NEW_NOTE_VOLUME);
+
+    // MODE: DOWN.
+    a.seq_view().row  = tt::SeqRow::KNOBS;
+    a.seq_view().knob = static_cast<int>(tt::MiniKnob::MODE);
+    a.chord(Button::A, Button::DPAD_RIGHT);
+    key(tt::KEY_WRITE);
+    a.a();
+    CHECK(midi(0) == 55 && midi(1) == 52 && midi(2) == 48);
+
+    // A shorter pattern gets no step past its end.
+    a.seq_view().row = tt::SeqRow::PATTERN;
+    a.view().slot    = tt::SLOT_LENGTH;
+    for (int i = 0; i < 6; ++i) a.chord(Button::A, Button::DPAD_LEFT);
+    CHECK(tt::cell_length(a.p(), track, 0) == 10);
+    key(tt::KEY_WRITE);
+    a.a();
+    CHECK(tt::cell_length(a.p(), track, 0) == 10 && midi(9) >= 0);
+
+    // Another sound or another command on a step: WRITE is refused.
+    PhraseStep& own = a.p().phrases[static_cast<size_t>(tt::step_phrase(a.p(), track, 0, 3))].steps[3];
+    const PhraseStep keep = own;
+    for (const bool command : {true, false}) {
+        if (command) own.fx[2] = songcore::FxSlot{songcore::FX_GRV, 1, false};
+        else own.instrument = 99;
+        was = a.blob();
+        a.s.statusMessage.clear();
+        key(tt::KEY_WRITE);
+        CHECK(!a.s.confirm.is_open() && a.blob() == was);
+        CHECK(a.s.statusMessage == (command ? "STEPS HOLD OTHER COMMANDS" : "STEPS HOLD ANOTHER SOUND"));
+        own = keep;
+    }
+    // A HOP on the first row, a pattern of no steps: a key and WRITE do not crash and add none.
+    PhraseStep& first = a.p().phrases[static_cast<size_t>(tt::step_phrase(a.p(), track, 0, 0))].steps[0];
+    first.fx[2] = songcore::FxSlot{songcore::FX_HOP, 0, false};
+    CHECK(tt::cell_length(a.p(), track, 0) == 0);
+    key(tt::KEY_WRITE);
+    CHECK(a.s.statusMessage == "STEP IS PAST THE END" && !a.s.confirm.is_open());
+    a.s.tabletop.arp = false;
+    a.view().step    = 0;
+    a.view().page    = 0;
+    key(7);
+    CHECK(midi(0) == 55 && a.view().step == 0);
+    first.fx[2]      = songcore::FxSlot{};
+    a.s.tabletop.arp = true;
+
+    // A+B on the keys lifts them all.
+    a.seq_view().row = tt::SeqRow::KEYS;
+    a.chord(Button::A, Button::B);
+    CHECK(!songcore::arp_has_notes(a.s.tabletop.chord));
+    std::printf("ok: MINIKEY steps keys in, and writes its arpeggio only over its own notes\n");
+}
+
+// What the sequencer writes is heard as it says: chance 0 is silent, with a shift on the same step.
+void test_sequencer_sound() {
+    float peak[2];
+    for (int never = 0; never < 2; ++never) {
+        App a;
+        a.open_table();
+        CHECK(a.place_seq(tt::SeqKind::QUADKEY));
+        a.open_seq(tt::SeqKind::QUADKEY);
+        a.a();   // a note on step 1
+        a.seq_view().row  = tt::SeqRow::KNOBS;
+        a.seq_view().knob = static_cast<int>(tt::StepKnob::SHIFT);
+        a.chord(Button::A, Button::DPAD_RIGHT);
+        a.seq_view().knob = static_cast<int>(tt::StepKnob::CHANCE);
+        if (never) a.chord(Button::A, Button::DPAD_DOWN);
+        a.run(1500);   // what was heard on the way has died away
+        a.tap(Button::START);
+        peak[never] = a.run(600);
+        a.tap(Button::START);
+    }
+    std::printf("  peak %.4f with chance 100%%, %.4f with 0%%\n", peak[0], peak[1]);
+    CHECK(peak[0] > 0.01f && peak[1] < 0.001f);
+    std::printf("ok: a chance of 0 is silent\n");
+}
+
+// The layout changes no rendered byte.
+void test_sound_unchanged(const std::string& path) {
+    Rig r;
+    const Project song  = r.open(path);
+    const std::string plain = r.render(song);
+    Project with = song;
+    with.tabletop = tt::to_layout(tt::read_rig(song));
+    with.tabletop.inputs = {7, 6, 5, 4, 3, 2, 1, 0};
+    CHECK(songcore::serialize_project(with).find("\"tabletop\"") != std::string::npos);
+    CHECK(audible(plain) && r.render(with) == plain);
+    std::printf("ok: %s renders the same with a layout (%zu bytes)\n", path.c_str(), plain.size());
+}
+
+// The devices a song's table has, and the tracks each gets.
 void report_tracks(const std::string& path) {
     App a;
     const Project song = a.r.open(path);
     const tt::Rig rig  = tt::read_rig(song);
-    std::printf("tracks in %s: BOOM %d, ACID %d, MONO %d\n", path.c_str(), rig.device[0].trackCount,
-                rig.device[1].trackCount, rig.device[2].trackCount);
+    std::printf("table of %s:", path.c_str());
+    for (int k = 0; k < rig.count; ++k)
+        std::printf(" %s (%d)", tt::kind_def(rig.device[k].kind).name, rig.device[k].trackCount);
+    std::printf("\n");
 }
 
 // ─── Screens ─────────────────────────────────────────────────────────────────────────────────────
@@ -841,7 +1570,10 @@ void shots() {
     a.s.currentScreen = ScreenType::PROJECT;
     a.s.projectCursor = {static_cast<int>(ProjectRow::TABLETOP), 1};
     shot(a, "01-project-row");
-    a.open();
+    a.open_table();
+    shot(a, "17-table-new");
+    a.a();
+    CHECK(a.s.tabletop.panel());
     shot(a, "02-drum-empty");
     beat(a);
     a.view().pad = PAD_BD;
@@ -960,6 +1692,137 @@ void synth_shots() {
     shot(a, "13-mono-knob-help");
 }
 
+// A full table, the shelf, and the new kinds' panels.
+void table_shots() {
+    App a;
+    a.open();
+    beat(a);
+    a.chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+    for (int i = 0; i < 16; i += 3) {
+        on(a, tt::Row::STEPS, i);
+        a.a();
+    }
+    CHECK(a.place(tt::DeviceKind::POLY));
+    CHECK(a.place(tt::DeviceKind::SAMPLER));
+    a.tap(Button::DPAD_LEFT);
+    a.tap(Button::DPAD_LEFT);
+    a.run(400);
+    a.tap(Button::START);
+    a.run(150);
+    shot(a, "18-table");
+    a.tap(Button::START);
+    a.s.helpFull = true;
+    shot(a, "19-table-help");
+    a.s.helpFull = false;
+    a.s.tabletop.cell = tt::table_count(a.s.tabletop.rig) - 1;
+    a.a();
+    a.tap(Button::DPAD_DOWN);
+    shot(a, "20-shelf-synths");
+    a.tap(Button::B);
+    a.s.tabletop.cell = 4;
+    a.a();
+    on(a, tt::Row::STEPS, 0);
+    a.a();
+    a.view().row  = tt::Row::KNOBS;
+    a.view().knob = 0;
+    shot(a, "21-sampler");
+    a.tap(Button::B);
+    CHECK(a.place(tt::DeviceKind::MACRO));
+    a.a();
+    a.view().row  = tt::Row::KNOBS;
+    a.view().knob = 2;
+    for (int i = 0; i < 1; ++i) a.chord(Button::A, Button::DPAD_RIGHT);
+    shot(a, "22-macro");
+    a.tap(Button::B);
+    a.chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+    shot(a, "23-cables");
+    for (int i = 0; i < 3; ++i) a.tap(Button::DPAD_DOWN);
+    a.a();
+    for (int i = 0; i < 4; ++i) a.tap(Button::DPAD_DOWN);
+    shot(a, "24-cable-in-hand");
+    a.a();
+    shot(a, "25-cables-crossed");
+    a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
+    shot(a, "26-desk-cabled");
+}
+
+void seq_shots() {
+    App a;
+    a.open();
+    beat(a);
+    CHECK(a.place_seq(tt::SeqKind::MINIKEY));   // cabled to ACID
+    CHECK(a.place_seq(tt::SeqKind::QUADKEY));   // part 1 to MONO
+    shot(a, "27-table-sequencers");
+    a.s.tabletop.cell = tt::table_count(a.s.tabletop.rig) - 1;
+    a.a();
+    while (a.s.tabletop.tab != tt::SHELF_SEQS) a.tap(Button::DPAD_RIGHT);
+    shot(a, "28-shelf-sequencers");
+    a.tap(Button::B);
+    a.chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+    a.tap(Button::DPAD_RIGHT);
+    a.tap(Button::DPAD_DOWN);
+    a.tap(Button::DPAD_DOWN);
+    a.a();   // part 2's cable in the hand
+    shot(a, "29-midi-cable-in-hand");
+    a.a();
+    shot(a, "30-midi-cables");
+    a.tap(Button::B);
+
+    a.open_seq(tt::SeqKind::QUADKEY);
+    const auto knob = [&](tt::StepKnob k, Button way) {
+        a.seq_view().row  = tt::SeqRow::KNOBS;
+        a.seq_view().knob = static_cast<int>(k);
+        a.chord(Button::A, way);
+    };
+    for (const int i : {0, 3, 6, 8, 11, 14}) {
+        a.seq_view().row = tt::SeqRow::STEPS;
+        a.view().step    = i;
+        a.a();
+        for (int n = 0; n < i % 5; ++n) knob(tt::StepKnob::PITCH, Button::DPAD_RIGHT);
+        if (i % 2) knob(tt::StepKnob::VEL, Button::DPAD_DOWN);
+        if (i == 3 || i == 11) {
+            knob(tt::StepKnob::GATE, Button::DPAD_LEFT);
+            for (int n = 0; n < 6; ++n) knob(tt::StepKnob::GATE, Button::DPAD_DOWN);
+        }
+    }
+    a.view().step = 6;
+    knob(tt::StepKnob::SHIFT, Button::DPAD_RIGHT);
+    knob(tt::StepKnob::CHANCE, Button::DPAD_LEFT);
+    a.seq_view().knob = static_cast<int>(tt::StepKnob::GATE);
+    a.s.statusMessage.clear();
+    shot(a, "31-quadkey");
+    a.s.helpFull = true;
+    shot(a, "32-quadkey-help");
+    a.s.helpFull = false;
+    a.chord(Button::R_SHIFT, Button::DPAD_LEFT);   // part 4, with no cable
+    shot(a, "33-quadkey-no-cable");
+    a.tap(Button::B);
+
+    a.open_seq(tt::SeqKind::MINIKEY);
+    a.seq_view().row = tt::SeqRow::KEYS;
+    a.view().step    = 0;
+    for (const int k : {0, 7, 3, 10}) {
+        a.seq_view().key = k;
+        a.a();
+    }
+    a.s.statusMessage.clear();
+    shot(a, "34-minikey-seq");
+    a.seq_view().row  = tt::SeqRow::KNOBS;
+    a.seq_view().knob = 0;
+    a.a();
+    a.s.tabletop.chord.notes = {36, 39, 43, -1, -1, -1, -1, -1};
+    a.s.tabletop.octave      = 2;
+    a.seq_view().row         = tt::SeqRow::KEYS;
+    a.seq_view().key         = tt::KEY_WRITE;
+    a.s.statusMessage.clear();
+    shot(a, "35-minikey-arp");
+    a.a();
+    CHECK(a.s.confirm.is_open());
+    shot(a, "36-minikey-overwrite");
+    a.a();
+    shot(a, "37-minikey-written");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -985,12 +1848,21 @@ int main(int argc, char** argv) {
     test_queue();
     test_synth();
     test_desk();
+    test_table();
+    test_every_kind();
+    test_layout();
+    test_sequencers();
+    test_minikey();
+    test_sequencer_sound();
+    for (int i = 2; i < argc; ++i) test_sound_unchanged(argv[i]);
     for (int i = 2; i < argc; ++i) report_tracks(argv[i]);
     test_only_shown(std::vector<std::string>(argv + 2, argv + argc));
     if (!g_shots.empty()) {
         shots();
         synth_shots();
         desk_shots();
+        table_shots();
+        seq_shots();
     }
     std::filesystem::remove_all(g_dir);
     return 0;

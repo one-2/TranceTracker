@@ -454,10 +454,54 @@ HelpTopic theme_cell_topic(int row, int channel) {
 }
 
 
-// TABLETOP: the drum machine's pads and steps.
+// A sequencer's screen on a part with no cable, or the MIDI page with no sequencer: most of their
+// buttons have nothing to act on, so they have entries of their own. NONE elsewhere.
+HelpTopic tabletop_unwired(const pt::tabletop::State& t) {
+    namespace tt = pt::tabletop;
+    if (t.screen == tt::Screen::CABLES && t.cablePage == 1 && tt::seq_count(t.rig) == 0)
+        return HelpTopic::TT_MIDI_NONE;
+    if (t.screen == tt::Screen::SEQ && t.rig.seq[t.seq].part[t.seqView[t.seq].part] < 0)
+        return t.seq == static_cast<int>(tt::SeqKind::MINIKEY) ? HelpTopic::TT_MINI_NO_CABLE
+                                                              : HelpTopic::TT_SEQ_NO_CABLE;
+    return HelpTopic::NONE;
+}
+
+// TABLETOP: the place under the table's cursor, or the row of a panel.
 HelpTopic tabletop_topic(const pt::tabletop::State& t) {
     namespace tt = pt::tabletop;
-    if (t.desk) {
+    if (t.screen == tt::Screen::SHELF) return HelpTopic::SCREEN_TT_SHELF;
+    if (const HelpTopic unwired = tabletop_unwired(t); unwired != HelpTopic::NONE) return unwired;
+    if (t.screen == tt::Screen::CABLES && t.cablePage == 1)
+        return t.midiHeld < 0 ? HelpTopic::SCREEN_TT_MIDI : HelpTopic::TT_MIDI_HELD;
+    if (t.screen == tt::Screen::CABLES) return t.held < 0 ? HelpTopic::SCREEN_TT_CABLES : HelpTopic::TT_CABLE_HELD;
+    if (t.screen == tt::Screen::SEQ) {
+        const tt::SeqView& sv     = t.seqView[t.seq];
+        const int          device = t.rig.seq[t.seq].part[sv.part];
+        switch (sv.row) {
+            case tt::SeqRow::PATTERN:
+                return device >= 0 && t.view[device].slot == tt::SLOT_LENGTH ? HelpTopic::TT_SEQ_LENGTH
+                                                                             : HelpTopic::TT_SEQ_PATTERN;
+            case tt::SeqRow::PARTS: return HelpTopic::TT_SEQ_PART;
+            case tt::SeqRow::KNOBS:
+                if (t.seq != static_cast<int>(tt::SeqKind::MINIKEY)) return HelpTopic::TT_SEQ_KNOB;
+                if (sv.knob == static_cast<int>(tt::MiniKnob::TYPE)) return HelpTopic::TT_MINI_TYPE;
+                return t.arp ? HelpTopic::TT_ARP_KNOB : HelpTopic::TT_SEQ_KNOB;
+            case tt::SeqRow::KEYS:
+                if (!t.arp) return HelpTopic::TT_MINI_KEY;
+                return sv.key == tt::KEY_WRITE ? HelpTopic::TT_ARP_WRITE : HelpTopic::TT_ARP_KEY;
+            case tt::SeqRow::STEPS: return HelpTopic::TT_SEQ_STEP;
+        }
+    }
+    if (t.screen == tt::Screen::TABLE || (t.screen == tt::Screen::DEVICE && !t.panel())) {
+        switch (tt::table_item(t.rig, t.cell)) {
+            case tt::Item::DEVICE: return HelpTopic::TT_TABLE_DEVICE;
+            case tt::Item::SEQ:    return HelpTopic::TT_TABLE_SEQ;
+            case tt::Item::MIXER:  return HelpTopic::TT_TABLE_MIXER;
+            case tt::Item::ADD:    break;
+        }
+        return HelpTopic::TT_TABLE_ADD;
+    }
+    if (t.desk()) {
         if (t.desk_row() == tt::DeskRow::MUTE) return HelpTopic::TT_DESK_MUTE;
         return t.desk_row() == tt::DeskRow::FADER ? HelpTopic::TT_DESK_FADER : HelpTopic::TT_DESK_KNOB;
     }
@@ -470,13 +514,22 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t) {
         case tt::Row::SLIDE:  return HelpTopic::TT_SLIDE;
         case tt::Row::STEPS:  break;
     }
-    return tt::KINDS[t.device].kind == tt::DeviceKind::DRUM ? HelpTopic::TT_DRUM_STEP : HelpTopic::TT_NOTE_STEP;
+    return t.rig.device[t.device].kind == tt::DeviceKind::DRUM ? HelpTopic::TT_DRUM_STEP : HelpTopic::TT_NOTE_STEP;
 }
 
 HelpTopic tabletop_screen(const pt::tabletop::State& t) {
-    if (t.desk) return HelpTopic::SCREEN_TT_DESK;
-    return pt::tabletop::KINDS[t.device].kind == pt::tabletop::DeviceKind::DRUM ? HelpTopic::SCREEN_TT_DRUM
-                                                                                : HelpTopic::SCREEN_TT_SYNTH;
+    namespace tt = pt::tabletop;
+    if (t.screen == tt::Screen::SHELF) return HelpTopic::SCREEN_TT_SHELF;
+    if (const HelpTopic unwired = tabletop_unwired(t); unwired != HelpTopic::NONE) return unwired;
+    if (t.screen == tt::Screen::CABLES)
+        return t.cablePage == 1 ? HelpTopic::SCREEN_TT_MIDI : HelpTopic::SCREEN_TT_CABLES;
+    if (t.screen == tt::Screen::SEQ)
+        return t.seq == static_cast<int>(tt::SeqKind::MINIKEY) ? HelpTopic::SCREEN_TT_MINIKEY
+                                                              : HelpTopic::SCREEN_TT_QUADKEY;
+    if (t.desk()) return HelpTopic::SCREEN_TT_DESK;
+    if (!t.panel()) return HelpTopic::SCREEN_TT_TABLE;
+    return t.rig.device[t.device].kind == tt::DeviceKind::DRUM ? HelpTopic::SCREEN_TT_DRUM
+                                                              : HelpTopic::SCREEN_TT_SYNTH;
 }
 
 // The sample editor. SLICE's second cell is SENS or BY by slice method; FILE's CHOP exists only with

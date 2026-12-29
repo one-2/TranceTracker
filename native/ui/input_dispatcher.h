@@ -1059,6 +1059,17 @@ class InputDispatcher {
     void          tabletop_knob(int by, bool reset);
     songcore::PhraseStep* tabletop_own_note();     // the cursor's step when it has the device's note
     void          tabletop_device(int by);
+    void          tabletop_place(tabletop::DeviceKind kind);   // from the shelf onto the table
+    void          tabletop_remove();                 // the device under the table's cursor
+    void          tabletop_to_table();
+    void          tabletop_open_desk();
+    void          tabletop_all_show(int pattern);
+    bool          tabletop_common(Gesture g);        // START, SELECT, the mutes
+    void          tabletop_table_gesture(Gesture g);
+    void          tabletop_shelf_gesture(Gesture g);
+    void          tabletop_cable_gesture(Gesture g);
+    void          tabletop_save_layout();            // the table into the song, when it differs
+    void          tabletop_panel_gesture(Gesture g);
     void          tabletop_desk_turn(int by, bool reset);   // the knob or fader under the cursor
     void          tabletop_desk_gesture(Gesture g);
     void          tabletop_start();
@@ -1067,6 +1078,15 @@ class InputDispatcher {
     void          tabletop_set_length(int length);
     void          tabletop_pattern(int pattern);   // show it, and queue it while the song plays
     void          tabletop_queue_row();            // L+START
+    void          tabletop_midi_gesture(Gesture g);      // the cable screen's MIDI page
+    void          tabletop_place_seq(tabletop::SeqKind kind);
+    void          tabletop_seq_sync();                   // the panel's device is the part's
+    void          tabletop_seq_gesture(Gesture g);
+    void          tabletop_seq_note();                   // A on a sequencer's step
+    void          tabletop_step_knob(tabletop::StepKnob knob, int by, bool reset);
+    void          tabletop_mini_knob(int by, bool reset);
+    void          tabletop_mini_key();                   // A on MINIKEY's keys
+    void          tabletop_arp_write(bool confirmed);
 
     // ── BOOM's panel (ui/dispatch/screens/drums.cpp) ─────────────────────────────────────────────
     void          open_drum_panel();   // INSTRUMENT's PANEL button

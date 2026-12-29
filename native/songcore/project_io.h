@@ -560,6 +560,38 @@ inline void parse_midi_feel(const json& j, Project& p) {
                      [](const FeelDevice& a, const FeelDevice& b) { return a.output < b.output; });
 }
 
+// Optional. What does not fit the model is left out; the rest of the song is not touched.
+inline void parse_tabletop(const json& j, Project& p) {
+    using namespace detail;
+    auto it = j.find("tabletop");
+    if (it == j.end() || !it->is_object()) return;
+    TableLayout& t = p.tabletop;
+    t.present = true;
+    auto devs = it->find("devices");
+    if (devs != it->end() && devs->is_array())
+        for (const auto& e : *devs) {
+            if (static_cast<int>(t.devices.size()) >= TABLE_DEVICES) break;
+            if (!e.is_object()) continue;
+            TableDevice d;
+            d.type       = get_str(e, "type", d.type);
+            d.instrument = std::clamp(get_int(e, "instrument", d.instrument), -1, POOL_INSTRUMENTS - 1);
+            d.tracks     = parse_int_array(e, "tracks", {});
+            t.devices.push_back(d);
+        }
+    t.inputs = parse_int_array(*it, "inputs", {});
+    auto seqs = it->find("seqs");
+    if (seqs != it->end() && seqs->is_array())
+        for (const auto& e : *seqs) {
+            if (static_cast<int>(t.seqs.size()) >= TABLE_SEQS) break;
+            if (!e.is_object()) continue;
+            TableSeq s;
+            s.type  = get_str(e, "type", s.type);
+            s.parts = parse_int_array(e, "parts", {});
+            if (static_cast<int>(s.parts.size()) > TABLE_PARTS) s.parts.resize(TABLE_PARTS);
+            t.seqs.push_back(s);
+        }
+}
+
 inline Project parse_project(const json& j) {
     using namespace detail;
     Project p;  // scalar members hold their field defaults; pools start EMPTY
@@ -621,6 +653,7 @@ inline Project parse_project(const json& j) {
     { const int ms = get_int(j, "humanise", 0);
       p.humanise = ms < 0 ? 0 : (ms > HUMANISE_MS_MAX ? HUMANISE_MS_MAX : ms); }
     parse_midi_feel(j, p);
+    parse_tabletop(j, p);
     cut_bus_loops(p);
     return p;
 }
@@ -1323,6 +1356,43 @@ inline std::string serialize_project(const Project& p) {
                 w.field_int("instrument", d.instrument);
                 if (d.output != 0)    w.field_int("output", d.output);
                 if (d.response != 30) w.field_int("response", d.response);
+                w.end_object();
+            }
+            w.end_array();
+        }
+        w.end_object();
+    }
+    // Omitted until the table is changed, so an older song gains no byte.
+    if (p.tabletop.present) {
+        const TableLayout& t = p.tabletop;
+        const auto ints = [&w](const char* key, const std::vector<int>& list) {
+            w.key(key);
+            w.begin_array();
+            for (const int v : list) { w.element(); w.value_int(v); }
+            w.end_array();
+        };
+        w.key("tabletop");
+        w.begin_object();
+        w.key("devices");
+        w.begin_array();
+        for (const TableDevice& d : t.devices) {
+            w.element();
+            w.begin_object();
+            w.field_string("type", d.type);
+            if (d.instrument >= 0) w.field_int("instrument", d.instrument);
+            ints("tracks", d.tracks);
+            w.end_object();
+        }
+        w.end_array();
+        if (!t.inputs.empty()) ints("inputs", t.inputs);
+        if (!t.seqs.empty()) {
+            w.key("seqs");
+            w.begin_array();
+            for (const TableSeq& s : t.seqs) {
+                w.element();
+                w.begin_object();
+                w.field_string("type", s.type);
+                ints("parts", s.parts);
                 w.end_object();
             }
             w.end_array();

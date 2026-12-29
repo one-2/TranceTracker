@@ -732,6 +732,40 @@ struct MidiFeel {
     bool operator!=(const MidiFeel& o) const { return !(*this == o); }
 };
 
+// TABLETOP (native/tabletop/): the devices on the table and their cables. The engine never reads it.
+constexpr int TABLE_DEVICES = 8;
+
+struct TableDevice {
+    std::string type;              // the stored name of the instrument type it plays
+    int instrument = -1;
+    std::vector<int> tracks;       // 0-7
+
+    bool operator==(const TableDevice& o) const {
+        return type == o.type && instrument == o.instrument && tracks == o.tracks;
+    }
+};
+
+constexpr int TABLE_SEQS = 2, TABLE_PARTS = 4;
+
+struct TableSeq {
+    std::string type;              // "MINIKEY" or "QUADKEY"
+    std::vector<int> parts;        // the index in `devices` each part's cable goes to; -1: none
+
+    bool operator==(const TableSeq& o) const { return type == o.type && parts == o.parts; }
+};
+
+struct TableLayout {
+    bool present = false;          // false: the table is read from the song
+    std::vector<TableDevice> devices;
+    std::vector<int> inputs;       // the track on each mixer input; empty: input n takes track n
+    std::vector<TableSeq> seqs;
+
+    bool operator==(const TableLayout& o) const {
+        return present == o.present && devices == o.devices && inputs == o.inputs && seqs == o.seqs;
+    }
+    bool operator!=(const TableLayout& o) const { return !(*this == o); }
+};
+
 struct Project {
     int version = 0;
     std::string name = "UNTITLED";
@@ -778,6 +812,8 @@ struct Project {
     // HUMANISE: the most a note comes late by chance, in ms. 0 is off. It needs no rig.
     int      humanise = 0;
     MidiFeel midiFeel;
+
+    TableLayout tabletop;
 };
 
 /** Is there a bus at this number? REV and DEL always. */

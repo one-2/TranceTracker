@@ -176,7 +176,23 @@ void InputDispatcher::on_l_a() { route(Gesture::L_A); }
 void InputDispatcher::mute_solo_targets(int (&out)[8], int& count) const {
     count = 0;
     if (s_.tabletop.open) {
-        if (tabletop_track() >= 0) out[count++] = tabletop_track();
+        const tabletop::State& t = s_.tabletop;
+        // A device on the table: all of its tracks.
+        if (t.screen == tabletop::Screen::TABLE && tabletop::table_item(t.rig, t.cell) == tabletop::Item::DEVICE) {
+            const tabletop::Device& d = t.rig.device[t.cell];
+            for (int i = 0; i < d.trackCount; ++i) out[count++] = d.tracks[i];
+        // A sequencer on the table: the tracks its cables reach.
+        } else if (t.screen == tabletop::Screen::TABLE && tabletop::table_item(t.rig, t.cell) == tabletop::Item::SEQ) {
+            const tabletop::Seq& seq = t.rig.seq[static_cast<int>(tabletop::table_seq(t.rig, t.cell))];
+            unsigned mask = 0;
+            for (const int device : seq.part)
+                for (int i = 0; device >= 0 && i < t.rig.device[device].trackCount; ++i)
+                    mask |= 1u << t.rig.device[device].tracks[i];
+            for (int track = 0; track < 8; ++track)
+                if (mask >> track & 1) out[count++] = track;
+        } else if (tabletop_track() >= 0) {
+            out[count++] = tabletop_track();
+        }
         return;
     }
     switch (s_.currentScreen) {

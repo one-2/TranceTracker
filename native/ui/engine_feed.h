@@ -187,7 +187,7 @@ private:
         if (state.isPlaying) peaksLiveMs_ = now_ms;
 
         // TABLETOP's desk has the track and master meters too.
-        const bool desk = state.tabletop.open && state.tabletop.desk;
+        const bool desk = state.tabletop.open && state.tabletop.desk();
         if (state.currentScreen != ScreenType::MIXER && !desk) return;
 
         const bool first = (peaksPolledMs_ == 0);
