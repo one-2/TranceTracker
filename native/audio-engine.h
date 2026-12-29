@@ -2,6 +2,7 @@
 // The portable audio core: voices, the sample-accurate queues and all DSP (processAudioBlock).
 // No platform headers here — backends call processLiveBlock(), logging goes through audio-defs.h.
 #include <atomic>
+#include <bitset>
 #include <chrono>
 #include <cstdint>
 #include <cstring>
@@ -165,8 +166,9 @@ public:
     // Each track's sounding note as octave*12+pitch, or -1. Reads both voice pools.
     void getTrackActiveNotes(int* out, int trackCount);
 
-    // Does a sampler-pool voice (a synth instrument plays on one) of this instrument sound?
-    bool isInstrumentSounding(int instrId);
+    // The MIDI notes (C-4 = 60) that sound on virtual-analog instrument instrId, a bit each: each
+    // voice's pitch now, to the nearest semitone, pitch effects included. A voice fading out is not in.
+    std::bitset<128> getInstrumentNotes(int instrId);
 
     int getSampleRate();
 
@@ -792,6 +794,8 @@ private:
             uint32_t sampleGen = 0;
             double   position  = 0.0;
             int      lanes[TABLE_LANES] = {-1, -1, -1};
+            // A virtual-analog voice's MIDI notes, a chord's several; −1 none.
+            int8_t   vaNotes[1 + Voice::CHORD_EXTRA] = {-1, -1, -1, -1};
         } sampler[MAX_VOICES];
         struct Sf {
             bool active = false;

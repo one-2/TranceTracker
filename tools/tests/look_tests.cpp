@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstring>
 #include <set>
 
@@ -62,71 +63,175 @@ ui::AppState instrument_screen(Rig& rig, InstrumentType type, const ui::Theme& t
     return s;
 }
 
-// The drawing only ever paints ground: no field, label or cursor under it, at any scroll position.
+// The drawing only ever paints ground: no field, label or cursor under it, at any scroll position,
+// with every control at either end and every key up or down.
 void test_covers_nothing() {
     Rig rig;
     rig.load(make_default_project());
     for (const ui::Theme& theme : ui::theme_builtins()) {
         for (const InstrumentType type : SYNTHS) {
             ui::AppState s = instrument_screen(rig, type, theme);
+            const synth::va::Engine& engine = synth::va::engine(va_engine_index(type));
             Screen screen;
-            for (int row = 0; row < ui::instrument_row_count(type); ++row) {
-                s.instrumentCursor = {row, 1};
-                s.settings.synthArt = false;
-                const auto bare = screen.draw(s);
-                s.settings.synthArt = true;
-                for (int frame = 0; frame <= ui::SYNTH_ART_FRAMES; ++frame) {
-                    s.synthArtFrame = frame;
-                    const auto with = screen.draw(s);
-                    int changed = 0;
-                    for (int y = 0; y < ui::DESIGN_H; ++y) {
-                        for (int x = 0; x < ui::DESIGN_W; ++x) {
-                            const size_t i = static_cast<size_t>(y * ui::DESIGN_W + x);
-                            if (bare[i] == with[i]) continue;
-                            ++changed;
-                            CHECK(bare[i] == theme.background);
-                            const int left = ui::SIDE_SPACER + ui::InstrumentEditorModule::ART_X;
-                            CHECK(x >= left && x < left + ui::SYNTH_ART_W && x < ui::EDITOR_CLIP_RIGHT);
-                            CHECK(y >= ui::EDITOR_Y);
+            for (int end = 0; end < 2; ++end) {
+                for (int i = 0; i < engine.paramCount; ++i)
+                    va_set(rig.host.edit_project().instruments[0], engine, i, end ? 0xFF : 0);
+                for (int row = 0; row < ui::instrument_row_count(type); ++row) {
+                    s.instrumentCursor = {row, 1};
+                    s.settings.synthArt = false;
+                    const auto bare = screen.draw(s);
+                    s.settings.synthArt = true;
+                    for (const uint64_t keys : {uint64_t{0}, ~uint64_t{0}}) {
+                        s.synthArtKeys = keys;
+                        const auto with = screen.draw(s);
+                        int changed = 0, top = ui::DESIGN_H, bottom = 0;
+                        for (int y = 0; y < ui::DESIGN_H; ++y) {
+                            for (int x = 0; x < ui::DESIGN_W; ++x) {
+                                const size_t i = static_cast<size_t>(y * ui::DESIGN_W + x);
+                                if (bare[i] == with[i]) continue;
+                                ++changed;
+                                top    = std::min(top, y);
+                                bottom = std::max(bottom, y);
+                                CHECK(bare[i] == theme.background);
+                                const int left = ui::SIDE_SPACER + ui::InstrumentEditorModule::ART_X;
+                                CHECK(x >= left && x < left + ui::SYNTH_ART_W && x < ui::EDITOR_CLIP_RIGHT);
+                                CHECK(y >= ui::EDITOR_Y && y < ui::EDITOR_Y + ui::InstrumentEditorModule::HEIGHT);
+                            }
                         }
+                        CHECK(changed > 0);   // and it is there, wherever the cursor is
+                        CHECK(bottom - top + 1 > ui::SYNTH_ART_W);   // upright
                     }
-                    CHECK(changed > 0);   // and it is there, wherever the cursor is
                 }
             }
         }
     }
-    std::puts("ok: the synth drawing covers no field (every theme, engine, row and pose)");
+    std::puts("ok: the synth drawing is upright and covers no field (every theme, engine and row)");
 }
 
-void test_poses() {
+std::vector<uint32_t> art(int engine, const uint8_t* values, uint64_t keys, const ui::Theme& t) {
+    ui::Canvas c;
+    c.fill_rect(0, 0, ui::DESIGN_W, ui::DESIGN_H, t.background);
+    ui::draw_synth_art(c, 0, 0, engine, values, keys, t);
+    return std::vector<uint32_t>(c.pixels(), c.pixels() + ui::DESIGN_W * ui::DESIGN_H);
+}
+
+// Every parameter has a control, and each hex digit of a switch parameter has its own.
+void test_controls_show_parameters() {
+    const std::vector<std::string> NAMES[4] = {
+        {"WAVE", "CUTOFF", "RESO", "ENVMOD", "DECAY", "ACCENT", "SLIDE", "TUNE", "DIST"},
+        {"SWITCH", "PWM", "SUB", "NOISE", "CUTOFF", "RESO", "ENV", "LFOVCF", "KYBD", "ATK", "DEC", "SUS",
+         "REL", "RATE", "DELAY", "LFODCO"},
+        {"OSC", "PW", "SUB", "NOISE", "CUTOFF", "RESO", "ENV", "KYBD", "MOD", "LFO", "ATTACK", "DECAY",
+         "SUSTN", "RELSE", "PORTA", "SW"},
+        {"WAVE", "SUB", "HPF.NS", "PW", "PWM", "CUTOFF", "RESO", "DEPTH", "LFO", "T1", "L1", "T2", "L2",
+         "T3", "L3", "T4"}};
+    // The parameters whose two hex digits are two settings.
+    const std::set<std::string> DIGITS[4] = {
+        {}, {"SWITCH"}, {"OSC", "SW"}, {"WAVE", "SUB", "HPF.NS", "DEPTH", "LFO"}};
+    const ui::Theme t = ui::theme_classic();
+    for (int e = 0; e < 4; ++e) {
+        const synth::va::Engine& engine = synth::va::engine(e);
+        // The drawing knows the parameters by number.
+        CHECK(engine.paramCount == static_cast<int>(NAMES[e].size()));
+        for (int i = 0; i < engine.paramCount; ++i) CHECK(NAMES[e][static_cast<size_t>(i)] == engine.params[i].name);
+        for (int i = 0; i < engine.paramCount; ++i) {
+            uint8_t v[synth::va::PARAMS] = {};
+            const auto low = art(e, v, 0, t);
+            const uint8_t top = engine.params[i].top;
+            if (!DIGITS[e].count(engine.params[i].name)) {
+                v[i] = top;
+                CHECK(art(e, v, 0, t) != low);
+                continue;
+            }
+            v[i] = static_cast<uint8_t>(top & 0x0F);
+            CHECK(art(e, v, 0, t) != low);
+            v[i] = static_cast<uint8_t>(top & 0xF0);
+            CHECK(art(e, v, 0, t) != low);
+        }
+    }
+    // A knob and a slider take more than a few positions.
+    for (const int e : {0, 1}) {
+        const int param = e == 0 ? 1 : 4;   // CUTOFF
+        std::set<std::vector<uint32_t>> seen;
+        uint8_t v[synth::va::PARAMS] = {};
+        for (int value = 0; value <= 0xFF; ++value) {
+            v[param] = static_cast<uint8_t>(value);
+            seen.insert(art(e, v, 0, t));
+        }
+        CHECK(seen.size() >= 13);
+    }
+
+    // An edit of the instrument shows on the screen, with nothing else changed but the value itself.
     Rig rig;
     rig.load(make_default_project());
     for (const InstrumentType type : SYNTHS) {
-        ui::AppState s = instrument_screen(rig, type, ui::theme_classic());
+        ui::AppState s = instrument_screen(rig, type, t);
+        const synth::va::Engine& engine = synth::va::engine(va_engine_index(type));
+        const int cutoff = va_engine_index(type) == 0 ? 1 : va_engine_index(type) == 3 ? 5 : 4;
         Screen screen;
-        std::set<std::vector<uint32_t>> seen;
-        for (int frame = 0; frame <= ui::SYNTH_ART_FRAMES; ++frame) {
-            s.synthArtFrame = frame;
-            const auto a = screen.draw(s);
-            CHECK(a == screen.draw(s));   // one pose, one picture: an unchanged pose is not presented
-            seen.insert(a);
-        }
-        CHECK(seen.size() >= 5);   // it moves
+        const auto box = [&](const std::vector<uint32_t>& px) {
+            std::vector<uint32_t> out;
+            const int left = ui::SIDE_SPACER + ui::InstrumentEditorModule::ART_X;
+            for (int y = 0; y < ui::DESIGN_H; ++y)
+                for (int x = left; x < left + ui::SYNTH_ART_W; ++x)
+                    out.push_back(px[static_cast<size_t>(y * ui::DESIGN_W + x)]);
+            return out;
+        };
+        va_set(rig.host.edit_project().instruments[0], engine, cutoff, 0);
+        const auto before = box(screen.draw(s));
+        va_set(rig.host.edit_project().instruments[0], engine, cutoff, 0xFF);
+        CHECK(box(screen.draw(s)) != before);
+    }
+    std::puts("ok: every parameter of the four synths has a control that shows it");
+}
 
-        // A theme change shows in the next frame drawn: only the new theme's colours in the box.
-        s.theme = ui::theme_phosphor();
-        s.synthArtFrame = 1;
-        ui::Canvas box;
-        box.fill_rect(0, 0, ui::DESIGN_W, ui::DESIGN_H, s.theme.background);
-        ui::draw_synth_art(box, 0, 0, va_engine_index(type), 1, s.theme);
-        std::set<uint32_t> colors(box.pixels(), box.pixels() + ui::DESIGN_W * ui::DESIGN_H);
-        for (const uint32_t c : colors) {
+double luminance(uint32_t p) {
+    const auto lin = [](uint32_t c) { return std::pow(c / 255.0, 2.2); };
+    return 0.2126 * lin((p >> 16) & 0xFF) + 0.7152 * lin((p >> 8) & 0xFF) + 0.0722 * lin(p & 0xFF);
+}
+
+// Each key has its own place, and a key that is down stands out in every theme.
+void test_keys() {
+    CHECK(ui::synth_art_key(1, 48) == 0 && ui::synth_art_key(1, 60) == 12 && ui::synth_art_key(1, 83) == 35);
+    CHECK(ui::synth_art_key(1, 47) == 11 && ui::synth_art_key(1, 84) == 24);   // off the keyboard
+    CHECK(ui::synth_art_key(2, 0) == 0 && ui::synth_art_key(3, 127) == 31);
+    CHECK(ui::synth_art_key(0, 48) == 0 && ui::synth_art_key(0, 60) == 12 && ui::synth_art_key(0, 72) == 12);
+    CHECK(ui::synth_art_key(0, 49) == 1 && ui::synth_art_key(0, 71) == 11);
+
+    const uint8_t v[synth::va::PARAMS] = {};
+    double worst = 1000;
+    for (const ui::Theme& theme : ui::theme_builtins()) {
+        for (int e = 0; e < 4; ++e) {
+            const auto rest = art(e, v, 0, theme);
+            std::set<std::vector<uint32_t>> seen{rest};
+            const int keys = e == 0 ? 13 : ui::SYNTH_ART_KEYS;
+            for (int k = 0; k < keys; ++k) {
+                const auto down = art(e, v, 1ull << k, theme);
+                seen.insert(down);
+                for (size_t i = 0; i < down.size(); ++i) {
+                    if (down[i] == rest[i]) continue;
+                    const double a = luminance(down[i]) + 0.05, b = luminance(rest[i]) + 0.05;
+                    worst = std::min(worst, std::max(a, b) / std::min(a, b));
+                }
+            }
+            CHECK(static_cast<int>(seen.size()) == keys + 1);
+        }
+    }
+    CHECK(worst >= 1.5);
+    std::printf("ok: every key shows, contrast down to rest at least %.2f\n", worst);
+
+    // A theme change shows in the next frame drawn: only the new theme's colours in the box.
+    for (int e = 0; e < 4; ++e) {
+        const auto px = art(e, v, 0x5, ui::theme_phosphor());
+        for (const uint32_t c : std::set<uint32_t>(px.begin(), px.end())) {
             const uint32_t r = (c >> 16) & 0xFF, g = (c >> 8) & 0xFF, b = c & 0xFF;
             CHECK(g >= r && g >= b);   // PHOSPHOR is one green
         }
     }
 
     // Other instruments have no drawing.
+    Rig rig;
+    rig.load(make_default_project());
     for (const InstrumentType type : {InstrumentType::SAMPLER, InstrumentType::FM, InstrumentType::MACRO}) {
         Project& p = rig.host.edit_project();
         p.instruments[0].instrumentType = type;
@@ -137,72 +242,108 @@ void test_poses() {
         s.settings.synthArt = false;
         const auto bare = screen.draw(s);
         s.settings.synthArt = true;
-        s.synthArtFrame = 3;
+        s.synthArtKeys = 0x91;
         CHECK(screen.draw(s) == bare);
     }
-
-    std::set<int> frames;
-    for (long long ms = 0; ms < 2000; ++ms) {
-        const int f = ui::synth_art_frame(ms);
-        CHECK(f >= 1 && f <= ui::SYNTH_ART_FRAMES);
-        CHECK(f == ui::synth_art_frame(ms - ms % ui::SYNTH_ART_FRAME_MS));
-        frames.insert(f);
-    }
-    CHECK(static_cast<int>(frames.size()) == ui::SYNTH_ART_FRAMES);
-    std::puts("ok: poses move at 8 a second, follow the theme, and only synths have them");
 }
 
-// The pose moves while the instrument sounds, and rests otherwise.
-void test_follows_the_sound() {
-    for (const InstrumentType type : SYNTHS) {
-        Rig rig;
+// The engine, the feed and the keys, one block at a time.
+struct Playing {
+    Rig            rig;
+    ui::AppState   s;
+    ui::EngineFeed feed;
+    long long      now = 1000;
+
+    explicit Playing(InstrumentType type, void (*write)(Project&) = nullptr) {
         Project p = make_default_project();
         p.instruments[0].instrumentType = type;
         va_apply_preset(p.instruments[0], synth::va::engine(va_engine_index(type)), 1);
+        if (write) write(p);
         rig.load(p);
-        ui::AppState s = instrument_screen(rig, type, ui::theme_classic());
-        ui::EngineFeed feed;
-        float out[256 * 2];
-        const auto blocks = [&](int n) {
-            for (int i = 0; i < n; ++i) {
-                rig.host.poll();
-                rig.engine->processLiveBlock(out, 256, 2, 48000.0f);
-            }
-        };
-        long long now = 1000;
-        const auto poll = [&]() {
-            feed.poll(*rig.engine, rig.host, s, now);
-            return s.synthArtFrame;
-        };
-
-        blocks(4);
-        CHECK(poll() == 0);
-        CHECK(!rig.engine->isInstrumentSounding(0));
-
-        rig.host.preview_instrument(0);
-        blocks(8);
-        CHECK(rig.engine->isInstrumentSounding(0));
-        CHECK(!rig.engine->isInstrumentSounding(1));
-        CHECK(poll() == ui::synth_art_frame(now));
-        now += ui::SYNTH_ART_FRAME_MS;
-        CHECK(poll() == ui::synth_art_frame(now));
-
-        s.settings.synthArt = false;
-        CHECK(poll() == 0);
-        s.settings.synthArt = true;
-        s.currentScreen = ui::ScreenType::PHRASE;
-        CHECK(poll() == 0);
-        s.currentScreen = ui::ScreenType::INSTRUMENT;
-        s.currentInstrument = 1;
-        CHECK(poll() == 0);
-        s.currentInstrument = 0;
-
-        rig.host.stop_preview(/*cut=*/true);
-        blocks(400);   // ~2 s: past the fade
-        CHECK(!rig.engine->isInstrumentSounding(0));
-        CHECK(poll() == 0);
+        s = instrument_screen(rig, type, ui::theme_classic());
+        if (write) write(rig.host.edit_project());
     }
-    std::puts("ok: the drawing moves while its instrument sounds, and only then");
+    void blocks(int n) {
+        float out[256 * 2];
+        for (int i = 0; i < n; ++i) {
+            rig.host.poll();
+            rig.engine->processLiveBlock(out, 256, 2, 48000.0f);
+        }
+    }
+    uint64_t poll() {
+        feed.poll(*rig.engine, rig.host, s, now += 16);
+        return s.synthArtKeys;
+    }
+};
+
+uint64_t keys_of(int engine, std::initializer_list<int> notes) {
+    uint64_t keys = 0;
+    for (const int n : notes) keys |= 1ull << ui::synth_art_key(engine, n);
+    return keys;
+}
+
+// The keys are the notes that sound, by pitch, and up otherwise.
+void test_follows_the_notes() {
+    for (const InstrumentType type : SYNTHS) {
+        const int e = va_engine_index(type);
+        Playing p(type);
+        p.blocks(4);
+        CHECK(p.poll() == 0);
+        CHECK(p.rig.engine->getInstrumentNotes(0).none());
+
+        p.rig.host.preview_instrument(0);
+        p.blocks(8);
+        CHECK(p.rig.engine->getInstrumentNotes(0).count() == 1);
+        CHECK(p.rig.engine->getInstrumentNotes(1).none());
+        CHECK(p.poll() == keys_of(e, {60}));   // ROOT, C-4
+        CHECK(p.poll() == keys_of(e, {60}));   // no clock: a held note changes nothing
+
+        p.s.settings.synthArt = false;
+        CHECK(p.poll() == 0);
+        p.s.settings.synthArt = true;
+        p.s.currentScreen = ui::ScreenType::PHRASE;
+        CHECK(p.poll() == 0);
+        p.s.currentScreen = ui::ScreenType::INSTRUMENT;
+        p.s.currentInstrument = 1;
+        CHECK(p.poll() == 0);
+        p.s.currentInstrument = 0;
+
+        p.rig.host.stop_preview(/*cut=*/true);
+        p.blocks(400);   // ~2 s: past the fade
+        CHECK(p.poll() == 0);
+
+        // Two tracks on one instrument: both notes.
+        Playing two(type, [](Project& pr) {
+            for (int t = 0; t < 2; ++t) {
+                pr.tracks[static_cast<size_t>(t)].chainRefs = {t};
+                pr.chains[static_cast<size_t>(t)].phraseRefs[0] = t;
+            }
+            pr.phrases[0].steps[0].note = Note{0, 4};   // C-4
+            pr.phrases[1].steps[0].note = Note{7, 3};   // G-3
+        });
+        two.rig.host.play_song(0);
+        two.blocks(8);
+        CHECK(two.poll() == keys_of(e, {60, 55}));
+        two.rig.host.stop();
+        two.blocks(400);
+        CHECK(two.poll() == 0);
+
+        // A pitch effect moves the key: ARP 47 walks C, E, G.
+        Playing arp(type, [](Project& pr) {
+            pr.tracks[0].chainRefs = {0};
+            pr.chains[0].phraseRefs[0] = 0;
+            pr.phrases[0].steps[0].note = Note{0, 4};
+            pr.phrases[0].steps[0].fx[0] = FxSlot{FX_ARPEGGIO, 0x47};
+        });
+        arp.rig.host.play_song(0);
+        uint64_t seen = 0;
+        for (int i = 0; i < 200; ++i) {
+            arp.blocks(1);
+            seen |= arp.poll();
+        }
+        CHECK(seen == keys_of(e, {60, 64, 67}));
+    }
+    std::puts("ok: the keys are the notes that sound, pitch effects included");
 }
 
 // SETTINGS > SYNTH ART: there on every platform, below THEME, on by default, and kept.
@@ -297,15 +438,32 @@ void screenshots(const std::string& dir) {
     rig.load(make_default_project());
     for (int e = 0; e < 4; ++e) {
         for (const ui::Theme& theme : {ui::theme_default(), ui::theme_phosphor()}) {
-            ui::AppState s = instrument_screen(rig, SYNTHS[e], theme);
-            Screen screen;
             const std::string stem = dir + "/instrument-" + SYNTH_FILES[e] +
                                      (theme.name == "PHOSPHOR" ? "-phosphor" : "-blue");
-            write_ppm(stem + ".ppm", screen.draw(s));
-            s.synthArtFrame = 3;
-            write_ppm(stem + "-playing.ppm", screen.draw(s));
+            ui::AppState s = instrument_screen(rig, SYNTHS[e], theme);
+            Screen screen;
+            write_ppm(stem + "-idle.ppm", screen.draw(s));
+            // Playing: the keys of the engine's own voices, read through the feed. A chord as three
+            // tracks on the instrument.
+            Playing p(SYNTHS[e], [](Project& pr) {
+                const Note notes[3] = {Note{0, 4}, Note{4, 4}, Note{7, 4}};
+                for (int t = 0; t < 3; ++t) {
+                    pr.tracks[static_cast<size_t>(t)].chainRefs = {t};
+                    pr.chains[static_cast<size_t>(t)].phraseRefs[0] = t;
+                    pr.phrases[static_cast<size_t>(t)].steps[0].note = notes[t];
+                }
+            });
+            p.s.theme = theme;
+            if (e == 0 || e == 2) {   // ACID and MONO play one note
+                p.rig.host.preview_instrument(0);
+            } else {
+                p.rig.host.play_song(0);
+            }
+            p.blocks(8);
+            CHECK(p.poll() != 0);
+            write_ppm(stem + "-playing.ppm", screen.draw(p.s));
         }
-        ui::AppState s = instrument_screen(rig, SYNTHS[e], ui::theme_phosphor());
+        ui::AppState s = instrument_screen(rig, SYNTHS[e], ui::theme_default());
         s.instrumentCursor = {ui::instrument_row_count(SYNTHS[e]) - 1, 1};
         Screen screen;
         write_ppm(dir + "/instrument-" + SYNTH_FILES[e] + "-scrolled.ppm", screen.draw(s));
@@ -356,15 +514,18 @@ void measure() {
     for (int e = 0; e < 4; ++e) {
         ui::Canvas c;
         const ui::Theme t = ui::theme_classic();
+        const synth::va::Engine& engine = synth::va::engine(e);
+        uint8_t values[synth::va::PARAMS] = {};
+        for (int i = 0; i < engine.paramCount; ++i) values[i] = engine.params[i].def;
         cost((std::string("drawing only, ") + SYNTH_FILES[e]).c_str(), 5000,
-             [&](int i) { ui::draw_synth_art(c, 226, 250, e, 1 + i % ui::SYNTH_ART_FRAMES, t); });
+             [&](int i) { ui::draw_synth_art(c, 226, 250, e, values, 1ull << (i % 12), t); });
     }
     ui::AppState s = instrument_screen(rig, InstrumentType::POLY, ui::theme_classic());
     Screen screen;
     for (const bool on : {false, true}) {
         s.settings.synthArt = on;
         cost(on ? "INSTRUMENT frame, art on" : "INSTRUMENT frame, art off", 1000, [&](int i) {
-            s.synthArtFrame = 1 + i % ui::SYNTH_ART_FRAMES;
+            s.synthArtKeys = 1ull << (i % 12);
             screen.layout.draw(screen.canvas, s);
         });
     }
@@ -377,8 +538,9 @@ int main(int argc, char** argv) {
     test_oled_skin();
     test_switch();
     test_covers_nothing();
-    test_poses();
-    test_follows_the_sound();
+    test_controls_show_parameters();
+    test_keys();
+    test_follows_the_notes();
     if (argc > 2 && std::strcmp(argv[1], "--shots") == 0) screenshots(argv[2]);
     if (argc > 1 && std::strcmp(argv[1], "--cost") == 0) measure();
     return 0;

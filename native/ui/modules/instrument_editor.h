@@ -57,8 +57,9 @@ struct InstrumentEditorState {
     // still draws on every build.
     bool allowOscLoop = true;
 
-    // The pose of the synth engine's drawing (ui/modules/synth_art.h): 0 at rest, -1 not drawn.
-    int synthArtFrame = -1;
+    // The synth engine's drawing (ui/modules/synth_art.h): drawn or not, and its keys that are down.
+    bool     synthArt     = false;
+    uint64_t synthArtKeys = 0;
 
     Theme theme = theme_classic();
 

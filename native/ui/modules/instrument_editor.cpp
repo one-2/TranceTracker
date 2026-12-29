@@ -339,10 +339,15 @@ void InstrumentEditorModule::draw(Canvas& c, int x, int y, const InstrumentEdito
     }
 
     // The synth's drawing, beside the parameter rows, which hold nothing on their right. It scrolls
-    // with them, and where too few of them show it is left out.
-    if (s.synthArtFrame >= 0 && paramsBottom - paramsTop >= SYNTH_ART_H)
+    // with them, and where too few of them show it is left out. Its controls show their values.
+    if (s.synthArt && paramsBottom - paramsTop >= SYNTH_ART_H) {
+        const synth::va::Engine& e = va_engine_of(ins);
+        uint8_t values[synth::va::PARAMS] = {};
+        for (int i = 0; i < e.paramCount && i < synth::va::PARAMS; ++i)
+            values[i] = static_cast<uint8_t>(songcore::va_value(ins, e, i));
         draw_synth_art(c, x + ART_X, paramsTop + (paramsBottom - paramsTop - SYNTH_ART_H) / 2,
-                       songcore::va_engine_index(type), s.synthArtFrame, t);
+                       songcore::va_engine_index(type), values, s.synthArtKeys, t);
+    }
 
     // Status messages are the global overlay's, drawn on the visualizer header.
 }
