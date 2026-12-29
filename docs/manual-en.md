@@ -714,12 +714,10 @@ table, `X` is loud, `x` softer, `o` softest, `-` holds the note, `.` is silent.
 | 8 | `.XXX.XXX.XXX.XXX` | Rolling bass between the kicks | [Myloops, uplifting trance bassline](https://www.myloops.net/how-to-make-an-uplifting-trance-bassline) |
 | 9 | `..XX..XX..XX..XX` | Double off beat | The Producer School, as above |
 | 12 | `..X-..X-..X-..X-` | Off beat | The Producer School, as above |
-| 13 | `X--X--X-X--X--X-` | 3-3-2, held | [8notes, trance keyboard pattern 1](https://www.8notes.com/school/lessons/piano/trance_pattern1.asp) |
 | 14 | `X--X--X--X--X--X` | Every third step (dotted 8ths) | Myloops, programming trance arpeggios |
 | 16 | `XxXxXxXxXxXxXxXx` | 16ths, soft and loud in turn | Myloops, programming trance arpeggios |
-| 19 | `XooXooXoXooXooXo` | 3-3-2 as accents | 8notes, as above |
 
-All the other numbers are **our own** patterns.
+All the other numbers are **our own** patterns, the 3-3-2 rhythms (13 and 19) among them.
 
 **What the cells can hold.** A step is 12 ticks. Late notes are written with `LAT`, short ones with
 `KIL`, and a chord (CHORD1, CHORD2) with `CHD`. At rates **16T** and **32**, and with some negative
