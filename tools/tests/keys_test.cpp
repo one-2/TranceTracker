@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "songcore/arp.h"
+#include "songcore/drum_steps.h"
 #include "songcore/host.h"
 #include "songcore/project_io.h"
 #include "songcore/wav_writer.h"
@@ -427,6 +428,13 @@ std::vector<Setup> candidates() {
                     r.s.currentScreen    = ScreenType::INSTRUMENT;
                     r.s.instrumentCursor = {row < instrument_row_count(type) ? row : 0, col};
                 });
+    for (int row = 0; row < DRUM_ROWS; ++row)
+        for (int col = 0; col < DRUM_COLS; ++col)
+            out.push_back([=](Rig& r) {
+                r.synth_instrument(0, songcore::InstrumentType::BOOM);
+                r.s.currentScreen = ScreenType::BOOM;
+                r.s.drumCursor    = {row, col};
+            });
     for (int col = 0; col < 5; ++col)
         out.push_back([=](Rig& r) { r.s.currentScreen = ScreenType::INST_POOL; r.s.poolCursorColumn = col; });
     for (int type = 0; type < 8; ++type)
@@ -680,6 +688,17 @@ bool screen_place(HelpTopic t, Setup& out) {
         r.s.midiMapCursor = {0, static_cast<int>(MapCol::CC)};
     };
     return true;
+}
+
+// BOOM plays recordings, and this test has no factory folder: short tones stand in for them.
+void load_drums() {
+    const std::string dir = g_dir + "/drums";
+    fsys::create_directories(dir);
+    std::vector<float> wave(4000);
+    for (size_t i = 0; i < wave.size(); ++i) wave[i] = 0.5f * std::sin(static_cast<float>(i) * 0.05f);
+    for (int i = 0; i < synth::drums::FILES; ++i)
+        songcore::write_wav(dir + "/" + synth::drums::file_name(i), wave, wave, 44100, {}, 1, 16, false);
+    if (!g_engine->loadDrumBank(dir)) { std::printf("the test drums do not load\n"); std::exit(1); }
 }
 
 std::map<int, Setup> g_places;
@@ -1717,6 +1736,121 @@ bool check_feel(const Line& line) {
     return true;
 }
 
+// ─── BOOM and its panel ──────────────────────────────────────────────────────────────────────────
+
+// Rows of the panel: the accent, then one per drum (ui/modules/drum_panel.h).
+constexpr int BD_ROW = 1;
+
+void check_boom(const Line& line) {
+    const std::string& t  = line.text;
+    const HelpTopic    tp = line.topic;
+    using T = HelpTopic;
+
+    if (t == "A open drum panel") {
+        auto r = at(tp);
+        r->a();
+        EXPECT(r->s.currentScreen == ScreenType::BOOM);
+        return;
+    }
+    const auto patch = [](Rig& r) -> synth::drums::Patch& { return r.ins().drum; };
+    const auto step  = [](Rig& r, int i) -> songcore::PhraseStep& {
+        return r.p().phrases[0].steps[static_cast<size_t>(i)];
+    };
+
+    if (t == "A add or remove a hit") {
+        auto r = at(tp);
+        r->s.drumCursor = {BD_ROW, DRUM_COL_STEP + 4};
+        r->a();
+        EXPECT(songcore::drum_step_mask(step(*r, 4), 0) == 1);
+        r->a();
+        EXPECT(songcore::drum_step_mask(step(*r, 4), 0) == 0);
+    } else if (t == "A on a name, mute the drum" || t == "A mute or unmute") {
+        auto r = at(tp);
+        r->s.drumCursor = {BD_ROW, DRUM_COL_NAME};
+        r->a();
+        EXPECT(patch(*r).mute == 1);
+        r->a();
+        EXPECT(patch(*r).mute == 0);
+    } else if (t == "A accent on or off") {
+        auto r = at(tp);
+        r->a();
+        EXPECT(step(*r, 0).volume == songcore::BOOM_ACCENT_VOLUME);
+        r->a();
+        EXPECT(step(*r, 0).volume == songcore::BOOM_PLAIN_VOLUME);
+    } else if (t == "B+←/→ other phrase") {
+        auto r = at(tp);
+        r->chord(Button::B, Button::DPAD_RIGHT);
+        EXPECT(r->s.currentScreen == ScreenType::BOOM && r->s.currentPhrase == 1);
+        r->chord(Button::B, Button::DPAD_LEFT);
+        EXPECT(r->s.currentScreen == ScreenType::BOOM && r->s.currentPhrase == 0);
+    } else if (t == "B back") {
+        auto r = at(tp);
+        r->b();
+        EXPECT(r->s.currentScreen == ScreenType::INSTRUMENT);
+    } else if (t == "A+START play drum") {
+        // From a step and from a name: it is heard, and neither a hit nor a mute changes.
+        for (int column : {DRUM_COL_STEP, DRUM_COL_STEP + 4, DRUM_COL_NAME}) {
+            auto r = at(tp);
+            r->s.drumCursor = {BD_ROW, column};
+            const std::string before = songcore::serialize_project(r->p());
+            EXPECT(sounds_on_a_start(*r));
+            EXPECT(songcore::serialize_project(r->p()) == before);
+        }
+    } else if (t == "START play phrase, again stop") {
+        auto r = at(tp);
+        r->start(); r->run(30);
+        EXPECT(r->host.is_playing() && !r->host.playing_song() && r->s.currentScreen == ScreenType::BOOM);
+        r->start(); r->run(30);
+        EXPECT(!r->host.is_playing());
+    } else if (t == "A+←/→ turn a knob") {
+        auto r = at(tp);
+        r->s.drumCursor = {BD_ROW, DRUM_COL_KNOB};
+        const int before = patch(*r).knob[0][0];
+        r->aRight();
+        EXPECT(patch(*r).knob[0][0] == before + 1);
+        r->aLeft();
+        EXPECT(patch(*r).knob[0][0] == before);
+    } else if (t == "A+←/→ turn by 01" || t == "A+↑/↓ turn by 10" || t == "A+B reset to C0" ||
+               t == "A+B reset to 80") {
+        auto r = at(tp);
+        const auto value = [&] { return tp == T::BOOM_ACCENT ? patch(*r).accent : patch(*r).level[0]; };
+        const int before = value();
+        if (t == "A+←/→ turn by 01") {
+            r->aRight(); EXPECT(value() == before + 0x01);
+            r->aLeft();  EXPECT(value() == before);
+        } else if (t == "A+↑/↓ turn by 10") {
+            r->aUp();    EXPECT(value() == before + 0x10);
+            r->aDown();  EXPECT(value() == before);
+        } else {
+            r->aDown();
+            r->aB();
+            EXPECT(value() == (t == "A+B reset to C0" ? 0xC0 : 0x80));
+        }
+    } else if (t == "A+←/→ turn one step" || t == "A+B reset to 3") {
+        auto r = at(tp);
+        const int before = patch(*r).knob[0][0];
+        r->aRight();
+        EXPECT(patch(*r).knob[0][0] == before + 1);
+        if (t == "A+B reset to 3") {
+            r->aB();
+            EXPECT(patch(*r).knob[0][0] + 1 == 3);   // the panel counts from 1
+        } else {
+            r->aLeft();
+            EXPECT(patch(*r).knob[0][0] == before);
+        }
+    } else if (t == "A+←/→ flip the switch" || t == "A+B reset to the first sound") {
+        auto r = at(tp);
+        r->aRight();
+        EXPECT(patch(*r).other != 0);
+        if (t == "A+B reset to the first sound") r->aB();
+        else r->aLeft();
+        EXPECT(patch(*r).other == 0);
+    } else {
+        std::printf("NO CHECK topic %d \"%s\"\n", static_cast<int>(tp), t.c_str());
+        ++g_failures;
+    }
+}
+
 bool check_line(const Line& line) {
     const std::string& t  = line.text;
     const HelpTopic    tp = line.topic;
@@ -1734,6 +1868,8 @@ bool check_line(const Line& line) {
     if (check_rack(line)) return true;
 
     if (check_feel(line)) return true;
+    if (tp >= T::SCREEN_BOOM && tp <= T::INST_BOOM_PANEL) { check_boom(line); return true; }
+
     if (tp == T::SCREEN_FILE_BROWSER) { check_browser(line); return true; }
     if (tp == T::FILE_GET && (t == "A open the page" || t == "A or B close the address")) {
         check_get(line);
@@ -2630,6 +2766,7 @@ int main(int argc, char** argv) {
     auto engine = std::make_unique<AudioEngine>();
     g_engine = engine.get();
 
+    load_drums();
     find_places();
     const int only = argc > 1 ? std::atoi(argv[1]) : -1;   // `keys_test 24`: that topic alone
     int unplaced = 0;

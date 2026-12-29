@@ -70,6 +70,8 @@ inline std::string instrument_auto_name(const Instrument& ins) {
             const int n = songcore::va_preset(ins, e);
             return n > 0 && n <= e.presetCount ? std::string(e.presets[n - 1].name) : std::string{};
         }
+        case songcore::InstrumentType::BOOM:
+            return "BOOM";
         case songcore::InstrumentType::EXTERNAL:
             break;
     }

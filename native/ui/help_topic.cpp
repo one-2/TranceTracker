@@ -46,6 +46,7 @@ HelpTopic help_screen_topic(ScreenType screen) {
         case ScreenType::MIDI:          return HelpTopic::SCREEN_MIDI;
         case ScreenType::MIDI_MAP:      return HelpTopic::SCREEN_MIDI_MAP;
         case ScreenType::MIDI_FEEL:     return HelpTopic::SCREEN_MIDI_FEEL;
+        case ScreenType::BOOM:          return HelpTopic::SCREEN_BOOM;
     }
     return HelpTopic::NONE;
 }
@@ -61,6 +62,25 @@ HelpTopic phrase_cell_topic(int column) {
         case 3:  return HelpTopic::PHRASE_INSTRUMENT;
         default: return HelpTopic::NONE;
     }
+}
+
+// BOOM's panel: the accent row, a drum's name and knobs, the steps.
+HelpTopic drum_cell_topic(const DrumPanelCursor& c) {
+    const bool step = c.column >= DRUM_COL_STEP;
+    if (c.row == 0) {
+        if (step) return HelpTopic::BOOM_ACCENT_STEP;
+        return c.column == DRUM_COL_LEVEL ? HelpTopic::BOOM_ACCENT : HelpTopic::NONE;
+    }
+    if (step) return HelpTopic::BOOM_STEP;
+    if (c.column == DRUM_COL_NAME) return HelpTopic::BOOM_NAME;
+    int k = 0;
+    switch (drum_knob_at(c.row - 1, c.column, k)) {
+        case DrumKnob::LEVEL:  return HelpTopic::BOOM_LEVEL;
+        case DrumKnob::TONE:   return HelpTopic::BOOM_KNOB;
+        case DrumKnob::SWITCH: return HelpTopic::BOOM_SWITCH;
+        case DrumKnob::NONE:   break;
+    }
+    return HelpTopic::NONE;
 }
 
 // TABLE: transpose, volume, then the commands — no instrument cell.
@@ -109,7 +129,8 @@ HelpTopic instrument_topic(songcore::InstrumentType type, int row, int column) {
         case Cell::NONE:         return HelpTopic::NONE;
         case Cell::TYPE:         return HelpTopic::INST_TYPE;
         case Cell::SOURCE_LOAD:  return HelpTopic::INST_SOURCE_LOAD;
-        case Cell::SOURCE_EDIT:  return HelpTopic::INST_SOURCE_EDIT;
+        case Cell::SOURCE_EDIT:
+            return type == songcore::InstrumentType::BOOM ? HelpTopic::INST_BOOM_PANEL : HelpTopic::INST_SOURCE_EDIT;
         case Cell::NAME:         return HelpTopic::INST_NAME;
         case Cell::PRESET_SAVE:  return HelpTopic::INST_PRESET_SAVE;
         case Cell::PRESET_LOAD:  return HelpTopic::INST_PRESET_LOAD;
@@ -533,6 +554,9 @@ HelpTopic help_topic(const AppState& s) {
             break;
         case ScreenType::TABLE:
             cell = table_cell_topic(s.tableCursor.column);
+            break;
+        case ScreenType::BOOM:
+            cell = drum_cell_topic(s.drumCursor);
             break;
         case ScreenType::INSTRUMENT:
             // ⚠️ Guarded: the tools build an AppState with no project.

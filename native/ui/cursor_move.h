@@ -413,6 +413,7 @@ inline void move_cursor(AppState& s, NavDir dir) {
         case ScreenType::MIDI_MAP:      midi_map_step(s, dr, dc); break;
         case ScreenType::MIDI_FEEL:     midi_feel_step(s, dr, dc); break;
         case ScreenType::SAMPLE_EDITOR: sample_editor_step(s, dr, dc); break;
+        case ScreenType::BOOM:          break;   // likewise (dispatch/screens/drums.cpp)
         case ScreenType::FILE_BROWSER:  break;   // its own handler moves it
     }
 }

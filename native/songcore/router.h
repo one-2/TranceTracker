@@ -45,6 +45,7 @@ struct NoteArgs {
     int     strumOrder[4] = {}; // what goes on the bus: when each of chordNotes sounds, 0 = first
     int64_t strumStep    = 0;   // …and how far apart; 0 = together
     int     legato       = -1;  // LEG's ticks, or -1: a plain note
+    int     hits         = 0;   // HIT: BOOM voices beside the note's own, bit v
 };
 
 // ─── Consumer interface ─────────────────────────────────────────────────────────────────────────
@@ -163,6 +164,7 @@ struct MidiRouter {
         for (int i = 0; i < a.chordCount && i < 4; ++i) n.strumOrder[i] = static_cast<uint8_t>(a.strumOrder[i]);
         n.legato      = a.legato >= 0 ? 1 : 0;
         n.legatoTicks = static_cast<uint8_t>(a.legato >= 0 ? a.legato : 0);
+        n.hits        = static_cast<uint16_t>(a.hits);
         emit(ev);
     }
 

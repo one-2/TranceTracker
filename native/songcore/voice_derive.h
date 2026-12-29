@@ -40,6 +40,7 @@ inline Program make_program(const Instrument& ins, float sampleRateRatio, int sf
                       : (ins.instrumentType == InstrumentType::EXTERNAL) ? PROGRAM_EXTERNAL
                       : (ins.instrumentType == InstrumentType::FM)       ? PROGRAM_FM
                       : (ins.instrumentType == InstrumentType::MACRO)    ? PROGRAM_MACRO
+                      : (ins.instrumentType == InstrumentType::BOOM)     ? PROGRAM_BOOM
                                                                          : PROGRAM_SAMPLER;
     const int va = va_engine_index(ins.instrumentType);
     if (va >= 0) p.type = static_cast<int8_t>(PROGRAM_ACID + va);
@@ -56,7 +57,7 @@ inline Program make_program(const Instrument& ins, float sampleRateRatio, int sf
     p.slicingMode     = ins.slicingMode;
     p.sliceMarkers    = ins.sliceMarkers.empty() ? nullptr : ins.sliceMarkers.data();
     p.sliceCount      = static_cast<int32_t>(ins.sliceMarkers.size());
-    if (p.type == PROGRAM_MACRO || program_va_engine(p.type) >= 0) {
+    if (p.type == PROGRAM_MACRO || p.type == PROGRAM_BOOM || program_va_engine(p.type) >= 0) {
         // No file behind it, so nothing of one: a slot kept from its days as a sampler may still
         // carry slices.
         p.hasSample       = false;
@@ -170,6 +171,7 @@ inline SynthParams derive_synth_params(const Instrument& ins) {
     s.fm         = ins.fm.patch;
     s.fmBright   = clampi(ins.fm.bright, 0, 255);
     s.fmEnv      = clampi(ins.fm.env, 0, 255);
+    s.drum       = ins.drum;
     const int va = va_engine_index(ins.instrumentType);
     if (va >= 0) {
         const synth::va::Engine& e = synth::va::engine(va);

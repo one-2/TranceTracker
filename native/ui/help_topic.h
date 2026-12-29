@@ -393,6 +393,16 @@ enum class HelpTopic {
     RACK_HV_T4,
     SET_GET_ROW,   // appended
     FILE_GET,      // the sample browser's GET row
+    // BOOM, the drum machine: appended.
+    SCREEN_BOOM,
+    BOOM_NAME,
+    BOOM_LEVEL,
+    BOOM_KNOB,
+    BOOM_SWITCH,
+    BOOM_STEP,
+    BOOM_ACCENT,
+    BOOM_ACCENT_STEP,
+    INST_BOOM_PANEL,
     COUNT
 };
 

@@ -1445,6 +1445,7 @@ void Sequencer::schedule_step_note(StepPlay& s) {
     carry.vibDepth = vibratoDepth;
     // A note on the row a CHD ramp arrives at plays the chord it arrives at.
     carry.chord = params.chordValue.value_or(chord_ramp_arrival());
+    carry.hits = params.drumHits;
     // An ARC right of the CHD strums it: its mode is the order, its speed the tics between notes, and
     // speed 0 no strum.
     if (carry.chord >= 0 && params.strumValue.has_value() && (*params.strumValue & 0x0F) > 0) {
@@ -1474,6 +1475,7 @@ void Sequencer::schedule_step_note(StepPlay& s) {
     a.chord = carry.chord;
     a.strum = carry.strum; a.strumFrames = carry.strumFrames;
     a.legato = params.legatoTicks.value_or(-1);
+    a.hits = carry.hits;
     emit_note(a, note, ts);
 
     ts.lastNote = note;
@@ -1842,6 +1844,7 @@ void Sequencer::emit_retrigger(NoteArgs a, const Note& note, int trackId, TrackS
     a.vibSpd  = v.vibSpeed;
     a.vibDep  = v.vibDepth;
     a.chord   = v.chord;
+    a.hits    = v.hits;
     if (strum) { a.strum = v.strum; a.strumFrames = v.strumFrames; }
     emit_note(a, note, ts);
     reapply_voice(a.frame, trackId, v);

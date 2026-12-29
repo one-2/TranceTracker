@@ -163,7 +163,8 @@ bool InputDispatcher::instrument_open_at_cursor(bool peek) {
                               isSF ? soundfont_extensions() : sample_extensions());
             return true;
         case InstrumentCell::SOURCE_EDIT:
-            open_sample_editor();
+            if (ins.instrumentType == songcore::InstrumentType::BOOM) open_drum_panel();
+            else open_sample_editor();
             return true;
 
         // The INSTRUMENT PRESET (.pti: params, mods, table, source path).
@@ -246,6 +247,7 @@ bool InputDispatcher::instrument_is_untouched() const {
     };
     Instrument blank;
     blank.instrumentType = ins.instrumentType;
+    blank.transposeEnabled = ins.instrumentType != songcore::InstrumentType::BOOM;
     return settings(ins) == settings(blank);
 }
 

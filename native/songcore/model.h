@@ -23,6 +23,7 @@
 #include "send_cells.h"
 #include "bus_fx.h"
 #include "bus_graph.h"
+#include "../synths/drums/drum-kit.h"
 #include "../synths/va/va-voice.h"
 
 namespace songcore {
@@ -66,7 +67,7 @@ inline std::string default_table_name(int id)      { return "TBL"  + hex2(id); }
 // the vendored macro-oscillator (vendor/braids), one of MACRO_MODEL_NAMES.
 // ⚠️ Append only. The TYPE cell steps in `INSTRUMENT_TYPE_CYCLE` order, not this one; a build without MIDI
 // skips EXTERNAL there (`instrument_type_offered`).
-enum class InstrumentType { SAMPLER, SOUNDFONT, EXTERNAL, MACRO, FM, ACID, POLY, MONO, HOOVER };
+enum class InstrumentType { SAMPLER, SOUNDFONT, EXTERNAL, MACRO, FM, ACID, POLY, MONO, HOOVER, BOOM };
 
 // Each enum's names, in enum order: index 0 also answers for an out-of-range value.
 inline constexpr const char* MOD_TYPE_NAMES[] = {"NONE", "AHD", "ADSR", "LFO", "DRUM", "TRIG",
@@ -79,7 +80,7 @@ inline constexpr const char* MOD_DEST_NAMES[] = {"NONE", "VOLUME", "PAN", "PITCH
                                                  "MOD3_AMT", "MOD3_RATE", "MOD3_BOTH",
                                                  "MOD4_AMT", "MOD4_RATE", "MOD4_BOTH"};
 inline constexpr const char* INSTRUMENT_TYPE_NAMES[] = {"SAMPLER", "SOUNDFONT", "EXTERNAL", "MACRO", "FM",
-                                                       "ACID", "POLY", "MONO", "HOOVER"};
+                                                       "ACID", "POLY", "MONO", "HOOVER", "BOOM"};
 
 // A MACRO instrument's models. A file stores the name; the index is the oscillator's own shape number
 // (braids/settings.h, MacroOscillatorShape), so the order is upstream's.
@@ -512,6 +513,7 @@ struct Instrument {
     bool transposeEnabled = true;
 
     FmSettings fm{};   // FM only
+    synth::drums::Patch drum{};   // BOOM only: the machine's knobs
     std::map<std::string, VaPatch> va{};   // ACID, POLY, MONO, HOOVER, by engine name
 
     // ── EXTERNAL only; `volume` scales velocity and `pan` becomes CC 10 ──
@@ -555,7 +557,7 @@ inline void keep_instrument_place(Instrument& to, const Instrument& from) {
 inline constexpr InstrumentType INSTRUMENT_TYPE_CYCLE[] = {
     InstrumentType::SAMPLER, InstrumentType::SOUNDFONT, InstrumentType::FM, InstrumentType::MACRO,
     InstrumentType::ACID,    InstrumentType::POLY,      InstrumentType::MONO, InstrumentType::HOOVER,
-    InstrumentType::EXTERNAL};
+    InstrumentType::BOOM,    InstrumentType::EXTERNAL};
 static_assert(std::size(INSTRUMENT_TYPE_CYCLE) == std::size(INSTRUMENT_TYPE_NAMES), "every type in the cycle");
 
 /** What the TYPE cell offers: everything, but EXTERNAL only where there is MIDI and an engine only
@@ -606,14 +608,18 @@ inline bool instrument_routes_external(const Instrument& ins) {
 /** A synth makes its own sound: it plays with no file behind it. */
 inline bool instrument_is_synth(const Instrument& ins) {
     return ins.instrumentType == InstrumentType::FM || ins.instrumentType == InstrumentType::MACRO ||
-           va_engine_index(ins.instrumentType) >= 0;
+           ins.instrumentType == InstrumentType::BOOM || va_engine_index(ins.instrumentType) >= 0;
 }
 
 // A new step's V is 7F, and ACID accents a note from V 64. So a note entered on an ACID instrument gets
 // V 60: no accent until the user raises it.
 inline constexpr int ACID_NEW_NOTE_VOLUME = 0x60;
+// A BOOM step is accented at V 7F. A new one is not.
+inline constexpr int BOOM_PLAIN_VOLUME = 0x40;
+inline constexpr int BOOM_ACCENT_VOLUME = 0x7F;
 inline void new_note_volume(const Instrument& ins, PhraseStep& step) {
     if (ins.instrumentType == InstrumentType::ACID) step.volume = ACID_NEW_NOTE_VOLUME;
+    if (ins.instrumentType == InstrumentType::BOOM) step.volume = BOOM_PLAIN_VOLUME;
 }
 
 // ─── The virtual-analog engines' settings ───────────────────────────────────────────────────────

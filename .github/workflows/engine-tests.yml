@@ -90,6 +90,10 @@ jobs:
       - name: The sample browser's GET row
         run: cd build && head/get_test
 
+      - name: The drum machine
+        run: |
+          (cd build && head/drums_test ../sounds)
+
       - name: Every help line does what it says
         run: build/head/keys_test
 

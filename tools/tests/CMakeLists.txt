@@ -34,6 +34,9 @@ if(EXISTS "${PT_NATIVE_DIR}/synths/va/va-voice.h")
     pt_test_exe(get_test)            # the sample browser's GET row
     target_link_libraries(get_test PRIVATE pt-ui)
     # The factory sounds in the user's folders: the shell's installer and the UI's file browser.
+    if(EXISTS "${PT_NATIVE_DIR}/synths/drums/drum-kit.h")
+        pt_test_exe(drums_test)          # BOOM, the drum machine
+    endif()
     pt_test_exe(sounds_test)
     target_link_libraries(sounds_test PRIVATE pt-ui)
     target_include_directories(sounds_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../shell)
