@@ -1,7 +1,6 @@
 #include "ui/layout.h"
 
 #include "ui/guide.h"
-#include "ui/value_hint.h"
 
 #include <algorithm>
 #include <string>
@@ -45,6 +44,8 @@ void TrackerLayout::draw_frame(Canvas& c, const AppState& s) {
 
     if (full_screen_module(s)) {
         draw_full_screen(c, s);
+        // Over its title rows, only while a button is held.
+        if (guide_held(s)) helpPanel_.draw(c, SIDE_SPACER, SCREEN_SPACER, guide_lines(c, s), s.theme);
     } else {
         draw_scope_strip(c, s);
         draw_editor(c, s);
@@ -420,6 +421,7 @@ bool TrackerLayout::has_falling_meters(const AppState& s) const {
         return true;
 
     // The SPECTRUM bars, likewise only while drawn.
+    if (guide_up(s)) return false;
     const VisualizerType vt = s.theme.visualizerType;
     if (vt != VisualizerType::SPECTRUM && vt != VisualizerType::SPECTRUM_PEAKS) return false;
     return !full_screen_module(s) && !oscilloscope_.bars_at_rest();
@@ -433,23 +435,12 @@ static constexpr int STRIP_ROW_1 = STRIP_MID - 18;
 static constexpr int STRIP_ROW_2 = STRIP_MID + 4;
 
 void TrackerLayout::draw_status_line(Canvas& c, const AppState& s) const {
-    if (draw_value_hint(c, s)) return;
     if (s.statusMessage.empty()) return;
 
     const std::string text =
         Canvas::clip_text(status_text(c, s.statusMessage, s.statusNameAt), STATUS_MAX_CHARS);
     const Argb        color = s.statusSuccess ? s.theme.vizWave : 0xFFFF0000;
     c.text(text, SIDE_SPACER + 10, STRIP_ROW_1, color);
-}
-
-// A held on a value whose cell names a unit: what it means, in two lines. False when there is none.
-bool TrackerLayout::draw_value_hint(Canvas& c, const AppState& s) const {
-    const ValueHint h = held_value_hint(c, s);
-    if (h.head.empty()) return false;
-    const int x = SIDE_SPACER + 10;
-    c.text(Canvas::clip_text(h.head, STATUS_MAX_CHARS), x, STRIP_ROW_1, s.theme.vizWave);
-    c.text(Canvas::clip_text(h.detail, STATUS_MAX_CHARS), x, STRIP_ROW_2, s.theme.textTitle);
-    return true;
 }
 
 // ─── The selection scope ("SEL:ROW") over the clipboard ("PHR:2x3"), top-right of the strip ──────
@@ -481,6 +472,7 @@ void TrackerLayout::draw_button_locks(Canvas& c, const AppState& s) const {
     const int  y    = !full ? EDITOR_Y + HEADER_Y + 10 * ROW_HEIGHT + 10
                     : s.currentScreen == ScreenType::SAMPLE_EDITOR
                         ? SampleEditorModule::row_y(SampleRow::SELECTION) + ROW_HEIGHT
+                    : guide_held(s) ? SCREEN_SPACER + HelpPanelModule::HEIGHT   // clear of the names
                         : SCREEN_SPACER + ROW_HEIGHT;
     for (int i = 0; i < 5; ++i) {
         const uint16_t bit = static_cast<uint16_t>(1u << static_cast<int>(SLOTS[i].button));

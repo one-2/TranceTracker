@@ -58,7 +58,7 @@ async function until(what, expression, ms = 60000) {
 
 const KEYS = {
   d: ['KeyD', 'd', 68], i: ['KeyI', 'i', 73], j: ['KeyJ', 'j', 74], a: ['KeyA', 'a', 65],
-  k: ['KeyK', 'k', 75], s: ['KeyS', 's', 83], space: ['Space', ' ', 32],
+  k: ['KeyK', 'k', 75], s: ['KeyS', 's', 83], u: ['KeyU', 'u', 85], space: ['Space', ' ', 32],
 };
 async function key(name, down) {
   const [code, k, vk] = KEYS[name];
@@ -75,6 +75,57 @@ async function capture(clip) {
 const canvasRect = () => evaluate(`(() => { const r = document.getElementById('canvas').getBoundingClientRect();
   return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`);
 const shootCanvas = async () => capture(await canvasRect());
+
+// Where the screen is on the page and how large, with the canvas's own pixel size. All must hold still.
+const screenBox = () => evaluate(`(() => { const c = document.getElementById('canvas'),
+  r = c.getBoundingClientRect();
+  return [r.x + scrollX, r.y + scrollY, r.width, r.height, c.width, c.height].join(); })()`);
+let firstBox = null;
+async function checkScreenHeld(when) {
+  const box = await screenBox();
+  if (firstBox === null) firstBox = box;
+  check(box === firstBox, `the screen keeps its place and size ${when} (${box}, first ${firstBox})`);
+}
+
+// The part of the screen above, or below, the top panel's edge (y = 76 of 480).
+async function shootPart(top) {
+  const r = await canvasRect();
+  const edge = r.height * 80 / 480;
+  return capture(top ? { ...r, height: edge } : { ...r, y: r.y + edge, height: r.height - edge });
+}
+
+// The canvas once two shots a second apart agree: a status line has timed out.
+async function stillCanvas() {
+  let last = await shootCanvas();
+  for (let n = 0; n < 15; n++) {
+    await sleep(1000);
+    const next = await shootCanvas();
+    if (next === last) return next;
+    last = next;
+  }
+  throw new Error('the screen does not come to rest');
+}
+
+// Clicks and taps all over the screen: none may do anything (the only touch input is the simulated
+// buttons, and this page has none).
+async function pokeScreen() {
+  const r = await canvasRect();
+  for (const fx of [0.02, 0.25, 0.5, 0.75, 0.98]) {
+    for (const fy of [0.02, 0.25, 0.5, 0.75, 0.98]) {
+      const x = r.x + r.width * fx, y = r.y + r.height * fy;
+      for (const button of ['left', 'right', 'middle']) {
+        await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button, clickCount: 2 });
+        await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x + 20, y: y + 20, button });
+        await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x + 20, y: y + 20, button, clickCount: 2 });
+      }
+      await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: 1 });
+      await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + 20, y: y + 20 }] });
+      await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    }
+  }
+  await evaluate('window.scrollTo(0, 0)');
+}
 
 // Distinct colours in a screenshot: 1 is a blank canvas.
 const colours = (png) => evaluate(`new Promise((res) => { const img = new Image(); img.onload = () => {
@@ -153,7 +204,10 @@ async function run() {
   await send('Runtime.enable');
   await send('Page.enable');
   await send('Page.navigate', { url });
+  await until('the page', `!!document.getElementById('canvas')`);
+  await checkScreenHeld('as the page loads');
   await waitForApp();
+  await checkScreenHeld('once the app runs');
   check(true, 'the page loads and the canvas is not blank');
   await checkDemoLoaded();
 
@@ -178,6 +232,23 @@ async function run() {
   check(await shootCanvas() !== before, 'R+RIGHT changes the screen');
   await key('i', true); await tap('a'); await key('i', false);
   await sleep(500);
+
+  const rest = await stillCanvas();
+  await pokeScreen();
+  await sleep(1000);
+  check(await shootCanvas() === rest, 'clicks and taps on the screen do nothing');
+
+  // A held button names what it does at the top, and nothing below moves.
+  const top = await shootPart(true), below = await shootPart(false);
+  await key('u', true);
+  await sleep(500);
+  check(await shootPart(true) !== top, 'holding L shows its names at the top');
+  check(await shootPart(false) === below, 'holding L changes nothing below the top panel');
+  await checkScreenHeld('while a button is held');
+  writeFileSync(join(shots, 'held-l.png'), Buffer.from(await shootCanvas(), 'base64'));
+  await key('u', false);
+  await sleep(500);
+  check(await shootPart(true) === top, 'releasing L takes the names away');
 
   await until('the audio context to run', `Module.SDL2.audioContext.state === 'running'`, 10000);
   await evaluate(`(() => { window.ptPeak = 0; const node = Module.SDL2.audio.scriptProcessorNode;
@@ -207,6 +278,7 @@ async function run() {
   await shootScreen('mixer.png');
   await move('s');
   await shootScreen('effects.png');
+  await checkScreenHeld('on other screens');
   await tap('space');
 
   // A file that the user chooses lands in the app's folder.
@@ -246,6 +318,8 @@ async function run() {
   try {
     await until('the reload button', `!document.getElementById('reload').hidden`, 30000);
     check(true, 'a new commit shows the reload button');
+    await evaluate('window.scrollTo(0, 0)');
+    await checkScreenHeld('when the reload button shows');
   } finally {
     writeFileSync(path, original);
   }

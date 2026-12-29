@@ -1,6 +1,6 @@
 #pragma once
 
-// While A is held on a cell whose context names a `ValueUnit`, the status line shows what the value
+// While A is held on a cell whose context names a `ValueUnit`, the top panel shows what the value
 // means: the value in Hz or ms on the first line, what it is measured against on the second. The
 // cells say only which unit; every word and number here comes from the curve the engine plays.
 

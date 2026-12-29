@@ -90,6 +90,8 @@ const state = () => evaluate(`JSON.parse(Module.UTF8ToString(Module._stream_stat
 const heap = () => evaluate(`({ used: Module._stream_heap_used(), total: Module.HEAPU8.length })`);
 const READY = `!!document.getElementById('play') && !document.getElementById('play').disabled`;
 const mb = (n) => (n / 1048576).toFixed(2);
+const screenBox = () => evaluate(`(() => { const r = document.getElementById('canvas').getBoundingClientRect();
+  return [r.x, r.y, r.width, r.height].join(); })()`);
 
 async function run() {
   let target;
@@ -149,6 +151,9 @@ async function run() {
   await sleep(500);
   check((await canvasHash()).colours >= 4, 'the canvas is not blank');
 
+  // The screen keeps its size when the Play button goes and the style's name changes.
+  const box = await screenBox();
+
   // ── Real time ──
   await click('#play');
   await until('the audio context to run', `window.streamContext && streamContext.state === 'running'`, 10000);
@@ -176,6 +181,7 @@ async function run() {
   check(views.size === 4, `the screen shows 4 views on its own (saw ${views.size})`);
   check(hashes.size > 20 && bars.size > 4, `the picture and the bar move (${hashes.size} pictures, ${bars.size} bars)`);
   check(styles.size >= 2, `the style rotates (${[...styles].join(', ')})`);
+  check(await screenBox() === box, `the screen keeps its size (${await screenBox()}, first ${box})`);
   const renders = await evaluate('window.streamRenders');
   const expected = (Date.now() - start) / 1000 * 48000 / 2048;
   console.log(`measured: ${renders} buffers; real time needs about ${Math.round(expected)}`);

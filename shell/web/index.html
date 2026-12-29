@@ -16,12 +16,14 @@
         border-radius: 4px; text-align: center; background: #1c1c22; font: 12px ui-monospace, monospace; }
   kbd.on { background: #ffd84d; border-color: #ffd84d; color: #000; }
   #reload { margin-left: 12px; }
-  #state { color: #999; }
+  /* Fixed heights above the screen: a line that empties or a button that appears must not move it. */
+  #build-line { min-height: 24px; }
+  #state { color: #999; min-height: 1.4em; }
 </style>
 </head>
 <body>
 <h1>TranceTracker preview</h1>
-<p><span id="build">Build: unknown</span><button id="reload" hidden>New build: reload</button></p>
+<p id="build-line"><span id="build">Build: unknown</span><button id="reload" hidden>New build: reload</button></p>
 <p id="state">Loading…</p>
 
 <div id="top">

@@ -90,6 +90,12 @@ jobs:
       - name: Theme, button skin and synth drawing tests
         run: cd build && head/look_tests
 
+      # docs: AGENTS.md, "Orders of the owner". One screen size; touch on the simulated buttons only.
+      - name: Screen size and touch
+        run: |
+          build/head/screen_test
+          python3 tools/ci/input_check.py
+
       - name: The demo song is what its script writes, loads whole, and renders
         run: |
           python3 tools/demo/make_demo.py build/demo.ptp

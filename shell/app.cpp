@@ -647,6 +647,8 @@ bool FrameLoop::pump_events() {
             case ui::Button::B:       dispatch.on_b_held(false); break;
             case ui::Button::L_SHIFT: dispatch.on_l_held(false); break;
             case ui::Button::R_SHIFT: dispatch.on_r_held(false); break;
+            case ui::Button::SELECT:  dispatch.on_select_held(false); break;
+            case ui::Button::START:   dispatch.on_start_held(false); break;
             default:                  break;
         }
     }
