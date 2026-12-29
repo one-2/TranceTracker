@@ -33,10 +33,12 @@ enum class SettingsRow {
     AUDIO_OUT  = 18,   // the output device (Windows)
     ONE_HAND   = 19,   // ON / OFF, + MS (the hold time) — a modifier held alone and let go stays down (sticky_buttons.h)
     FONT       = 20,   // the font every screen draws in (ui_fonts.h), + UPPER / lower / Title
-    GET_ROW    = 21,   // ON / OFF: the sample LOAD browser's GET row
+    SYNTH_ART  = 21,   // ON / OFF — the synth drawing on INSTRUMENT (modules/synth_art.h)
+    ARP        = 22,   // JD-08 / SUMMIT — the arpeggio generator's model
+    GET_ROW    = 23,   // ON / OFF: the sample LOAD browser's GET row
 };
 
-inline constexpr int SETTINGS_ROW_COUNT = 22;
+inline constexpr int SETTINGS_ROW_COUNT = 24;
 
 // The order rows are drawn and walked; every SettingsRow exactly once.
 inline constexpr SettingsRow SETTINGS_DISPLAY_ORDER[SETTINGS_ROW_COUNT] = {
@@ -46,9 +48,9 @@ inline constexpr SettingsRow SETTINGS_DISPLAY_ORDER[SETTINGS_ROW_COUNT] = {
     SettingsRow::METRONOME,
     SettingsRow::KB_INSERT, SettingsRow::CURSOR,    SettingsRow::NAV,
     SettingsRow::ONE_HAND,
-    SettingsRow::FOLDER,    SettingsRow::GET_ROW,   SettingsRow::NOTE_PREV,
+    SettingsRow::FOLDER,    SettingsRow::GET_ROW,   SettingsRow::NOTE_PREV, SettingsRow::ARP,
     SettingsRow::VISUALIZER, SettingsRow::HELP,     SettingsRow::FONT,     SettingsRow::THEME,
-    SettingsRow::TEMPLATE,
+    SettingsRow::SYNTH_ART, SettingsRow::TEMPLATE,
     SettingsRow::RESUME,    SettingsRow::TRACE,
 };
 
@@ -64,8 +66,8 @@ inline bool settings_row_gap_after(SettingsRow row) {
     switch (row) {
         case SettingsRow::OVERLAY:    // …before BTN SOUND
         case SettingsRow::METRONOME:  // …before KB INSERT
-        case SettingsRow::NOTE_PREV:  // …before VISUALIZER
-        case SettingsRow::THEME:      // …before TEMPLATE
+        case SettingsRow::ARP:        // …before VISUALIZER
+        case SettingsRow::SYNTH_ART:  // …before TEMPLATE
             return true;
         default:
             return false;
@@ -167,15 +169,17 @@ enum class ProjectRow {
     MIDI      = 7,   // MIDI >     — only where the MIDI screens are built
     EXIT      = 8,   // EXIT       — only where a launcher takes the process back
     COLLECT   = 9,   // COLLECT    — the song and its files into Songs/<name>
+    FEEL      = 10,  // MIDI FEEL > — the patch screen; every build, it needs no MIDI port
+    HUMANISE  = 11,  // OFF | 5 | 10 | 20 | 30 MS — notes late by chance
 };
 
-inline constexpr int PROJECT_ROW_COUNT = 10;
+inline constexpr int PROJECT_ROW_COUNT = 12;
 
 // The order rows are drawn and walked; every ProjectRow exactly once.
 inline constexpr ProjectRow PROJECT_DISPLAY_ORDER[PROJECT_ROW_COUNT] = {
-    ProjectRow::TEMPO,   ProjectRow::TRANSPOSE, ProjectRow::NAME,
+    ProjectRow::TEMPO,   ProjectRow::TRANSPOSE, ProjectRow::HUMANISE, ProjectRow::NAME,
     ProjectRow::PROJECT, ProjectRow::COLLECT,   ProjectRow::EXPORT,  ProjectRow::COMPACT,
-    ProjectRow::SYSTEM,  ProjectRow::MIDI,      ProjectRow::EXIT,
+    ProjectRow::SYSTEM,  ProjectRow::FEEL,      ProjectRow::MIDI,    ProjectRow::EXIT,
 };
 
 // Where `row` sits in the display order.
@@ -248,7 +252,7 @@ inline int project_row_max_column(ProjectRow row) {
 
 // Group gaps: after the values, after the actions, and before EXIT.
 inline bool project_row_gap_after(ProjectRow row) {
-    return row == ProjectRow::TRANSPOSE || row == ProjectRow::COMPACT || row == ProjectRow::MIDI;
+    return row == ProjectRow::HUMANISE || row == ProjectRow::COMPACT || row == ProjectRow::MIDI;
 }
 
 // How far down a PROJECT row is drawn. Unlike SETTINGS a hidden row adds nothing, so without MIDI,

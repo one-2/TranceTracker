@@ -5,6 +5,7 @@
 #include "ui/helpers.h"
 #include "ui/instrument_row_layout.h"
 #include "ui/macro_model_text.h"
+#include "ui/modules/synth_art.h"
 
 namespace pt::ui {
 
@@ -33,6 +34,10 @@ constexpr int DUAL_V2 = 220;
 
 // A SINGLE row's value, and how many glyphs of a name fit after it.
 constexpr int VALUE_X            = 150;
+// The drawing stands clear of a parameter's two-digit value and its cursor box, and inside the panel.
+static_assert(InstrumentEditorModule::ART_X >= VALUE_X + 2 * CHAR_W + CHAR_SPACING &&
+                  InstrumentEditorModule::ART_X + SYNTH_ART_W <= InstrumentEditorModule::WIDTH - 20,
+              "the synth drawing covers a parameter or leaves the panel");
 constexpr int SINGLE_VALUE_CHARS = (InstrumentEditorModule::WIDTH - VALUE_X - 10 + CHAR_SPACING) / CHAR_W;
 
 
@@ -306,7 +311,8 @@ void InstrumentEditorModule::draw(Canvas& c, int x, int y, const InstrumentEdito
                 break;
             case InstrumentRowKind::DUAL:
                 pair(0, nameX, valueX);
-                pair(1, nameX + DUAL_N2, valueX + DUAL_V2);
+                // The synth drawing is one cell beside many rows, drawn once below.
+                if (r.cells[1] != Cell::RACK) pair(1, nameX + DUAL_N2, valueX + DUAL_V2);
                 break;
             case InstrumentRowKind::TRIPLE:
                 pair(0, nameX, x + TRIPLE_V1);
@@ -327,7 +333,42 @@ void InstrumentEditorModule::draw(Canvas& c, int x, int y, const InstrumentEdito
         }
     }
 
+    // The synth's drawing, beside the parameter rows, which hold nothing on their right. Its controls
+    // show their values. A frame round it is the cursor: A opens the rack.
+    const RackRect box = rack_box(type, s.cursorRow, s.synthArt);
+    if (box.w > 0) {
+        const bool on = instrument_cell_at(type, s.cursorRow, s.cursorColumn) == Cell::RACK;
+        if (s.synthArt) {
+            const synth::va::Engine& e = va_engine_of(ins);
+            uint8_t values[synth::va::PARAMS] = {};
+            for (int i = 0; i < e.paramCount && i < synth::va::PARAMS; ++i)
+                values[i] = static_cast<uint8_t>(songcore::va_value(ins, e, i));
+            draw_synth_art(c, x + box.x, y + box.y, songcore::va_engine_index(type), values,
+                           s.synthArtKeys, t);
+            // Two pixels, inside the three of padding above: it crosses no text and does not touch it.
+            if (on) c.stroke_rect(x + box.x - 2, y + box.y - 2, box.w + 4, box.h + 4, t.rowCursor, 2);
+        } else {
+            draw_cursor_cell(c, c.cased("RACK >"), x + box.x, y + box.y + TEXT_PADDING, on, t.textValue, t);
+        }
+    }
+
     // Status messages are the global overlay's, drawn on the visualizer header.
+}
+
+RackRect InstrumentEditorModule::rack_box(InstrumentType type, int cursor_row, bool art) {
+    const int rows  = instrument_row_count(type);
+    const int first = first_visible_row(rows, cursor_row);
+    int       top = 0, bottom = 0;   // the parameter rows on screen
+    for (int row = first, rowY = HEADER_Y; row < rows && rowY + ROW_HEIGHT <= HEIGHT; ++row, rowY += ROW_HEIGHT) {
+        if (instrument_row(type, row).cells[1] != Cell::RACK) continue;
+        if (bottom == 0) top = rowY;
+        bottom = rowY + ROW_HEIGHT;
+    }
+    if (bottom == 0) return {0, 0, 0, 0};
+    if (!art) return {ART_X, top, 6 * CHAR_W, ROW_HEIGHT};
+    // Where too few rows show, the drawing is left out.
+    if (bottom - top < SYNTH_ART_H) return {0, 0, 0, 0};
+    return {ART_X, top + (bottom - top - SYNTH_ART_H) / 2, SYNTH_ART_W, SYNTH_ART_H};
 }
 
 // ─── Draw helpers ────────────────────────────────────────────────────────────────────────────────

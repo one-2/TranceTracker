@@ -16,6 +16,7 @@ GestureResult InputDispatcher::layer_handle(Overlay o, Gesture g) {
         case Overlay::QWERTY:        return qwerty_layer(g);
         case Overlay::THEME:         return theme_layer(g);
         case Overlay::EQ:            return eq_layer(g);
+        case Overlay::ARP:           return arp_layer(g);
         case Overlay::SEND:          return send_editor_layer(g);
         case Overlay::STRETCH:       return stretch_editor_layer(g);
         case Overlay::FX_HELPER:     return fx_helper_layer(g);
@@ -41,6 +42,7 @@ const D::ScreenHandler D::SCREENS[] = {
     {ScreenType::SETTINGS,      &D::settings_screen,      &D::settings_context,      &D::settings_edit,      nullptr},
     {ScreenType::MIDI,          &D::midi_screen,          &D::midi_context,          &D::midi_edit,          nullptr},
     {ScreenType::MIDI_MAP,      &D::midi_map_screen,      &D::midi_map_context,      &D::midi_map_edit,      nullptr},
+    {ScreenType::MIDI_FEEL,     &D::midi_feel_screen,     &D::midi_feel_context,     &D::midi_feel_edit,     nullptr},
     {ScreenType::SONG,          &D::song_screen,          &D::song_context,          &D::song_edit,          nullptr},
     {ScreenType::CHAIN,         &D::chain_screen,         &D::chain_context,         &D::chain_edit,         nullptr},
     {ScreenType::PHRASE,        &D::phrase_screen,        &D::phrase_context,        &D::phrase_edit,        nullptr},
@@ -49,6 +51,7 @@ const D::ScreenHandler D::SCREENS[] = {
     {ScreenType::SCALE,         &D::scale_screen,         &D::scale_context,         &D::scale_edit,         nullptr},
     {ScreenType::MIXER,         &D::mixer_screen,         &D::mixer_context,         &D::mixer_edit,         &D::mixer_knob},
     {ScreenType::EFFECTS,       &D::effects_screen,       &D::effects_context,       &D::effects_edit,       &D::effects_knob},
+    {ScreenType::RACK,          &D::rack_screen,          &D::rack_context,          &D::rack_edit,          nullptr},
 };
 
 const InputDispatcher::ScreenHandler* InputDispatcher::screen() const {

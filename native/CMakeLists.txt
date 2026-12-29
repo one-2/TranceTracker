@@ -402,6 +402,7 @@ add_library(pt-ui STATIC
         ui/dispatch/buttons.cpp
         ui/dispatch/chords.cpp
         ui/dispatch/route.cpp
+        ui/dispatch/layers/arp.cpp
         ui/dispatch/layers/confirm.cpp
         ui/dispatch/layers/eq.cpp
         ui/dispatch/layers/fx_helper.cpp
@@ -418,8 +419,10 @@ add_library(pt-ui STATIC
         ui/dispatch/screens/file_browser.cpp
         ui/dispatch/screens/instrument.cpp
         ui/dispatch/screens/midi.cpp
+        ui/dispatch/screens/midi_feel.cpp
         ui/dispatch/screens/mixer.cpp
         ui/dispatch/screens/project.cpp
+        ui/dispatch/screens/rack.cpp
         ui/dispatch/screens/sample_editor.cpp
         ui/dispatch/screens/scale_groove.cpp
         ui/dispatch/screens/sequencer.cpp
@@ -452,6 +455,7 @@ add_library(pt-ui STATIC
         ui/modules/instrument_pool.cpp
         ui/modules/loading_strip.cpp
         ui/modules/midi_map_editor.cpp
+        ui/modules/midi_feel_editor.cpp
         ui/modules/midi_settings.cpp
         ui/modules/mixer.cpp
         ui/modules/modulation.cpp
@@ -459,12 +463,15 @@ add_library(pt-ui STATIC
         ui/modules/oscilloscope.cpp
         ui/modules/phrase_editor.cpp
         ui/modules/project_editor.cpp
+        ui/modules/rack.cpp
         ui/modules/qwerty_keyboard.cpp
+        ui/modules/arp_editor.cpp
         ui/modules/render_dialog.cpp
         ui/modules/scale_editor.cpp
         ui/modules/sample_editor.cpp
         ui/modules/settings_editor.cpp
         ui/modules/song_editor.cpp
+        ui/modules/synth_art.cpp
         ui/modules/table_editor.cpp
         ui/modules/theme_editor.cpp
         ui/factory_files.cpp

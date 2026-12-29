@@ -1,6 +1,6 @@
 #pragma once
 
-// The palette and the four built-ins. ⚠️ The field names are the `.ptt` file's keys — a rename breaks
+// The palette and the built-ins. ⚠️ The field names are the `.ptt` file's keys — a rename breaks
 // the format.
 
 #include <cstdint>
@@ -309,12 +309,41 @@ inline Theme theme_bubblegum() {
     return t;
 }
 
+// An old monochrome monitor: green phosphor on black. Every colour is one green; only its brightness
+// differs.
+inline Theme theme_phosphor() {
+    Theme t;
+    t.name          = "PHOSPHOR";
+    t.background    = 0xFF000000;
+    t.rowEvery4th   = 0xFF00170A;
+    t.rowCursor     = 0xFF33FF66;
+    t.rowPlayback   = 0xFF003311;
+    t.rowSelection  = 0xFF1FA84A;
+    t.textTitle     = 0xFF99FFB3;
+    t.textParam     = 0xFF1F9940;
+    t.textValue     = 0xFF33EE5E;
+    t.textCursor    = 0xFF33FF66;
+    t.textEmpty     = 0xFF146B2C;
+    t.vizBackground = 0xFF000000;
+    t.vizCenterLine = 0xFF0C3A18;
+    t.vizWave       = 0xFF33FF66;
+    t.meterBackground = 0xFF031206;
+    t.meterLow      = 0xFF1F9940;
+    t.meterMid      = 0xFF33FF66;
+    t.meterHigh     = 0xFFCCFFD9;
+    t.meterBorder   = 0xFF0F4A1F;
+    derive_borrowed_colors(t);
+    // After the derive, which would overwrite it.
+    t.textPlayhead  = 0xFFB3FFC6;
+    return t;
+}
+
 // The built-ins, first in the THEME row's list (`theme_preset_list`). `visualizerType` is the
 // user's, not the theme's: a swap keeps it.
 // ⚠️ A name is what `settings.json` stores, so a renamed built-in reads back as CLASSIC.
 inline std::vector<Theme> theme_builtins() {
     return {theme_classic(), theme_amber(), theme_blue(), theme_mono(),
-            theme_bubblegum(), theme_blue_oled(), theme_amber_oled()};
+            theme_bubblegum(), theme_blue_oled(), theme_amber_oled(), theme_phosphor()};
 }
 
 // A built-in's name is the app's word (shown in the set letter case); a saved theme's is the user's.

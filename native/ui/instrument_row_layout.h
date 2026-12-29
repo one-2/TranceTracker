@@ -41,6 +41,7 @@ enum class InstrumentCell {
     MACRO_MODEL, MACRO_TIMBRE, MACRO_COLOR,
     // the virtual-analog engines: the preset, and one parameter (`ccSlot` = its number)
     VA_PRESET, VA_PARAM,
+    RACK,   // the synth's drawing beside the parameters: A opens its panel (ui/modules/rack.h)
 };
 
 struct InstrumentRow {
@@ -213,7 +214,8 @@ inline InstrumentRow instrument_row(songcore::InstrumentType type, int row) {
         const size_t params = static_cast<size_t>(instrument_rows::va_params(va));
         if (r < head) return instrument_rows::VA_HEAD[r];
         if (r >= head + params) return instrument_rows::VA_TAIL[r - head - params];
-        return InstrumentRow{InstrumentRowKind::SINGLE, InstrumentCell::VA_PARAM, InstrumentCell::NONE,
+        // The drawing stands to the right of all of them: one cell, which every parameter row reaches.
+        return InstrumentRow{InstrumentRowKind::DUAL, InstrumentCell::VA_PARAM, InstrumentCell::RACK,
                              InstrumentCell::NONE, static_cast<int>(r - head)};
     }
     switch (type) {

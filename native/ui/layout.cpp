@@ -1,7 +1,6 @@
 #include "ui/layout.h"
 
 #include "ui/guide.h"
-#include "ui/value_hint.h"
 
 #include <algorithm>
 #include <string>
@@ -45,6 +44,8 @@ void TrackerLayout::draw_frame(Canvas& c, const AppState& s) {
 
     if (full_screen_module(s)) {
         draw_full_screen(c, s);
+        // Over its title rows, only while a button is held.
+        if (guide_held(s)) helpPanel_.draw(c, SIDE_SPACER, SCREEN_SPACER, guide_lines(c, s), s.theme);
     } else {
         draw_scope_strip(c, s);
         draw_editor(c, s);
@@ -60,11 +61,15 @@ void TrackerLayout::draw_frame(Canvas& c, const AppState& s) {
     draw_overlays(c, s);
 }
 
-// ─── The file browser and sample editor: full screen, no furniture ───────────────────────────────
+// ─── The file browser, sample editor and rack: full screen, no furniture ─────────────────────────
 void TrackerLayout::draw_full_screen(Canvas& c, const AppState& s) {
     const Theme& t = s.theme;
     if (s.currentScreen == ScreenType::FILE_BROWSER) {
         fileBrowser_.draw(c, 0, 0, s.fileBrowser, t);
+    } else if (s.currentScreen == ScreenType::RACK) {
+        const songcore::Instrument& ins = s.project->instruments[static_cast<size_t>(s.currentInstrument)];
+        const int                   va  = songcore::va_engine_index(ins.instrumentType);
+        rack_.draw(c, ins, va >= 0 ? s.rackCursor[va] : 0, t);
     } else {
         sampleEditor_.draw(c, 0, 0, s.sampleEditor, t);
         if (s.project) draw_stretch_editor(c, s.sampleEditor, s.project->tempo, t);
@@ -212,6 +217,8 @@ InstrumentEditorState instrument_state(const AppState& s) {
     is.sfPresetIndex = s.sfPresetIndex;
     is.fmPatchIndex  = s.fmPatchIndex;
     is.fmPatchCount  = s.fmPatchCount;
+    is.synthArt      = s.settings.synthArt;
+    is.synthArtKeys  = s.synthArtKeys;
     is.theme         = s.theme;
     return is;
 }
@@ -317,6 +324,17 @@ MidiMapState midi_map_state(const AppState& s) {
     return mm;
 }
 
+MidiFeelState midi_feel_state(const AppState& s) {
+    MidiFeelState fs{*s.project};
+    fs.stats        = s.feelStats;
+    fs.startRow     = s.feelStartRow;
+    fs.cursorRow    = s.feelCursor.row;
+    fs.cursorColumn = s.feelCursor.column;
+    fs.held         = s.feelHeld;
+    fs.theme        = s.theme;
+    return fs;
+}
+
 EqState eq_state(const AppState& s) {
     EqState es{*s.project};
     es.slotIndex     = s.eq.slotIndex;
@@ -354,6 +372,19 @@ void TrackerLayout::draw_editor(Canvas& c, const AppState& s) {
         return;
     }
 
+    if (s.arp.isOpen) {
+        const songcore::ArpSettings& arp = s.settings.arp;
+        ArpEditorState e = s.arp;
+        if (s.project) {
+            const songcore::InstrumentType type = s.project->instruments[static_cast<size_t>(arp.instrument)].instrumentType;
+            e.noChords = type == songcore::InstrumentType::EXTERNAL || type == songcore::InstrumentType::ACID ||
+                         type == songcore::InstrumentType::MONO;
+        }
+        draw_arp_editor(c, x, y, e, arp, static_cast<songcore::ArpModel>(s.settings.arpModel), s.currentPhrase,
+                        s.theme);
+        return;
+    }
+
     switch (s.currentScreen) {
         case ScreenType::PHRASE:     phraseEditor_.draw(c, x, y, phrase_state(s)); break;
         case ScreenType::CHAIN:      chainEditor_.draw(c, x, y, chain_state(s)); break;
@@ -370,6 +401,7 @@ void TrackerLayout::draw_editor(Canvas& c, const AppState& s) {
         case ScreenType::SETTINGS:   settings_.draw(c, x, y, settings_state(s)); break;
         case ScreenType::MIDI:       midi_.draw(c, x, y, midi_state(s)); break;
         case ScreenType::MIDI_MAP:   midiMap_.draw(c, x, y, midi_map_state(s)); break;
+        case ScreenType::MIDI_FEEL:  midiFeel_.draw(c, x, y, midi_feel_state(s)); break;
         default:                     draw_placeholder(c, x, y, s.currentScreen, s.theme); break;
     }
 }
@@ -419,6 +451,7 @@ bool TrackerLayout::has_falling_meters(const AppState& s) const {
         return true;
 
     // The SPECTRUM bars, likewise only while drawn.
+    if (guide_up(s)) return false;
     const VisualizerType vt = s.theme.visualizerType;
     if (vt != VisualizerType::SPECTRUM && vt != VisualizerType::SPECTRUM_PEAKS) return false;
     return !full_screen_module(s) && !oscilloscope_.bars_at_rest();
@@ -432,23 +465,12 @@ static constexpr int STRIP_ROW_1 = STRIP_MID - 18;
 static constexpr int STRIP_ROW_2 = STRIP_MID + 4;
 
 void TrackerLayout::draw_status_line(Canvas& c, const AppState& s) const {
-    if (draw_value_hint(c, s)) return;
     if (s.statusMessage.empty()) return;
 
     const std::string text =
         Canvas::clip_text(status_text(c, s.statusMessage, s.statusNameAt), STATUS_MAX_CHARS);
     const Argb        color = s.statusSuccess ? s.theme.vizWave : 0xFFFF0000;
     c.text(text, SIDE_SPACER + 10, STRIP_ROW_1, color);
-}
-
-// A held on a value whose cell names a unit: what it means, in two lines. False when there is none.
-bool TrackerLayout::draw_value_hint(Canvas& c, const AppState& s) const {
-    const ValueHint h = held_value_hint(c, s);
-    if (h.head.empty()) return false;
-    const int x = SIDE_SPACER + 10;
-    c.text(Canvas::clip_text(h.head, STATUS_MAX_CHARS), x, STRIP_ROW_1, s.theme.vizWave);
-    c.text(Canvas::clip_text(h.detail, STATUS_MAX_CHARS), x, STRIP_ROW_2, s.theme.textTitle);
-    return true;
 }
 
 // ─── The selection scope ("SEL:ROW") over the clipboard ("PHR:2x3"), top-right of the strip ──────
@@ -480,6 +502,7 @@ void TrackerLayout::draw_button_locks(Canvas& c, const AppState& s) const {
     const int  y    = !full ? EDITOR_Y + HEADER_Y + 10 * ROW_HEIGHT + 10
                     : s.currentScreen == ScreenType::SAMPLE_EDITOR
                         ? SampleEditorModule::row_y(SampleRow::SELECTION) + ROW_HEIGHT
+                    : guide_held(s) ? SCREEN_SPACER + HelpPanelModule::HEIGHT   // clear of the names
                         : SCREEN_SPACER + ROW_HEIGHT;
     for (int i = 0; i < 5; ++i) {
         const uint16_t bit = static_cast<uint16_t>(1u << static_cast<int>(SLOTS[i].button));

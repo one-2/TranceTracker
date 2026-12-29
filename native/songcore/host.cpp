@@ -69,6 +69,11 @@ int64_t SongcoreHost::play_phrase(int phraseId, int trackId) {
     before_play(); seq_.playPhrase(phraseId, trackId); return after_play();
 }
 
+int64_t SongcoreHost::play_stand_in(const Phrase& phrase, int phraseId, int trackId) {
+    standIn_ = phrase;
+    before_play(); seq_.playPhrase(phraseId, trackId, &standIn_); return after_play();
+}
+
 void SongcoreHost::stop() {
     // ⚠️ A phrase EQM or a TABLE's arms this; read the engine's latch UNCONDITIONALLY, or it leaks.
     const bool table_eqm = engine_ && engine_->takeTableMasterEqTouched();

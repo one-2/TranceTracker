@@ -36,6 +36,7 @@ std::string confirm_dialog_title(ConfirmDialogState::Kind kind) {
         case ConfirmDialogState::Kind::TOP_PANEL:   return "SHOW HINTS AT THE TOP?";
         case ConfirmDialogState::Kind::ADD_BUS:     return "ADD A BUS";
         case ConfirmDialogState::Kind::REMOVE_BUS:  return "REMOVE BUS?";
+        case ConfirmDialogState::Kind::ARP_OVERWRITE: return "OVERWRITE?";
         case ConfirmDialogState::Kind::NONE:        break;
     }
     return "";

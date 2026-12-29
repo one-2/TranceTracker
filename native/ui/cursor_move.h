@@ -17,11 +17,13 @@
 #include "ui/instrument_row_layout.h"
 #include "ui/mixer_cell_layout.h"
 #include "ui/modules/groove_editor.h"
+#include "ui/modules/midi_feel_editor.h"
 #include "ui/modules/midi_map_editor.h"
 #include "ui/modules/modulation.h"
 #include "ui/modules/scale_editor.h"
 #include "ui/settings_row_layout.h"
 #include "ui/song_pointer.h"
+#include "ui/modules/rack.h"
 #include "ui/ui_fonts.h"
 
 namespace pt::ui {
@@ -178,7 +180,15 @@ inline void sample_editor_step_col(AppState& s, int delta) {
 
 inline void instrument_step_row(AppState& s, int delta) {
     const songcore::InstrumentType ty = instrument_type_of(s);
-    const int oldRow = s.instrumentCursor.row;
+    int       oldRow = s.instrumentCursor.row;
+    // The synth's drawing is one cell as tall as the parameter rows: up leaves it above them, down below.
+    if (instrument_cell_at(ty, oldRow, s.instrumentCursor.column) == InstrumentCell::RACK) {
+        while (instrument_row(ty, oldRow + delta).cells[1] == InstrumentCell::RACK) oldRow += delta;
+        if (delta < 0) {
+            s.instrumentCursor = {instrument_row_step(ty, oldRow, delta), 1};
+            return;
+        }
+    }
     s.instrumentCursor.row    = instrument_row_step(ty, oldRow, delta);
     s.instrumentCursor.column =
         instrument_column_for(ty, s.instrumentCursor.row, oldRow, s.instrumentCursor.column);
@@ -259,6 +269,12 @@ inline void instrument_step(AppState& s, int dr, int dc) {
     int& column = s.instrumentCursor.column;
     if (dc < 0) column = std::min(column, instrument_left_column(ty, s.instrumentCursor.row, column));
     if (dc > 0) column = std::max(column, instrument_right_column(ty, s.instrumentCursor.row, column));
+}
+
+// The rack: the panel's own geometry (modules/rack.h).
+inline void rack_step(AppState& s, int dr, int dc) {
+    const int engine = songcore::va_engine_index(instrument_type_of(s));
+    if (engine >= 0) s.rackCursor[engine] = rack_move(engine, s.rackCursor[engine], dr, dc);
 }
 
 // Up out of a pair: the bottom of the pair above; down off a pair's bottom: the top of the next.
@@ -345,6 +361,14 @@ inline void midi_step(AppState& s, int dr, int) {
 }
 
 // The column is carried, then clamped: ADD has one cell, and not every destination has a SCOPE cell.
+inline void midi_feel_step(AppState& s, int dr, int dc) {
+    const std::vector<FeelRow> rows = feel_rows(s.project->midiFeel);
+    CursorPosition&            c    = s.feelCursor;
+    if (dr) c.row = wrap_step(c.row, dr, static_cast<int>(rows.size()));
+    c.row    = std::clamp(c.row, 0, static_cast<int>(rows.size()) - 1);
+    c.column = std::clamp(c.column + dc, 1, feel_max_column(rows[static_cast<size_t>(c.row)]));
+}
+
 inline void midi_map_step(AppState& s, int dr, int dc) {
     if (!s.project) return;
     const songcore::Project& p = *s.project;
@@ -378,6 +402,7 @@ inline void move_cursor(AppState& s, NavDir dir) {
         case ScreenType::GROOVE:        groove_step(s, dr, dc); break;
         case ScreenType::SCALE:         scale_step(s, dr, dc); break;
         case ScreenType::INSTRUMENT:    instrument_step(s, dr, dc); break;
+        case ScreenType::RACK:          rack_step(s, dr, dc); break;
         case ScreenType::MODS:          mods_step(s, dr, dc); break;
         case ScreenType::INST_POOL:     pool_step(s, dr, dc); break;
         case ScreenType::MIXER:         mixer_step(s, dr, dc); break;
@@ -386,6 +411,7 @@ inline void move_cursor(AppState& s, NavDir dir) {
         case ScreenType::SETTINGS:      settings_step(s, dr, dc); break;
         case ScreenType::MIDI:          midi_step(s, dr, dc); break;
         case ScreenType::MIDI_MAP:      midi_map_step(s, dr, dc); break;
+        case ScreenType::MIDI_FEEL:     midi_feel_step(s, dr, dc); break;
         case ScreenType::SAMPLE_EDITOR: sample_editor_step(s, dr, dc); break;
         case ScreenType::FILE_BROWSER:  break;   // its own handler moves it
     }

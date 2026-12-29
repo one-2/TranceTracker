@@ -33,6 +33,7 @@
 #include "ui/modules/scale_editor.h"
 #include "ui/modules/instrument_editor.h"
 #include "ui/modules/instrument_pool.h"
+#include "ui/modules/midi_feel_editor.h"
 #include "ui/modules/midi_map_editor.h"
 #include "ui/modules/midi_settings.h"
 #include "ui/modules/mixer.h"
@@ -142,6 +143,8 @@ class InputDispatcher {
     // B and L likewise, for the guide; R's is `on_r_held`.
     void on_b_held(bool down) { s_.bHeld = down; }
     void on_l_held(bool down) { s_.lHeld = down; }
+    void on_select_held(bool down) { s_.selectHeld = down; }
+    void on_start_held(bool down) { s_.startHeld = down; }
 
     // A+START: audition the instrument on the three instrument screens and TABLE.
     void on_a_start();
@@ -454,6 +457,7 @@ class InputDispatcher {
     SettingsModule         settings_{};
     MidiModule             midi_{};
     MidiMapModule          midiMap_{};
+    MidiFeelModule         midiFeel_{};
     EqModule               eq_{};   // stateful: caches its response curve (eq_editor.h)
 
     // The A still held inserted the PHRASE note under the cursor, so an A+B now acts on an empty cell.
@@ -711,6 +715,15 @@ class InputDispatcher {
     // COLLECT into Songs/<folder>, its percentage on the PROJECT screen while it copies.
     void collect_song(const std::string& folder);
 
+    // ── ARP (ui/modules/arp_editor.h, ui/dispatch/layers/arp.cpp) ───────────────────────────────
+    void          open_arp();
+    GestureResult arp_layer(Gesture g);
+    bool          arp_take_phrase_notes();   // the chord from the phrase on screen; false: it has none
+    void          arp_write(bool confirmed);
+    void          arp_start_preview();
+    void          arp_refresh_preview();
+    void          arp_stop_preview();
+
     // ── The RENDER dialog (ui/modules/render_dialog.h) ──────────────────────────────────────────
 
     // PROJECT → EXPORT → MIX / STEMS. The range starts on the SONG cursor's section, SONG END on AUTO.
@@ -795,6 +808,12 @@ class InputDispatcher {
     // B on SETTINGS, MIDI and the mapping list: back to the screen stored on the way in.
     void leave_to(ScreenType back);
 
+    // The synth engine's panel (modules/rack.h), from INSTRUMENT's drawing.
+    void open_rack();
+    GestureResult rack_screen(Gesture g);
+    CursorContext rack_context() const;
+    bool          rack_edit(const InputAction& action);
+
     // A on PROJECT: SAVE / LOAD / NEW / MIX / STEMS / SEQ / INST / SETTINGS> / EXIT.
     void project_action();
 
@@ -820,6 +839,20 @@ class InputDispatcher {
 
     // Keep the mapping cursor inside the list — also on the way in (another project's list).
     void clamp_midi_map_cursor();
+
+    // ── MIDI FEEL (ui/dispatch/screens/midi_feel.cpp) ────────────────────────────────────────────
+
+    GestureResult midi_feel_screen(Gesture g);
+    CursorContext midi_feel_context() const;
+    bool          midi_feel_edit(const InputAction& action);
+
+    void open_midi_feel();
+    void midi_feel_action();              // A: take or drop a cable, or ADD
+    void midi_feel_take(int device);
+    void midi_feel_move(int delta);       // the held plug, one row
+    void midi_feel_changed();             // the song is edited and the delays measured again
+    void midi_feel_measure();
+    void clamp_midi_feel_cursor();
 
     // ── INSTRUMENT, the pool and MODS (ui/dispatch/screens/instrument.cpp) ───────────────────────
 
