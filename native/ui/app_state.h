@@ -348,7 +348,7 @@ struct AppState {
     int           lastEditedFxValue    = 0;
 
     // A is down. While it is, a value under the cursor whose context names a unit is spelled out in
-    // the status line's place (value_hint.h).
+    // the top panel (value_hint.h).
     bool aHeld = false;
 
     // B, L and R are down, as the mapper sees them (a ONE HAND lock counts): the guide then tells what

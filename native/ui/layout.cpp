@@ -1,7 +1,6 @@
 #include "ui/layout.h"
 
 #include "ui/guide.h"
-#include "ui/value_hint.h"
 
 #include <algorithm>
 #include <string>
@@ -436,23 +435,12 @@ static constexpr int STRIP_ROW_1 = STRIP_MID - 18;
 static constexpr int STRIP_ROW_2 = STRIP_MID + 4;
 
 void TrackerLayout::draw_status_line(Canvas& c, const AppState& s) const {
-    if (draw_value_hint(c, s)) return;
     if (s.statusMessage.empty()) return;
 
     const std::string text =
         Canvas::clip_text(status_text(c, s.statusMessage, s.statusNameAt), STATUS_MAX_CHARS);
     const Argb        color = s.statusSuccess ? s.theme.vizWave : 0xFFFF0000;
     c.text(text, SIDE_SPACER + 10, STRIP_ROW_1, color);
-}
-
-// A held on a value whose cell names a unit: what it means, in two lines. False when there is none.
-bool TrackerLayout::draw_value_hint(Canvas& c, const AppState& s) const {
-    const ValueHint h = held_value_hint(c, s);
-    if (h.head.empty()) return false;
-    const int x = SIDE_SPACER + 10;
-    c.text(Canvas::clip_text(h.head, STATUS_MAX_CHARS), x, STRIP_ROW_1, s.theme.vizWave);
-    c.text(Canvas::clip_text(h.detail, STATUS_MAX_CHARS), x, STRIP_ROW_2, s.theme.textTitle);
-    return true;
 }
 
 // ─── The selection scope ("SEL:ROW") over the clipboard ("PHR:2x3"), top-right of the strip ──────
