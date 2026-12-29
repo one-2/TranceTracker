@@ -388,8 +388,7 @@ void TrackerLayout::draw_editor(Canvas& c, const AppState& s) {
         ArpEditorState e = s.arp;
         if (s.project) {
             const songcore::InstrumentType type = s.project->instruments[static_cast<size_t>(arp.instrument)].instrumentType;
-            e.noChords = type == songcore::InstrumentType::EXTERNAL || type == songcore::InstrumentType::ACID ||
-                         type == songcore::InstrumentType::MONO;
+            e.noChords = arp_plays_no_chords(type);
         }
         draw_arp_editor(c, x, y, e, arp, static_cast<songcore::ArpModel>(s.settings.arpModel), s.currentPhrase,
                         s.theme);

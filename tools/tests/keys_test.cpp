@@ -13,6 +13,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <map>
 #include <memory>
@@ -4078,6 +4079,45 @@ void check_browser_silent() {
     }
 }
 
+// ARP's START plays its own notes over a playing song, and the next START stops.
+void check_arp_start() {
+    const Line line{HelpTopic::NONE, "arp START"};
+    auto r = std::make_unique<Rig>();
+    r->s.currentScreen = ScreenType::SONG;
+    r->start(); r->run(30);
+    EXPECT(r->host.playing_song());
+    r->s.currentScreen = ScreenType::PHRASE;
+    r->chord(Button::R_SHIFT, Button::A);
+    r->start(); r->run(30);
+    EXPECT(r->host.is_playing() && !r->host.playing_song() && r->s.arp.previewing);
+    r->start(); r->run(30);
+    EXPECT(!r->host.is_playing() && !r->s.arp.previewing);
+}
+
+// "INST PLAYS NO CHORDS" is said for every instrument whose CHD note renders as the note alone.
+void check_arp_no_chords() {
+    const Line line{HelpTopic::NONE, "arp no chords"};
+    using T = songcore::InstrumentType;
+    for (const T type : {T::ACID, T::MONO, T::BOOM, T::POLY, T::HOOVER, T::MACRO, T::FM, T::SAMPLER}) {
+        std::string wav[2];
+        for (int chord = 0; chord < 2; ++chord) {
+            auto r = std::make_unique<Rig>();
+            r->synth_instrument(0, type);
+            if (type == T::SAMPLER) r->host.load_sample(0, write_sample("kick.wav"));
+            if (chord) r->p().phrases[0].steps[0].fx[0] = {songcore::FX_CHD, 0x00, false};
+            r->host.push_params();
+            const std::string file = g_dir + "/chord.wav";
+            EXPECT(r->host.render_song_to_wav(file, songcore::RenderOptions{}).ok);
+            std::ifstream in(file, std::ios::binary);
+            wav[chord].assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        }
+        const bool none = wav[0] == wav[1];
+        EXPECT(arp_plays_no_chords(type) == none);
+        if (arp_plays_no_chords(type) != none)
+            std::printf("  type %s: CHD %s\n", songcore::instrument_type_name(type), none ? "not heard" : "heard");
+    }
+}
+
 // ─── A+START on every instrument type and every cell ─────────────────────────────────────────────
 
 void check_audition() {
@@ -4203,6 +4243,8 @@ int main(int argc, char** argv) {
     check_boom_moves();
     check_popup_names();
     check_browser_silent();
+    check_arp_start();
+    check_arp_no_chords();
     check_tabletop_held();
     check_audition();
 

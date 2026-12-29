@@ -732,7 +732,7 @@ written. `=6T` is an exact length in ticks; `NEAR 4T` is rounded.
 
 - `CHD` plays only its own sixteen chords. A three-note chord gets its lowest note again an octave up.
 - CHORD2 keeps CHANCE at 100: a `CHD` cell cannot drop one note.
-- ACID, MONO and EXTERNAL instruments play one note of a `CHD`.
+- ACID, MONO, BOOM and EXTERNAL instruments play one note of a `CHD`.
 - `ARC` stays set on the track: a later `ARP` without its own `ARC` uses that speed and direction.
 - `ARP` and `RPT` run on into empty steps. The last step of a 16T or 32 phrase runs into the next
   phrase until a note or a command there stops it.
