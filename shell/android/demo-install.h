@@ -1,8 +1,7 @@
 #pragma once
 
 // Debug builds only: the bundled demo song (shell/web/demo.ptp, an APK asset), put in front of the
-// tester at start. It follows `install_demo` in shell/web/main-web.cpp, with two differences: a later
-// start does not open the demo, and there may be no folder yet.
+// tester at start. It follows `install_demo` in shell/web/main-web.cpp; here there may be no folder yet.
 
 #include "ui/filesystem.h"
 
@@ -30,7 +29,8 @@ inline bool demo_keep_copy(pt::ui::FileSystem& fs, const std::string& path, cons
 }
 
 // Installs Projects/DEMO.ptp when it is missing or the bundled song changed. True = open the song in
-// `blob` now: it is new or changed, or no folder is chosen yet. The stamp is written only after an
+// `blob` now. The app does not remember the last project, so the demo opens at each start in place of
+// an empty one, unless unsaved work waits for RECOVER WORK?. The stamp is written only after an
 // install, so the start that first has a folder still opens the demo.
 // `hasFolder` false = nothing can be saved, so there is no project of the user's to take over.
 inline bool boot_demo(pt::ui::FileSystem& fs, const std::string& privateRoot, bool hasFolder,
@@ -59,7 +59,12 @@ inline bool boot_demo(pt::ui::FileSystem& fs, const std::string& privateRoot, bo
     const std::string demo  = fs.projects_directory() + "/DEMO.ptp";
     std::string       installed;
     const bool        changed = !fs.read_file(stamp, installed) || installed != seed;
-    if (!changed && fs.file_exists(demo)) return false;
+    if (!changed && fs.file_exists(demo)) {
+        if (fs.file_exists(autosave) || !fs.read_file(demo, blob)) return false;
+        path = demo;
+        std::printf("demo:    opened\n");
+        return true;
+    }
 
     // A new song opens with no recovery question in front of it; the unsaved work is kept first.
     if (changed) {

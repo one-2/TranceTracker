@@ -487,7 +487,7 @@ int main(int argc, char** argv) {
     cfg.mediaBaseDir = mediaRoot;
 
 #ifndef NDEBUG
-    // Sets nothing when the demo is not new: the start is then the same as in a release build.
+    // Sets nothing when unsaved work waits: the start is then the same as in a release build.
     ptshell::boot_demo(filesystem, privateRoot, mediaRoot != "pt://roots", cfg.projectBlob, cfg.projectPath);
 #endif
 
