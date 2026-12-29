@@ -239,7 +239,11 @@ void InputDispatcher::tabletop_erase() {
     const int      track  = d.tracks[0];
     const int      length = tt::pattern_length(p, d, v.pattern);
     const songcore::PhraseStep* has = tt::find_step(p, track, v.pattern, v.at());
-    if (v.at() >= length || (has && songcore::step_has_note(*has))) return;
+    if (has && songcore::step_has_note(*has)) {
+        set_status(s_, "STEP HAS ANOTHER SOUND", false);
+        return;
+    }
+    if (v.at() >= length) return;
     const bool off = has && songcore::note_is_off(has->note);
     if (songcore::PhraseStep* step = tabletop_step(track, length)) {
         step->note = off ? songcore::Note::EMPTY() : songcore::Note::OFF();
