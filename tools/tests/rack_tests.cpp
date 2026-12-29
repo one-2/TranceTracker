@@ -343,6 +343,11 @@ void test_cursor_and_open() {
             app.tap(Button::DPAD_LEFT);
             CHECK(app.cell() == ui::InstrumentCell::VA_PARAM && app.s.instrumentCursor.row == row);
         }
+        // Wherever the cursor stands on it, it is on screen, drawn or as the word RACK.
+        for (int row = first; row <= last; ++row)
+            for (const bool art : {true, false})
+                CHECK(ui::InstrumentEditorModule::rack_box(type, row, art).w > 0);
+
         // Up and down leave it as one cell, above and below the parameters.
         app.s.instrumentCursor = {first + 3, 3};
         app.tap(Button::DPAD_UP);
@@ -352,6 +357,21 @@ void test_cursor_and_open() {
         CHECK(app.cell() == ui::InstrumentCell::FILTER);
         app.tap(Button::DPAD_UP);
         CHECK(app.cell() == ui::InstrumentCell::RACK);
+
+        // B + D-pad from the drawing to an instrument that has none leaves the cursor on a cell.
+        app.s.instrumentCursor = {first + 3, 3};
+        ui::ButtonMods b;
+        b.b = true;
+        app.event(Button::B, ui::ButtonAction::PRESSED, {});
+        app.event(Button::DPAD_RIGHT, ui::ButtonAction::PRESSED, b);
+        app.event(Button::DPAD_RIGHT, ui::ButtonAction::RELEASED, b);
+        app.event(Button::B, ui::ButtonAction::RELEASED, {});
+        const auto other = app.rig.host.edit_project().instruments[static_cast<size_t>(app.s.currentInstrument)];
+        CHECK(app.s.currentInstrument == 1);
+        CHECK(ui::instrument_cell_at(other.instrumentType, app.s.instrumentCursor.row,
+                                     app.s.instrumentCursor.column) != ui::InstrumentCell::NONE);
+        app.s.currentInstrument = 0;
+        app.s.instrumentCursor  = {first + 3, 3};
 
         // A + D-pad and A+B edit nothing there; A opens on its release.
         const auto before = app.ins().va;
@@ -498,6 +518,12 @@ void test_help() {
             CHECK(ui::help_topic(app.s) == p.controls[i].help);
             const ui::HelpEntry& h = ui::help_entry(p.controls[i].help);
             CHECK(h.line1[0] != '\0' && h.keys[0] != nullptr);
+            // The step its keys line states is the step the control takes.
+            const std::string keys = h.keys[0];
+            const int         step = ui::rack_context(app.ins(), i).largeStep;
+            if (keys.find("by 16") != std::string::npos) CHECK(step == 16);
+            else if (keys.find("by 4") != std::string::npos) CHECK(step == 4);
+            else if (keys.find("by 1") != std::string::npos || keys.find("pick") != std::string::npos) CHECK(step == 1);
             app.tap(Button::B);
             CHECK(!app.s.helpFull && app.s.currentScreen == ui::ScreenType::RACK);
         }

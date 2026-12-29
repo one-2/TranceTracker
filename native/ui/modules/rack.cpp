@@ -58,7 +58,7 @@ const RackControl ACID[] = {
     knob("DIST", "DIST", H::RACK_ACID_DIST),
 };
 const RackSection ACID_SECTIONS[] = {
-    {"OSC", 0, 1}, {"FILTER AND ENVELOPE", 0, 6}, {"SLIDE", 1, 1}, {"DIST", 1, 1}};
+    {"OSC", 0, 1}, {"FILTER AND ENVELOPE", 0, 6}, {"EXTRA", 1, 2}};
 
 // ─── POLY: LFO, DCO, HPF, VCF, VCA, ENV, left to right as on the Juno ────────────────────────────
 
