@@ -18,6 +18,7 @@ void InputDispatcher::open_tabletop() {
     t.rig        = tt::read_rig(host_.project());
     t.liveBefore = host_.live_mode();
     t.stash      = tt::Stash{};
+    t.desk       = false;
     // While the song plays, each panel shows the pattern its tracks are on.
     for (int i = 0; host_.playing_song() && i < tt::DEVICES; ++i) {
         if (t.rig.device[i].trackCount == 0) continue;
@@ -45,6 +46,7 @@ void InputDispatcher::close_tabletop() {
 int InputDispatcher::tabletop_track() const {
     const tt::State&  t = s_.tabletop;
     const tt::Device& d = t.rig.device[t.device];
+    if (t.desk) return t.strip < tt::STRIPS ? t.strip : -1;
     if (d.kind == tt::DeviceKind::DRUM) return tt::drum_track(d, tt::PAD_VOICE[t.cursor().pad]);
     return d.trackCount > 0 ? d.tracks[0] : -1;
 }
@@ -297,6 +299,79 @@ void InputDispatcher::tabletop_knob(int by, bool reset) {
     mark_modified();
 }
 
+// ─── The desk ────────────────────────────────────────────────────────────────────────────────────
+
+// REV, DEL and PAN are the instrument's own values; the faders are the track's and the song's volume.
+void InputDispatcher::tabletop_desk_turn(int by, bool reset) {
+    const tt::State& t   = s_.tabletop;
+    const tt::DeskRow row = t.desk_row();
+    if (row == tt::DeskRow::MUTE) return;
+    Project& p = host_.edit_project();
+
+    int* value = nullptr;
+    int  def   = 0xFF;
+    int  instrument = -1;
+    if (row == tt::DeskRow::FADER) {
+        value = t.strip == tt::STRIP_MIX ? &p.masterVolume : &p.tracks[static_cast<size_t>(t.strip)].volume;
+    } else {
+        instrument = tt::strip_instrument(p, t.rig, t.strip);
+        if (instrument < 0) {
+            set_status(s_, "NO SOUND HERE", false);
+            return;
+        }
+        songcore::Instrument& ins = p.instruments[static_cast<size_t>(instrument)];
+        value = row == tt::DeskRow::REV ? &ins.reverbSend : row == tt::DeskRow::DEL ? &ins.delaySend : &ins.pan;
+        def   = row == tt::DeskRow::PAN ? songcore::Instrument{}.pan : 0;
+    }
+    const int now = reset ? def : std::clamp(*value + by, 0, 255);
+    if (now == *value) return;
+    *value = now;
+    if (instrument >= 0) host_.push_instrument(instrument);
+    else host_.push_globals();
+    mark_modified();
+}
+
+void InputDispatcher::tabletop_desk_gesture(Gesture g) {
+    tt::State& t = s_.tabletop;
+    const int  row = static_cast<int>(t.desk_row());
+    switch (g) {
+        case Gesture::DPAD_LEFT:  t.strip = step_wrapping(t.strip, -1, tt::STRIPS + 1); break;
+        case Gesture::DPAD_RIGHT: t.strip = step_wrapping(t.strip, +1, tt::STRIPS + 1); break;
+        case Gesture::DPAD_UP:
+            if (t.strip != tt::STRIP_MIX) t.deskRow = static_cast<tt::DeskRow>(std::max(row - 1, 0));
+            break;
+        case Gesture::DPAD_DOWN:
+            if (t.strip != tt::STRIP_MIX)
+                t.deskRow = static_cast<tt::DeskRow>(std::min(row + 1, static_cast<int>(tt::DeskRow::FADER)));
+            break;
+
+        case Gesture::A:
+        case Gesture::A_A:
+            if (t.desk_row() == tt::DeskRow::MUTE) {
+                toggle_mute_solo(/*solo=*/false);
+                on_r_combo_commit();   // not part of an R chord: nothing to take back
+            }
+            break;
+        case Gesture::A_LEFT:  tabletop_desk_turn(-1, false); break;
+        case Gesture::A_RIGHT: tabletop_desk_turn(+1, false); break;
+        case Gesture::A_DOWN:  tabletop_desk_turn(-16, false); break;
+        case Gesture::A_UP:    tabletop_desk_turn(+16, false); break;
+        case Gesture::A_B:     tabletop_desk_turn(0, true); break;
+
+        case Gesture::B:
+        case Gesture::R_UP:    t.desk = false; break;
+        case Gesture::START:   tabletop_start(); break;
+        case Gesture::L_START: tabletop_queue_row(); break;
+        case Gesture::SELECT:  s_.helpFull = true; break;
+
+        case Gesture::R_A: toggle_mute_solo(/*solo=*/true); break;
+        case Gesture::R_B: toggle_mute_solo(/*solo=*/false); break;
+        case Gesture::L_R: restore_full_playback(); break;
+
+        default: break;
+    }
+}
+
 // ─── Length ──────────────────────────────────────────────────────────────────────────────────────
 
 namespace {
@@ -411,6 +486,10 @@ void InputDispatcher::tabletop_start() {
 }
 
 GestureResult InputDispatcher::tabletop_layer(Gesture g) {
+    if (s_.tabletop.desk) {
+        tabletop_desk_gesture(g);
+        return GestureResult::TAKEN;
+    }
     tt::DeviceView&   v    = s_.tabletop.cursor();
     const tt::Device& d    = s_.tabletop.rig.device[s_.tabletop.device];
     const bool        drum = d.kind == tt::DeviceKind::DRUM;
@@ -495,6 +574,7 @@ GestureResult InputDispatcher::tabletop_layer(Gesture g) {
             break;
         case Gesture::R_LEFT:  tabletop_device(-1); break;
         case Gesture::R_RIGHT: tabletop_device(+1); break;
+        case Gesture::R_DOWN:  s_.tabletop.desk = true; break;
 
         case Gesture::B:       close_tabletop(); break;
         case Gesture::START:   tabletop_start(); break;

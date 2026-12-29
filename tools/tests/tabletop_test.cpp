@@ -13,6 +13,7 @@
 #include "tabletop/pattern_view.h"
 #include "tabletop/rig.h"
 #include "ui/button_mapper.h"
+#include "ui/engine_feed.h"
 #include "ui/input_dispatcher.h"
 #include "ui/layout.h"
 #include "ui/std_filesystem.h"
@@ -123,6 +124,19 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
     expected.dryMute = after.dryMute;
     expected.reverbMute = after.reverbMute;
     expected.delayMute = after.delayMute;
+
+    // The desk: every track's fader and MIX, and REV, DEL and PAN of each strip's instrument.
+    for (size_t t = 0; t < after.tracks.size(); ++t) expected.tracks[t].volume = after.tracks[t].volume;
+    expected.masterVolume = after.masterVolume;
+    for (int t = 0; t < tt::STRIPS; ++t)
+        for (const Project* song : {&before, &after}) {
+            const int id = tt::strip_instrument(*song, rig, t);
+            if (id < 0) continue;
+            const size_t i = static_cast<size_t>(id);
+            expected.instruments[i].reverbSend = after.instruments[i].reverbSend;
+            expected.instruments[i].delaySend  = after.instruments[i].delaySend;
+            expected.instruments[i].pan        = after.instruments[i].pan;
+        }
 
     // Which panels show each phrase: bit n = device n. A phrase no chain had may be taken by any,
     // written and, by a shorter length, let go again.
@@ -247,13 +261,16 @@ void test_checker() {
     const Project before = a.p();
     Project bad = before;
     bad.tempo = 99;
-    std::printf("(three refusals expected)\n");
+    std::printf("(four refusals expected)\n");
     CHECK(!only_shown_changed(before, bad, a.s.tabletop.rig));
     bad = before;
     bad.phrases[200].steps[3].volume = 1;
     CHECK(!only_shown_changed(before, bad, a.s.tabletop.rig));
     bad = before;
     bad.phrases[0].steps[3].fx[0] = FxSlot{songcore::FX_HOP, 4, false};
+    CHECK(!only_shown_changed(before, bad, a.s.tabletop.rig));
+    bad = before;
+    bad.instruments[50].pan = 1;   // no strip has it
     CHECK(!only_shown_changed(before, bad, a.s.tabletop.rig));
     std::printf("ok: the checker sees a change the tabletop may not make\n");
 }
@@ -701,6 +718,77 @@ void test_synth() {
     std::printf("ok: ACID and MONO: notes, accent, slide and knobs go into the song\n");
 }
 
+void test_desk() {
+    App a;
+    a.open();
+    a.hit(PAD_BD, 0);
+    a.chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+    on(a, tt::Row::STEPS, 0);
+    a.a();
+    const int boom = a.s.tabletop.rig.device[0].instrument, acid = a.s.tabletop.rig.device[1].instrument;
+    const auto ins = [&](int id) -> songcore::Instrument& { return a.p().instruments[static_cast<size_t>(id)]; };
+    const auto way = [&](Button d) { a.chord(Button::A, d); };
+
+    a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
+    CHECK(a.s.tabletop.desk && a.s.tabletop.open && a.s.tabletop.strip == 0);
+    // Up from the fader: MUTE, PAN, DEL, REV.
+    for (int i = 0; i < 6; ++i) a.tap(Button::DPAD_UP);
+    CHECK(a.s.tabletop.deskRow == tt::DeskRow::REV);
+    way(Button::DPAD_UP);
+    CHECK(ins(boom).reverbSend == 16 && ins(acid).reverbSend == 0);
+    CHECK(tt::strip_instrument(a.p(), a.s.tabletop.rig, 2) == boom);   // the drum machine's three strips
+    a.tap(Button::DPAD_DOWN);
+    way(Button::DPAD_RIGHT);
+    CHECK(ins(boom).delaySend == 1);
+    a.tap(Button::DPAD_DOWN);
+    for (int i = 0; i < 3; ++i) a.tap(Button::DPAD_RIGHT);
+    way(Button::DPAD_LEFT);
+    CHECK(ins(acid).pan == 0x7F && ins(boom).pan == 0x80);
+    a.tap(Button::DPAD_DOWN);
+    a.a();
+    CHECK(a.p().tracks[3].mute && !a.p().tracks[0].mute);
+    a.a();
+    CHECK(!a.p().tracks[3].mute);
+    a.tap(Button::DPAD_DOWN);
+    way(Button::DPAD_DOWN);
+    CHECK(a.p().tracks[3].volume == 0xEF && a.p().tracks[0].volume == 0xFF);
+    for (int i = 0; i < 5; ++i) a.tap(Button::DPAD_RIGHT);
+    CHECK(a.s.tabletop.strip == tt::STRIP_MIX);
+    a.tap(Button::DPAD_UP);   // MIX has the fader only
+    way(Button::DPAD_DOWN);
+    CHECK(a.p().masterVolume == 0xEF);
+    a.chord(Button::A, Button::B);
+    CHECK(a.p().masterVolume == 0xFF);
+
+    // A track with no sound has no knobs.
+    a.tap(Button::DPAD_LEFT);
+    for (int i = 0; i < 4; ++i) a.tap(Button::DPAD_UP);
+    const std::string before = a.blob();
+    way(Button::DPAD_UP);
+    CHECK(a.blob() == before && a.s.statusMessage == "NO SOUND HERE");
+
+    // The meters move while the desk is up, and MIX turned down is heard.
+    EngineFeed feed;
+    a.s.currentScreen = ScreenType::PROJECT;
+    a.run(600);
+    a.tap(Button::START);
+    float meter = 0, mix = 0;
+    for (int i = 0; i < 200; ++i) {
+        a.run(1);
+        a.s.isPlaying = true;
+        feed.poll(*a.r.engine, a.r.host, a.s, static_cast<long long>(a.now += 70));
+        meter = std::max(meter, a.s.trackPeaks[0]);
+        mix   = std::max(mix, a.s.masterPeaks[0]);
+    }
+    CHECK(meter > 0.01f && mix > 0.01f);
+    a.tap(Button::START);
+
+    a.tap(Button::B);
+    CHECK(!a.s.tabletop.desk && a.s.tabletop.open);
+    a.close();
+    std::printf("ok: the desk turns REV, DEL, PAN, MUTE, the faders and MIX\n");
+}
+
 // What a song leaves for the three devices: the tracks each gets.
 void report_tracks(const std::string& path) {
     App a;
@@ -789,6 +877,45 @@ void shots() {
     shot(a, "08-steps-past-end");
 }
 
+// The desk under a playing song.
+void desk_shots() {
+    App a;
+    a.open();
+    beat(a);
+    a.chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+    for (int i = 0; i < 16; i += 2) {
+        a.view().note = 33 + (i % 6);
+        on(a, tt::Row::STEPS, i);
+        a.a();
+    }
+    a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
+    a.s.tabletop.strip   = 3;
+    a.s.tabletop.deskRow = tt::DeskRow::REV;
+    for (int i = 0; i < 6; ++i) a.chord(Button::A, Button::DPAD_UP);
+    a.s.tabletop.strip   = 0;
+    a.s.tabletop.deskRow = tt::DeskRow::FADER;
+    for (int i = 0; i < 2; ++i) a.chord(Button::A, Button::DPAD_DOWN);
+    a.s.tabletop.strip   = 2;
+    a.s.tabletop.deskRow = tt::DeskRow::MUTE;
+    a.a();
+    a.run(400);
+    a.tap(Button::START);
+    EngineFeed feed;
+    for (int i = 0; i < 40; ++i) {
+        a.run(1);
+        a.s.isPlaying = true;
+        feed.poll(*a.r.engine, a.r.host, a.s, static_cast<long long>(a.now += 70));
+    }
+    a.s.tabletop.strip   = 0;
+    a.s.tabletop.deskRow = tt::DeskRow::REV;
+    shot(a, "14-desk-shared");
+    a.s.tabletop.strip   = 3;
+    a.s.tabletop.deskRow = tt::DeskRow::FADER;
+    shot(a, "15-desk-fader");
+    a.s.helpFull = true;
+    shot(a, "16-desk-help");
+}
+
 // A bass line on ACID, a few notes on MONO.
 void synth_shots() {
     App a;
@@ -857,11 +984,13 @@ int main(int argc, char** argv) {
     test_length();
     test_queue();
     test_synth();
+    test_desk();
     for (int i = 2; i < argc; ++i) report_tracks(argv[i]);
     test_only_shown(std::vector<std::string>(argv + 2, argv + argc));
     if (!g_shots.empty()) {
         shots();
         synth_shots();
+        desk_shots();
     }
     std::filesystem::remove_all(g_dir);
     return 0;

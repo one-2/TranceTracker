@@ -1059,6 +1059,8 @@ class InputDispatcher {
     void          tabletop_knob(int by, bool reset);
     songcore::PhraseStep* tabletop_own_note();     // the cursor's step when it has the device's note
     void          tabletop_device(int by);
+    void          tabletop_desk_turn(int by, bool reset);   // the knob or fader under the cursor
+    void          tabletop_desk_gesture(Gesture g);
     void          tabletop_start();
     void          tabletop_clamp_page(int device);
     bool          tabletop_length_fits(int track, int length);   // false says why on the status line

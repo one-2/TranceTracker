@@ -415,6 +415,10 @@ enum class HelpTopic {
     TT_ACCENT,
     TT_SLIDE,
     TT_KNOB,
+    SCREEN_TT_DESK,
+    TT_DESK_KNOB,
+    TT_DESK_MUTE,
+    TT_DESK_FADER,
     COUNT
 };
 

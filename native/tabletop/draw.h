@@ -25,6 +25,8 @@ struct DrawState {
     pt::ui::GuideLines           hints;       // lines 1 and 2 are drawn at the bottom
     const pt::ui::LiveQueue*     queue        = nullptr;   // 8, one per track
     int                          blinkPhaseMs = 0;
+    const float*                 trackPeaks   = nullptr;   // 16, L and R a track; the desk's meters
+    const float*                 masterPeaks  = nullptr;   // 2
 };
 
 void draw(pt::ui::Canvas& c, const DrawState& s);

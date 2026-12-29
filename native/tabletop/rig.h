@@ -109,6 +109,22 @@ inline int pattern_length(const songcore::Project& p, const Device& d, int patte
     return length < 0 ? BLOCK : length;
 }
 
+// The instrument track `track` of the desk turns: its device's, else the first its patterns play.
+// -1: none.
+inline int strip_instrument(const songcore::Project& p, const Rig& rig, int track) {
+    for (const Device& d : rig.device)
+        for (int i = 0; i < d.trackCount; ++i)
+            if (d.tracks[i] == track) return d.instrument;
+    for (int pattern = 0; pattern < PATTERNS; ++pattern)
+        for (int step = 0; step < ALL_STEPS; ++step) {
+            const songcore::PhraseStep* s = find_step(p, track, pattern, step);
+            if (s && songcore::step_has_note(*s) && s->instrument >= 0 &&
+                s->instrument < static_cast<int>(p.instruments.size()))
+                return s->instrument;
+        }
+    return -1;
+}
+
 inline Rig read_rig(const songcore::Project& p) {
     Rig            rig;
     const int      tracks = static_cast<int>(p.tracks.size());

@@ -457,6 +457,10 @@ HelpTopic theme_cell_topic(int row, int channel) {
 // TABLETOP: the drum machine's pads and steps.
 HelpTopic tabletop_topic(const pt::tabletop::State& t) {
     namespace tt = pt::tabletop;
+    if (t.desk) {
+        if (t.desk_row() == tt::DeskRow::MUTE) return HelpTopic::TT_DESK_MUTE;
+        return t.desk_row() == tt::DeskRow::FADER ? HelpTopic::TT_DESK_FADER : HelpTopic::TT_DESK_KNOB;
+    }
     switch (t.cursor().row) {
         case tt::Row::PATTERN:
             return t.cursor().slot == tt::SLOT_LENGTH ? HelpTopic::TT_LENGTH : HelpTopic::TT_PATTERN;
@@ -470,6 +474,7 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t) {
 }
 
 HelpTopic tabletop_screen(const pt::tabletop::State& t) {
+    if (t.desk) return HelpTopic::SCREEN_TT_DESK;
     return pt::tabletop::KINDS[t.device].kind == pt::tabletop::DeviceKind::DRUM ? HelpTopic::SCREEN_TT_DRUM
                                                                                 : HelpTopic::SCREEN_TT_SYNTH;
 }

@@ -65,6 +65,11 @@ const struct { const char* name; void (*open)(ui::AppState&); } POPUPS[] = {
          s.currentScreen = ui::ScreenType::PROJECT;
          s.tabletop.open = true;
      }},
+    {"tabletop-desk", [](ui::AppState& s) {
+         s.currentScreen = ui::ScreenType::PROJECT;
+         s.tabletop.open = true;
+         s.tabletop.desk = true;
+     }},
 };
 
 const struct { const char* name; bool ui::AppState::* held; } HELD[] = {

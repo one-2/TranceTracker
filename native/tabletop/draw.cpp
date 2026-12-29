@@ -4,6 +4,7 @@
 #include "tabletop/synth.h"
 #include "ui/helpers.h"
 #include "ui/modules/help_panel.h"
+#include "ui/modules/mixer.h"
 #include "ui/modules/rack.h"
 
 namespace pt::tabletop {
@@ -26,6 +27,10 @@ constexpr int LANE_Y = 222, LANE_H = 9;
 constexpr int KNOB_Y = 92, KNOB_ROW_H = 72, KNOB_R = 16, KNOBS_X = 8, KNOBS_W = 624;
 constexpr int SYNTH_INFO_Y = 226, ACCENT_Y = 258, SLIDE_Y = 280, FLAG_H = 14, NAME_Y = 306;
 constexpr int LED_Y = 325, STEP_Y = 338, STEP_H = 56, STEP_W = 33, NUMBER_Y = STEP_Y + STEP_H + 8;
+// The desk: eight strips and MIX.
+constexpr int STRIP_X = 86, STRIP_W = 58, MIX_X = 590, STRIP_NAME_Y = 46;
+constexpr int SEND_Y = 86, SEND_STEP = 54, SEND_R = 16, MUTE_Y = 224, MUTE_H = 22;
+constexpr int FADER_TOP = 256, FADER_H = 142, VALUE_Y = 406;
 constexpr int step_x(int i) { return 20 + i * 37 + (i / 4) * 5; }
 static_assert(PAT_X + (PATTERNS - 1) * PAT_STEP + PAT_W < LEN_X, "LENGTH sits right of the patterns");
 static_assert(step_x(15) + STEP_W <= PANEL_X + PANEL_W, "sixteen steps fit");
@@ -324,15 +329,109 @@ void draw_drums(Canvas& c, const DrawState& s) {
                   v.row == Row::STEPS && v.step == i, head == first + i);
 }
 
+// What a strip is called: the drum group, the synth, else the start of its instrument's type.
+std::string strip_name(const DrawState& s, int track, int instrument) {
+    static const char* const GROUPS[MAX_DEVICE_TRACKS] = {"BD", "SD", "HH"};
+    for (const Device& d : s.state.rig.device)
+        for (int i = 0; i < d.trackCount; ++i)
+            if (d.tracks[i] == track)
+                return d.kind == DeviceKind::DRUM ? GROUPS[i] : d.kind == DeviceKind::ACID ? "ACD" : "MON";
+    if (instrument < 0) return "---";
+    return std::string(
+               songcore::instrument_type_label(s.project.instruments[static_cast<size_t>(instrument)].instrumentType))
+        .substr(0, 3);
+}
+
+// A fader with its meters beside it; `level` 0..255, `peaks` 1 or 2 of them.
+void draw_fader(Canvas& c, const Theme& t, int cx, int level, const float* peaks, int meters, bool cursor) {
+    const int slot = cx - 12;
+    c.fill_rect(slot - 1, FADER_TOP, 4, FADER_H, t.textEmpty);
+    const int cap = FADER_TOP + (FADER_H - 12) * (255 - level) / 255;
+    c.fill_rect(slot - 9, cap, 20, 12, t.textValue);
+    c.fill_rect(slot - 9, cap + 5, 20, 2, t.background);
+    for (int m = 0; m < meters; ++m) {
+        const int x = cx + 2 + m * 10;
+        c.stroke_rect(x, FADER_TOP, 9, FADER_H, t.textEmpty);
+        const int lit = pt::ui::level_to_height_px(peaks ? peaks[m] : 0.0f, FADER_H - 2);
+        for (int dy = 0; dy < lit; dy += 5)
+            c.fill_rect(x + 2, FADER_TOP + FADER_H - 4 - dy, 5, 3, pt::ui::segment_color(dy, FADER_H - 2, t));
+    }
+    centred(c, songcore::hex2(level), cx, VALUE_Y, t.textValue, TextSize::SMALL);
+    if (cursor) c.stroke_rect(cx - 26, FADER_TOP - 5, 52, VALUE_Y - FADER_TOP + 20, t.rowCursor, 3);
+}
+
+void draw_desk(Canvas& c, const DrawState& s) {
+    const Theme&  t   = s.theme;
+    const DeskRow row = s.state.desk_row();
+
+    int instruments[STRIPS];
+    for (int i = 0; i < STRIPS; ++i) instruments[i] = strip_instrument(s.project, s.state.rig, i);
+
+    static const char* const SENDS[3] = {"REV", "DEL", "PAN"};
+    for (int k = 0; k < 3; ++k)
+        c.text(c.cased(SENDS[k]), 16, SEND_Y + k * SEND_STEP - 5, t.textParam, TextSize::SMALL);
+    c.fill_rect(MIX_X - 34, PANEL_Y + 6, 2, PANEL_H - 12, t.textEmpty);
+
+    for (int i = 0; i < STRIPS; ++i) {
+        const int  cx  = STRIP_X + i * STRIP_W;
+        const int  id  = instruments[i];
+        const bool here = i == s.state.strip;
+        centred(c, c.cased(strip_name(s, i, id)), cx, STRIP_NAME_Y, here ? t.textValue : t.textParam);
+        for (int k = 0; k < 3; ++k) {
+            const int cy = SEND_Y + k * SEND_STEP;
+            if (id < 0) {
+                centred(c, "---", cx, cy - 6, t.textEmpty, TextSize::SMALL);
+            } else {
+                const songcore::Instrument& ins = s.project.instruments[static_cast<size_t>(id)];
+                const int value = k == 0 ? ins.reverbSend : k == 1 ? ins.delaySend : ins.pan;
+                pt::ui::draw_knob(c, cx, cy, SEND_R, value / 255.0, k == 2, t);
+            }
+            if (here && static_cast<int>(row) == k)
+                c.stroke_rect(cx - 25, cy - 25, 50, 50, t.rowCursor, 3);
+        }
+        const bool mute = s.project.tracks[static_cast<size_t>(i)].mute;
+        c.fill_rect(cx - 24, MUTE_Y, 48, MUTE_H, mute ? t.meterHigh : t.background);
+        c.stroke_rect(cx - 24, MUTE_Y, 48, MUTE_H, t.textParam, 2);
+        centred(c, c.cased("MUTE"), cx, MUTE_Y + 6, mute ? t.background : t.textParam, TextSize::SMALL);
+        if (here && row == DeskRow::MUTE) c.stroke_rect(cx - 27, MUTE_Y - 3, 54, MUTE_H + 6, t.rowCursor, 3);
+
+        const float peak = s.trackPeaks ? std::max(s.trackPeaks[i * 2], s.trackPeaks[i * 2 + 1]) : 0.0f;
+        draw_fader(c, t, cx, s.project.tracks[static_cast<size_t>(i)].volume, &peak, 1,
+                   here && row == DeskRow::FADER);
+    }
+
+    centred(c, c.cased("MIX"), MIX_X, STRIP_NAME_Y, s.state.strip == STRIP_MIX ? t.textValue : t.textTitle);
+    draw_fader(c, t, MIX_X, s.project.masterVolume, s.masterPeaks, 2, s.state.strip == STRIP_MIX);
+}
+
+// The desk's title: a message, or SHARED while the knob under the cursor moves more than its strip.
+void draw_desk_title(Canvas& c, const DrawState& s) {
+    const Theme& t = s.theme;
+    c.text(c.cased("DESK 8"), 10, 7, t.textTitle);
+    std::string note = s.status;
+    if (note.empty() && static_cast<int>(s.state.desk_row()) < static_cast<int>(DeskRow::MUTE)) {
+        const int id = strip_instrument(s.project, s.state.rig, s.state.strip);
+        for (int i = 0; id >= 0 && i < STRIPS; ++i)
+            if (i != s.state.strip && strip_instrument(s.project, s.state.rig, i) == id) note = c.cased("SHARED");
+    }
+    c.text(note, 140, 7, t.textTitle);
+    if (s.playing) c.text(">", 470, 7, t.textPlayhead);
+    c.text(std::to_string(s.tempo), 492, 7, t.textValue);
+    c.label("BPM", 560, 7, t.textParam);
+    c.fill_rect(0, 29, pt::ui::DESIGN_W, 2, t.textEmpty);
+}
+
 }  // namespace
 
 void draw(Canvas& c, const DrawState& s) {
     const Theme& t = s.theme;
     c.fill_rect(0, 0, pt::ui::DESIGN_W, pt::ui::DESIGN_H, t.background);
-    draw_title(c, s);
+    if (s.state.desk) draw_desk_title(c, s);
+    else draw_title(c, s);
     c.fill_rect(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, t.rowEvery4th);
     c.stroke_rect(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, t.textEmpty, 2);
-    if (s.state.rig.device[s.state.device].kind == DeviceKind::DRUM) draw_drums(c, s);
+    if (s.state.desk) draw_desk(c, s);
+    else if (s.state.rig.device[s.state.device].kind == DeviceKind::DRUM) draw_drums(c, s);
     else draw_synth(c, s);
     draw_hints(c, s);
 }

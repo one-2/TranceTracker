@@ -39,6 +39,10 @@ inline constexpr int PAD_VOICE[PADS] = {
     synth::drums::BD, synth::drums::SD, synth::drums::CP, synth::drums::RS, synth::drums::CH, synth::drums::OH,
     synth::drums::CY, synth::drums::LT, synth::drums::MT, synth::drums::HT, synth::drums::CB};
 
+// The rows of the desk. Its ninth strip, MIX, has the fader only.
+enum class DeskRow { REV, DEL, PAN, MUTE, FADER };
+inline constexpr int STRIPS = 8, STRIP_MIX = STRIPS;
+
 struct DeviceView {
     int pattern = 0;   // the pattern on the panel
     Row row     = Row::STEPS;
@@ -58,12 +62,17 @@ struct State {
     int        device = 0;         // the panel on screen
     DeviceView view[DEVICES];
     Stash      stash;              // phrases a shorter length took off
+    bool       desk  = false;      // the mixer is on screen, not the panel
+    int        strip = 0;          // its cursor: a track, or STRIP_MIX
+    DeskRow    deskRow = DeskRow::FADER;
     bool       liveBefore = false;   // SONG's LIVE mode as the popup found it
 
     State() { view[2].note = 48; }   // MONO starts an octave over ACID
 
     DeviceView&       cursor() { return view[device]; }
     const DeviceView& cursor() const { return view[device]; }
+    // MIX has one row, whatever row the tracks are left on.
+    DeskRow desk_row() const { return strip == STRIP_MIX ? DeskRow::FADER : deskRow; }
 };
 
 }  // namespace pt::tabletop

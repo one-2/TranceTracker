@@ -90,6 +90,11 @@ constexpr unsigned MAX_HOLD_STEPS =
 constexpr float LOW_TO_MID_FRAC  = 30.0f / 48.0f;
 constexpr float MID_TO_HIGH_FRAC = 42.0f / 48.0f;
 
+// An unfilled peak array is silence.
+float peak_at(const float* peaks, int index) { return peaks ? peaks[index] : 0.0f; }
+
+}  // namespace
+
 // Log, clamped to the meter's dB window.
 int level_to_height_px(float level, int meter_h) {
     const float db  = 20.0f * std::log10(std::max(level, 0.00001f));
@@ -103,11 +108,6 @@ Argb segment_color(int dy_from_bottom, int total_h, const Theme& t) {
     if (frac >= LOW_TO_MID_FRAC) return t.meterMid;
     return t.meterLow;
 }
-
-// An unfilled peak array is silence.
-float peak_at(const float* peaks, int index) { return peaks ? peaks[index] : 0.0f; }
-
-}  // namespace
 
 // ─── Draw ────────────────────────────────────────────────────────────────────────────────────────
 
