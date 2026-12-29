@@ -28,6 +28,7 @@
 #include "ui/modules/oscilloscope.h"
 #include "ui/modules/phrase_editor.h"
 #include "ui/modules/project_editor.h"
+#include "ui/modules/rack.h"
 #include "ui/modules/qwerty_keyboard.h"
 #include "ui/modules/scale_editor.h"
 #include "ui/modules/sample_editor.h"
@@ -110,6 +111,7 @@ private:
     QwertyKeyboardOverlay qwerty_;
     EqModule              eq_;
     ThemeEditorModule     themeEditor_;
+    RackModule            rack_;
 };
 
 }  // namespace pt::ui

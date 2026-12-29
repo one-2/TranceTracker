@@ -129,8 +129,11 @@ struct AppState {
     // The queue markers' blink phase, 0..999 ms — handed in so a headless screenshot is repeatable.
     int blinkPhaseMs = 0;
 
-    // INSTRUMENT's synth drawing (modules/synth_art.h): 0 at rest, 1.. while the instrument sounds.
-    int synthArtFrame = 0;
+    // INSTRUMENT's synth drawing (modules/synth_art.h): the keys down, a bit each.
+    uint64_t synthArtKeys = 0;
+
+    // The control under the cursor on each engine's panel (modules/rack.h).
+    int rackCursor[synth::va::ENGINES] = {};
 
     // The TABLE row a voice is on, per FX column (−1 = not running). Read off the voice: a table runs
     // on its own clock, each column separately (ui/engine_feed.h).
@@ -432,7 +435,7 @@ inline bool stretch_editor_up(const AppState& s) {
 // brings the furniture back.
 inline bool full_screen_module(const AppState& s) {
     return s.currentScreen == ScreenType::FILE_BROWSER ||
-           (s.currentScreen == ScreenType::SAMPLE_EDITOR && !s.eq.isOpen);
+           (s.currentScreen == ScreenType::SAMPLE_EDITOR && !s.eq.isOpen) || s.currentScreen == ScreenType::RACK;
 }
 
 // Keep `row` inside SONG's 16-row window.

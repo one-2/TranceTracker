@@ -145,11 +145,16 @@ void AudioEngine::getTrackActiveNotes(int* out, int trackCount) {
     }
 }
 
-bool AudioEngine::isInstrumentSounding(int instrId) {
+std::bitset<128> AudioEngine::getInstrumentNotes(int instrId) {
+    std::bitset<128> notes;
     const VoiceView& view = voiceView();
-    for (int v = 0; v < MAX_VOICES; v++)
-        if (view.sampler[v].active && view.sampler[v].instrId == instrId) return true;
-    return false;
+    for (int v = 0; v < MAX_VOICES; v++) {
+        const VoiceView::Sampler& voice = view.sampler[v];
+        if (!voice.active || voice.fading || voice.instrId != instrId) continue;
+        for (const int8_t note : voice.vaNotes)
+            if (note >= 0) notes.set(static_cast<size_t>(note));
+    }
+    return notes;
 }
 
 int AudioEngine::getSampleRate() {

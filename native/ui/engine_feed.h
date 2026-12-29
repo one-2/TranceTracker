@@ -27,7 +27,7 @@ public:
         poll_eq_spectrum(host, state, now_ms);
         poll_sample_editor(host, state);
         poll_sample_ram(engine, state);
-        poll_synth_art(engine, state, now_ms);
+        poll_synth_art(engine, state);
     }
 
 private:
@@ -97,16 +97,19 @@ private:
         }
     }
 
-    // The synth drawing's pose: moving while the instrument on INSTRUMENT sounds, its release included.
-    void poll_synth_art(AudioEngine& engine, AppState& state, long long now_ms) {
-        state.synthArtFrame = 0;
+    // The synth drawing's keys: the notes of the instrument on INSTRUMENT that sound, release included.
+    void poll_synth_art(AudioEngine& engine, AppState& state) {
+        state.synthArtKeys = 0;
         if (!state.settings.synthArt || state.currentScreen != ScreenType::INSTRUMENT || !state.project)
             return;
         const int id = state.currentInstrument;
         if (id < 0 || id >= static_cast<int>(state.project->instruments.size())) return;
         const songcore::Instrument& ins = state.project->instruments[static_cast<size_t>(id)];
-        if (songcore::va_engine_index(ins.instrumentType) < 0) return;
-        if (engine.isInstrumentSounding(id)) state.synthArtFrame = synth_art_frame(now_ms);
+        const int va = songcore::va_engine_index(ins.instrumentType);
+        if (va < 0) return;
+        const std::bitset<128> notes = engine.getInstrumentNotes(id);
+        for (int n = 0; n < 128; ++n)
+            if (notes[static_cast<size_t>(n)]) state.synthArtKeys |= 1ull << synth_art_key(va, n);
     }
 
     // USED and FREE RAM on PROJECT and INST.POOL. ⚠️ Debug builds only: both stay 0 in release.

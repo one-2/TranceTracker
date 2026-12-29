@@ -914,6 +914,12 @@ keeps its settings when you save.
 | PRESET | 1 – the engine's count | A ready-made sound. It sets every parameter below. A new instrument of an engine starts on preset 1. A + LEFT/RIGHT steps one preset. |
 | Parameters | 00–FF, some stop lower | Up to 16 rows, named by the engine. A parameter that holds two switches takes each hex digit only as far as its switch goes. The screen scrolls to keep the cursor visible. A + B goes back to the parameter's default. A change is heard on the note that is sounding. |
 
+**The panel.** To open it, press **RIGHT** from a parameter value to the drawing of the synth and press
+**A**. With SYNTH ART off, the word RACK is there in
+place of the drawing. The panel shows each parameter as a knob, a slider or a switch. A parameter that
+holds several settings has one control for each. D-pad moves, **A + D-pad** changes the value, **A + B**
+sets the default, **B** goes back and **START** plays the instrument.
+
 ROOT, DETUNE, TIC, VOL, TSP, PAN, DRIVE, FILTER, CRUSH, FREQ, DWNSMPL, RES, REV, DEL, EQ, tables, the
 modulation slots and the pitch commands work as on the other synths. **INST PRESET** saves the settings
 in a `.pti` file.
@@ -1951,7 +1957,7 @@ All value rows are edited with **A + D-pad**. A single **A** press is reserved f
 | TOP PANEL | OCTA / OCTA.F / SPCT.P / EMPTY / HINTS | What the strip across the top shows: a visualizer, nothing, or hints (see §3 for descriptions). |
 | FONT | 5X5 / UNSCII / SLIM, then UPPER / lower / Title | The font every screen is drawn in, and how the app's own words are written: all capitals, all small letters, or a capital at the start of each word. Names you typed, numbers and notes are shown as they are. |
 | THEME | theme name > | Shows the current theme name. Press A to open the THEME EDITOR. |
-| SYNTH ART | ON / OFF | ON (the default): on the INSTRUMENT screen, ACID, POLY, MONO and HOOVER show a drawing of the synth they copy, in the theme's colours. It moves while the instrument plays |
+| SYNTH ART | ON / OFF | ON (the default): on the INSTRUMENT screen, ACID, POLY, MONO and HOOVER show an upright drawing of the synth they copy, in the theme's colours, beside the parameters. Its knobs, sliders and switches show the values, roughly in the list's order from the top (HOOVER: the display shows the envelope, the dial CUTOFF). Its keys light with the notes that sound, the release included; a note off the keyboard (C-3 to B-5) shows an octave up or down. ACID's buttons are one octave |
 | TEMPLATE | SAVE / CLEAR | SAVE stores the current project as a template for new projects. CLEAR removes the saved template. |
 | ABXY | AUTO / XBOX / NINTENDO | Which face button your controller has **printed** A. Appears only while a controller is attached. **AUTO** trusts the controller and is right for a handheld's built-in pad and for a real Switch pad. Use **NINTENDO** if A is the right-hand button but the app reads it as B - common with 8BitDo pads in XInput mode, which report themselves as Xbox controllers. **XBOX** = A is the bottom button. Keyboard keys are never affected. |
 | RESUME | ASK / AUTO | What happens to unsaved work after the app is killed in the background. **ASK** shows a "RECOVER WORK?" prompt on the next launch; **AUTO** silently restores the autosave (use on ROMs that kill the app when backgrounded, e.g. Miyoo Flip / Ayaneo). |

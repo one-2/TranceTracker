@@ -37,6 +37,7 @@
 #include "ui/modules/arp_editor.h"
 #include "ui/mixer_cell_layout.h"
 #include "ui/modules/eq_editor.h"
+#include "ui/modules/rack.h"
 #include "ui/overlays.h"
 #include "ui/project_actions.h"
 #include "ui/scale_io.h"
@@ -213,6 +214,10 @@ Value arp_value(Rig& r) {
 }
 
 Value read(Rig& r) {
+    if (r.s.currentScreen == ScreenType::RACK) {
+        const int va = songcore::va_engine_index(r.ins().instrumentType);
+        return from_context(rack_context(r.ins(), r.s.rackCursor[va]));
+    }
     if (r.s.arp.isOpen) return arp_value(r);
     if (r.s.eq.isOpen) {
         pt::ui::EqModule eq;
@@ -513,9 +518,30 @@ bool arp_place(HelpTopic t, Setup& out) {
     return true;
 }
 
+// A synth panel, the cursor on the first control of any engine that shows the topic.
+bool rack_place(HelpTopic t, Setup& out) {
+    using songcore::InstrumentType;
+    for (const InstrumentType type : {InstrumentType::ACID, InstrumentType::POLY, InstrumentType::MONO,
+                                      InstrumentType::HOOVER}) {
+        const int va = songcore::va_engine_index(type);
+        songcore::Instrument ins;
+        ins.instrumentType = type;
+        for (int i = 0; i < rack_panel(va).controlCount; ++i) {
+            if (t != HelpTopic::SCREEN_RACK && rack_topic(ins, i) != t) continue;
+            out = [type, va, i](Rig& r) {
+                r.synth_instrument(0, type);
+                r.s.currentScreen = ScreenType::RACK;
+                r.s.rackCursor[va] = i;
+            };
+            return true;
+        }
+    }
+    return false;
+}
+
 // A screen's own entry is shown where no cell has one; its lines hold anywhere on the screen.
 bool screen_place(HelpTopic t, Setup& out) {
-    if (arp_place(t, out)) return true;
+    if (arp_place(t, out) || rack_place(t, out)) return true;
     ScreenType screen;
     switch (t) {
         case HelpTopic::SET_ARP:
@@ -1523,6 +1549,47 @@ bool check_arp(const Line& line) {
     return true;
 }
 
+// The lines of the synth panels and their way in that the general rules do not cover.
+bool check_rack(const Line& line) {
+    const std::string& t = line.text;
+    Setup panel;
+    const bool onPanel = rack_place(line.topic, panel);
+    if (t == "A open the panel") {
+        auto r = at(line.topic);
+        r->a();
+        EXPECT(r->s.currentScreen == ScreenType::RACK);
+    } else if (t == "\u2190 leave the drawing") {
+        auto r = at(line.topic);
+        r->tap(Button::DPAD_LEFT);
+        EXPECT(r->topic() != line.topic);
+    } else if (onPanel && t == "START play instrument") {
+        auto r = at(line.topic);
+        r->quiet();
+        r->wait();
+        r->down(Button::START);
+        const float peak = r->run(200);
+        r->up(Button::START);
+        EXPECT(peak > 0.001f);
+    } else if (onPanel && t == "R+START play song") {
+        auto r = at(line.topic);
+        r->chord(Button::R_SHIFT, Button::START);
+        EXPECT(r->host.is_playing());
+    } else if (onPanel && t == "B back to INSTRUMENT") {
+        auto r = at(line.topic);
+        r->tap(Button::B);
+        EXPECT(r->s.currentScreen == ScreenType::INSTRUMENT);
+    } else if (onPanel && t == "D-PAD move") {
+        auto r = at(line.topic);
+        const int va = songcore::va_engine_index(r->ins().instrumentType);
+        const int was = r->s.rackCursor[va];
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(r->s.rackCursor[va] != was);
+    } else {
+        return false;
+    }
+    return true;
+}
+
 bool check_line(const Line& line) {
     const std::string& t  = line.text;
     const HelpTopic    tp = line.topic;
@@ -1537,6 +1604,8 @@ bool check_line(const Line& line) {
         EXPECT(r->s.arp.isOpen);
         return true;
     }
+    if (check_rack(line)) return true;
+
     if (tp == T::SCREEN_FILE_BROWSER) { check_browser(line); return true; }
 
     // ── steps ──

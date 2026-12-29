@@ -90,6 +90,9 @@ jobs:
       - name: Theme, button skin and synth drawing tests
         run: cd build && head/look_tests
 
+      - name: Synth panel tests
+        run: cd build && head/rack_tests
+
       - name: Arpeggio generator tests
         run: cd build && head/arp_test
 

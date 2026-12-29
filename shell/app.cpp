@@ -562,7 +562,7 @@ class FrameLoop {
     bool audibleEdge   = true;
     bool timedWorkEdge = false;
     bool drewOnce      = false;
-    int  drawnArtFrame = 0;   // the synth drawing's pose in the last frame drawn
+    uint64_t drawnArtKeys = 0;   // the synth drawing's keys in the last frame drawn
 
     LoopCounts counts;   // for the status line
 
@@ -1170,8 +1170,8 @@ void FrameLoop::draw_frame(Uint64 now) {
         screen.video.invalidate_backbuffer(/*texture_lost=*/false);
         --resizeSettle;
     }
-    // The synth drawing's next pose: a voice can still sound under the scope's silence threshold.
-    const bool artMoved = state.synthArtFrame != drawnArtFrame;
+    // The synth drawing's keys: a voice can still sound under the scope's silence threshold.
+    const bool artMoved = state.synthArtKeys != drawnArtKeys;
     if (audible || audibleEdge || sawInput || !drewOnce || settling || metersFalling ||
         timedWork || timedWorkEdge || scrolling || artMoved) {
         screen.canvas.begin_frame(static_cast<long long>(now));
@@ -1180,8 +1180,8 @@ void FrameLoop::draw_frame(Uint64 now) {
 
         const bool didPresent = screen.present(state, input);
         if (didPresent) ++counts.presented;
-        drewOnce      = true;
-        drawnArtFrame = state.synthArtFrame;
+        drewOnce     = true;
+        drawnArtKeys = state.synthArtKeys;
 
         // ⚠️ Anchored on the present's return (a vblank, with vsync). A frame not presented blocked on
         // nothing, so it takes the plain deadline below.

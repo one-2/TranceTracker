@@ -421,6 +421,7 @@ add_library(pt-ui STATIC
         ui/dispatch/screens/midi.cpp
         ui/dispatch/screens/mixer.cpp
         ui/dispatch/screens/project.cpp
+        ui/dispatch/screens/rack.cpp
         ui/dispatch/screens/sample_editor.cpp
         ui/dispatch/screens/scale_groove.cpp
         ui/dispatch/screens/sequencer.cpp
@@ -460,6 +461,7 @@ add_library(pt-ui STATIC
         ui/modules/oscilloscope.cpp
         ui/modules/phrase_editor.cpp
         ui/modules/project_editor.cpp
+        ui/modules/rack.cpp
         ui/modules/qwerty_keyboard.cpp
         ui/modules/arp_editor.cpp
         ui/modules/render_dialog.cpp

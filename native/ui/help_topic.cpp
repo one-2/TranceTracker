@@ -1,4 +1,5 @@
 #include "ui/help_topic.h"
+#include "ui/modules/rack.h"
 
 #include <cstddef>
 
@@ -37,6 +38,7 @@ HelpTopic help_screen_topic(ScreenType screen) {
         case ScreenType::MIXER:         return HelpTopic::SCREEN_MIXER;
         case ScreenType::EFFECTS:       return HelpTopic::SCREEN_EFFECTS;
         case ScreenType::FILE_BROWSER:  return HelpTopic::SCREEN_FILE_BROWSER;
+        case ScreenType::RACK:          return HelpTopic::SCREEN_RACK;
         case ScreenType::SETTINGS:      return HelpTopic::SCREEN_SETTINGS;
         case ScreenType::SAMPLE_EDITOR: return HelpTopic::SCREEN_SAMPLE_EDITOR;
         case ScreenType::MIDI:          return HelpTopic::SCREEN_MIDI;
@@ -148,6 +150,7 @@ HelpTopic instrument_topic(songcore::InstrumentType type, int row, int column) {
         case Cell::MACRO_COLOR:  return HelpTopic::INST_MACRO_COLOR;
         case Cell::VA_PRESET:    return HelpTopic::INST_VA_PRESET;
         case Cell::VA_PARAM:     return HelpTopic::INST_VA_PARAM;
+        case Cell::RACK:         return HelpTopic::INST_RACK;
     }
     return HelpTopic::NONE;
 }
@@ -513,6 +516,14 @@ HelpTopic help_topic(const AppState& s) {
                     s.project->instruments[static_cast<size_t>(s.currentInstrument)];
                 cell = instrument_topic(ins.instrumentType, s.instrumentCursor.row,
                                         s.instrumentCursor.column);
+            }
+            break;
+        case ScreenType::RACK:
+            if (s.project != nullptr) {
+                const songcore::Instrument& ins =
+                    s.project->instruments[static_cast<size_t>(s.currentInstrument)];
+                const int va = songcore::va_engine_index(ins.instrumentType);
+                if (va >= 0) cell = rack_topic(ins, s.rackCursor[va]);
             }
             break;
         case ScreenType::PROJECT:
