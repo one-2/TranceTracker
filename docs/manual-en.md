@@ -853,7 +853,7 @@ after a MIDI key is let go. See [How a note ends](#how-a-note-ends).
 > [!TIP]
 > The models differ a lot in level: a plain wave such as `SQR3` is far louder than `BELL` or `PLUK`. Balance them with VOL.
 
-### Synth engine instruments (ACID, POLY, MONO, HOOVER)
+### Synth engine instruments (ACID, POLY, MONO, SUCKER)
 
 Each engine is a synth with no file to load. TYPE names the engine. A build offers only the engines it
 contains. A project that uses an engine this build does not contain stays silent on that instrument and
@@ -981,7 +981,7 @@ instrument:
 | Nothing at all | Ends at the sample's END | Ends when every AHD or ADSR on VOL has finished (an ADSR only after its release). With none, never | Ends when the SoundFont's sound does | Ends after LEN ticks; LEN `00` never |
 | Stopping playback | A short fade | A short fade | A short fade | A note-off |
 
-A synth engine note (ACID, POLY, MONO, HOOVER) follows its engine's envelopes; see its section above.
+A synth engine note (ACID, POLY, MONO, SUCKER) follows its engine's envelopes; see its section above.
 
 An FM note is also an exception: its patch has envelopes of its own. An OFF, or letting go of a MIDI key, lets
 them release, and the note ends when they have faded out.

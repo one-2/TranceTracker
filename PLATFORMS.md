@@ -33,7 +33,7 @@ an assumed factor. No phone was measured. The MONO row is from a CI run of one-2
 | ACID | 0.6 % | 4.8 % | 1.3 % | 11 % |
 | POLY | 1.0 % | 8.0 % | 2.3 % | 19 % |
 | MONO | 2.6 % | 20 % | 6.0 % | 48 % |
-| HOOVER | 0.3 % | 3.1 % | 0.8 % | 7.2 % |
+| SUCKER | 0.3 % | 3.1 % | 0.8 % | 7.2 % |
 
 Miyoo Mini, PortMaster and NextUI have slower processors than the Galaxy A16. No factor exists for
 them.
