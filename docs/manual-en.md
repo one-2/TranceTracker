@@ -702,7 +702,7 @@ The sources for these values: [Synthbasics, arpeggiators](https://synthbasics.co
 (UP, 16ths, two octaves).
 
 **RHYTHM.** SUMMIT has 33 patterns. They are **not Novation's**: we found no published list of
-those. These follow what trance lessons teach. The cells are our reading of the lesson. In the
+those. The ones in this table follow a source. The cells are our reading of that source. In the
 table, `X` is loud, `x` softer, `o` softest, `-` holds the note, `.` is silent.
 
 | RHYTHM | 16 steps | What it is | Source |
