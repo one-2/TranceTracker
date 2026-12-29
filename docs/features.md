@@ -28,7 +28,7 @@ Everything you can do with PocketTracker.
 Write these into any phrase step to shape how a note plays:
 
 - **Arpeggio** — cycle through note intervals automatically (up, down, ping-pong, random)
-- **Chord** — play a note as a four-note chord: 16 chords, with inversions and drop / spread layouts, played together or strummed; a table can change the chord note by note
+- **Chord** — play a note as a four-note chord: 16 chords, with inversions and drop / spread layouts, played together or strummed; a table can change the chord note by note; on the POLY and HOOVER synths each note is a whole synth voice (ACID and MONO play one note)
 - **Volume** — ramp volume within a step
 - **Pan** — set a note's stereo position; the next note reverts to the instrument pan
 - **Kill** — stop the note, immediately or after a set number of ticks
@@ -187,7 +187,8 @@ Record what's currently playing in the sequencer into a new sample — capture a
 ## Controls
 
 - Help on SELECT: a tap opens a page about the cell under the cursor and every control it has
-- Hints (SETTINGS → TOP PANEL → HINTS): the top panel names the cell under the cursor and its controls, and while L, R or B is held, what that button does on this screen
+- While a button is held, the top panel names what it does on this screen
+- Hints (SETTINGS → TOP PANEL → HINTS): the top panel also names the cell under the cursor and its controls all the time
 - Hold A on a frequency or a time — a filter, an LFO, an envelope, the reverb and delay, TIC, a groove step — to read it in Hz or ms in the top panel; on CRUSH, the bits left, and on DWNSMPL, the rate
 - One-handed play (SETTINGS → ONE HAND): a button held alone stays down until pressed again, so every combination can be played one button at a time
 - Instrument picker: tap A on a phrase step's instrument to choose from a list of every instrument by name

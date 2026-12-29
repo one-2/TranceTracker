@@ -118,6 +118,7 @@ inline bool enum_from_name(const std::string& s, const char* const (&names)[N], 
 
 inline const char* mod_type_name(ModType t) { return enum_name(t, MOD_TYPE_NAMES); }
 inline const char* mod_dest_name(ModDest d) { return enum_name(d, MOD_DEST_NAMES); }
+// The name a project file stores. Screens show instrument_type_label (below).
 inline const char* instrument_type_name(InstrumentType t) { return enum_name(t, INSTRUMENT_TYPE_NAMES); }
 inline const char* mod_type_display_name(ModType t) { return enum_name(t, MOD_TYPE_DISPLAY_NAMES); }
 inline const char* mod_dest_display_name(ModDest d) { return enum_name(d, MOD_DEST_DISPLAY_NAMES); }
@@ -140,6 +141,12 @@ inline int va_engine_index(InstrumentType t) {
 }
 static_assert(static_cast<int>(InstrumentType::HOOVER) - static_cast<int>(InstrumentType::ACID) + 1 == synth::va::ENGINES,
               "a type per engine");
+
+/** The type as a screen shows it: an engine's own name, which may be newer than the stored one. */
+inline const char* instrument_type_label(InstrumentType t) {
+    const int va = va_engine_index(t);
+    return va >= 0 ? synth::va::engine(va).name : instrument_type_name(t);
+}
 
 // What the TYPE and DEST cells cycle over, and how many models a MACRO instrument has.
 inline constexpr int INSTRUMENT_TYPE_COUNT = static_cast<int>(std::size(INSTRUMENT_TYPE_NAMES));
@@ -613,7 +620,7 @@ inline void new_note_volume(const Instrument& ins, PhraseStep& step) {
 
 // Parameter `i` of `e` as this instrument has it.
 inline int va_value(const Instrument& ins, const synth::va::Engine& e, int i) {
-    const auto patch = ins.va.find(e.name);
+    const auto patch = ins.va.find(e.key());
     if (patch != ins.va.end()) {
         const auto v = patch->second.params.find(e.params[i].name);
         if (v != patch->second.params.end()) return std::clamp(v->second, 0, 255);
@@ -622,16 +629,16 @@ inline int va_value(const Instrument& ins, const synth::va::Engine& e, int i) {
 }
 
 inline int va_preset(const Instrument& ins, const synth::va::Engine& e) {
-    const auto patch = ins.va.find(e.name);
+    const auto patch = ins.va.find(e.key());
     return patch != ins.va.end() ? patch->second.preset : 0;
 }
 
 inline void va_set(Instrument& ins, const synth::va::Engine& e, int i, int value) {
     value = synth::va::snap(va_value(ins, e, i), std::clamp(value, 0, 255), e.params[i].top);
-    VaPatch& patch = ins.va[e.name];
+    VaPatch& patch = ins.va[e.key()];
     if (value == e.params[i].def) patch.params.erase(e.params[i].name);
     else patch.params[e.params[i].name] = value;
-    if (patch == VaPatch{}) ins.va.erase(e.name);
+    if (patch == VaPatch{}) ins.va.erase(e.key());
 }
 
 // Preset `n` (1..presetCount) over every parameter; 0 = the parameters' defaults.
@@ -641,8 +648,8 @@ inline void va_apply_preset(Instrument& ins, const synth::va::Engine& e, int n) 
     patch.preset = n;
     for (int i = 0; n > 0 && i < e.paramCount; ++i)
         if (e.presets[n - 1].value[i] != e.params[i].def) patch.params[e.params[i].name] = e.presets[n - 1].value[i];
-    if (patch == VaPatch{}) ins.va.erase(e.name);
-    else ins.va[e.name] = std::move(patch);
+    if (patch == VaPatch{}) ins.va.erase(e.key());
+    else ins.va[e.key()] = std::move(patch);
 }
 
 // The controller a bus CC names for this instrument: 0-127 passes, a slot id becomes its `cc`; −1 = none.

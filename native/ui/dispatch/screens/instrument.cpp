@@ -135,7 +135,7 @@ bool InputDispatcher::instrument_open_at_cursor(bool peek) {
     if (peek) {
         return cell == InstrumentCell::SOURCE_LOAD || cell == InstrumentCell::SOURCE_EDIT ||
                cell == InstrumentCell::PRESET_SAVE || cell == InstrumentCell::PRESET_LOAD || picksFolder ||
-               patchList || modelList;
+               patchList || modelList || cell == InstrumentCell::RACK;
     }
     if (picksFolder) return open_folder_picker();
     if (patchList) {
@@ -147,6 +147,10 @@ bool InputDispatcher::instrument_open_at_cursor(bool peek) {
         return true;
     }
     switch (cell) {
+        case InstrumentCell::RACK:
+            open_rack();
+            return true;
+
         case InstrumentCell::SOURCE_LOAD:
             // FM: every patch file of every mode, from `<FM>`.
             if (ins.instrumentType == songcore::InstrumentType::FM) {
@@ -266,7 +270,7 @@ void InputDispatcher::toggle_instrument_type(int delta, bool keepSettings) {
     name.settle(ins);
 
     // Row 0's TYPE cell exists in every layout: nothing to clamp.
-    set_status(s_, std::string("TYPE: ") + songcore::instrument_type_name(next), true);
+    set_status(s_, std::string("TYPE: ") + songcore::instrument_type_label(next), true);
 }
 
 // ─── FM's patches ────────────────────────────────────────────────────────────────────────────────

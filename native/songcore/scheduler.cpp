@@ -103,8 +103,9 @@ void Sequencer::release_mixer_vol_track(int track) {
     if (track >= 0 && track < 8) mixerVolTracks_ &= ~(1 << track);
 }
 
-void Sequencer::playPhrase(int phraseId, int trackId) {
+void Sequencer::playPhrase(int phraseId, int trackId, const Phrase* standIn) {
     stop();
+    standIn_ = standIn;
     currentProject_ = project_;
     currentPhraseId_ = phraseId;
     playbackTrack_ = clamp_track(trackId);
@@ -227,6 +228,7 @@ int64_t Sequencer::take_start_frame() {
 
 void Sequencer::stop() {
     router_.t_stop();
+    standIn_ = nullptr;
     isPlaying_ = false;
     playbackMode_ = PlaybackMode::STOPPED;
     chainRowStartFrames_.clear();
@@ -942,7 +944,7 @@ bool Sequencer::begin_phrase(int phraseId, int64_t startFrame, int trackId, int 
 
     // The phrase's AUS/AUF spans, in step indices (automation.h); in a chain they may cross phrases.
     w.ramps = chain ? find_ramps_in_chain(project, *chain, chainRow, w.row)
-                    : find_ramps(project.phrases[w.phraseId], w.row, &project);
+                    : find_ramps(phrase_of(project, w.phraseId), w.row, &project);
     // The last value each ramp emitted, for de-duplication — seeded with the curve one tic BEFORE this
     // phrase, so a crossed phrase continues where the previous one left off.
     w.rampLast.clear();
@@ -967,7 +969,7 @@ int64_t Sequencer::walk_phrase_row(int trackId, int64_t framesPerStep) {
     if (!w.active) return 0;
     // Every random draw happens inside this call, so the track's stream is selected once here.
     schedulingTrack_ = clampi(trackId, 0, 7);
-    const Phrase& phrase = project.phrases[w.phraseId];
+    const Phrase& phrase = phrase_of(project, w.phraseId);
 
     for (; w.row < 16; ++w.row) {
         const int stepIndex = w.row;

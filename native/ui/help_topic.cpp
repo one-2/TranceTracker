@@ -1,4 +1,5 @@
 #include "ui/help_topic.h"
+#include "ui/modules/rack.h"
 
 #include <cstddef>
 
@@ -14,6 +15,7 @@
 #include "ui/modules/sample_editor.h"
 #include "ui/modules/scale_editor.h"
 #include "ui/modules/theme_editor.h"
+#include "ui/modules/arp_editor.h"
 #include "ui/screen.h"
 #include "ui/settings_row_layout.h"
 
@@ -37,6 +39,7 @@ HelpTopic help_screen_topic(ScreenType screen) {
         case ScreenType::MIXER:         return HelpTopic::SCREEN_MIXER;
         case ScreenType::EFFECTS:       return HelpTopic::SCREEN_EFFECTS;
         case ScreenType::FILE_BROWSER:  return HelpTopic::SCREEN_FILE_BROWSER;
+        case ScreenType::RACK:          return HelpTopic::SCREEN_RACK;
         case ScreenType::SETTINGS:      return HelpTopic::SCREEN_SETTINGS;
         case ScreenType::SAMPLE_EDITOR: return HelpTopic::SCREEN_SAMPLE_EDITOR;
         case ScreenType::MIDI:          return HelpTopic::SCREEN_MIDI;
@@ -69,6 +72,33 @@ HelpTopic table_cell_topic(int column) {
         case 2:  return HelpTopic::TABLE_VOLUME;
         default: return HelpTopic::NONE;
     }
+}
+
+// ARP's rows; the two models name some differently.
+HelpTopic arp_topic(ArpRow row, songcore::ArpModel model) {
+    const bool jd = model == songcore::ArpModel::JD08;
+    switch (row) {
+        case ArpRow::NOTES1:
+        case ArpRow::NOTES2:      return HelpTopic::ARP_NOTE;
+        case ArpRow::VEL1:
+        case ArpRow::VEL2:        return HelpTopic::ARP_VOLUME;
+        case ArpRow::INSTRUMENT:  return HelpTopic::ARP_INSTRUMENT;
+        case ArpRow::TYPE:        return jd ? HelpTopic::ARP_MODE : HelpTopic::ARP_TYPE;
+        case ArpRow::RHYTHM:      return HelpTopic::ARP_RHYTHM;
+        case ArpRow::SHUFFLE:     return jd ? HelpTopic::ARP_SHUFFLE : HelpTopic::ARP_SWING;
+        case ArpRow::SHUFFLE_RES: return HelpTopic::ARP_SHUFFLE_RES;
+        case ArpRow::OCTAVE:      return jd ? HelpTopic::ARP_OCT : HelpTopic::ARP_OCTAVES;
+        case ArpRow::TRANSPOSE:   return HelpTopic::ARP_TRANSPOSE;
+        case ArpRow::GATE:        return jd ? HelpTopic::ARP_DURATION : HelpTopic::ARP_GATE;
+        case ArpRow::RATE:        return jd ? HelpTopic::ARP_RATE : HelpTopic::ARP_SYNC;
+        case ArpRow::VELOCITY:    return jd ? HelpTopic::ARP_VELOCITY : HelpTopic::ARP_VEL_MODE;
+        case ArpRow::CHANCE:      return HelpTopic::ARP_CHANCE;
+        case ArpRow::SEED:        return HelpTopic::ARP_SEED;
+        case ArpRow::START:       return HelpTopic::ARP_START;
+        case ArpRow::WRITE:       return HelpTopic::ARP_WRITE;
+        case ArpRow::COUNT:       break;
+    }
+    return HelpTopic::SCREEN_ARP;
 }
 
 // INSTRUMENT, every type: the cell the type's table puts at (row, column).
@@ -122,6 +152,7 @@ HelpTopic instrument_topic(songcore::InstrumentType type, int row, int column) {
         case Cell::MACRO_COLOR:  return HelpTopic::INST_MACRO_COLOR;
         case Cell::VA_PRESET:    return HelpTopic::INST_VA_PRESET;
         case Cell::VA_PARAM:     return HelpTopic::INST_VA_PARAM;
+        case Cell::RACK:         return HelpTopic::INST_RACK;
     }
     return HelpTopic::NONE;
 }
@@ -306,9 +337,11 @@ HelpTopic settings_cell_topic(int row, int column) {
             return second ? HelpTopic::SET_ONE_HAND_HOLD : HelpTopic::SET_ONE_HAND;
         case SettingsRow::FOLDER:     return HelpTopic::SET_FOLDER;
         case SettingsRow::NOTE_PREV:  return HelpTopic::SET_NOTE_PREVIEW;
+        case SettingsRow::ARP:        return HelpTopic::SET_ARP;
         case SettingsRow::VISUALIZER: return HelpTopic::SET_VISUALIZER;
         case SettingsRow::FONT:       return second ? HelpTopic::SET_FONT_CASE : HelpTopic::SET_FONT;
         case SettingsRow::THEME:      return HelpTopic::SET_THEME;
+        case SettingsRow::SYNTH_ART:  return HelpTopic::SET_SYNTH_ART;
         case SettingsRow::TEMPLATE:
             return second ? HelpTopic::SET_TEMPLATE_CLEAR : HelpTopic::SET_TEMPLATE_SAVE;
         case SettingsRow::RESUME:     return HelpTopic::SET_RESUME;
@@ -478,6 +511,8 @@ HelpTopic help_topic(const AppState& s) {
         return (fx == HelpTopic::NONE) ? HelpTopic::SCREEN_EFFECTS : fx;
     }
 
+    if (s.arp.isOpen) return arp_topic(s.arp.row, static_cast<songcore::ArpModel>(s.settings.arpModel));
+
     // The TSTRETCH box covers the sample editor's own cells.
     if (stretch_editor_up(s)) return stretch_cell_topic(s.sampleEditor.stretchCursor);
 
@@ -504,6 +539,14 @@ HelpTopic help_topic(const AppState& s) {
                     s.project->instruments[static_cast<size_t>(s.currentInstrument)];
                 cell = instrument_topic(ins.instrumentType, s.instrumentCursor.row,
                                         s.instrumentCursor.column);
+            }
+            break;
+        case ScreenType::RACK:
+            if (s.project != nullptr) {
+                const songcore::Instrument& ins =
+                    s.project->instruments[static_cast<size_t>(s.currentInstrument)];
+                const int va = songcore::va_engine_index(ins.instrumentType);
+                if (va >= 0) cell = rack_topic(ins, s.rackCursor[va]);
             }
             break;
         case ScreenType::PROJECT:
@@ -573,6 +616,7 @@ HelpTopic help_screen(const AppState& s) {
     if (s.eq.isOpen)           return HelpTopic::SCREEN_EQ;
     if (theme_editor_up(s))    return HelpTopic::SCREEN_THEME;
     if (send_editor_up(s))     return HelpTopic::SCREEN_EFFECTS;
+    if (s.arp.isOpen)          return HelpTopic::SCREEN_ARP;
     return help_screen_topic(s.currentScreen);
 }
 

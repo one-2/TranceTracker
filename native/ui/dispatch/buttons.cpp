@@ -99,6 +99,7 @@ void InputDispatcher::on_r_start() {
         case ScreenType::INSTRUMENT:
         case ScreenType::INST_POOL:
         case ScreenType::MODS:
+        case ScreenType::RACK:
             if (host_.is_playing()) {
                 host_.stop();
             } else if (host_.live_mode()) {

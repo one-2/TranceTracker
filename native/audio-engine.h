@@ -2,6 +2,7 @@
 // The portable audio core: voices, the sample-accurate queues and all DSP (processAudioBlock).
 // No platform headers here — backends call processLiveBlock(), logging goes through audio-defs.h.
 #include <atomic>
+#include <bitset>
 #include <chrono>
 #include <cstdint>
 #include <cstring>
@@ -164,6 +165,10 @@ public:
 
     // Each track's sounding note as octave*12+pitch, or -1. Reads both voice pools.
     void getTrackActiveNotes(int* out, int trackCount);
+
+    // The MIDI notes (C-4 = 60) that sound on virtual-analog instrument instrId, a bit each: each
+    // voice's pitch now, to the nearest semitone, pitch effects included. A voice fading out is not in.
+    std::bitset<128> getInstrumentNotes(int instrId);
 
     int getSampleRate();
 
@@ -578,7 +583,7 @@ private:
                         float sr);
     void startVaVoice(int v, const ScheduledNote& note, bool sounding);
     void renderVaSource(Voice& voice, float* out, int n, float rate, const songcore::SynthParams& sp);
-    // The instances of engine `engine`, one a voice, made on first use. Control thread only.
+    // The instances of engine `engine`, one a voice and chord note, made on first use. Control thread only.
     void prepareVaEngine(int engine);
     void startMacroVoice(int v, const ScheduledNote& note, bool fresh = true);
     struct MacroCarry { int from = -1; float dcIn = 0.0f, dcOut = 0.0f; };
@@ -751,8 +756,9 @@ private:
     void prepareReverb();   // control thread — the one place the reverb's engines are allocated
 
     Voice voices[MAX_VOICES];
-    // The virtual-analog engines' instances, by engine and voice; `vaReady` publishes a row.
-    std::unique_ptr<synth::va::Voice> vaVoices[synth::va::ENGINES][MAX_VOICES];
+    // The virtual-analog engines' instances, by engine, voice and chord note (a monophonic engine has
+    // the first only); `vaReady` publishes a row.
+    std::unique_ptr<synth::va::Voice> vaVoices[synth::va::ENGINES][MAX_VOICES][1 + Voice::CHORD_EXTRA];
     std::atomic<bool> vaReady[synth::va::ENGINES]{};
     // What each track's last note of each engine leaves for the next one. Audio thread only.
     synth::va::Carry vaCarry[synth::va::ENGINES][SF_VOICE_COUNT];
@@ -789,6 +795,8 @@ private:
             uint32_t sampleGen = 0;
             double   position  = 0.0;
             int      lanes[TABLE_LANES] = {-1, -1, -1};
+            // A virtual-analog voice's MIDI notes, a chord's several; −1 none.
+            int8_t   vaNotes[1 + Voice::CHORD_EXTRA] = {-1, -1, -1, -1};
         } sampler[MAX_VOICES];
         struct Sf {
             bool active = false;

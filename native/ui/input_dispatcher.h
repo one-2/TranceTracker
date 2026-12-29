@@ -140,6 +140,8 @@ class InputDispatcher {
     // B and L likewise, for the guide; R's is `on_r_held`.
     void on_b_held(bool down) { s_.bHeld = down; }
     void on_l_held(bool down) { s_.lHeld = down; }
+    void on_select_held(bool down) { s_.selectHeld = down; }
+    void on_start_held(bool down) { s_.startHeld = down; }
 
     // A+START: audition the instrument on the three instrument screens and TABLE.
     void on_a_start();
@@ -710,6 +712,15 @@ class InputDispatcher {
     // COLLECT into Songs/<folder>, its percentage on the PROJECT screen while it copies.
     void collect_song(const std::string& folder);
 
+    // ── ARP (ui/modules/arp_editor.h, ui/dispatch/layers/arp.cpp) ───────────────────────────────
+    void          open_arp();
+    GestureResult arp_layer(Gesture g);
+    bool          arp_take_phrase_notes();   // the chord from the phrase on screen; false: it has none
+    void          arp_write(bool confirmed);
+    void          arp_start_preview();
+    void          arp_refresh_preview();
+    void          arp_stop_preview();
+
     // ── The RENDER dialog (ui/modules/render_dialog.h) ──────────────────────────────────────────
 
     // PROJECT → EXPORT → MIX / STEMS. The range starts on the SONG cursor's section, SONG END on AUTO.
@@ -793,6 +804,12 @@ class InputDispatcher {
     bool          settings_edit(const InputAction& action);
     // B on SETTINGS, MIDI and the mapping list: back to the screen stored on the way in.
     void leave_to(ScreenType back);
+
+    // The synth engine's panel (modules/rack.h), from INSTRUMENT's drawing.
+    void open_rack();
+    GestureResult rack_screen(Gesture g);
+    CursorContext rack_context() const;
+    bool          rack_edit(const InputAction& action);
 
     // A on PROJECT: SAVE / LOAD / NEW / MIX / STEMS / SEQ / INST / SETTINGS> / EXIT.
     void project_action();

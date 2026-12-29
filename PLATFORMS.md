@@ -33,10 +33,14 @@ an assumed factor. No phone was measured. The MONO row is from a CI run of one-2
 | ACID | 0.6 % | 4.8 % | 1.3 % | 11 % |
 | POLY | 1.0 % | 8.0 % | 2.3 % | 19 % |
 | MONO | 2.6 % | 20 % | 6.0 % | 48 % |
-| HOOVER | 0.3 % | 3.1 % | 0.8 % | 7.2 % |
+| SUCKER | 0.3 % | 3.1 % | 0.8 % | 7.2 % |
 
 Miyoo Mini, PortMaster and NextUI have slower processors than the Galaxy A16. No factor exists for
 them.
+
+A four-note chord (CHD) on POLY or HOOVER costs 3.8 to 4.0 times one voice. Measured with pt-bench's
+`chord` rows on an AMD Threadripper PRO 9975WX (n = 28125 blocks, 5 runs), not on the CI VM or a phone.
+8 tracks of POLY chords are 32 synth voices: 23.5 % of a block on that processor, 6.0 % without chords.
 
 ## What CI does for each platform
 

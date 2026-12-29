@@ -404,6 +404,17 @@ inline Instrument parse_instrument(const json& j, int index, int tempo) {
                         patch.params[param.key()] = std::clamp(param.value().get<int>(), 0, 0xFF);
             i.va[item.key()] = std::move(patch);
         }
+    // SUCKER and three presets were called HOOVER. A slot named after its preset takes the new name.
+    if (const int va = va_engine_index(i.instrumentType); va >= 0) {
+        const synth::va::Engine& e = synth::va::engine(va);
+        const int n = va_preset(i, e);
+        for (const char* old : {"HOOVER", "HOOVER BEND", "HOOVERISH"}) {
+            if (i.name != old || n < 1 || n > e.presetCount) continue;
+            std::string renamed = old;
+            renamed.replace(0, 6, "SUCKER");
+            if (renamed == e.presets[n - 1].name) i.name = renamed;
+        }
+    }
     { auto it = j.find("midiCC");
       if (it != j.end() && it->is_array()) {
           // Re-sized, never appended: the slot count is a UI constant, and a newer build's file must

@@ -19,7 +19,7 @@ PocketTracker stands on a lot of excellent open-source work. Thank you to everyo
 | [Open303](https://github.com/RobinSchmidt/Open303) by Robin Schmidt | MIT | The filters and envelopes of the ACID instrument |
 | [Ultramaster KR-106](https://github.com/kayrockscreenprinting/ultramaster_kr106) | GPL-3.0 | The POLY instrument, and the CHORUS send effect |
 | [Mz101](https://github.com/simozzer/Mz101) by Simon Moscrop | AGPL-3.0 | The sound engine of the MONO instrument |
-| [DCO-2](https://github.com/fredconte-code/dco-2) by Conte Audio Lab | GPL-3.0-only | The HOOVER instrument |
+| [DCO-2](https://github.com/fredconte-code/dco-2) by Conte Audio Lab | GPL-3.0-only | The SUCKER instrument |
 | [KissFFT](https://github.com/mborgerding/kissfft) | BSD-3-Clause | FFT for spectrum analyzer and transient detection |
 | [Dragonfly Reverb](https://github.com/michaelwillis/dragonfly-reverb) | GPL-3.0 | The HALL, ROOM, PLATE and FOIL reverbs |
 | [Freeverb3](https://www.nongnu.org/freeverb3/) | GPL-2.0-or-later | The reverb building blocks under Dragonfly Reverb |

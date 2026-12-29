@@ -315,7 +315,8 @@ class Sequencer {
     // ── transport starts ──
 
     // Every trace golden relies on `trackId` defaulting to 0.
-    void playPhrase(int phraseId, int trackId = 0);
+    // `standIn` plays in that phrase's place until STOP (the arpeggio preview); it must outlive the take.
+    void playPhrase(int phraseId, int trackId = 0, const Phrase* standIn = nullptr);
 
     // From `startRow` (the next phrase at or after it, wrapping); the loop restarts at the chain's top.
     void playChain(int chainId, int trackId = 0, int startRow = 0);
@@ -756,6 +757,10 @@ class Sequencer {
     // The lead's bar or lap a silent channel's launch waits for, −1 = not reached yet.
     int64_t  liveJoinAt_[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
     int currentPhraseId_ = 0;
+    const Phrase* standIn_ = nullptr;
+    const Phrase& phrase_of(const Project& project, int id) const {
+        return standIn_ && id == currentPhraseId_ ? *standIn_ : project.phrases[id];
+    }
     int currentChainId_ = 0;
     // The mixer track PHRASE/CHAIN mode plays through.
     int playbackTrack_ = 0;

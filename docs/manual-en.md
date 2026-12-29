@@ -276,21 +276,27 @@ lists every control it has. Any button closes it, and that press does nothing el
 
 #### Hints
 
-With **SETTINGS → TOP PANEL** set to **HINTS**, the top panel shows three lines that follow the cursor: what
-the cell is, then its two main controls. On an empty cell of SONG, CHAIN or PHRASE they say how to fill it.
-The two control lines change with what you hold:
+**While you hold a button, the top panel names what it does**, whatever TOP PANEL is set to. Let go and the
+panel shows its picture again. With **SETTINGS → TOP PANEL** set to **HINTS**, the lines stay up all the time
+and follow the cursor: what the cell is, then its two main controls. On an empty cell of SONG, CHAIN or PHRASE
+they say how to fill it. The two control lines change with what you hold:
 
 | Held | The hints show |
 |---|---|
 | R | The screens R + D-pad leads to from here, by name, and what else R does on this screen |
 | L | What the clipboard holds, and what L does on this screen |
 | B | The B combinations of this screen |
+| A | The A combinations of this cell |
+| SELECT | That a tap opens help |
+| START | What START plays |
 | A, on a frequency or a time | The value in Hz or ms |
 | A, on CRUSH or DWNSMPL | The bits left, or the rate. On a sampler the rate is the file's own on the ROOT note, and moves with the note |
 | *(a selection is up)* | The size of the selection, and the buttons that work on it |
 
 On SONG in LIVE mode the lines say what START does there. A status message takes the first line while it
-lasts. The sample editor and the file browser have no top panel, so they have no hints.
+lasts. A popup prints its own buttons, so the panel stays away from it. The sample editor shows the lines over
+its title while a button is held. The file browser does the same for L and R; its top line already names the
+SELECT combinations.
 
 The app asks once, when it starts, whether to turn the hints on.
 
@@ -602,6 +608,7 @@ Notes are written as pitch + octave: `C-4`, `C#4`, `D-4`, … `G-9`. Range is **
 | R + B on a command | Switch it off / on — it stays in its cell, drawn dim, and plays as an empty one. Let go of B before R to switch it back; a selection switches every command in it |
 | L + R | Switch every command in this phrase back on — one thing per press, most recent first, as with muted tracks |
 | L + D-pad | Fill rows from the cell under the cursor — see *Fill* below |
+| R + A | Open ARP, the arpeggio generator — see *Arpeggio generator* below |
 | START | Play current phrase (loops) |
 
 ### Fill
@@ -650,6 +657,49 @@ cursor or edit something else.
 > [!TIP]
 > Put a kick on the first row and press **L + RIGHT** three times for a kick on every 4th row. For a
 > melody, type one note, fill every 2nd row, then press **L + UP** until you like it.
+
+### Arpeggio generator
+
+**R + A** opens ARP over the phrase. Put in up to eight notes, set how they play, and press **A** on
+**WRITE**: ordinary notes and commands go into the 16 steps. The pattern repeats and is cut where the
+phrase ends. The right-hand column shows what will be written. A phrase that holds anything is asked
+about first. An empty chord starts with the notes of the phrase; **L + A** takes them again.
+
+**SETTINGS → ARP** picks the settings: **JD-08** (after the Roland synth) or **SUMMIT** (after the
+Novation synth). The chord and the settings are kept in `settings.json`, not in the song.
+
+| Input | Action |
+|---|---|
+| D-pad | Move |
+| A + D-pad | Change the value |
+| A + B | Reset it; on a note, empty it |
+| A | Put a note; new SEED; WRITE |
+| START | Hear the result without writing it; again to stop |
+| L + LEFT / RIGHT | START: begin one note of the pattern earlier or later |
+| R + RIGHT | Go to the next phrase and carry the pattern on |
+| R + LEFT | Go back a phrase |
+| B + D-pad | Switch phrase |
+| B | Close |
+
+**START** is the note of the pattern that opens the phrase. The same chord and settings with START
+raised by the notes of the first phrase (A + UP on the START row) continue it.
+
+The Summit's 33 **RHYTHM** patterns are **our own**. Novation does not publish theirs.
+
+**What the cells can hold.** A step is 12 ticks. Late notes are written with `LAT`, short ones with
+`KIL`, and a chord (CHORD1, CHORD2) with `CHD`. At rates **16T** and **32**, and with some negative
+SHUFFLE, a step holds two notes. They are written with `ARC` and `ARP`, or `RPT` for the same note
+twice. Such a step needs full-length notes, one volume, and notes at most 15 semitones apart. Where a
+setting cannot be written, the line beside WRITE says why and nothing is written. `=6T` is an exact
+length in ticks; `NEAR 4T` is rounded.
+
+- `CHD` plays only its own sixteen chords. A three-note chord gets its lowest note again an octave up.
+- CHORD2 keeps CHANCE at 100: a `CHD` cell cannot drop one note.
+- ACID, MONO and EXTERNAL instruments play one note of a `CHD`.
+- `ARC` stays set on the track: a later `ARP` without its own `ARC` uses that speed and direction.
+- `ARP` and `RPT` run on into empty steps. The last step of a 16T or 32 phrase runs into the next
+  phrase until a note or a command there stops it.
+- A falling pair on step 0 takes the volume and commands of the note played before it.
 
 ### FX columns
 
@@ -853,7 +903,7 @@ after a MIDI key is let go. See [How a note ends](#how-a-note-ends).
 > [!TIP]
 > The models differ a lot in level: a plain wave such as `SQR3` is far louder than `BELL` or `PLUK`. Balance them with VOL.
 
-### Synth engine instruments (ACID, POLY, MONO, HOOVER)
+### Synth engine instruments (ACID, POLY, MONO, SUCKER)
 
 Each engine is a synth with no file to load. TYPE names the engine. A build offers only the engines it
 contains. A project that uses an engine this build does not contain stays silent on that instrument and
@@ -864,11 +914,23 @@ keeps its settings when you save.
 | PRESET | 1 – the engine's count | A ready-made sound. It sets every parameter below. A new instrument of an engine starts on preset 1. A + LEFT/RIGHT steps one preset. |
 | Parameters | 00–FF, some stop lower | Up to 16 rows, named by the engine. A parameter that holds two switches takes each hex digit only as far as its switch goes. The screen scrolls to keep the cursor visible. A + B goes back to the parameter's default. A change is heard on the note that is sounding. |
 
+**The panel.** To open it, press **RIGHT** from a parameter value to the drawing of the synth and press
+**A**. With SYNTH ART off, the word RACK is there in
+place of the drawing. The panel shows each parameter as a knob, a slider or a switch. A parameter that
+holds several settings has one control for each. D-pad moves, **A + D-pad** changes the value, **A + B**
+sets the default, **B** goes back and **START** plays the instrument.
+
 ROOT, DETUNE, TIC, VOL, TSP, PAN, DRIVE, FILTER, CRUSH, FREQ, DWNSMPL, RES, REV, DEL, EQ, tables, the
 modulation slots and the pitch commands work as on the other synths. **INST PRESET** saves the settings
 in a `.pti` file.
 
-- A track plays one note of the engine at a time. A chord command plays the note of the row only.
+- A track plays one note of the engine at a time. A chord counts as one note.
+- **CHD on POLY and HOOVER** plays a chord, as on a sample. Each note of the chord is a whole voice of the
+  synth, with its own envelopes and filter. Inversions, strums, slides and the level are the same as
+  CHD's elsewhere. Four notes cost about four times the CPU of one note.
+- **CHD on ACID and MONO** does nothing: the hardware plays one note. The row's note plays.
+- **Older projects:** a CHD on a POLY or HOOVER note did nothing before. It now plays the chord. Delete the
+  CHD to get the single note again.
 - A note that slides in with `LEG` or `PSL`, while a note of the same instrument sounds, does not
   restart the envelopes.
 - The note's volume goes to the engine as velocity. The engine decides what velocity does.
@@ -981,7 +1043,7 @@ instrument:
 | Nothing at all | Ends at the sample's END | Ends when every AHD or ADSR on VOL has finished (an ADSR only after its release). With none, never | Ends when the SoundFont's sound does | Ends after LEN ticks; LEN `00` never |
 | Stopping playback | A short fade | A short fade | A short fade | A note-off |
 
-A synth engine note (ACID, POLY, MONO, HOOVER) follows its engine's envelopes; see its section above.
+A synth engine note (ACID, POLY, MONO, SUCKER) follows its engine's envelopes; see its section above.
 
 An FM note is also an exception: its patch has envelopes of its own. An OFF, or letting go of a MIDI key, lets
 them release, and the note ends when they have faded out.
@@ -1882,7 +1944,7 @@ All value rows are edited with **A + D-pad**. A single **A** press is reserved f
 
 | Setting | Options | Description |
 |---|---|---|
-| LAYOUT | PORTRAIT (+ SKIN) | On a touchscreen device the app lays itself out as the portrait device skin, and the row's real control is the **SKIN** column beside it: **NORM** (beige casing, dark labels), **DARK** (slate casing, white labels) or **TRNS** (no casing at all — see-through keys and labels drawn in your theme's colours, with the tracker across the full width of the screen). PocketTracker picks portrait, landscape or fullscreen for you from the screen shape and from whether it finds physical buttons; a mode column appears only on a device that has both a touchscreen and a controller (see below). |
+| LAYOUT | PORTRAIT (+ SKIN) | On a touchscreen device the app lays itself out as the portrait device skin, and the row's real control is the **SKIN** column beside it: **NORM** (beige casing, dark labels), **DARK** (slate casing, white labels), **OLED** (black casing and keys with a thin outline, grey labels) or **TRNS** (no casing at all — see-through keys and labels drawn in your theme's colours, with the tracker across the full width of the screen). PocketTracker picks portrait, landscape or fullscreen for you from the screen shape and from whether it finds physical buttons; a mode column appears only on a device that has both a touchscreen and a controller (see below). |
 | SCALING | INT / BILINEAR | Screen scaling algorithm. INT = crisp pixel-perfect integer scaling. BILINEAR = smooth subpixel scaling. |
 | AUDIO OUT | SYSTEM / an ASIO driver | **Windows only.** Where the sound goes. **SYSTEM** plays through Windows' own output. Picking an installed ASIO driver (your audio interface's, or ASIO4ALL) plays straight to it, with much less delay between a press and the sound. The switch happens at once; the buffer size is set in the driver's own control panel. A driver usually takes the interface for itself, so other programs may go quiet on it while PocketTracker plays. If the driver cannot be opened — another program holds it, or the interface is unplugged — the app keeps playing through the previous output and says why. Unplugged while playing, it moves to **SYSTEM** (AUDIO OUT LOST) and goes back to the interface when it is plugged in again. |
 | BTN SOUND | ON / OFF (+ VOL) | Play a click sound on button press. The **VOL** sub-column to its right sets click volume (`00`–`FF`). |
@@ -1897,6 +1959,7 @@ All value rows are edited with **A + D-pad**. A single **A** press is reserved f
 | TOP PANEL | OCTA / OCTA.F / SPCT.P / EMPTY / HINTS | What the strip across the top shows: a visualizer, nothing, or hints (see §3 for descriptions). |
 | FONT | 5X5 / UNSCII / SLIM, then UPPER / lower / Title | The font every screen is drawn in, and how the app's own words are written: all capitals, all small letters, or a capital at the start of each word. Names you typed, numbers and notes are shown as they are. |
 | THEME | theme name > | Shows the current theme name. Press A to open the THEME EDITOR. |
+| SYNTH ART | ON / OFF | ON (the default): on the INSTRUMENT screen, ACID, POLY, MONO and HOOVER show an upright drawing of the synth they copy, in the theme's colours, beside the parameters. Its knobs, sliders and switches show the values, roughly in the list's order from the top (HOOVER: the display shows the envelope, the dial CUTOFF). Its keys light with the notes that sound, the release included; a note off the keyboard (C-3 to B-5) shows an octave up or down. ACID's buttons are one octave |
 | TEMPLATE | SAVE / CLEAR | SAVE stores the current project as a template for new projects. CLEAR removes the saved template. |
 | ABXY | AUTO / XBOX / NINTENDO | Which face button your controller has **printed** A. Appears only while a controller is attached. **AUTO** trusts the controller and is right for a handheld's built-in pad and for a real Switch pad. Use **NINTENDO** if A is the right-hand button but the app reads it as B - common with 8BitDo pads in XInput mode, which report themselves as Xbox controllers. **XBOX** = A is the bottom button. Keyboard keys are never affected. |
 | RESUME | ASK / AUTO | What happens to unsaved work after the app is killed in the background. **ASK** shows a "RECOVER WORK?" prompt on the next launch; **AUTO** silently restores the autosave (use on ROMs that kill the app when backgrounded, e.g. Miyoo Flip / Ayaneo). |
@@ -1935,7 +1998,7 @@ The top row steps through the themes in `PocketTracker/Themes` and saves or load
 
 | Cursor position (channel) | Action |
 |---|---|
-| 0 — theme name | A+LEFT/RIGHT to step through the built-in themes (CLASSIC, AMBER, BLUE, MONO, BUBBLEGUM, BLUE OLED, AMBER OLED), then your own `.ptt` files in the Themes folder, in file-name order. If you have changed a colour by hand and not saved it, a step — or a ROLL of the colours — first offers **SAVE**, **DISCARD** or **CANCEL**; colours that only came from a ROLL are let go without asking |
+| 0 — theme name | A+LEFT/RIGHT to step through the built-in themes (CLASSIC, AMBER, BLUE, MONO, BUBBLEGUM, BLUE OLED, AMBER OLED, PHOSPHOR), then your own `.ptt` files in the Themes folder, in file-name order. If you have changed a colour by hand and not saved it, a step — or a ROLL of the colours — first offers **SAVE**, **DISCARD** or **CANCEL**; colours that only came from a ROLL are let go without asking |
 | 1 — SAVE | Press A to save the current theme to a `.ptt` file |
 | 2 — LOAD | Press A to load a theme from a `.ptt` file |
 
@@ -2014,6 +2077,7 @@ ROW CURSOR and ROW SELECT are the two blocks text is read *against*, so pick the
 | MONO | Grayscale — pure black/white/grey, no color |
 | BUBBLEGUM | Teal and pink on a near-black green |
 | AMBER OLED, BLUE OLED | AMBER and BLUE on a pure black background, for OLED screens |
+| PHOSPHOR | Green on black, like an old green monitor |
 
 ---
 
@@ -2199,7 +2263,7 @@ Persists across steps. Configure with **ARC**.
 
 The row's note plays as a chord of four notes, on its own track and through the instrument's one
 filter and effects. `X` picks the chord, `Y` how its notes are laid out. Hold **A** on the value to
-see the chord's name and notes in the top panel.
+see the chord's name and notes in the top panel. ACID and MONO instruments play the row's note only.
 
 | X | Chord | X | Chord |
 |---|---|---|---|
@@ -3174,7 +3238,7 @@ Swap `VTR` for `VMV` to fade the whole mix instead, or for `REV` to open a rever
 
 1. Navigate to SETTINGS (PROJECT → SETTINGS row → A).
 2. Move to the THEME row and press **A** to open the THEME EDITOR.
-3. On row 0, use A+LEFT/RIGHT on the theme name to step through the themes (CLASSIC, AMBER, BLUE, MONO, BUBBLEGUM, BLUE OLED, AMBER OLED, and any you have saved).
+3. On row 0, use A+LEFT/RIGHT on the theme name to step through the themes (CLASSIC, AMBER, BLUE, MONO, BUBBLEGUM, BLUE OLED, AMBER OLED, PHOSPHOR, and any you have saved).
 4. Move down to any color row, then LEFT/RIGHT to select R/G/B, and A+LEFT/RIGHT to adjust.
 5. When you are happy with the look, move back to row 0, move RIGHT to SAVE, and press A.
 

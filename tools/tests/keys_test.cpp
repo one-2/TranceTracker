@@ -1,0 +1,2622 @@
+// Every control line of every help entry (ui/help_text.h), pressed on the real button mapper and
+// dispatcher, and the effect checked. A new or reworded line fails until it has a check here.
+//
+//   keys_test            run every check
+//   keys_test --list     print each line with the number of entries that use it
+//
+// Not covered, because it needs a device: the screen's pixels, the app shell's key and pad mapping,
+// touch buttons, ONE HAND's latches, and sound from a real MIDI port.
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <functional>
+#include <map>
+#include <memory>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "songcore/arp.h"
+#include "songcore/host.h"
+#include "songcore/project_io.h"
+#include "songcore/wav_writer.h"
+#include "ui/button_mapper.h"
+#include "ui/effects_row_layout.h"
+#include "ui/engine_feed.h"
+#include "ui/help_text.h"
+#include "ui/help_topic.h"
+#include "ui/input_dispatcher.h"
+#include "ui/fx_preset_io.h"
+#include "ui/groove_io.h"
+#include "ui/guide.h"
+#include "ui/instrument_row_layout.h"
+#include "ui/modules/arp_editor.h"
+#include "ui/mixer_cell_layout.h"
+#include "ui/modules/eq_editor.h"
+#include "ui/modules/midi_feel_editor.h"
+#include "ui/modules/rack.h"
+#include "ui/overlays.h"
+#include "ui/project_actions.h"
+#include "ui/scale_io.h"
+#include "ui/std_filesystem.h"
+#include "ui/theme_io.h"
+#include "ui/value_hint.h"
+
+using namespace pt::ui;
+namespace fsys = std::filesystem;
+
+namespace {
+
+AudioEngine* g_engine = nullptr;
+std::string  g_dir;
+int          g_failures = 0;
+int          g_checks   = 0;
+
+struct FakeMidiOut : songcore::IMidiOut {
+    bool openNow = false;
+    int  sent    = 0;
+    int         device_count() override { return 1; }
+    std::string device_name(int) override { return "FAKE"; }
+    bool        open(int) override { return openNow = true; }
+    void        close() override { openNow = false; }
+    bool        is_open() const override { return openNow; }
+    void        send(const uint8_t*, int) override { ++sent; }
+};
+
+// ─── The rig: one fresh app per check ────────────────────────────────────────────────────────────
+
+struct Rig {
+    songcore::SongcoreHost host{g_engine, AudioEngine::SAMPLE_RATE};
+    AppState               s;
+    StdFileSystem          fs{g_dir};
+    FakeMidiOut            midi;
+    EngineFeed             feed;
+    std::unique_ptr<InputDispatcher> d;
+    MapperState ms;
+    ButtonMods  held;
+    uint64_t    now = 100000;
+
+    Rig() {
+        host.stop();
+        host.stop_preview(true);
+        host.new_project();
+        host.push_params();
+        s.project = &host.edit_project();
+        s.caps    = PlatformCaps::android(true);
+        s.caps.midi         = true;
+        s.caps.appExit      = true;
+        s.caps.padAttached  = true;
+        s.caps.audioOutputs = true;
+        s.caps.busBudget    = 1000;
+        s.midiOut           = &midi;
+        // What a device reports: something to pick on every picker row.
+        s.settings.layoutCount = s.settings.skinCount = s.settings.overlayCount = s.settings.audioOutCount = 3;
+        s.settings.oneHanded = true;
+        s.midiInDeviceNames  = s.midiOutDeviceNames = {"OFF", "AUTO", "FAKE"};
+        d = std::make_unique<InputDispatcher>(s, host, fs);
+        content();
+    }
+
+    songcore::Project& p() { return host.edit_project(); }
+    songcore::Instrument& ins() { return p().instruments[static_cast<size_t>(s.currentInstrument)]; }
+
+    // Song row 0 of track 1 plays chain 00, phrase 00, a C-4 on instrument 00 (an ACID synth).
+    void content() {
+        p().tracks[0].chainRefs = {0};
+        p().chains[0].phraseRefs[0] = 0;
+        songcore::PhraseStep& st = p().phrases[0].steps[0];
+        st.note       = songcore::Note{0, 4};
+        st.instrument = 0;
+        st.volume     = 0x60;
+        synth_instrument(0, songcore::InstrumentType::ACID);
+    }
+
+    void synth_instrument(int id, songcore::InstrumentType type) {
+        host.set_instrument_type(id, type, false);
+        const int va = songcore::va_engine_index(type);
+        if (va >= 0) songcore::va_apply_preset(p().instruments[static_cast<size_t>(id)], synth::va::engine(va), 1);
+        host.push_instrument(id);
+    }
+
+    // What the shell does once a frame, before the frame's buttons.
+    void frame() {
+        d->set_now(static_cast<long long>(now));
+        host.poll();
+        feed.poll(*g_engine, host, s, static_cast<long long>(now));
+        d->poll_preset_rows();
+    }
+
+    // ── buttons ──
+    void event(Button b, bool down) {
+        bool* f = b == Button::A ? &held.a : b == Button::B ? &held.b : b == Button::L_SHIFT ? &held.l
+                : b == Button::R_SHIFT ? &held.r : b == Button::SELECT ? &held.select : nullptr;
+        if (f) *f = down;
+        now += 20;
+        frame();
+        handle_button(ButtonEvent{b, down ? ButtonAction::PRESSED : ButtonAction::RELEASED, held}, *d, ms, now);
+    }
+    void down(Button b) { event(b, true); }
+    void up(Button b) { event(b, false); }
+    void tap(Button b) { down(b); up(b); }
+    void chord(Button mod, Button b) { down(mod); tap(b); up(mod); }
+    void latch(Button b) { down(Button::R_SHIFT); down(b); up(Button::R_SHIFT); up(b); }
+    void wait() { now += 1000; }   // past the double-tap window
+
+    void a() { wait(); tap(Button::A); }
+    void b() { tap(Button::B); }
+    void start() { tap(Button::START); }
+    void aUp() { wait(); chord(Button::A, Button::DPAD_UP); }
+    void aDown() { wait(); chord(Button::A, Button::DPAD_DOWN); }
+    void aLeft() { wait(); chord(Button::A, Button::DPAD_LEFT); }
+    void aRight() { wait(); chord(Button::A, Button::DPAD_RIGHT); }
+    void aB() { wait(); chord(Button::A, Button::B); }
+
+    // Run the engine and give the loudest sample.
+    float run(int blocks) {
+        float out[512];
+        float peak = 0;
+        for (int i = 0; i < blocks; ++i) {
+            if (i % 3 == 0) frame();
+            g_engine->processLiveBlock(out, 256, 2, static_cast<float>(AudioEngine::SAMPLE_RATE));
+            for (float v : out) peak = std::max(peak, std::fabs(v));
+        }
+        return peak;
+    }
+    void quiet() { host.stop(); host.stop_preview(true); run(600); }
+
+    HelpTopic topic() const { return help_topic(s); }
+    CursorContext cell() const { return s.cellUnderCursor(); }
+};
+
+// ─── Reading the value a cell shows, editors over the screen included ────────────────────────────
+
+struct Value {
+    long v = 0, lo = 0, hi = 0;
+    bool empty = false;
+};
+
+Value from_context(const CursorContext& k) {
+    return {k.currentValue, k.minValue, k.maxValue,
+            k.capabilities.isEmpty || (k.capabilities.canCreate && k.currentValue == k.emptyValue)};
+}
+
+// ARP keeps its values in the app's settings, not in a cell. Signed ones read with +24, as "A+B reset to +0"
+// expects, and RHYTHM and OCTAVES from 0, as "A+B reset to 1" expects.
+Value arp_value(Rig& r) {
+    const songcore::ArpSettings& a = r.s.settings.arp;
+    const ArpEditorState&        e = r.s.arp;
+    const bool jd = static_cast<songcore::ArpModel>(r.s.settings.arpModel) == songcore::ArpModel::JD08;
+    const auto note = [&] { return static_cast<size_t>(arp_note_index(e.row, e.column)); };
+    const long rates = static_cast<long>(std::size(songcore::ARP_RATES)) - 1;
+    switch (e.row) {
+        case ArpRow::NOTES1:
+        case ArpRow::NOTES2: return {a.notes[note()], 12, 127, a.notes[note()] < 0};
+        case ArpRow::VEL1:
+        case ArpRow::VEL2:        return {a.velocities[note()], 0, 127, false};
+        case ArpRow::INSTRUMENT:  return {a.instrument, 0, songcore::POOL_INSTRUMENTS - 1, false};
+        case ArpRow::TYPE:        return {jd ? a.jdMode : a.smType, 0, 99, false};
+        case ArpRow::RHYTHM:      return {a.smRhythm - 1, 0, songcore::ARP_RHYTHM_COUNT - 1, false};
+        case ArpRow::SHUFFLE:     return jd ? Value{a.jdShuffle, -100, 100, false} : Value{a.smSwing, 20, 80, false};
+        case ArpRow::SHUFFLE_RES: return {a.jdShuffle8th, 0, 1, false};
+        case ArpRow::OCTAVE:      return jd ? Value{a.jdOct + 24, 21, 27, false} : Value{a.smOctaves - 1, 0, 5, false};
+        case ArpRow::TRANSPOSE:   return {a.jdTranspose + 24, -12, 60, false};
+        case ArpRow::GATE:        return jd ? Value{a.jdDuration, 0, 100, false} : Value{a.smGate, 0, 127, false};
+        case ArpRow::RATE:        return {jd ? a.jdRate : a.smRate, 0, rates, false};
+        case ArpRow::VELOCITY:    return jd ? Value{a.jdVelocity, 0, 127, false} : Value{a.smPlayed, 0, 1, false};
+        case ArpRow::CHANCE:      return {a.smChance, 0, 100, false};
+        case ArpRow::SEED:        return {a.seed, 0, 255, false};
+        case ArpRow::START:       return {a.start + 24, -975, 1023, false};
+        default:                  return {};
+    }
+}
+
+Value read(Rig& r) {
+    if (r.s.currentScreen == ScreenType::MIDI_FEEL) {
+        const MidiFeelState fs{*r.s.project, {}, 0, r.s.feelCursor.row, r.s.feelCursor.column, r.s.feelHeld};
+        return from_context(MidiFeelModule{}.cursor_context(fs));
+    }
+    if (r.s.currentScreen == ScreenType::RACK) {
+        const int va = songcore::va_engine_index(r.ins().instrumentType);
+        return from_context(rack_context(r.ins(), r.s.rackCursor[va]));
+    }
+    if (r.s.arp.isOpen) return arp_value(r);
+    if (r.s.eq.isOpen) {
+        pt::ui::EqModule eq;
+        EqState  es{*r.s.project};
+        es.slotIndex = r.s.eq.slotIndex;
+        es.cursorRow = r.s.eq.cursorRow;
+        es.caller    = r.s.eq.caller;
+        return from_context(eq.cursor_context(es));
+    }
+    if (theme_editor_up(r.s)) {
+        const int color = theme_color_index(r.s.themeEditor.cursorRow);
+        if (color >= 0) {
+            const Argb c = r.s.theme.*(theme_color_rows()[static_cast<size_t>(color)].field);
+            return {static_cast<long>((c >> (16 - 8 * r.s.themeEditor.cursorChannel)) & 0xFF), 0, 255, false};
+        }
+        if (r.s.themeEditor.cursorRow == 1)
+            return {r.s.themeEditor.cursorChannel == 0 ? static_cast<long>(r.s.themeEditor.scheme)
+                                                       : static_cast<long>(r.s.themeEditor.tone), 0, 99, false};
+        return {static_cast<long>(std::hash<std::string>{}(r.s.theme.name)), 0, 0, false};
+    }
+    if (send_editor_up(r.s)) {
+        EffectModule effects;
+        EffectState  es{*r.s.project};
+        es.cursorRow = r.s.sendEditor.cursorRow;
+        es.reverb    = r.s.presetRows[static_cast<size_t>(PresetRow::REVERB)];
+        es.delay     = r.s.presetRows[static_cast<size_t>(PresetRow::DELAY)];
+        return from_context(effects.cursor_context(es));
+    }
+    if (r.s.currentScreen == ScreenType::SAMPLE_EDITOR && !r.s.sampleEditor.stretchOpen) {
+        const SampleEditorState& se = r.s.sampleEditor;
+        if (se.cursorRow == SampleRow::SELECTION)
+            return {static_cast<long>(se.cursorCol == 1 ? se.selectionEnd : se.selectionStart), 0, se.totalFrames, false};
+        if (se.cursorRow == SampleRow::SLICE_AT && se.cursorCol == 1)
+            return {static_cast<long>(se.effective_slice_position()), 0, se.totalFrames, false};
+    }
+    if (stretch_editor_up(r.s)) return from_context(stretch_cursor_context(r.s.sampleEditor, r.p().tempo));
+    if (r.s.renderDialog.isOpen) return {r.s.renderDialog.startRow, 0, 255, false};
+    Value v = from_context(r.cell());
+    if (r.topic() == HelpTopic::PHRASE_FX_TYPE || r.topic() == HelpTopic::TABLE_FX_TYPE) v.empty = v.v == 0;
+    return v;
+}
+
+// Everything a button could change, as one string: a line that says "change" must change it.
+std::string snapshot(Rig& r) {
+    std::string out = songcore::serialize_project(r.p());
+    const AppState& s = r.s;
+    const SampleEditorState& se = s.sampleEditor;
+    const Value v = read(r);
+    auto add = [&](long long n) { out += ',' + std::to_string(n); };
+    add(v.v); add(v.empty);
+    add(se.zoomLevel); add(se.selectionStart); add(se.selectionEnd); add(se.sliceMethod); add(se.sliceIndex);
+    add(se.rateMode); add(se.bitDepth); add(se.fxType); add(se.stretchBpm); add(se.stretchGrainMs);
+    add(s.grooveQuantize); add(s.midiOutDeviceIndex); add(s.midiInDeviceIndex);
+    out += serialize_theme(s.theme);
+    return out;
+}
+
+// ─── Placing the cursor on a topic ───────────────────────────────────────────────────────────────
+
+using Setup = std::function<void(Rig&)>;
+
+// The SoundFont the voice lines need: two presets on one looped sine. The repo holds none.
+std::string write_soundfont(const std::string& name) {
+    using Bytes = std::vector<uint8_t>;
+    const auto u16 = [](Bytes& b, int v) { b.push_back(v & 0xFF); b.push_back((v >> 8) & 0xFF); };
+    const auto u32 = [&](Bytes& b, long v) { u16(b, v & 0xFFFF); u16(b, (v >> 16) & 0xFFFF); };
+    const auto str = [](Bytes& b, const char* s, int n) {
+        for (int i = 0; i < n; ++i) { b.push_back(static_cast<uint8_t>(*s)); if (*s) ++s; }
+    };
+    const auto chunk = [&](Bytes& into, const char* id, const Bytes& body) {
+        str(into, id, 4); u32(into, static_cast<long>(body.size()));
+        into.insert(into.end(), body.begin(), body.end());
+        if (body.size() & 1) into.push_back(0);
+    };
+    const auto list = [&](Bytes& into, const char* type, const Bytes& body) {
+        Bytes l; str(l, type, 4); l.insert(l.end(), body.begin(), body.end()); chunk(into, "LIST", l);
+    };
+    const int frames = 4000;
+    Bytes info, ifil, isng, inam, sdta, smpl, pdta, phdr, pbag, pmod(10), pgen, inst, ibag, imod(10), igen, shdr;
+    u16(ifil, 2); u16(ifil, 1); str(isng, "EMU8000", 8); str(inam, "TEST", 6);
+    chunk(info, "ifil", ifil); chunk(info, "isng", isng); chunk(info, "INAM", inam);
+    for (int i = 0; i < frames + 46; ++i)
+        u16(smpl, i < frames ? static_cast<int>(12000 * std::sin(i * 2 * 3.14159265 / 100)) & 0xFFFF : 0);
+    chunk(sdta, "smpl", smpl);
+    const int presets = 20;
+    for (int i = 0; i <= presets; ++i) {   // and the terminator
+        str(phdr, i < presets ? "SINE" : "EOP", 20);
+        u16(phdr, i); u16(phdr, 0); u16(phdr, i); u32(phdr, 0); u32(phdr, 0); u32(phdr, 0);
+        u16(pbag, i); u16(pbag, 0);
+        if (i < presets) { u16(pgen, 41); u16(pgen, 0); }
+    }
+    u16(pgen, 0); u16(pgen, 0);
+    str(inst, "SINE", 20); u16(inst, 0); str(inst, "EOI", 20); u16(inst, 1);
+    u16(ibag, 0); u16(ibag, 0); u16(ibag, 2); u16(ibag, 0);
+    u16(igen, 54); u16(igen, 1); u16(igen, 53); u16(igen, 0); u16(igen, 0); u16(igen, 0);
+    str(shdr, "SINE", 20); u32(shdr, 0); u32(shdr, frames); u32(shdr, 0); u32(shdr, frames);
+    u32(shdr, 44100); shdr.push_back(60); shdr.push_back(0); u16(shdr, 0); u16(shdr, 1);
+    str(shdr, "EOS", 20); for (int i = 0; i < 26; ++i) shdr.push_back(0);
+    const std::pair<const char*, const Bytes*> parts[] = {{"phdr", &phdr}, {"pbag", &pbag}, {"pmod", &pmod},
+        {"pgen", &pgen}, {"inst", &inst}, {"ibag", &ibag}, {"imod", &imod}, {"igen", &igen}, {"shdr", &shdr}};
+    for (const auto& part : parts) chunk(pdta, part.first, *part.second);
+    Bytes body, file;
+    str(body, "sfbk", 4); list(body, "INFO", info); list(body, "sdta", sdta); list(body, "pdta", pdta);
+    chunk(file, "RIFF", body);
+    const std::string path = g_dir + "/" + name;
+    FILE* f = std::fopen(path.c_str(), "wb");
+    std::fwrite(file.data(), 1, file.size(), f);
+    std::fclose(f);
+    return path;
+}
+
+std::string write_sample(const std::string& name) {
+    const std::string path = g_dir + "/Samples/" + name;
+    std::vector<float> wave(44100);
+    for (size_t i = 0; i < wave.size(); ++i) wave[i] = 0.5f * std::sin(static_cast<float>(i) * 0.02f);
+    songcore::write_wav(path, wave, wave, 44100, {}, 2, 16, false);
+    return path;
+}
+
+void cursor_to_instrument_cell(Rig& r, InstrumentCell want) {
+    const songcore::InstrumentType type = r.ins().instrumentType;
+    for (int row = 0; row < instrument_row_count(type); ++row)
+        for (int col = 0; col < 6; ++col)
+            if (instrument_cell_at(type, row, col) == want) { r.s.instrumentCursor = {row, col}; return; }
+    std::printf("  (no instrument cell %d)\n", static_cast<int>(want));
+}
+
+void open_sample_editor(Rig& r) {
+    r.synth_instrument(0, songcore::InstrumentType::SAMPLER);
+    r.host.load_sample(0, write_sample("kick.wav"));
+    r.s.currentScreen = ScreenType::INSTRUMENT;
+    cursor_to_instrument_cell(r, InstrumentCell::SOURCE_EDIT);
+    r.a();
+}
+
+void add_buses(Rig& r) {
+    for (int type = songcore::BUS_FILTER; type <= songcore::BUS_MVERB; ++type) {
+        for (int bus = songcore::BUS_EXTRA_FIRST; bus < songcore::BUS_COUNT; ++bus)
+            if (!songcore::bus_exists(r.p(), bus)) { songcore::init_bus(r.p(), bus, type); break; }
+    }
+    r.host.push_params();
+}
+
+// Every cursor position the tests know, in order; the first that reads as a topic is its place.
+std::vector<Setup> candidates() {
+    std::vector<Setup> out;
+    for (ScreenType screen : {ScreenType::SONG, ScreenType::CHAIN, ScreenType::PHRASE, ScreenType::TABLE})
+        for (int col = 0; col < 10; ++col)
+            out.push_back([=](Rig& r) {
+                r.s.currentScreen = screen;
+                CursorPosition& at = screen == ScreenType::SONG    ? r.s.songCursor
+                                     : screen == ScreenType::CHAIN  ? r.s.chainCursor
+                                     : screen == ScreenType::PHRASE ? r.s.phraseCursor
+                                                                    : r.s.tableCursor;
+                at = {0, std::max(1, col)};
+                if (screen == ScreenType::PHRASE || screen == ScreenType::TABLE) {
+                    songcore::PhraseStep& st = r.p().phrases[0].steps[0];
+                    st.fx[0].type = songcore::FX_VOLUME; st.fx[0].value = 0x40;
+                    st.fx[1].type = songcore::FX_VOLUME; st.fx[1].value = 0x40;
+                    st.fx[2].type = songcore::FX_VOLUME; st.fx[2].value = 0x40;
+                    songcore::TableRow& tr = r.p().tables[0].rows[0];
+                    tr.fx[0].type = songcore::FX_VOLUME; tr.fx[0].value = 0x40;
+                    tr.volume = 0x40;
+                }
+            });
+    for (int row = 0; row < PROJECT_ROW_COUNT; ++row)
+        for (int col = 1; col <= 3; ++col)
+            out.push_back([=](Rig& r) { r.s.currentScreen = ScreenType::PROJECT; r.s.projectCursor = {row, col}; });
+    for (int row = 0; row < SETTINGS_ROW_COUNT; ++row)
+        for (int col = 1; col <= 2; ++col)
+            out.push_back([=](Rig& r) { r.s.currentScreen = ScreenType::SETTINGS; r.s.settingsCursor = {row, col}; });
+    for (int row = 0; row < MIDI_ROW_COUNT; ++row)
+        out.push_back([=](Rig& r) { r.s.currentScreen = ScreenType::MIDI; r.s.midiCursor = {row, 1}; });
+    for (int row = 0; row < 2; ++row)
+        for (int col = 0; col < 8; ++col)
+            out.push_back([=](Rig& r) {
+                songcore::MidiMapping& m = r.p().midiMappings.emplace_back();
+                m.controller = 10;
+                m.dest       = static_cast<uint8_t>(songcore::MAP_DESTS[0].id);
+                m.rangeMin   = songcore::MAP_DESTS[0].min;
+                m.rangeMax   = songcore::MAP_DESTS[0].max;
+                r.s.currentScreen = ScreenType::MIDI_MAP;
+                r.s.midiMapCursor = {row, col};
+            });
+    out.push_back([](Rig& r) { r.s.currentScreen = ScreenType::GROOVE; r.s.grooveCursor = {0, 1}; });
+    for (int row = 0; row < 6; ++row)
+        for (int col = 0; col < 2; ++col)
+            out.push_back([=](Rig& r) {
+                r.s.currentScreen = ScreenType::GROOVE;
+                r.s.grooveCursor  = {0, GROOVE_COL_PANEL};
+                r.s.groovePanel   = {row, col};
+            });
+    for (int row = 0; row < 16; ++row)
+        for (int col = 0; col < 4; ++col)
+            out.push_back([=](Rig& r) { r.s.currentScreen = ScreenType::SCALE; r.s.scaleCursor = {row, col}; });
+    for (auto type : songcore::INSTRUMENT_TYPE_CYCLE)
+        for (int row = 0; row < 24; ++row)
+            for (int col = 0; col < 6; ++col)
+                out.push_back([=](Rig& r) {
+                    r.synth_instrument(0, type);
+                    if (type == songcore::InstrumentType::SAMPLER) r.host.load_sample(0, write_sample("kick.wav"));
+                    r.s.currentScreen    = ScreenType::INSTRUMENT;
+                    r.s.instrumentCursor = {row < instrument_row_count(type) ? row : 0, col};
+                });
+    for (int col = 0; col < 5; ++col)
+        out.push_back([=](Rig& r) { r.s.currentScreen = ScreenType::INST_POOL; r.s.poolCursorColumn = col; });
+    for (int type = 0; type < 8; ++type)
+        for (int row = 0; row < 8; ++row)
+            out.push_back([=](Rig& r) {
+                r.ins().modSlots[0].type = static_cast<songcore::ModType>(type);
+                r.s.currentScreen = ScreenType::MODS;
+                r.s.modCursorRow = row; r.s.modCursorPair = 0; r.s.modCursorSide = 0;
+            });
+    for (int buses = 0; buses < 2; ++buses)
+        for (int row = 0; row < 4; ++row)
+            for (int col = 0; col < 9; ++col)
+                out.push_back([=](Rig& r) {
+                    if (buses) add_buses(r);
+                    r.s.currentScreen = ScreenType::MIXER;
+                    r.s.mixerMasterRow = row; r.s.mixerCursorColumn = col;
+                });
+    for (int buses = 0; buses < 2; ++buses)
+        for (int line = 0; line < EFFECTS_LINE_LIMIT; ++line)
+            for (int col = 0; col < 3; ++col)
+                out.push_back([=](Rig& r) {
+                    if (buses) add_buses(r);
+                    const EffectsLines rows = effects_lines(r.s.project);
+                    r.s.currentScreen = ScreenType::EFFECTS;
+                    if (line < rows.count && col < rows.line[line].count) r.s.effectsCursorRow = rows.line[line].cell[col];
+                });
+    for (int row = 0; row < 12; ++row)
+        out.push_back([=](Rig& r) {
+            r.s.currentScreen = ScreenType::MIXER;
+            r.s.eq.isOpen = true; r.s.eq.slotIndex = 0; r.s.eq.cursorRow = row;
+            r.p().eqPresets[0].bands[static_cast<size_t>(row / 4)].type = 1;
+            r.s.eq.caller = EqCallerContext::master();
+        });
+    for (int row = 0; row < 48; ++row)
+        for (int ch = 0; ch < 3; ++ch)
+            out.push_back([=](Rig& r) {
+                r.s.currentScreen = ScreenType::SETTINGS;
+                r.s.themeEditor.isOpen = true;
+                r.s.themeEditor.cursorRow = row; r.s.themeEditor.cursorChannel = ch;
+            });
+    for (int row = 0; row < SAMPLE_ROW_COUNT; ++row)
+        for (int col = 0; col < 6; ++col)
+            for (int method = 0; method < 4; ++method)
+                out.push_back([=](Rig& r) {
+                    open_sample_editor(r);
+                    r.s.sampleEditor.cursorRow = static_cast<SampleRow>(row);
+                    r.s.sampleEditor.cursorCol = col;
+                    r.s.sampleEditor.sliceMethod = method;
+                });
+    for (int cell = 0; cell <= static_cast<int>(StretchCell::APPLY); ++cell)
+        out.push_back([=](Rig& r) {
+            open_sample_editor(r);
+            r.s.sampleEditor.stretchOpen = true;
+            r.s.sampleEditor.stretchCursor = static_cast<StretchCell>(cell);
+        });
+    return out;
+}
+
+// ARP, opened from PHRASE with a chord in it, the cursor on one row.
+bool arp_place(HelpTopic t, Setup& out) {
+    using T = HelpTopic;
+    static const std::map<T, std::pair<songcore::ArpModel, ArpRow>> ROWS = [] {
+        const auto jd = songcore::ArpModel::JD08, sm = songcore::ArpModel::SUMMIT;
+        return std::map<T, std::pair<songcore::ArpModel, ArpRow>>{
+            {T::SCREEN_ARP, {jd, ArpRow::NOTES1}},      {T::ARP_NOTE, {jd, ArpRow::NOTES1}},
+            {T::ARP_VOLUME, {jd, ArpRow::VEL1}},        {T::ARP_INSTRUMENT, {jd, ArpRow::INSTRUMENT}},
+            {T::ARP_MODE, {jd, ArpRow::TYPE}},          {T::ARP_TYPE, {sm, ArpRow::TYPE}},
+            {T::ARP_RHYTHM, {sm, ArpRow::RHYTHM}},      {T::ARP_SHUFFLE, {jd, ArpRow::SHUFFLE}},
+            {T::ARP_SWING, {sm, ArpRow::SHUFFLE}},      {T::ARP_SHUFFLE_RES, {jd, ArpRow::SHUFFLE_RES}},
+            {T::ARP_OCT, {jd, ArpRow::OCTAVE}},         {T::ARP_OCTAVES, {sm, ArpRow::OCTAVE}},
+            {T::ARP_TRANSPOSE, {jd, ArpRow::TRANSPOSE}}, {T::ARP_DURATION, {jd, ArpRow::GATE}},
+            {T::ARP_GATE, {sm, ArpRow::GATE}},          {T::ARP_RATE, {jd, ArpRow::RATE}},
+            {T::ARP_SYNC, {sm, ArpRow::RATE}},          {T::ARP_VELOCITY, {jd, ArpRow::VELOCITY}},
+            {T::ARP_VEL_MODE, {sm, ArpRow::VELOCITY}},  {T::ARP_CHANCE, {sm, ArpRow::CHANCE}},
+            {T::ARP_SEED, {jd, ArpRow::SEED}},          {T::ARP_START, {jd, ArpRow::START}},
+            {T::ARP_WRITE, {jd, ArpRow::WRITE}}};
+    }();
+    const auto it = ROWS.find(t);
+    if (it == ROWS.end()) return false;
+    const auto [model, row] = it->second;
+    out = [model = model, row = row](Rig& r) {
+        r.s.settings.arpModel = static_cast<int>(model);
+        r.p().phrases[0] = songcore::Phrase{};
+        r.s.currentPhrase = 0;
+        r.s.currentScreen = ScreenType::PHRASE;
+        r.chord(Button::R_SHIFT, Button::A);
+        r.s.settings.arp = songcore::ArpSettings{};
+        r.s.settings.arp.notes[0] = 60;
+        r.s.settings.arp.notes[1] = 64;
+        r.s.settings.arp.notes[2] = 67;
+        r.s.arp.row = row;
+        r.s.arp.column = 0;
+    };
+    return true;
+}
+
+// A synth panel, the cursor on the first control of any engine that shows the topic.
+bool rack_place(HelpTopic t, Setup& out) {
+    using songcore::InstrumentType;
+    for (const InstrumentType type : {InstrumentType::ACID, InstrumentType::POLY, InstrumentType::MONO,
+                                      InstrumentType::HOOVER}) {
+        const int va = songcore::va_engine_index(type);
+        songcore::Instrument ins;
+        ins.instrumentType = type;
+        for (int i = 0; i < rack_panel(va).controlCount; ++i) {
+            if (t != HelpTopic::SCREEN_RACK && rack_topic(ins, i) != t) continue;
+            out = [type, va, i](Rig& r) {
+                r.synth_instrument(0, type);
+                r.s.currentScreen = ScreenType::RACK;
+                r.s.rackCursor[va] = i;
+            };
+            return true;
+        }
+    }
+    return false;
+}
+
+// MIDI FEEL with two boxes patched, the cursor on the first cell that shows the topic.
+bool feel_place(HelpTopic t, Setup& out) {
+    const auto open = [](Rig& r) {
+        feel_add_device(r.p(), 0);
+        feel_add_device(r.p(), 1);
+        r.s.currentScreen = ScreenType::MIDI_FEEL;
+    };
+    const HelpTopic want = t == HelpTopic::SCREEN_MIDI_FEEL ? HelpTopic::FEEL_CABLE : t;
+    Rig probe;
+    open(probe);
+    const std::vector<FeelRow> rows = feel_rows(probe.p().midiFeel);
+    // INSTR steps over the instruments other boxes hold: the last box has room on both counts.
+    const int n = static_cast<int>(rows.size());
+    for (int i = 0; i < n; ++i)
+        for (int row = t == HelpTopic::FEEL_INSTRUMENT ? n - 1 - i : i, column = 1;
+             column <= feel_max_column(rows[static_cast<size_t>(row)]); ++column) {
+            probe.s.feelCursor = {row, column};
+            if (probe.topic() != want) continue;
+            out = [open, row, column](Rig& r) {
+                open(r);
+                r.s.feelCursor = {row, column};
+            };
+            return true;
+        }
+    return false;
+}
+
+// A screen's own entry is shown where no cell has one; its lines hold anywhere on the screen.
+bool screen_place(HelpTopic t, Setup& out) {
+    if (arp_place(t, out) || rack_place(t, out) || feel_place(t, out)) return true;
+    ScreenType screen;
+    switch (t) {
+        case HelpTopic::SET_ARP:
+            out = [](Rig& r) {
+                r.s.currentScreen = ScreenType::SETTINGS;
+                r.s.settingsCursor = {static_cast<int>(SettingsRow::ARP), 1};
+            };
+            return true;
+        case HelpTopic::SCREEN_SONG:       screen = ScreenType::SONG; break;
+        case HelpTopic::SCREEN_CHAIN:      screen = ScreenType::CHAIN; break;
+        case HelpTopic::SCREEN_PHRASE:     screen = ScreenType::PHRASE; break;
+        case HelpTopic::SCREEN_INSTRUMENT: screen = ScreenType::INSTRUMENT; break;
+        case HelpTopic::SCREEN_TABLE:      screen = ScreenType::TABLE; break;
+        case HelpTopic::SCREEN_PROJECT:    screen = ScreenType::PROJECT; break;
+        case HelpTopic::SCREEN_GROOVE:     screen = ScreenType::GROOVE; break;
+        case HelpTopic::SCREEN_SCALE:      screen = ScreenType::SCALE; break;
+        case HelpTopic::SCREEN_MODS:       screen = ScreenType::MODS; break;
+        case HelpTopic::SCREEN_INST_POOL:  screen = ScreenType::INST_POOL; break;
+        case HelpTopic::SCREEN_MIXER:      screen = ScreenType::MIXER; break;
+        case HelpTopic::SCREEN_EFFECTS:    screen = ScreenType::EFFECTS; break;
+        case HelpTopic::SCREEN_SETTINGS:   screen = ScreenType::SETTINGS; break;
+        case HelpTopic::SCREEN_MIDI:       screen = ScreenType::MIDI; break;
+        case HelpTopic::SCREEN_MIDI_MAP:   screen = ScreenType::MIDI_MAP; break;
+        case HelpTopic::SCREEN_FILE_BROWSER:
+            out = [](Rig& r) {
+                write_sample("kick.wav"); write_sample("snare.wav");
+                fsys::create_directories(g_dir + "/Samples/more");
+                r.synth_instrument(0, songcore::InstrumentType::SAMPLER);
+                r.s.currentScreen = ScreenType::INSTRUMENT;
+                cursor_to_instrument_cell(r, InstrumentCell::SOURCE_LOAD);
+                r.a();
+            };
+            return true;
+        case HelpTopic::SE_SLICE_POS:
+        case HelpTopic::SE_SLICE_INDEX:
+            out = [t](Rig& r) {   // four equal slices, the cursor on the second
+                open_sample_editor(r);
+                SampleEditorState& se = r.s.sampleEditor;
+                se.sliceMethod = SampleEditorModule::SLICE_DIVIDE;
+                se.sliceDivisions = 4;
+                se.sliceIndex = 1;
+                se.cursorRow = SampleRow::SLICE_AT;
+                se.cursorCol = t == HelpTopic::SE_SLICE_POS ? 1 : 0;
+            };
+            return true;
+        case HelpTopic::SCALE_DEGREE:
+            out = [](Rig& r) {   // the root is fixed on: the second degree
+                r.s.currentScreen = ScreenType::SCALE;
+                for (int row = 0; row < 24; ++row)
+                    if (scale_row_degree(row) == 1) r.s.scaleCursor = {row, 0};
+            };
+            return true;
+        case HelpTopic::INST_PATCH:
+            out = [](Rig& r) {
+                r.synth_instrument(0, songcore::InstrumentType::SOUNDFONT);
+                r.host.load_soundfont(0, write_soundfont("two.sf2"));
+                r.s.currentScreen = ScreenType::INSTRUMENT;
+                cursor_to_instrument_cell(r, InstrumentCell::PATCH);
+            };
+            return true;
+        case HelpTopic::SCREEN_SAMPLE_EDITOR:
+            out = [](Rig& r) { open_sample_editor(r); };
+            return true;
+        case HelpTopic::SCREEN_EQ:
+            out = [](Rig& r) {
+                r.s.currentScreen = ScreenType::MIXER;
+                r.s.eq.isOpen = true; r.s.eq.slotIndex = 1; r.s.eq.cursorRow = 2;
+                r.p().eqPresets[1].bands[0].type = 1;
+                r.s.eq.caller = EqCallerContext::master();
+            };
+            return true;
+        case HelpTopic::SCREEN_THEME:
+            out = [](Rig& r) {
+                r.s.currentScreen = ScreenType::SETTINGS;
+                r.s.themeEditor.isOpen = true;
+                r.s.themeEditor.cursorRow = 2; r.s.themeEditor.cursorChannel = 0;
+            };
+            return true;
+        default: return false;
+    }
+    out = [screen](Rig& r) {
+        r.s.currentScreen = screen;
+        r.s.songCursor = {0, 1}; r.s.chainCursor = {0, 1}; r.s.phraseCursor = {0, 1}; r.s.tableCursor = {0, 1};
+        r.s.instrumentCursor = {0, 1}; r.s.midiCursor = {0, 1};
+        r.s.settingsCursor = {static_cast<int>(SettingsRow::CURSOR), 1};
+        // A screen's lines are about a value: the cursor goes on one.
+        r.ins().modSlots[0].type = static_cast<songcore::ModType>(1);
+        r.s.modCursorRow = 2;
+        r.s.effectsCursorRow = EffectModule::ROW_REV_SIZE;
+        songcore::MidiMapping& map = r.p().midiMappings.emplace_back();
+        map.dest = static_cast<uint8_t>(songcore::MAP_DESTS[0].id);
+        map.rangeMin = 10; map.rangeMax = 20;
+        r.s.midiMapCursor = {0, static_cast<int>(MapCol::CC)};
+    };
+    return true;
+}
+
+std::map<int, Setup> g_places;
+
+void find_places() {
+    for (const Setup& setup : candidates()) {
+        Rig r;
+        setup(r);
+        const int t = static_cast<int>(r.topic());
+        if (g_places.count(t) == 0) g_places[t] = setup;
+    }
+    for (int t = 0; t < static_cast<int>(HelpTopic::COUNT); ++t) {
+        Setup s;
+        if (screen_place(static_cast<HelpTopic>(t), s)) g_places[t] = s;
+    }
+}
+
+// ─── The checks ──────────────────────────────────────────────────────────────────────────────────
+
+struct Line {
+    HelpTopic   topic;
+    std::string text;
+};
+
+#define EXPECT(cond)                                                                                 \
+    do {                                                                                             \
+        ++g_checks;                                                                                  \
+        if (!(cond)) {                                                                               \
+            ++g_failures;                                                                            \
+            std::printf("FAIL topic %d \"%s\" at line %d: %s\n", static_cast<int>(line.topic),       \
+                        line.text.c_str(), __LINE__, #cond);                                         \
+        }                                                                                            \
+    } while (0)
+
+std::unique_ptr<Rig> at(HelpTopic t) {
+    auto r = std::make_unique<Rig>();
+    g_places.at(static_cast<int>(t))(*r);
+    r->frame();
+    return r;
+}
+
+// An empty cell is filled first: the step and reset lines are about a value.
+void fill_if_empty(Rig& r) {
+    if (read(r).empty) r.aRight();
+}
+
+// Down to the lowest value, so there is room to go up.
+void to_lowest(Rig& r) {
+    for (int i = 0; i < 700; ++i) {
+        const Value before = read(r);
+        if (before.v <= before.lo) return;
+        r.aDown();
+        if (read(r).v >= before.v) break;   // wrapped or stuck
+    }
+    for (int i = 0; i < 300; ++i) {
+        const Value before = read(r);
+        if (before.v <= before.lo) return;
+        r.aLeft();
+        if (read(r).v >= before.v) return;
+    }
+}
+
+// "A+←/→ by N, A+↑/↓ by M". N or M of 0: any size, but the vertical step is the larger.
+void check_steps(const Line& line, long small, long large) {
+    auto r = at(line.topic);
+    fill_if_empty(*r);
+    to_lowest(*r);
+    const Value v0 = read(*r);
+    r->aRight();
+    const long right = read(*r).v - v0.v;
+    r->aLeft();
+    if (small > 0) EXPECT(read(*r).v == v0.v);
+    else           EXPECT(read(*r).v < v0.v + right);
+    while (read(*r).v > v0.v) r->aLeft();
+    const long from = read(*r).v;
+    r->aUp();
+    const long upBy = read(*r).v - from;
+    r->aDown();
+    if (small > 0) EXPECT(read(*r).v == v0.v);
+    else           EXPECT(read(*r).v < from + upBy);
+    EXPECT(right > 0);
+    if (small > 0) {
+        EXPECT(right == std::min(small, v0.hi - v0.v));
+        EXPECT(upBy == std::min(large, v0.hi - v0.v));
+    } else {
+        EXPECT(right > 0);
+        EXPECT(upBy > right);
+    }
+    if (right <= 0 || upBy <= 0 || (small > 0 && upBy != std::min(large, v0.hi - v0.v)))
+        std::printf("  value %ld range %ld..%ld right %ld up %ld\n", v0.v, v0.lo, v0.hi, right, upBy);
+}
+
+// Both axes of the D-pad change it.
+void check_any_dpad(const Line& line) {
+    for (int axis = 0; axis < 2; ++axis) {
+        auto r = at(line.topic);
+        const std::string before = snapshot(*r);
+        axis ? r->aUp() : r->aRight();
+        if (snapshot(*r) == before) axis ? r->aDown() : r->aLeft();
+        EXPECT(snapshot(*r) != before);
+    }
+}
+
+void check_horizontal(const Line& line) {
+    auto r = at(line.topic);
+    const std::string before = snapshot(*r);
+    r->aRight();
+    if (snapshot(*r) == before) r->aLeft();
+    EXPECT(snapshot(*r) != before);
+}
+
+// Change the value, A+B, and compare with what the line says it goes back to.
+void check_reset(const Line& line, long want, bool wantEmpty = false) {
+    auto r = at(line.topic);
+    fill_if_empty(*r);
+    // Away from the value asked for.
+    r->aUp();
+    if (read(*r).v == want) r->aDown();
+    if (read(*r).v == want) r->aRight();
+    if (read(*r).v == want) r->aLeft();
+    r->aB();
+    const Value v = read(*r);
+    if (wantEmpty) {
+        EXPECT(v.empty);
+    } else {
+        EXPECT(v.v == want);
+        if (v.v != want) std::printf("  reads %ld, want %ld\n", v.v, want);
+    }
+}
+
+void check_screen(const Line& line, Button mod, Button b, ScreenType want, const Setup& also = {}) {
+    auto r = at(line.topic);
+    if (also) also(*r);
+    r->chord(mod, b);
+    EXPECT(r->s.currentScreen == want);
+    if (r->s.currentScreen != want)
+        std::printf("  on screen %d\n", static_cast<int>(r->s.currentScreen));
+}
+
+// ─── One line ────────────────────────────────────────────────────────────────────────────────────
+
+bool starts(const std::string& s, const char* prefix) { return s.rfind(prefix, 0) == 0; }
+
+// ─── Helpers for single lines ────────────────────────────────────────────────────────────────────
+
+bool screen_is(Rig& r, ScreenType t) { return r.s.currentScreen == t; }
+
+std::vector<int64_t> slice_marks(const SampleEditorState& se) {
+    std::vector<int64_t> out;
+    for (int k = 1; k <= se.slice_index_ceiling(); ++k) {
+        int64_t start = 0, end = 0;
+        se.slice_bounds(k, start, end);
+        out.push_back(start);
+    }
+    return out;
+}
+
+std::vector<float> samples(int id) {
+    std::vector<float> v(static_cast<size_t>(g_engine->getSampleLength(id)));
+    if (!v.empty()) g_engine->getSampleData(id, v.data());
+    return v;
+}
+
+// The editor open on the kick, the cursor on a cell.
+void se_cursor(Rig& r, SampleRow row, int col) { r.s.sampleEditor.cursorRow = row; r.s.sampleEditor.cursorCol = col; }
+
+void se_select_middle(Rig& r) {
+    r.s.sampleEditor.selectionStart = r.s.sampleEditor.totalFrames / 4;
+    r.s.sampleEditor.selectionEnd   = r.s.sampleEditor.totalFrames / 2;
+}
+
+bool se_find_op(SampleOp op, SampleRow& row, int& col) {
+    for (SampleRow rr : {SampleRow::OPS1, SampleRow::OPS2})
+        for (int c = 0; c < 8; ++c)
+            if (const SampleOpCell* cell = sample_op_at(rr, c); cell && cell->op == op) { row = rr; col = c; return true; }
+    return false;
+}
+
+// A on an operation, then UNDO brings the audio back.
+void check_sample_op(const Line& line, bool undo) {
+    auto r = at(line.topic);
+    se_select_middle(*r);
+    if (line.topic == HelpTopic::SE_OP_PASTE) {
+        SampleRow row{}; int col = 0;
+        se_find_op(SampleOp::COPY, row, col);
+        const auto back = std::make_pair(r->s.sampleEditor.cursorRow, r->s.sampleEditor.cursorCol);
+        se_cursor(*r, row, col); r->a();
+        se_cursor(*r, back.first, back.second);
+    }
+    if (line.topic == HelpTopic::SE_OP_UNDO) {
+        const auto before = samples(0);
+        SampleRow row{}; int col = 0;
+        se_find_op(SampleOp::CROP, row, col);
+        const auto back = std::make_pair(r->s.sampleEditor.cursorRow, r->s.sampleEditor.cursorCol);
+        se_cursor(*r, row, col); r->a();
+        EXPECT(samples(0) != before);
+        se_cursor(*r, back.first, back.second); r->a();
+        EXPECT(samples(0) == before);
+        return;
+    }
+    if (line.topic == HelpTopic::SE_FX_APPLY) r->s.sampleEditor.fxType = 0;
+    if (line.topic == HelpTopic::SE_FX_APPLY) r->s.sampleEditor.fxValue = 0x80;
+    if (line.topic == HelpTopic::SE_STRETCH_APPLY) {
+        r->s.sampleEditor.fxType = SampleEditorModule::FX_SYNC;
+        r->s.sampleEditor.syncType = SampleEditorModule::SYNC_TSTRETCH;
+        r->s.sampleEditor.stretchBpm = 90;
+    }
+    const auto before = samples(0);
+    r->a();
+    EXPECT(samples(0) != before);
+    if (!undo) return;
+    r->s.sampleEditor.stretchOpen = false;
+    SampleRow row{}; int col = 0;
+    se_find_op(SampleOp::UNDO, row, col);
+    se_cursor(*r, row, col);
+    r->a();
+    EXPECT(samples(0) == before);
+}
+
+// A file browser over a folder of one sub-folder and two samples; the cursor on `name`.
+std::unique_ptr<Rig> browser() {
+    fsys::remove_all(g_dir + "/Samples");
+    fsys::create_directories(g_dir + "/Samples");
+    return at(HelpTopic::SCREEN_FILE_BROWSER);
+}
+bool browse_to(Rig& r, const std::string& name) {
+    FileBrowserState& b = r.s.fileBrowser;
+    for (int i = 0; i < static_cast<int>(b.items.size()); ++i) {
+        const std::string& p = b.items[static_cast<size_t>(i)].path;
+        if (p.size() > name.size() && p.compare(p.size() - name.size(), name.size(), name) == 0) { b.cursor = i; return true; }
+    }
+    return false;
+}
+
+void check_browser(const Line& line) {
+    const std::string& t = line.text;
+    auto r = browser();
+    EXPECT(screen_is(*r, ScreenType::FILE_BROWSER));
+    FileBrowserState& b = r->s.fileBrowser;
+    if (starts(t, "↑/↓ move")) {
+        const int c = b.cursor;
+        r->tap(Button::DPAD_DOWN); EXPECT(b.cursor == c + 1);
+        r->tap(Button::DPAD_UP);   EXPECT(b.cursor == c);
+        r->tap(Button::DPAD_RIGHT); EXPECT(b.cursor > c);
+        r->tap(Button::DPAD_LEFT);  EXPECT(b.cursor == c);
+    } else if (t == "A open folder or pick file") {
+        EXPECT(browse_to(*r, "/more"));
+        r->a(); EXPECT(b.currentDirectory == g_dir + "/Samples/more");
+        r->chord(Button::R_SHIFT, Button::DPAD_LEFT);
+        EXPECT(browse_to(*r, "/snare.wav"));
+        r->a(); EXPECT(screen_is(*r, ScreenType::INSTRUMENT) && r->ins().sampleFilePath.has_value());
+    } else if (t == "START play file") {
+        EXPECT(browse_to(*r, "/snare.wav"));
+        r->quiet(); r->start(); EXPECT(r->run(100) > 0.01f);
+    } else if (starts(t, "R+← folder up")) {
+        EXPECT(browse_to(*r, "/more"));
+        r->a();
+        r->chord(Button::R_SHIFT, Button::DPAD_LEFT); EXPECT(b.currentDirectory == g_dir + "/Samples");
+        const FileSortMode m = b.sortMode;
+        r->chord(Button::R_SHIFT, Button::DPAD_UP);   EXPECT(b.sortMode != m);
+        r->chord(Button::R_SHIFT, Button::DPAD_DOWN); EXPECT(b.sortMode == m);
+    } else if (t == "L+B mark files, B copy") {
+        EXPECT(browse_to(*r, "/kick.wav"));
+        r->chord(Button::L_SHIFT, Button::B); EXPECT(b.selectionMode);
+        r->b(); EXPECT(!b.selectionMode && b.fileClipboard.size() == 1 && !b.fileClipboardIsCut);
+    } else if (t == "L+A cut, or paste here") {
+        EXPECT(browse_to(*r, "/kick.wav"));
+        r->chord(Button::L_SHIFT, Button::B);
+        r->chord(Button::L_SHIFT, Button::A); EXPECT(b.fileClipboardIsCut && b.fileClipboard.size() == 1);
+        EXPECT(browse_to(*r, "/more"));
+        r->a();
+        r->chord(Button::L_SHIFT, Button::A); EXPECT(fsys::exists(g_dir + "/Samples/more/kick.wav"));
+    } else if (t == "SELECT+A rename") {
+        EXPECT(browse_to(*r, "/kick.wav"));
+        r->chord(Button::SELECT, Button::A); EXPECT(r->s.qwerty.isOpen && r->s.qwerty.text == "kick");
+    } else if (t == "SELECT+B delete it or marked") {
+        EXPECT(browse_to(*r, "/kick.wav"));
+        r->chord(Button::SELECT, Button::B); EXPECT(b.mode == BrowserMode::DELETE);
+        r->a(); EXPECT(!fsys::exists(g_dir + "/Samples/kick.wav"));
+        EXPECT(browse_to(*r, "/snare.wav"));
+        r->chord(Button::L_SHIFT, Button::B);
+        r->chord(Button::SELECT, Button::B);
+        r->a(); EXPECT(!fsys::exists(g_dir + "/Samples/snare.wav"));
+    } else if (t == "SELECT+R new folder") {
+        r->chord(Button::SELECT, Button::R_SHIFT); EXPECT(r->s.qwerty.isOpen);
+        r->start(); EXPECT(fsys::exists(g_dir + "/Samples/NEW FOLDER"));
+    } else {
+        EXPECT(!"a browser line with no check");
+    }
+}
+
+// SAVE on a cell raises the keyboard; START writes, SELECT does not.
+void check_keyboard(const Line& line, bool save) {
+    {
+        auto r = at(line.topic);
+        r->a(); EXPECT(r->s.qwerty.isOpen);
+        r->tap(Button::SELECT); EXPECT(!r->s.qwerty.isOpen);
+    }
+    auto r = at(line.topic);
+    r->a();
+    const std::string before = snapshot(*r);
+    const auto files = [] {
+        std::set<std::string> out;
+        for (const auto& e : fsys::recursive_directory_iterator(g_dir)) out.insert(e.path().string());
+        return out;
+    };
+    const auto had = files();
+    r->s.qwerty.text = "ZZTEST";
+    r->start(); EXPECT(!r->s.qwerty.isOpen);
+    if (save) EXPECT(files().size() > had.size());
+    else      EXPECT(snapshot(*r) != before || r->s.sampleEditor.sampleName == "ZZTEST");
+    for (const std::string& f : files())
+        if (had.count(f) == 0) fsys::remove(f);
+}
+
+// A opens an editor over the screen; B closes it.
+void check_opens(const Line& line, const std::function<bool(Rig&)>& up, bool closes = true) {
+    auto r = at(line.topic);
+    r->a();
+    EXPECT(up(*r));
+    if (!closes) return;
+    r->b();
+    EXPECT(!up(*r));
+}
+
+bool sounds_on_a_start(Rig& r) {
+    r.quiet();
+    r.wait();
+    r.down(Button::A); r.down(Button::START);
+    const float peak = r.run(200);
+    r.up(Button::START); r.up(Button::A);
+    return peak > 0.001f;
+}
+
+void playing_from(const Line& line, Rig& r, bool song, int songRow, int chainRow) {
+    r.run(30);
+    const int track = std::max(0, r.s.songCursor.column - 1);
+    const auto ph = r.host.playheads(track);
+    EXPECT(r.host.is_playing());
+    EXPECT(r.host.playing_song() == song);
+    if (songRow >= 0) EXPECT(ph.songRow == songRow);
+    if (chainRow >= 0) EXPECT(ph.chainRow == chainRow);
+}
+
+// Song rows 0..3 and chain rows 0..3 filled, the cursor on row 2 of both.
+void long_song(Rig& r) {
+    r.p().tracks[0].chainRefs = {0, 0, 0, 0};
+    for (int i = 0; i < 4; ++i) r.p().chains[0].phraseRefs[static_cast<size_t>(i)] = 0;
+    r.s.songCursor  = {2, 1};
+    r.s.chainCursor = {2, 1};
+}
+
+void select_two(Rig& r) {
+    r.chord(Button::L_SHIFT, Button::B);
+    r.tap(Button::DPAD_DOWN);
+}
+
+// ─── The lines about A alone, and the double tap ─────────────────────────────────────────────────
+
+bool check_a_line(const Line& line) {
+    const std::string& t  = line.text;
+    const HelpTopic    tp = line.topic;
+    using T = HelpTopic;
+
+    if (t == "Tap A twice: new chain" || t == "Tap A twice: new phrase") {
+        auto r = at(tp);
+        r->tap(Button::DPAD_DOWN);
+        r->wait(); r->tap(Button::A); r->tap(Button::A);
+        const int got = t == "Tap A twice: new chain" ? r->p().tracks[0].chainRefs.at(1)
+                                                      : r->p().chains[0].phraseRefs[1];
+        EXPECT(got > 0);
+        return true;
+    }
+    if (t == "Tap A twice: new instrument") {
+        auto r = at(tp);
+        r->s.phraseCursor = {4, 1};
+        r->wait(); r->tap(Button::A); r->tap(Button::A);
+        EXPECT(r->p().phrases[0].steps[4].instrument > 0);
+        return true;
+    }
+    if (t == "A on -- put last chain" || t == "A put last chain") {
+        auto r = at(tp);
+        r->s.songCursor = {1, 1};
+        r->a();
+        EXPECT(r->p().tracks[0].chainRefs.size() > 1 && r->p().tracks[0].chainRefs[1] == r->s.lastEditedChain);
+        return true;
+    }
+    if (t == "A on -- put last phrase" || t == "A put last phrase") {
+        auto r = at(tp);
+        r->s.chainCursor = {1, 1};
+        r->a();
+        EXPECT(r->p().chains[0].phraseRefs[1] == r->s.lastEditedPhrase);
+        return true;
+    }
+    if (t == "A on --- put last note" || t == "A put last note") {
+        auto r = at(tp);
+        r->s.phraseCursor = {4, 1};
+        r->a();
+        EXPECT(!(r->p().phrases[0].steps[4].note == songcore::Note::EMPTY()));
+        return true;
+    }
+    if (t == "A on --- repeat last one" || t == "A put last command") {
+        auto r = at(tp);
+        fill_if_empty(*r);
+        r->aRight();   // the command now remembered
+        const long last = read(*r).v;
+        r->tap(Button::DPAD_DOWN); r->tap(Button::DPAD_DOWN);
+        EXPECT(read(*r).empty);
+        r->a();
+        EXPECT(!read(*r).empty && read(*r).v == last);
+        return true;
+    }
+    if (t == "A on --: add even step" || t == "A add even step" || t == "A on -- add step of 0C") {
+        auto r = at(tp);
+        r->s.grooveCursor = {0, 1};
+        while (!read(*r).empty && r->s.grooveCursor.row < 15) r->tap(Button::DPAD_DOWN);
+        EXPECT(read(*r).empty);
+        r->a();
+        EXPECT(!read(*r).empty);
+        if (t == "A on -- add step of 0C") EXPECT(read(*r).v == 0x0C);
+        return true;
+    }
+
+    if (t == "Hold A: hear it (NOTE PREV)") {
+        auto r = at(tp);
+        r->s.settings.notePreviewEnabled = true;
+        r->quiet(); r->wait();
+        r->down(Button::A);
+        const float peak = r->run(100);
+        r->up(Button::A);
+        EXPECT(peak > 0.001f);
+        return true;
+    }
+    if (t == "Hold A: see its name") {
+        auto r = at(tp);
+        Canvas canvas;
+        r->wait();
+        r->down(Button::A);
+        EXPECT(!held_value_hint(canvas, r->s).head.empty());
+        r->up(Button::A);
+        return true;
+    }
+    if (t == "A pick from the list") {
+        check_opens(line, [](Rig& r) { return r.s.instrumentPicker.isOpen; });
+        return true;
+    }
+
+    if (t == "A open EQ editor" || t == "A on EQ row: open editor") {
+        auto r = at(tp);
+        if (t == "A on EQ row: open editor") r->s.effectsCursorRow = EffectModule::ROW_REV_EQ;
+        r->a(); EXPECT(r->s.eq.isOpen);
+        r->b(); EXPECT(!r->s.eq.isOpen);
+        return true;
+    }
+    if (t == "A on EQ slot: open editor") {
+        auto r = at(tp);
+        r->s.sampleEditor.fxType = SampleEditorModule::FX_EQ;
+        r->a(); EXPECT(r->s.eq.isOpen);
+        return true;
+    }
+    if (t == "A on TSTRETCH: open settings") {
+        auto r = at(tp);
+        r->s.sampleEditor.fxType = SampleEditorModule::FX_SYNC;
+        r->s.sampleEditor.syncType = SampleEditorModule::SYNC_TSTRETCH;
+        r->a(); EXPECT(r->s.sampleEditor.stretchOpen);
+        return true;
+    }
+    if (t == "A open reverb settings, B close" || t == "A open delay settings, B close" ||
+        t == "A open bus settings, B close") {
+        check_opens(line, [](Rig& r) { return r.s.sendEditor.isOpen; });
+        return true;
+    }
+    if (t == "A open theme editor") {
+        check_opens(line, [](Rig& r) { return r.s.themeEditor.isOpen; });
+        return true;
+    }
+    if (t == "A open sample editor") {
+        auto r = at(tp);
+        r->synth_instrument(0, songcore::InstrumentType::SAMPLER);
+        r->host.load_sample(0, write_sample("kick.wav"));
+        r->a(); EXPECT(screen_is(*r, ScreenType::SAMPLE_EDITOR));
+        return true;
+    }
+    if (t == "A open SETTINGS") { auto r = at(tp); r->a(); EXPECT(screen_is(*r, ScreenType::SETTINGS)); return true; }
+    if (t == "A open MIDI")     { auto r = at(tp); r->a(); EXPECT(screen_is(*r, ScreenType::MIDI)); return true; }
+    if (t == "A open list") {
+        auto r = at(tp);
+        r->a(); EXPECT(screen_is(*r, ScreenType::MIDI_MAP));
+        return true;
+    }
+    if (t == "A open list, ↑/↓ pick, A add") {
+        auto r = at(tp);
+        const int bus = r->s.mixerCursorColumn;
+        r->a(); EXPECT(r->s.confirm.is_open());
+        r->tap(Button::DPAD_DOWN); EXPECT(r->s.confirm.arg == 1);
+        r->tap(Button::DPAD_UP);   EXPECT(r->s.confirm.arg == 0);
+        r->tap(Button::DPAD_DOWN);
+        r->a(); EXPECT(!r->s.confirm.is_open() && songcore::bus_exists(r->p(), bus));
+        return true;
+    }
+    if (t == "A remove, A yes, B no") {
+        auto r = at(tp);
+        const int bus = effects_row_bus(r->s.effectsCursorRow);
+        r->a(); EXPECT(r->s.confirm.is_open());
+        r->b(); EXPECT(!r->s.confirm.is_open() && songcore::bus_exists(r->p(), bus));
+        r->a(); r->a(); EXPECT(!songcore::bus_exists(r->p(), bus));
+        return true;
+    }
+    if (t == "A open list of models") { check_opens(line, [](Rig& r) { return r.s.macroModelPicker.isOpen; }); return true; }
+    if (t == "A open list of voices") {
+        auto r = at(tp);
+        r->host.load_soundfont(0, write_soundfont("two.sf2"));
+        r->d->set_now(static_cast<long long>(r->now));
+        r->s.sfPresetCount = static_cast<int>(r->host.sf_preset_names(0).size());
+        EXPECT(r->s.sfPresetCount == 20);
+        r->a(); EXPECT(r->s.sfPresetPicker.isOpen);
+        r->b(); EXPECT(!r->s.sfPresetPicker.isOpen);
+        return true;
+    }
+    if (t == "A open patch browser" || t == "A there: pick, open a folder" || t == "R+← there: back out" ||
+        t == "B there: switch to this folder") {
+        const std::string root = g_dir + "/Instruments";
+        auto r = at(tp);
+        r->a(); EXPECT(r->s.folderPicker.isOpen);
+        FolderPickerState& p = r->s.folderPicker;
+        if (t == "A open patch browser") return true;
+        p.cursor = 0;
+        for (int i = 0; i < p.count(); ++i)
+            if (p.entries[static_cast<size_t>(i)].kind == FolderPickerEntry::Kind::FOLDER) { p.cursor = i; break; }
+        const std::string top = p.dir;
+        r->a(); EXPECT(p.dir != top);
+        if (t == "R+← there: back out") {
+            r->chord(Button::R_SHIFT, Button::DPAD_LEFT);
+            EXPECT(p.dir == top);
+        }
+        if (t == "B there: switch to this folder") {
+            const std::string dir = p.dir, patch = r->ins().fm.patchFile;
+            r->b();
+            EXPECT(!p.isOpen && r->ins().fm.patchFile != patch);
+        }
+        return true;
+    }
+    if (t == "A on SAVE or LOAD: press" || t == "A on SAVE, LOAD: preset file") {
+        const bool scale = t == "A on SAVE or LOAD: press";
+        auto r = at(tp);
+        if (scale) r->s.scaleCursor = {SCALE_NAME_ROW, SCALE_NAME_COL_SAVE};
+        else       r->s.effectsCursorRow = EffectModule::ROW_REV_SAVE;
+        r->a(); EXPECT(r->s.qwerty.isOpen);
+        r->tap(Button::SELECT);
+        if (scale) r->s.scaleCursor = {SCALE_NAME_ROW, SCALE_NAME_COL_LOAD};
+        else       r->s.effectsCursorRow = EffectModule::ROW_REV_LOAD;
+        r->a(); EXPECT(screen_is(*r, ScreenType::FILE_BROWSER));
+        return true;
+    }
+    if (t == "A on TIME: note sync on/off" || t == "A free time or note sync") {
+        auto r = at(tp);
+        r->s.effectsCursorRow = EffectModule::ROW_DLY_TIME;
+        const bool was = r->p().delay.sync;
+        r->a(); EXPECT(r->p().delay.sync != was);
+        r->a(); EXPECT(r->p().delay.sync == was);
+        return true;
+    }
+
+    // ── files ──
+    if (t == "A open file browser") {
+        auto r = at(tp);
+        r->a(); EXPECT(screen_is(*r, ScreenType::FILE_BROWSER));
+        r->b(); EXPECT(!screen_is(*r, ScreenType::FILE_BROWSER));
+        return true;
+    }
+    if (t == "A there: load, B: back" || t == "A load this groove") {
+        // Save what the cell loads through its own SAVE, or make the file, then load it.
+        auto r = at(tp);
+        if (t == "A load this groove" && tp != T::GROOVE_LOAD) return false;
+        const ScreenType from = r->s.currentScreen;
+        r->a(); EXPECT(screen_is(*r, ScreenType::FILE_BROWSER));
+        const std::string dir = r->s.fileBrowser.currentDirectory;
+        r->b(); EXPECT(screen_is(*r, from));
+        std::string file, text;
+        switch (tp) {
+            case T::INST_SOURCE_LOAD: case T::SE_LOAD: file = dir + "/load.wav"; break;
+            case T::INST_PRESET_LOAD: file = dir + "/load.pti"; break;
+            case T::PROJECT_LOAD:     file = dir + "/load.ptp"; break;
+            case T::SCALE_LOAD:       file = dir + "/load.pts"; break;
+            case T::GROOVE_LOAD:      file = dir + "/load.ptg"; break;
+            case T::THEME_LOAD:       file = dir + "/load.ptt"; break;
+            case T::FX_REVERB_LOAD:   file = dir + "/load.ptr"; break;
+            case T::FX_DELAY_LOAD:    file = dir + "/load.ptd"; break;
+            default: return false;
+        }
+        fsys::create_directories(dir);
+        auto made = at(tp);
+        if (tp == T::INST_SOURCE_LOAD || tp == T::SE_LOAD) {
+            std::vector<float> w(2000, 0.25f);
+            songcore::write_wav(file, w, w, 44100, {}, 2, 16, false);
+        } else if (tp == T::INST_PRESET_LOAD) {
+            made->synth_instrument(0, songcore::InstrumentType::POLY);
+            save_instrument_preset(made->host, made->fs, 0, file);
+        } else if (tp == T::PROJECT_LOAD) {
+            made->p().tempo = 99;
+            text = songcore::serialize_project(made->p());
+        } else if (tp == T::SCALE_LOAD) {
+            made->p().scales[0].name = "LOADED";
+            save_scale_file(made->fs, file, made->p().scales[0]);
+        } else if (tp == T::GROOVE_LOAD) {
+            made->p().grooves[0].name = "LOADED";
+            save_groove_file(made->fs, file, made->p().grooves[0]);
+        } else if (tp == T::THEME_LOAD) {
+            Theme theme = made->s.theme;
+            theme.name = "LOADED";
+            save_theme_file(made->fs, file, theme);
+        } else if (tp == T::FX_REVERB_LOAD) {
+            made->p().reverb.decay = 0x11;
+            save_reverb_file(made->fs, file, reverb_cells_of(made->p()));
+        } else {
+            made->p().delay.feedback = 0x11;
+            save_delay_file(made->fs, file, delay_cells_of(made->p()));
+        }
+        if (!text.empty()) made->fs.write_file(file, text);
+        r->a();
+        EXPECT(browse_to(*r, "/" + fsys::path(file).filename().string()));
+        const std::string before = snapshot(*r);
+        const int length = g_engine->getSampleLength(0);
+        r->a();
+        EXPECT(!screen_is(*r, ScreenType::FILE_BROWSER));
+        if (tp == T::INST_SOURCE_LOAD || tp == T::SE_LOAD) EXPECT(g_engine->getSampleLength(0) != length);
+        else EXPECT(snapshot(*r) != before);
+        fsys::remove(file);
+        return true;
+    }
+    if (t == "A on empty name: load file" || t == "A on empty slot: load file") {
+        auto r = at(tp);
+        r->s.currentScreen = ScreenType::INST_POOL;
+        r->s.currentInstrument = 7; r->s.poolCursorColumn = 0;
+        r->a(); EXPECT(screen_is(*r, ScreenType::FILE_BROWSER));
+        return true;
+    }
+    if (t == "START there: listen") {
+        auto r = at(tp);
+        write_sample("kick.wav");
+        r->a(); EXPECT(screen_is(*r, ScreenType::FILE_BROWSER));
+        EXPECT(browse_to(*r, "/kick.wav"));
+        r->quiet(); r->start(); EXPECT(r->run(100) > 0.01f);
+        return true;
+    }
+
+    // ── the sample editor's buttons ──
+    if (t == "A apply, UNDO reverts" || t == "A crop, UNDO reverts" || t == "A cut, UNDO reverts" ||
+        t == "A delete, UNDO reverts" || t == "A paste, UNDO reverts" || t == "A repeat it, UNDO reverts") {
+        check_sample_op(line, true);
+        return true;
+    }
+    if (t == "A undo last edit") { check_sample_op(line, false); return true; }
+    if (t == "A copy") {
+        auto r = at(tp);
+        se_select_middle(*r);
+        const auto before = samples(0);
+        r->a();
+        SampleRow row{}; int col = 0;
+        se_find_op(SampleOp::PASTE, row, col);
+        se_cursor(*r, row, col);
+        r->a();
+        EXPECT(samples(0).size() > before.size());
+        return true;
+    }
+    if (t == "A cut at playhead (MANUAL)") {
+        auto r = at(tp);
+        SampleEditorState& se = r->s.sampleEditor;
+        se_cursor(*r, SampleRow::SLICE, 0);
+        for (int i = 0; i < 4 && se.sliceMethod != SampleEditorModule::SLICE_MANUAL; ++i) r->aRight();
+        se_cursor(*r, SampleRow::SLICE_AT, 0);
+        const size_t had = slice_marks(se).size();
+        r->start(); r->run(20); r->d->set_now(static_cast<long long>(r->now += 100));
+        r->a();
+        EXPECT(slice_marks(se).size() == had + 1);
+        return true;
+    }
+    if (t == "A save, asks for a new name") {
+        auto r = at(tp);
+        r->a(); EXPECT(r->s.qwerty.isOpen);
+        return true;
+    }
+    if (t == "A overwrite, no undo") {
+        auto r = at(tp);
+        se_select_middle(*r);
+        const std::string path = r->s.sampleEditor.sampleFilePath;
+        const auto size = fsys::file_size(path);
+        SampleRow row{}; int col = 0;
+        const auto back = std::make_pair(r->s.sampleEditor.cursorRow, r->s.sampleEditor.cursorCol);
+        se_find_op(SampleOp::CROP, row, col);
+        se_cursor(*r, row, col); r->a();
+        se_cursor(*r, back.first, back.second); r->a();
+        EXPECT(fsys::file_size(path) < size);
+        return true;
+    }
+    if (t == "A chop") {
+        auto r = at(tp);
+        const auto count = [] {
+            size_t n = 0;
+            for (const auto& e : fsys::recursive_directory_iterator(g_dir)) n += e.is_regular_file();
+            return n;
+        };
+        r->s.sampleEditor.sliceMethod = SampleEditorModule::SLICE_DIVIDE;
+        r->s.sampleEditor.sliceDivisions = 4;
+        se_cursor(*r, SampleRow::SLICE, 0); r->aRight(); r->aLeft();
+        se_cursor(*r, SampleRow::FILE, 3);
+        const size_t had = count();
+        r->a();
+        EXPECT(count() > had);
+        return true;
+    }
+    if (t == "A or START play, again stop") {
+        for (Button with : {Button::A, Button::START}) {
+            auto r = at(tp);
+            r->quiet(); r->wait();
+            r->tap(with); EXPECT(r->run(30) > 0.001f);
+            r->wait(); r->tap(with); r->run(30); EXPECT(r->run(100) < 0.001f);
+        }
+        return true;
+    }
+
+    // ── PROJECT and SETTINGS buttons ──
+    if (t == "A press button") {
+        auto r = at(tp);
+        if (tp == T::SCREEN_PROJECT) r->s.projectCursor = {static_cast<int>(ProjectRow::PROJECT), 3};
+        else se_cursor(*r, SampleRow::NAME, 0);
+        if (tp == T::SCREEN_PROJECT) r->s.projectVersion = 1;
+        r->a();
+        EXPECT(r->s.confirm.is_open() || r->s.qwerty.isOpen);
+        return true;
+    }
+    if (t == "A press THEME or TEMPLATE") {
+        auto r = at(tp);
+        r->s.settingsCursor = {static_cast<int>(SettingsRow::THEME), 1};
+        r->a(); EXPECT(r->s.themeEditor.isOpen);
+        r->b();
+        r->s.settingsCursor = {static_cast<int>(SettingsRow::TEMPLATE), 1};
+        r->s.statusMessage.clear();
+        r->a(); EXPECT(!r->s.statusMessage.empty());
+        return true;
+    }
+    if (t == "A save") {
+        auto r = at(tp);
+        r->p().name = "SAVED";
+        r->a(); EXPECT(fsys::exists(r->fs.projects_directory() + "/SAVED.ptp"));
+        return true;
+    }
+    if (t == "A new song") {
+        auto r = at(tp);
+        r->s.projectVersion = 1;
+        r->a(); r->a();
+        EXPECT(r->p().tracks[0].chainRefs.empty() || r->p().tracks[0].chainRefs[0] == -1);
+        return true;
+    }
+    if (t == "A clean, asks first") {
+        auto r = at(tp);
+        r->p().phrases[9].steps[0].note = songcore::Note{0, 4};
+        r->synth_instrument(9, songcore::InstrumentType::POLY);
+        const std::string before = songcore::serialize_project(r->p());
+        r->a(); EXPECT(r->s.confirm.is_open() && songcore::serialize_project(r->p()) == before);
+        r->a(); EXPECT(!r->s.confirm.is_open() && songcore::serialize_project(r->p()) != before);
+        return true;
+    }
+    if (t == "A save template" || t == "A clear template") {
+        auto r = at(tp);
+        r->a(); EXPECT(r->s.statusSuccess && !r->s.statusMessage.empty());
+        return true;
+    }
+    if (t == "A collect song") {
+        auto r = at(tp);
+        r->s.statusMessage.clear();
+        r->a(); EXPECT(r->s.statusSuccess && !r->s.statusMessage.empty());
+        return true;
+    }
+    if (t == "A quit app") {
+        auto r = at(tp);
+        r->s.projectVersion = r->s.savedProjectVersion = 0;
+        r->a(); EXPECT(r->s.shouldQuit);
+        return true;
+    }
+    if (t == "A tap, at least twice") {
+        auto r = at(tp);
+        r->p().tempo = 90;
+        r->a();
+        r->now += 460 - 1000;   // half a second after the first, as the beat of 120 BPM
+        r->a();
+        EXPECT(r->p().tempo == 120);
+        if (r->p().tempo != 120) std::printf("  tempo %d\n", r->p().tempo);
+        return true;
+    }
+    if (t == "A open, A on RENDER: start") {
+        auto r = at(tp);
+        r->a(); EXPECT(r->s.renderDialog.isOpen);
+        for (int i = 0; i < 4; ++i) r->tap(Button::DPAD_DOWN);
+        r->s.statusMessage.clear();
+        r->a(); EXPECT(!r->s.renderDialog.isOpen && r->s.statusSuccess && !r->s.statusMessage.empty());
+        return true;
+    }
+
+    // ── MIDI ──
+    if (t == "A send" || t == "A send test note" || t == "A on PANIC or TEST: send") {
+        for (MidiRow row : {MidiRow::PANIC, MidiRow::TEST}) {
+            if (t == "A send" && row != MidiRow::PANIC) continue;
+            if (t == "A send test note" && row != MidiRow::TEST) continue;
+            auto r = at(tp);
+            r->midi.openNow = true;
+            r->s.midiCursor = {static_cast<int>(row), 1};
+            r->a();
+            EXPECT(r->s.midiStatusText == (row == MidiRow::PANIC ? "PANIC SENT" : "TEST SENT"));
+            if (row == MidiRow::TEST) EXPECT(r->midi.sent == 2);
+        }
+        return true;
+    }
+    if (t == "A add line" || t == "A on last line: add one") {
+        auto r = at(tp);
+        r->s.midiMapCursor.row = static_cast<int>(r->p().midiMappings.size());
+        const size_t had = r->p().midiMappings.size();
+        r->a(); EXPECT(r->p().midiMappings.size() == had + 1);
+        return true;
+    }
+    if (t == "A roll new palette") {
+        auto r = at(tp);
+        const std::string before = serialize_theme(r->s.theme);
+        for (int i = 0; i < 4 && serialize_theme(r->s.theme) == before; ++i) r->a();
+        EXPECT(serialize_theme(r->s.theme) != before);
+        return true;
+    }
+    return false;
+}
+
+// ─── The check for each line ─────────────────────────────────────────────────────────────────────
+
+// False: no check knows this line.
+// The lines of the ARP screen that the general rules do not cover. False: a general rule checks it.
+bool check_arp(const Line& line) {
+    const std::string& t = line.text;
+    static const std::map<std::string, long> RESETS = {
+        {"A+B reset to UP", 0},    {"A+B reset to 50", 50},   {"A+B reset to 16TH", 0}, {"A+B reset to 100", 100},
+        {"A+B reset to 127", 127}, {"A+B reset to REAL", 0},  {"A+B reset to RHYTHM", 0}, {"A+B reset to 01", 1}};
+    if (const auto it = RESETS.find(t); it != RESETS.end()) { check_reset(line, it->second); return true; }
+    auto r = at(line.topic);
+    ArpEditorState& e = r->s.arp;
+    songcore::ArpSettings& a = r->s.settings.arp;
+    EXPECT(e.isOpen);
+    if (t == "A+B reset to 16") {
+        long want = -1;
+        for (size_t i = 0; i < std::size(songcore::ARP_RATES); ++i)
+            if (std::string(songcore::ARP_RATES[i].name) == "16") want = static_cast<long>(i);
+        check_reset(line, want);
+    } else if (t == "A+B clear note") {
+        r->aB();
+        EXPECT(a.notes[0] < 0);
+    } else if (t == "A on --- put note") {
+        e.column = 3;
+        r->a();
+        EXPECT(a.notes[3] >= 0);
+    } else if (t == "\u2190/\u2192 next note") {
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(e.column == 1);
+        r->tap(Button::DPAD_LEFT);
+        EXPECT(e.column == 0);
+    } else if (t == "START hear it, again: stop" || t == "START hear it first") {
+        r->tap(Button::START);
+        EXPECT(r->host.is_playing() && e.previewing);
+        r->wait();
+        r->tap(Button::START);
+        EXPECT(!r->host.is_playing());
+    } else if (t == "L+\u2190/\u2192 start a note back or on" || t == "L+\u2190/\u2192 a note back or on") {
+        r->chord(Button::L_SHIFT, Button::DPAD_RIGHT);
+        EXPECT(a.start == 1);
+        r->chord(Button::L_SHIFT, Button::DPAD_LEFT);
+        EXPECT(a.start == 0);
+    } else if (t == "A+\u2190/\u2192 a note back or on") {
+        r->aRight();
+        EXPECT(a.start == 1);
+        r->aLeft();
+        EXPECT(a.start == 0);
+    } else if (t == "A+\u2191/\u2193 a phrase of notes") {
+        r->aUp();
+        EXPECT(a.start > 1);
+        r->aDown();
+        EXPECT(a.start == 0);
+    } else if (t == "R+\u2192 carry on in next phrase" || t == "R+\u2190 go back a phrase") {
+        r->chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+        EXPECT(r->s.currentPhrase == 1 && a.start > 0 && e.isOpen);
+        if (t == "R+\u2190 go back a phrase") {
+            r->chord(Button::R_SHIFT, Button::DPAD_LEFT);
+            EXPECT(r->s.currentPhrase == 0 && a.start == 0 && e.isOpen);
+        }
+    } else if (t == "B+D-PAD switch phrase" || t == "B+\u2190/\u2192 switch phrase") {
+        r->chord(Button::B, Button::DPAD_RIGHT);
+        EXPECT(r->s.currentPhrase == 1 && e.isOpen);
+    } else if (t == "L+A take notes of phrase") {
+        r->p().phrases[0].steps[0].note = songcore::Note{2, 4};
+        r->chord(Button::L_SHIFT, Button::A);
+        EXPECT(a.notes[0] >= 0 && a.notes[0] != 60);
+    } else if (t == "B close") {
+        r->tap(Button::B);
+        EXPECT(!e.isOpen);
+    } else if (t == "A draw a new number") {
+        const int was = a.seed;
+        r->a();
+        EXPECT(a.seed != was);
+    } else if (t == "A write") {
+        r->a();
+        EXPECT(r->p().phrases[0].steps[0].note != songcore::Phrase{}.steps[0].note);
+    } else {
+        return false;
+    }
+    return true;
+}
+
+// The lines of the synth panels and their way in that the general rules do not cover.
+bool check_rack(const Line& line) {
+    const std::string& t = line.text;
+    Setup panel;
+    const bool onPanel = rack_place(line.topic, panel);
+    if (t == "A open the panel") {
+        auto r = at(line.topic);
+        r->a();
+        EXPECT(r->s.currentScreen == ScreenType::RACK);
+    } else if (t == "\u2190 leave the drawing") {
+        auto r = at(line.topic);
+        r->tap(Button::DPAD_LEFT);
+        EXPECT(r->topic() != line.topic);
+    } else if (onPanel && t == "START play instrument") {
+        auto r = at(line.topic);
+        r->quiet();
+        r->wait();
+        r->down(Button::START);
+        const float peak = r->run(200);
+        r->up(Button::START);
+        EXPECT(peak > 0.001f);
+    } else if (onPanel && t == "R+START play song") {
+        auto r = at(line.topic);
+        r->chord(Button::R_SHIFT, Button::START);
+        EXPECT(r->host.is_playing());
+    } else if (onPanel && t == "B back to INSTRUMENT") {
+        auto r = at(line.topic);
+        r->tap(Button::B);
+        EXPECT(r->s.currentScreen == ScreenType::INSTRUMENT);
+    } else if (onPanel && t == "D-PAD move") {
+        auto r = at(line.topic);
+        const int va = songcore::va_engine_index(r->ins().instrumentType);
+        const int was = r->s.rackCursor[va];
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(r->s.rackCursor[va] != was);
+    } else {
+        return false;
+    }
+    return true;
+}
+
+// The lines of MIDI FEEL and its way in that the general rules do not cover.
+bool check_feel(const Line& line) {
+    const std::string& t = line.text;
+    Setup place;
+    if (t == "A open MIDI FEEL") {
+        auto r = at(line.topic);
+        r->a();
+        EXPECT(r->s.currentScreen == ScreenType::MIDI_FEEL);
+        return true;
+    }
+    if (!feel_place(line.topic, place)) return false;
+    auto r = at(line.topic);
+    const auto order = [&] {
+        std::vector<int> v;
+        for (const songcore::FeelDevice& d : r->p().midiFeel.devices) v.push_back(d.output * 100 + d.instrument);
+        return v;
+    };
+    if (t == "A take the plug, again drop" || t == "A on a plug: take or drop it") {
+        r->a();
+        EXPECT(r->s.feelHeld >= 0);
+        r->wait();
+        r->a();
+        EXPECT(r->s.feelHeld < 0);
+    } else if (t == "\u2191/\u2193 move it" || t == "B put it back") {
+        const auto was = order();
+        r->a();
+        r->tap(Button::DPAD_DOWN);
+        EXPECT(order() != was);
+        if (t == "B put it back") {
+            r->tap(Button::B);
+            EXPECT(order() == was && r->s.feelHeld < 0);
+        }
+    } else if (t == "A+B remove the box" || t == "A+B on INSTR: remove the box") {
+        r->s.feelCursor.column = FEEL_COL_INST;
+        r->aB();
+        EXPECT(r->p().midiFeel.devices.size() == 1);
+    } else if (t == "A add a box") {
+        r->a();
+        EXPECT(r->p().midiFeel.devices.size() == 3);
+    } else if (t == "A+D-PAD change value") {
+        r->s.feelCursor.column = FEEL_COL_RESPONSE;
+        const long was = read(*r).v;
+        r->aRight();
+        EXPECT(read(*r).v != was);
+    } else if (t == "A+\u2190/\u2192 SERIES or PARALLEL") {
+        check_horizontal(line);
+    } else if (t == "A+\u2190/\u2192 by 0.1, A+\u2191/\u2193 by 1.0") {
+        check_steps(line, 1, 10);
+    } else if (t == "A+\u2190/\u2192 by 0.001" || t == "A+\u2191/\u2193 by 0.100") {
+        const long was = read(*r).v;
+        const bool fine = t == "A+\u2190/\u2192 by 0.001";
+        fine ? r->aRight() : r->aUp();
+        EXPECT(read(*r).v - was == (fine ? 1 : 100));
+    } else if (t == "START play song from 00") {
+        r->tap(Button::START);
+        EXPECT(r->host.is_playing());
+    } else if (t == "B back") {
+        r->tap(Button::B);
+        EXPECT(r->s.currentScreen == ScreenType::PROJECT);
+    } else {
+        return false;
+    }
+    return true;
+}
+
+bool check_line(const Line& line) {
+    const std::string& t  = line.text;
+    const HelpTopic    tp = line.topic;
+    using T = HelpTopic;
+
+    Setup arp;
+    if (arp_place(tp, arp) && check_arp(line)) return true;
+
+    if (t == "R+A make arpeggio") {
+        auto r = at(tp);
+        r->chord(Button::R_SHIFT, Button::A);
+        EXPECT(r->s.arp.isOpen);
+        return true;
+    }
+    if (check_rack(line)) return true;
+
+    if (check_feel(line)) return true;
+    if (tp == T::SCREEN_FILE_BROWSER) { check_browser(line); return true; }
+
+    // ── steps ──
+    long n = 0, m = 0;
+    if (std::sscanf(t.c_str(), "A+←/→ by %ld, A+↑/↓ by %ld", &n, &m) == 2) { check_steps(line, n, m); return true; }
+    if (t == "A+←/→ semitone, A+↑/↓ octave") { check_steps(line, 1, 12); return true; }
+    if (t == "A+←/→ note, A+↑/↓ octave")     { check_steps(line, 1, 12); return true; }
+    if (t == "A+←/→ semitone, A+↑/↓ by 16")  { check_steps(line, 1, 16); return true; }
+    if (t == "A+←/→ fine, A+↑/↓ coarse")     { check_steps(line, 0, 0); return true; }
+    if (t == "A+←/→ by 0.1 dB, A+↑/↓ by 1 dB") { check_steps(line, 1, 10); return true; }
+    if (t == "A+←/→ by 1 ms, A+↑/↓ by 10 ms")  { check_steps(line, 1, 10); return true; }
+
+    if (t == "A+←/→ by 1" || t == "A+↑/↓ by 16 (instrument only)") {
+        const bool instrument = t != "A+←/→ by 1";
+        const songcore::MapScope want = instrument ? songcore::MapScope::INSTRUMENT : songcore::MapScope::TRACK;
+        auto r = at(tp);
+        songcore::MidiMapping& map = r->p().midiMappings.at(static_cast<size_t>(r->s.midiMapCursor.row));
+        for (const songcore::MapDest& d : songcore::MAP_DESTS)
+            if (d.scope == want) { map.dest = static_cast<uint8_t>(d.id); break; }
+        map.scopeIndex = 0;
+        if (instrument) { r->aUp(); EXPECT(map.scopeIndex == 16); r->aDown(); }
+        else            { r->aRight(); EXPECT(map.scopeIndex == 1); r->aLeft(); }
+        EXPECT(map.scopeIndex == 0);
+        return true;
+    }
+
+    // ── A+B: back to what the line says ──
+    static const std::map<std::string, long> RESETS = {
+        {"A+B reset to 0", 0},    {"A+B reset to 00", 0x00}, {"A+B reset to 06", 0x06}, {"A+B reset to 10", 0x10},
+        {"A+B reset to 12", 12},  {"A+B reset to 28", 0x28}, {"A+B reset to 40", 0x40}, {"A+B reset to 60", 0x60},
+        {"A+B reset to 7F", 0x7F}, {"A+B reset to 80", 0x80}, {"A+B reset to FF", 0xFF}, {"A+B reset to +0", 24},
+        {"A+B reset to 0.0", 120}, {"A+B reset to middle", 0x80}, {"A+B reset free time to 40", 0x40},
+        {"A+B reset to 1", 0},    {"A+B reset to 48", 1},    {"A+B reset to C-4", 60},
+        {"A+B reset to CHROMATIC", 0}, {"A+B reset to STRAIGHT", 0}, {"A+B reset to DEFAULT", 0},
+        {"A+B reset to DIGITAL", 0},   {"A+B reset to CSAW", 0},     {"A+B reset to the first", 1},
+    };
+    if (const auto it = RESETS.find(t); it != RESETS.end()) { check_reset(line, it->second); return true; }
+    if (t == "A+B reset to --" || t == "A+B reset to ----") { check_reset(line, -1, /*wantEmpty=*/true); return true; }
+    if (t == "A+B reset" && tp >= T::FX_BUS_FILTER && tp <= T::FX_BUS_MVERB) {   // every cell of the bus's type
+        const auto first_cell = at(tp);
+        const int  bus   = effects_row_bus(first_cell->s.effectsCursorRow);
+        const EffectsLines rows = effects_lines(first_cell->s.project);
+        int tried = 0;
+        for (int l = 0; l < rows.count; ++l)
+            for (int c = 0; c < rows.line[l].count; ++c) {
+                const int row = rows.line[l].cell[c];
+                if (rows.line[l].section != effects_bus_section(bus) || effects_row_field(row) < EFFECTS_FIELD_FX)
+                    continue;
+                auto r = at(tp);
+                r->s.effectsCursorRow = row;
+                r->aB();
+                const long def = read(*r).v;
+                r->aRight();
+                if (read(*r).v == def) r->aLeft();
+                EXPECT(read(*r).v != def);
+                r->aB();
+                EXPECT(read(*r).v == def);
+                if (read(*r).v != def) std::printf("  row %d default %ld reads %ld\n", row, def, read(*r).v);
+                ++tried;
+            }
+        EXPECT(tried > 0);
+        return true;
+    }
+    if (t == "A+B reset to default" || t == "A+B reset" || t == "A+B reset to AUTO" ||
+        t == "A+B reset to song TEMPO") {
+        auto r = at(tp);
+        r->aB();
+        const Value first = read(*r);
+        r->aUp();
+        if (read(*r).v == first.v) r->aDown();
+        if (read(*r).v == first.v) r->aRight();
+        if (read(*r).v == first.v) r->aLeft();
+        EXPECT(read(*r).v != first.v);
+        r->aB();
+        EXPECT(read(*r).v == first.v);
+        return true;
+    }
+    if (t == "A+B reset to lowest" || t == "A+B reset to highest") {
+        auto r = at(tp);
+        const Value v0 = read(*r);
+        const long want = t == "A+B reset to lowest" ? v0.lo : v0.hi;
+        check_reset(line, want);
+        return true;
+    }
+    if (t == "A+B to the very start" || t == "A+B to the very end") {
+        auto r = at(tp);
+        se_select_middle(*r);
+        r->aB();
+        EXPECT(t == "A+B to the very start" ? r->s.sampleEditor.selectionStart == 0
+                                            : r->s.sampleEditor.selectionEnd == r->s.sampleEditor.totalFrames);
+        return true;
+    }
+
+    // ── the D-pad with A ──
+    if (starts(t, "A+D-PAD on tick")) {
+        auto r = at(tp);
+        r->s.grooveQuantize = 2;
+        r->s.grooveCursor = {0, 1};
+        for (int i = 0; i < 4; ++i) r->p().grooves[0].steps[static_cast<size_t>(i)] = 0x0C;
+        const auto two = [&] { return std::make_pair(r->p().grooves[0].steps[0], r->p().grooves[0].steps[2]); };
+        const auto was = two();
+        r->aRight();
+        EXPECT(two().first != was.first && two().second != was.second);
+        return true;
+    }
+    if (t == "A+D-PAD step through slices") {
+        auto r = at(tp);
+        for (Button way : {Button::DPAD_UP, Button::DPAD_DOWN, Button::DPAD_LEFT, Button::DPAD_RIGHT}) {
+            auto rr = at(tp);
+            const int was = rr->s.sampleEditor.sliceIndex;
+            rr->chord(Button::A, way);
+            EXPECT(rr->s.sampleEditor.sliceIndex != was);
+        }
+        return true;
+    }
+    if (starts(t, "A+D-PAD")) { check_any_dpad(line); return true; }
+    if (t == "A+←/→ browse commands" || t == "A+←/→ browse, A+B clear" || t == "A+←/→ browse list" ||
+        starts(t, "A+←/→ pick") || t == "A+←/→ change" || t == "A+←/→ change a cell" ||
+        t == "A+←/→ step through slices") {
+        check_horizontal(line);
+        if (t == "A+←/→ browse, A+B clear") {
+            auto r = at(tp);
+            fill_if_empty(*r);
+            r->aB();
+            EXPECT(read(*r).empty);
+        }
+        return true;
+    }
+    if (t == "A+→ on ----: turn on" || t == "A+→ on --: turn on") {
+        auto r = at(tp);
+        r->aB();
+        EXPECT(read(*r).empty);
+        r->aRight();
+        EXPECT(!read(*r).empty);
+        return true;
+    }
+    if (t == "A+↑/↓ open command list") {
+        for (Button way : {Button::DPAD_UP, Button::DPAD_DOWN}) {
+            auto r = at(tp);
+            r->down(Button::A); r->tap(way);
+            EXPECT(r->s.fxHelper.isOpen);
+            r->up(Button::A);
+        }
+        return true;
+    }
+    if (t == "Hold A, move, let go: pick") {
+        auto r = at(tp);
+        const std::string before = songcore::serialize_project(r->p());
+        r->down(Button::A); r->tap(Button::DPAD_UP); r->tap(Button::DPAD_RIGHT); r->tap(Button::DPAD_RIGHT);
+        r->up(Button::A);
+        EXPECT(!r->s.fxHelper.isOpen && songcore::serialize_project(r->p()) != before);
+        return true;
+    }
+    if (t == "A+↑/↓ open full list") {
+        auto r = at(tp);
+        r->down(Button::A); r->tap(Button::DPAD_UP);
+        EXPECT(r->s.mapPicker.isOpen);
+        r->up(Button::A);
+        return true;
+    }
+
+    // ── A+B: clear and delete ──
+    if (t == "A+B clear" || t == "A+B clear command" || t == "A+B clear note" || t == "A+B clear, R+→ open" ||
+        t == "A+B remove line" || t == "A+B end list here") {
+        {
+            auto r = at(tp);
+            fill_if_empty(*r);
+            const size_t maps = r->p().midiMappings.size();
+            r->aB();
+            if (t == "A+B remove line") EXPECT(r->p().midiMappings.size() == maps - 1);
+            else                        EXPECT(read(*r).empty);
+        }
+        if (t == "A+B clear, R+→ open") {
+            auto r = at(tp);
+            const ScreenType from = r->s.currentScreen;
+            r->chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+            EXPECT(r->s.currentScreen != from);
+        }
+        return true;
+    }
+    if (t == "A+B on MIN or MAX: reset") {
+        for (MapCol col : {MapCol::MIN, MapCol::MAX}) {
+            auto r = at(tp);
+            r->p().midiMappings.resize(1);
+            songcore::MidiMapping& map = r->p().midiMappings[0];
+            map.dest = static_cast<uint8_t>(songcore::MAP_DESTS[0].id);
+            map.rangeMin = 10; map.rangeMax = 20;
+            r->s.midiMapCursor = {0, static_cast<int>(col)};
+            r->aB();
+            EXPECT(col == MapCol::MIN ? map.rangeMin == songcore::MAP_DESTS[0].min
+                                      : map.rangeMax == songcore::MAP_DESTS[0].max);
+        }
+        return true;
+    }
+    if (t == "A+B on --- put OFF: end note" || t == "A+B put OFF: end note") {
+        auto r = at(tp);
+        r->s.phraseCursor = {4, 1};
+        r->aB();
+        EXPECT(r->p().phrases[0].steps[4].note == songcore::Note::OFF());
+        return true;
+    }
+    if (t == "A+B empty slot, no undo" || t == "A+B on name: empty it") {
+        auto r = at(tp);
+        r->synth_instrument(0, songcore::InstrumentType::SAMPLER);
+        r->host.load_sample(0, write_sample("kick.wav"));
+        r->s.currentScreen = ScreenType::INST_POOL; r->s.poolCursorColumn = 0; r->s.currentInstrument = 0;
+        r->aB();
+        EXPECT(!r->ins().sampleFilePath.has_value());
+        return true;
+    }
+    if (t == "A+B on EQ slot: clear") {
+        auto r = at(tp);
+        r->s.sampleEditor.fxType = SampleEditorModule::FX_EQ;
+        r->s.sampleEditor.fxEqSlot = 5;
+        r->aB();
+        EXPECT(r->s.sampleEditor.fxEqSlot == -1);
+        return true;
+    }
+    if (t == "A+B on TSTRETCH: reset") {
+        auto r = at(tp);
+        r->s.sampleEditor.fxType = SampleEditorModule::FX_SYNC;
+        r->s.sampleEditor.syncType = SampleEditorModule::SYNC_TSTRETCH;
+        r->s.sampleEditor.stretchBpm = 90; r->s.sampleEditor.stretchGrainMs = 80;
+        r->aB();
+        EXPECT(r->s.sampleEditor.stretchBpm == 0 && r->s.sampleEditor.stretchGrainMs == 40);
+        return true;
+    }
+    if (t == "A+B put it back" || t == "A+B in MANUAL: delete it") {
+        const bool manual = t != "A+B put it back";
+        auto r = at(tp);
+        SampleEditorState& se = r->s.sampleEditor;
+        se_cursor(*r, SampleRow::SLICE, 0);
+        // TRANSIENT or DIVIDE, then the cursor on the second slice's start.
+        for (int i = 0; i < 4 && se.sliceMethod != (manual ? SampleEditorModule::SLICE_MANUAL
+                                                           : SampleEditorModule::SLICE_DIVIDE); ++i)
+            r->aRight();
+        if (manual) {
+            se_cursor(*r, SampleRow::SLICE_AT, 0);
+            r->start(); r->run(20); r->a();   // a cut at the playhead
+        }
+        se_cursor(*r, SampleRow::SLICE_AT, 0);
+        for (int i = 0; i < 3 && se.sliceIndex == 0; ++i) r->aRight();
+        se_cursor(*r, SampleRow::SLICE_AT, 1);
+        const auto marks = slice_marks(se);
+        if (manual) {
+            EXPECT(!marks.empty());
+            r->aB();
+            EXPECT(slice_marks(se).size() + 1 == marks.size());
+        } else {
+            r->aUp();
+            EXPECT(slice_marks(se) != marks);
+            r->aB();
+            EXPECT(slice_marks(se) == marks);
+        }
+        return true;
+    }
+
+    // ── A+START ──
+    if (starts(t, "A+START play")) {
+        auto r = at(tp);
+        if (t == "A+START play voice") {
+            r->host.load_soundfont(0, write_soundfont("two.sf2"));
+            r->s.currentScreen = ScreenType::INSTRUMENT;
+            cursor_to_instrument_cell(*r, InstrumentCell::PATCH);
+        }
+        if (t == "A+START play it") r->s.currentInstrument = 0;
+        EXPECT(sounds_on_a_start(*r));
+        return true;
+    }
+
+    // ── START ──
+    if (t == "START play from this row" || t == "START play phrase" || t == "START play song" ||
+        t == "START play song from 00" || t == "START play, B close" || t == "START play, again stop" ||
+        t == "START play with effect") {
+        auto r = at(tp);
+        r->quiet();
+        if (t == "START play, again stop" && r->s.currentScreen == ScreenType::SAMPLE_EDITOR) {
+            r->start(); EXPECT(r->run(30) > 0.001f);
+            r->start(); r->run(30); EXPECT(r->run(100) < 0.001f);
+            return true;
+        }
+        if (t == "START play with effect") {
+            r->s.sampleEditor.fxType = SampleEditorModule::FX_EQ;
+            r->start(); EXPECT(r->run(30) > 0.001f);
+            return true;
+        }
+        const ScreenType screen = r->s.currentScreen;
+        const bool overlay = r->s.eq.isOpen || theme_editor_up(r->s);
+        if (screen == ScreenType::SONG)  long_song(*r);
+        if (screen == ScreenType::CHAIN) long_song(*r);
+        r->start();
+        if (t == "START play from this row")
+            playing_from(line, *r, screen == ScreenType::SONG, screen == ScreenType::SONG ? 2 : -1,
+                         screen == ScreenType::CHAIN ? 2 : -1);
+        else if (t == "START play phrase") playing_from(line, *r, false, -1, -1);
+        else if (t == "START play song from 00") playing_from(line, *r, true, 0, -1);
+        else if (t == "START play song") playing_from(line, *r, true, -1, -1);
+        else { r->run(30); EXPECT(r->host.is_playing()); }
+        if (t == "START play, B close") {
+            EXPECT(overlay);
+            r->b();
+            EXPECT(!r->s.eq.isOpen && !theme_editor_up(r->s));
+        } else {
+            r->start(); EXPECT(!r->host.is_playing());
+        }
+        return true;
+    }
+    if (t == "R+START play song" || t == "R+START play song from here") {
+        auto r = at(tp);
+        r->quiet();
+        long_song(*r);
+        r->chord(Button::R_SHIFT, Button::START);
+        playing_from(line, *r, true, 2, -1);
+        return true;
+    }
+    if (t == "L+START jump here next") {
+        auto r = at(tp);
+        long_song(*r);
+        r->s.songCursor = {0, 1};
+        r->start(); r->run(30);
+        r->s.songCursor = {2, 1};
+        r->chord(Button::L_SHIFT, Button::START);
+        EXPECT(r->host.live_queue(0).targetRow == 2);
+        return true;
+    }
+
+    // ── mute and solo ──
+    if (t == "Let go of R first to keep it") {
+        const bool mute = tp != T::PHRASE_FX_TYPE && tp != T::PHRASE_FX_VALUE && tp != T::TABLE_FX_TYPE &&
+                          tp != T::TABLE_FX_VALUE;
+        for (bool rFirst : {true, false}) {
+            auto r = at(tp);
+            if (!mute) fill_if_empty(*r);
+            const std::string before = songcore::serialize_project(r->p());
+            r->down(Button::R_SHIFT); r->down(Button::B);
+            EXPECT(songcore::serialize_project(r->p()) != before);
+            r->up(rFirst ? Button::R_SHIFT : Button::B);
+            r->up(rFirst ? Button::B : Button::R_SHIFT);
+            EXPECT((songcore::serialize_project(r->p()) != before) == rFirst);
+        }
+        return true;
+    }
+    if (starts(t, "R+B mute, R+A solo")) {
+        auto r = at(tp);
+        const auto muted = [&](int ch) { return *songcore::mix_channel_mute(r->p(), ch); };
+        int ch = 0;
+        if (tp == T::MIXER_REVERB_RETURN) ch = songcore::MIX_CH_REVERB;
+        if (tp == T::MIXER_DELAY_RETURN) ch = songcore::MIX_CH_DELAY;
+        if (tp == T::MIXER_BUS_RETURN) ch = songcore::MIX_CH_REVERB + r->s.mixerCursorColumn;
+        // Held, then R let go first: it stays. The other key let go first: it was only for the hold.
+        r->down(Button::R_SHIFT); r->down(Button::B);
+        EXPECT(muted(ch));
+        r->up(Button::B);
+        EXPECT(!muted(ch));
+        r->up(Button::R_SHIFT);
+        r->latch(Button::B);
+        EXPECT(muted(ch));
+        r->latch(Button::B);
+        EXPECT(!muted(ch));
+        r->latch(Button::A);
+        const bool returns = ch >= songcore::MIX_CH_REVERB;
+        EXPECT(!muted(ch) && muted(returns ? (ch == songcore::MIX_CH_REVERB ? songcore::MIX_CH_DELAY
+                                                                           : songcore::MIX_CH_REVERB)
+                                           : ch == 0 ? 1 : 0));
+        return true;
+    }
+    if (t == "L+R unmute all") {
+        auto r = at(tp);
+        r->latch(Button::B);
+        r->down(Button::L_SHIFT); r->tap(Button::R_SHIFT); r->up(Button::L_SHIFT);
+        for (const songcore::Track& tr : r->p().tracks) EXPECT(!tr.mute);
+        return true;
+    }
+    if (t == "R+B switch off/on" || t == "R+B switch command off" || t == "L+R switch all back on") {
+        auto r = at(tp);
+        fill_if_empty(*r);
+        const bool table = r->s.currentScreen == ScreenType::TABLE;
+        const auto off = [&] {
+            int count = 0;
+            for (int i = 0; i < songcore::FX_SLOTS; ++i)
+                count += table ? r->p().tables[0].rows[0].fx[i].off : r->p().phrases[0].steps[0].fx[i].off;
+            return count;
+        };
+        r->latch(Button::B);
+        EXPECT(off() == 1);
+        if (t == "L+R switch all back on") {
+            r->down(Button::L_SHIFT); r->tap(Button::R_SHIFT); r->up(Button::L_SHIFT);
+        } else {
+            r->latch(Button::B);
+        }
+        EXPECT(off() == 0);
+        return true;
+    }
+
+    // ── selection, clipboard, fill, clone ──
+    if (t == "L+B select, B copy") {
+        auto r = at(tp);
+        select_two(*r);
+        EXPECT(r->s.selection.active);
+        r->b();
+        EXPECT(!r->s.selection.active && r->s.clipboard->has_data());
+        return true;
+    }
+    if (t == "L+A paste" || t == "L+A cut, or paste here") {
+        auto r = at(tp);
+        fill_if_empty(*r);
+        const long was = read(*r).v;
+        select_two(*r);
+        if (t == "L+A cut, or paste here") {
+            r->chord(Button::L_SHIFT, Button::A);
+            EXPECT(r->s.clipboard->has_data() && !r->s.selection.active);
+            r->tap(Button::DPAD_UP);
+            EXPECT(read(*r).empty);
+        } else {
+            r->b();
+        }
+        for (int i = 0; i < 6; ++i) r->tap(Button::DPAD_DOWN);
+        r->chord(Button::L_SHIFT, Button::A);
+        EXPECT(!read(*r).empty && read(*r).v == was);
+        return true;
+    }
+    if (t == "L+D-PAD fill rows below") {
+        for (Button way : {Button::DPAD_UP, Button::DPAD_DOWN, Button::DPAD_LEFT, Button::DPAD_RIGHT}) {
+            auto r = at(tp);
+            fill_if_empty(*r);
+            r->p().phrases[0].steps[0].instrument = 1;
+            const std::string before = songcore::serialize_project(r->p());
+            for (int i = 0; i < 3 && songcore::serialize_project(r->p()) == before; ++i)
+                r->chord(Button::L_SHIFT, way);
+            // ↑ shuffles what ↓, ← or → laid down, so it needs one of them first.
+            if (way == Button::DPAD_UP) {
+                for (int i = 0; i < 4 && songcore::serialize_project(r->p()) == before; ++i) {
+                    r->chord(Button::L_SHIFT, Button::DPAD_LEFT);
+                    r->chord(Button::L_SHIFT, way);
+                }
+            }
+            EXPECT(songcore::serialize_project(r->p()) != before);
+        }
+        return true;
+    }
+    if (t == "L+B then A clone chain" || t == "L+B then A clone phrase") {
+        auto r = at(tp);
+        r->down(Button::L_SHIFT); r->tap(Button::B); r->tap(Button::A); r->up(Button::L_SHIFT);
+        const int got = t == "L+B then A clone chain" ? r->p().tracks[0].chainRefs[0]
+                                                      : r->p().chains[0].phraseRefs[0];
+        EXPECT(got != 0 && got >= 0);
+        return true;
+    }
+
+    // ── the theme editor ──
+    if (t == "L+A hold row, ROLL skips it" || t == "R+A roll this row") {
+        auto r = at(tp);
+        if (theme_color_index(r->s.themeEditor.cursorRow) < 0) r->s.themeEditor.cursorRow = 2;
+        const int color = theme_color_index(r->s.themeEditor.cursorRow);
+        if (t == "R+A roll this row") {
+            const std::string before = serialize_theme(r->s.theme);
+            for (int i = 0; i < 4 && serialize_theme(r->s.theme) == before; ++i) r->chord(Button::R_SHIFT, Button::A);
+            EXPECT(serialize_theme(r->s.theme) != before);
+        } else {
+            r->chord(Button::L_SHIFT, Button::A);
+            EXPECT(r->s.themeEditor.locks.locked(color));
+        }
+        return true;
+    }
+    if (t == "↑/↓ row, ←/→ red, green, blue" || t == "←/→ pick red, green, blue") {
+        auto r = at(tp);
+        ThemeEditorState& es = r->s.themeEditor;
+        if (theme_color_index(es.cursorRow) < 0) es.cursorRow = 2;
+        es.cursorChannel = 0;
+        r->tap(Button::DPAD_RIGHT); EXPECT(es.cursorChannel == 1);
+        r->tap(Button::DPAD_RIGHT); EXPECT(es.cursorChannel == 2);
+        r->tap(Button::DPAD_LEFT);  EXPECT(es.cursorChannel == 1);
+        if (t[0] != '\xe2' || starts(t, "↑")) {
+            const int row = es.cursorRow;
+            r->tap(Button::DPAD_DOWN); EXPECT(es.cursorRow == row + 1);
+            r->tap(Button::DPAD_UP);   EXPECT(es.cursorRow == row);
+        }
+        return true;
+    }
+
+    // ── the D-pad alone ──
+    if (t == "←/→ pick band, ↑/↓ setting") {
+        auto r = at(tp);
+        r->s.eq.cursorRow = 1;
+        r->tap(Button::DPAD_RIGHT); EXPECT(r->s.eq.cursorRow / 4 == 1);
+        r->tap(Button::DPAD_LEFT);  EXPECT(r->s.eq.cursorRow == 1);
+        r->tap(Button::DPAD_DOWN);  EXPECT(r->s.eq.cursorRow != 1 && r->s.eq.cursorRow / 4 == 0);
+        r->tap(Button::DPAD_UP);    EXPECT(r->s.eq.cursorRow == 1);
+        return true;
+    }
+    if (t == "↑/↓ move through rows, pairs") {
+        auto r = at(tp);
+        r->s.modCursorRow = 0;
+        for (int i = 0; i < 12; ++i) r->tap(Button::DPAD_DOWN);
+        EXPECT(r->s.modCursorPair == 1);
+        return true;
+    }
+    if (t == "←/→ switch between the two") {
+        auto r = at(tp);
+        r->tap(Button::DPAD_RIGHT); EXPECT(r->s.modCursorSide == 1);
+        r->tap(Button::DPAD_LEFT);  EXPECT(r->s.modCursorSide == 0);
+        return true;
+    }
+    if (t == "↑/↓ pick instrument") {
+        auto r = at(tp);
+        r->tap(Button::DPAD_DOWN); EXPECT(r->s.currentInstrument == 1);
+        r->tap(Button::DPAD_UP);   EXPECT(r->s.currentInstrument == 0);
+        return true;
+    }
+
+    // ── B ──
+    if (t == "B+D-PAD switch chain" || t == "B+D-PAD switch phrase") {
+        for (Button way : {Button::DPAD_UP, Button::DPAD_DOWN, Button::DPAD_LEFT, Button::DPAD_RIGHT}) {
+            auto r = at(tp);
+            const bool chain = t == "B+D-PAD switch chain";
+            (chain ? r->s.currentChain : r->s.currentPhrase) = 40;
+            r->chord(Button::B, way);
+            EXPECT((chain ? r->s.currentChain : r->s.currentPhrase) != 40);
+        }
+        return true;
+    }
+    if (t == "B+←/→ SONG or LIVE mode") {
+        auto r = at(tp);
+        r->chord(Button::B, Button::DPAD_RIGHT); EXPECT(r->host.live_mode());
+        r->chord(Button::B, Button::DPAD_LEFT);  EXPECT(!r->host.live_mode());
+        return true;
+    }
+    if (starts(t, "B+←/→ switch")) {
+        auto r = at(tp);
+        int* item = t == "B+←/→ switch groove"  ? &r->s.currentGroove
+                    : t == "B+←/→ switch scale" ? &r->s.currentScale
+                    : t == "B+←/→ switch table" ? &r->s.currentTable
+                    : t == "B+←/→ switch EQ slot" ? &r->s.eq.slotIndex
+                                                  : &r->s.currentInstrument;
+        *item = 5;
+        r->chord(Button::B, Button::DPAD_RIGHT); EXPECT(*item == 6);
+        r->chord(Button::B, Button::DPAD_LEFT);  EXPECT(*item == 5);
+        return true;
+    }
+    if (starts(t, "B+↑/↓ jump 16")) {
+        auto r = at(tp);
+        int* item = t == "B+↑/↓ jump 16 rows"     ? &r->s.songCursor.row
+                    : t == "B+↑/↓ jump 16 tables" ? &r->s.currentTable
+                                                  : &r->s.currentInstrument;
+        *item = 40;
+        r->chord(Button::B, Button::DPAD_UP);
+        EXPECT(std::abs(*item - 40) == 16);
+        r->chord(Button::B, Button::DPAD_DOWN);
+        EXPECT(*item == 40);
+        return true;
+    }
+    if (t == "B+↑/↓ set from any cell") {
+        for (CursorPosition from : {CursorPosition{3, 1}, CursorPosition{0, GROOVE_COL_PANEL}}) {
+            auto r = at(tp);
+            r->s.grooveCursor = from;
+            const int q = r->s.grooveQuantize;
+            r->chord(Button::B, Button::DPAD_UP);
+            EXPECT(r->s.grooveQuantize != q);
+            r->chord(Button::B, Button::DPAD_DOWN);
+            EXPECT(r->s.grooveQuantize == q);
+        }
+        return true;
+    }
+    if (t == "B back") {
+        auto r = at(tp);
+        const ScreenType from = r->s.currentScreen;
+        r->s.settingsReturnScreen = r->s.midiReturnScreen = r->s.midiMapReturnScreen = ScreenType::PROJECT;
+        r->b();
+        EXPECT(from != ScreenType::PROJECT && r->s.currentScreen == ScreenType::PROJECT);
+        return true;
+    }
+    if (t == "B back, asks if unsaved" || t == "B leave, asks if unsaved") {
+        {
+            auto r = at(tp);
+            if (!screen_is(*r, ScreenType::SAMPLE_EDITOR)) r->a();
+            EXPECT(screen_is(*r, ScreenType::SAMPLE_EDITOR));
+            r->b();
+            EXPECT(!screen_is(*r, ScreenType::SAMPLE_EDITOR));
+        }
+        auto r = at(tp);
+        if (!screen_is(*r, ScreenType::SAMPLE_EDITOR)) r->a();
+        r->s.sampleEditor.isModified = true;
+        r->b();
+        EXPECT(screen_is(*r, ScreenType::SAMPLE_EDITOR) && r->s.sampleEditor.showConfirmClose);
+        return true;
+    }
+    if (t == "B close" || t == "B close list") {
+        auto r = at(tp);
+        if (tp == T::MIXER_BUS_ADD || tp == T::PROJECT_EXPORT_MIX || tp == T::PROJECT_EXPORT_STEMS) r->a();
+        const auto open = [&] {
+            return r->s.confirm.is_open() || r->s.renderDialog.isOpen || r->s.eq.isOpen || theme_editor_up(r->s);
+        };
+        EXPECT(open());
+        r->b();
+        EXPECT(!open());
+        return true;
+    }
+    if (t == "B back, load nothing") {
+        auto r = at(tp);
+        r->a(); EXPECT(screen_is(*r, ScreenType::FILE_BROWSER));
+        const std::string before = songcore::serialize_project(r->p());
+        r->b(); EXPECT(!screen_is(*r, ScreenType::FILE_BROWSER) && songcore::serialize_project(r->p()) == before);
+        return true;
+    }
+    if (t == "B there: come back") {
+        auto r = at(tp);
+        const ScreenType from = r->s.currentScreen;
+        r->a(); EXPECT(r->s.currentScreen != from || theme_editor_up(r->s));
+        r->b(); EXPECT(r->s.currentScreen == from && !theme_editor_up(r->s));
+        return true;
+    }
+    if (t == "Nothing: it only shows a value") {
+        for (Button way : {Button::DPAD_UP, Button::DPAD_DOWN, Button::DPAD_LEFT, Button::DPAD_RIGHT, Button::B}) {
+            auto r = at(tp);
+            const std::string before = songcore::serialize_project(r->p());
+            r->chord(Button::A, way); r->a();
+            EXPECT(songcore::serialize_project(r->p()) == before);
+        }
+        return true;
+    }
+
+    // ── R + D-pad ──
+    const auto go = [&](Button way, ScreenType want) { check_screen(line, Button::R_SHIFT, way, want); };
+    if (t == "R+→ open chain")  { go(Button::DPAD_RIGHT, ScreenType::CHAIN); return true; }
+    if (t == "R+→ open phrase") { go(Button::DPAD_RIGHT, ScreenType::PHRASE); return true; }
+    if (t == "R+→ open instrument" || t == "R+→ open in INSTRUMENT") { go(Button::DPAD_RIGHT, ScreenType::INSTRUMENT); return true; }
+    if (t == "R+← back to song")  { go(Button::DPAD_LEFT, ScreenType::SONG); return true; }
+    if (t == "R+← back to chain") { go(Button::DPAD_LEFT, ScreenType::CHAIN); return true; }
+    if (t == "R+← back to phrase" || t == "R+← go to phrase") { go(Button::DPAD_LEFT, ScreenType::PHRASE); return true; }
+    if (t == "R+↑ open MODS")   { go(Button::DPAD_UP, ScreenType::MODS); return true; }
+    if (t == "R+↑ go to MIXER") { go(Button::DPAD_UP, ScreenType::MIXER); return true; }
+    if (t == "R+↓ go to EFFECTS") { go(Button::DPAD_DOWN, ScreenType::EFFECTS); return true; }
+    if (t == "R+↓ go to GROOVE")  { go(Button::DPAD_DOWN, ScreenType::GROOVE); return true; }
+    if (t == "R+↓ back to phrase")     { go(Button::DPAD_DOWN, ScreenType::PHRASE); return true; }
+    if (t == "R+↓ back to instrument") { go(Button::DPAD_DOWN, ScreenType::INSTRUMENT); return true; }
+    if (t == "R+↓ back where you were") {
+        for (ScreenType from : {ScreenType::SONG, ScreenType::CHAIN, ScreenType::PHRASE, ScreenType::INSTRUMENT,
+                                ScreenType::TABLE}) {
+            auto r = at(tp);
+            r->s.currentScreen = from;
+            r->s.previousColumn = from == ScreenType::SONG ? 0 : from == ScreenType::CHAIN ? 1
+                                  : from == ScreenType::PHRASE ? 2 : from == ScreenType::INSTRUMENT ? 3 : 4;
+            r->chord(Button::R_SHIFT, Button::DPAD_UP);
+            if (!screen_is(*r, ScreenType::PROJECT)) continue;   // PROJECT is not above this one
+            r->chord(Button::R_SHIFT, Button::DPAD_DOWN);
+            EXPECT(screen_is(*r, from));
+        }
+        return true;
+    }
+    if (t == "R+↑/↓ zoom in, out" || t == "R+↑/↓ zoom from any row") {
+        for (SampleRow row : {SampleRow::VIEW, SampleRow::OPS1, SampleRow::NAME}) {
+            auto r = at(tp);
+            se_cursor(*r, row, 0);
+            r->chord(Button::R_SHIFT, Button::DPAD_UP);   EXPECT(r->s.sampleEditor.zoomLevel == 1);
+            r->chord(Button::R_SHIFT, Button::DPAD_DOWN); EXPECT(r->s.sampleEditor.zoomLevel == 0);
+        }
+        return true;
+    }
+    if (t == "R+↑/↓ pick song part") {
+        auto r = at(tp);
+        r->p().tracks[0].chainRefs = {0, -1, 0};
+        r->a();
+        r->chord(Button::R_SHIFT, Button::DPAD_DOWN); EXPECT(r->s.renderDialog.startRow == 2);
+        r->chord(Button::R_SHIFT, Button::DPAD_UP);   EXPECT(r->s.renderDialog.startRow == 0);
+        return true;
+    }
+
+    // ── the keyboard ──
+    if (t == "START save, SELECT cancel") { check_keyboard(line, true); return true; }
+    if (t == "START apply, SELECT cancel") { check_keyboard(line, false); return true; }
+    if (t == "A open keyboard") { check_opens(line, [](Rig& r) { return r.s.qwerty.isOpen; }, false); return true; }
+    if (t == "A type a name")   { check_opens(line, [](Rig& r) { return r.s.qwerty.isOpen; }, false); return true; }
+
+    return check_a_line(line);
+}
+
+// ─── The top panel's own lines (GUIDE_* in help_text.h) ──────────────────────────────────────────
+
+void check_guide() {
+    const Line line{HelpTopic::NONE, "guide"};
+    const auto song = [] {
+        auto r = std::make_unique<Rig>();
+        r->s.currentScreen = ScreenType::SONG;
+        r->p().tracks[0].chainRefs = {0, 0, 0, 0};
+        r->s.songCursor = {0, 1};
+        return r;
+    };
+    {   // "D-PAD grow, L+B widen", "B copy, L+A cut, L+R cancel"
+        auto r = song();
+        r->chord(Button::L_SHIFT, Button::B);
+        r->tap(Button::DPAD_DOWN);
+        EXPECT(r->s.selection.bounds().height() == 2);
+        const int before = r->s.selection.bounds().width() * r->s.selection.bounds().height();
+        r->chord(Button::L_SHIFT, Button::B);
+        EXPECT(r->s.selection.bounds().width() * r->s.selection.bounds().height() > before);
+        r->down(Button::L_SHIFT); r->tap(Button::R_SHIFT); r->up(Button::L_SHIFT);
+        EXPECT(!r->s.selection.active);
+    }
+    {   // "START queue chain, L+START row", "R+START stop track", "L+START queue whole row",
+        // "R+B mute, R+A solo, R+START stop"
+        auto r = song();
+        r->p().tracks[1].chainRefs = {0, 0};
+        r->chord(Button::B, Button::DPAD_RIGHT);
+        r->start(); r->run(30);
+        EXPECT(r->host.is_playing() && r->host.playheads(1).songRow < 0);
+        r->s.songCursor = {1, 1};
+        r->start();
+        EXPECT(r->host.live_queue(0).targetRow == 1);
+        r->chord(Button::L_SHIFT, Button::START);
+        EXPECT(r->host.live_queue(1).targetRow == 1);
+        r->chord(Button::R_SHIFT, Button::START);
+        EXPECT(r->host.live_queue(0).stop);
+    }
+    {   // "R+D-PAD: no screens from here", "B back"
+        for (ScreenType screen : {ScreenType::SETTINGS, ScreenType::MIDI, ScreenType::MIDI_MAP}) {
+            auto r = song();
+            r->s.currentScreen = screen;
+            for (Button way : {Button::DPAD_UP, Button::DPAD_DOWN, Button::DPAD_LEFT, Button::DPAD_RIGHT}) {
+                r->chord(Button::R_SHIFT, way);
+                EXPECT(r->s.currentScreen == screen);
+            }
+        }
+    }
+}
+
+// Whatever TOP PANEL says, a held button puts its names in the top panel, on every screen.
+void check_held_names() {
+    const Line line{HelpTopic::NONE, "held names"};
+    Canvas canvas;
+    const auto text = [&canvas](Rig& r) {
+        const GuideLines g = guide_lines(canvas, r.s);
+        return g.line[0].text + "\n" + g.line[1].text + "\n" + g.line[2].text;
+    };
+    const auto has = [](const std::string& s, const char* part) { return s.find(part) != std::string::npos; };
+    const Button buttons[] = {Button::A, Button::B, Button::L_SHIFT, Button::R_SHIFT, Button::SELECT,
+                              Button::START};
+    const HelpTopic screens[] = {
+        HelpTopic::SCREEN_SONG, HelpTopic::SCREEN_CHAIN, HelpTopic::SCREEN_PHRASE, HelpTopic::SCREEN_INSTRUMENT,
+        HelpTopic::SCREEN_TABLE, HelpTopic::SCREEN_PROJECT, HelpTopic::SCREEN_GROOVE, HelpTopic::SCREEN_SCALE,
+        HelpTopic::SCREEN_MODS, HelpTopic::SCREEN_INST_POOL, HelpTopic::SCREEN_MIXER, HelpTopic::SCREEN_EFFECTS,
+        HelpTopic::SCREEN_SETTINGS, HelpTopic::SCREEN_MIDI, HelpTopic::SCREEN_MIDI_MAP, HelpTopic::SCREEN_EQ,
+        HelpTopic::SCREEN_THEME, HelpTopic::SCREEN_SAMPLE_EDITOR, HelpTopic::SCREEN_FILE_BROWSER};
+    for (const HelpTopic t : screens) {
+        const bool browser = t == HelpTopic::SCREEN_FILE_BROWSER;
+        for (const Button b : buttons) {
+            auto r = at(t);
+            r->s.statusMessage.clear();
+            EXPECT(r->s.theme.visualizerType != VisualizerType::GUIDE && !guide_up(r->s));
+            const ScreenType before = r->s.currentScreen;
+            r->down(b);
+            // B leaves some screens on the press; what is held is then named on the screen it led to.
+            const bool same = r->s.currentScreen == before;
+            // The file browser's own top line names the SELECT keys, and A and B answer its questions.
+            const bool named = !(browser && same && b != Button::L_SHIFT && b != Button::R_SHIFT);
+            if (guide_up(r->s) != named)
+                std::printf("held: screen topic %d, button %d\n", static_cast<int>(t), static_cast<int>(b));
+            EXPECT(guide_up(r->s) == named);
+            if (named) {
+                const std::string s = text(*r);
+                EXPECT(s.size() > 2);
+                if (b == Button::L_SHIFT) EXPECT(has(s, "L+") || has(s, "L:"));
+                if (b == Button::R_SHIFT && t != HelpTopic::SCREEN_EQ && t != HelpTopic::SCREEN_THEME)
+                    EXPECT(has(s, "R+") || has(s, "\xE2\x86"));   // or an arrow: where R+D-PAD goes
+                if (b == Button::SELECT) EXPECT(has(s, "SELECT"));
+                if (b == Button::START) EXPECT(has(s, "START"));
+            }
+            r->up(b);
+            EXPECT(!guide_held(r->s));
+        }
+        // What the SELECT line says is true: a tap opens the help, from any editor.
+        if (!browser) {
+            auto r = at(t);
+            r->tap(Button::SELECT);
+            EXPECT(r->s.helpFull);
+        }
+    }
+    const struct { HelpTopic screen; Button button; const char* says; } named[] = {
+        {HelpTopic::SCREEN_SONG, Button::A, "A+B clear"},
+        {HelpTopic::SCREEN_SONG, Button::B, "B+\xE2\x86\x91/\xE2\x86\x93 jump 16 rows"},
+        {HelpTopic::SCREEN_SONG, Button::START, "START play from this row"},
+        {HelpTopic::SCREEN_MIXER, Button::L_SHIFT, "L+R unmute all"},
+        {HelpTopic::SCREEN_FILE_BROWSER, Button::L_SHIFT, "L+B mark files, B copy"},
+        {HelpTopic::SCREEN_FILE_BROWSER, Button::R_SHIFT, "R+\xE2\x86\x90 folder up"},
+        {HelpTopic::SCREEN_SAMPLE_EDITOR, Button::R_SHIFT, "zoom in, out"},
+    };
+    for (const auto& n : named) {
+        auto r = at(n.screen);
+        r->down(n.button);
+        EXPECT(has(text(*r), n.says));
+    }
+    {   // START on the name cell plays: it must not say what START does in the keyboard.
+        auto r = at(HelpTopic::INST_NAME);
+        r->down(Button::START);
+        EXPECT(!has(text(*r), "apply"));
+    }
+    {   // A popup prints its own buttons; the screen's do not work under it.
+        auto r = at(HelpTopic::SCREEN_SONG);
+        r->s.confirm.open(ConfirmDialogState::Kind::TOP_PANEL, ConfirmDialogState::TOP_PANEL_YES);
+        for (const Button b : {Button::L_SHIFT, Button::R_SHIFT}) {
+            r->down(b);
+            EXPECT(!guide_up(r->s));
+            r->up(b);
+        }
+    }
+    {   // The browser's question stays in sight.
+        auto r = at(HelpTopic::SCREEN_FILE_BROWSER);
+        r->s.fileBrowser.mode = BrowserMode::DELETE;
+        r->down(Button::L_SHIFT);
+        EXPECT(!guide_up(r->s));
+    }
+}
+
+// ─── A+START on every instrument type and every cell ─────────────────────────────────────────────
+
+void check_audition() {
+    const Line line{HelpTopic::NONE, "audition"};
+    for (auto type : songcore::INSTRUMENT_TYPE_CYCLE) {
+        if (type == songcore::InstrumentType::EXTERNAL) continue;   // plays MIDI gear, no sound of its own
+        const auto make = [&] {
+            auto r = std::make_unique<Rig>();
+            r->synth_instrument(0, type);
+            if (type == songcore::InstrumentType::SAMPLER) r->host.load_sample(0, write_sample("kick.wav"));
+            if (type == songcore::InstrumentType::SOUNDFONT) r->host.load_soundfont(0, write_soundfont("two.sf2"));
+            return r;
+        };
+        for (int row = 0; row < instrument_row_count(type); ++row)
+            for (int col = 0; col < 6; ++col) {
+                if (instrument_cell_at(type, row, col) == InstrumentCell::NONE) continue;
+                auto r = make();
+                r->s.currentScreen = ScreenType::INSTRUMENT;
+                r->s.instrumentCursor = {row, col};
+                const bool heard = sounds_on_a_start(*r);
+                EXPECT(heard);
+                if (!heard) std::printf("  type %s row %d col %d\n", songcore::instrument_type_name(type), row, col);
+            }
+        for (ScreenType screen : {ScreenType::INST_POOL, ScreenType::MODS}) {
+            auto r = make();
+            r->s.currentScreen = screen;
+            EXPECT(sounds_on_a_start(*r));
+        }
+    }
+    // The fault the owner saw: a synth note holds a voice until the next note or OFF, so a song with all
+    // eight tracks busy left the audition without one.
+    for (auto type : {songcore::InstrumentType::ACID, songcore::InstrumentType::POLY, songcore::InstrumentType::MONO,
+                      songcore::InstrumentType::HOOVER, songcore::InstrumentType::FM, songcore::InstrumentType::MACRO}) {
+        auto r = std::make_unique<Rig>();
+        r->synth_instrument(1, type);
+        for (int t = 0; t < 8; ++t) r->p().tracks[static_cast<size_t>(t)].chainRefs = {0};
+        r->p().phrases[0].steps[0].instrument = 1;
+        r->s.currentScreen = ScreenType::SONG;
+        r->start(); r->run(100);
+        // The busy tracks muted, the audition's channel left open: what is heard is the audition.
+        for (int t = 1; t < 8; ++t) r->p().tracks[static_cast<size_t>(t)].mute = true;
+        r->s.currentScreen = ScreenType::INSTRUMENT;
+        r->host.push_params();
+        const int before = g_engine->getActiveVoiceCount();
+        r->down(Button::A); r->down(Button::START);
+        r->run(20);
+        EXPECT(g_engine->getActiveVoiceCount() == before + 1);
+        r->up(Button::START); r->up(Button::A);
+    }
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    std::setvbuf(stdout, nullptr, _IOLBF, 0);
+    // Every entry's lines, the top panel's own included.
+    std::vector<Line> lines;
+    for (size_t i = 0; i < static_cast<size_t>(HelpTopic::COUNT); ++i) {
+        const HelpEntry& e = HELP_ENTRIES[i];
+        std::set<std::string> seen;
+        const auto add = [&](const char* k) {
+            if (k && *k && seen.insert(k).second) lines.push_back({static_cast<HelpTopic>(i), k});
+        };
+        for (const char* k : e.keys) add(k);
+        for (const char* k : e.guide) add(k);
+        for (const char* k : e.guideEmpty) add(k);
+    }
+    if (argc > 1 && std::strcmp(argv[1], "--list") == 0) {
+        std::map<std::string, int> uses;
+        for (const Line& l : lines) ++uses[l.text];
+        for (const auto& u : uses) std::printf("%3d  %s\n", u.second, u.first.c_str());
+        return 0;
+    }
+
+    g_dir = (fsys::temp_directory_path() / "pt_keys_test").string();
+    fsys::remove_all(g_dir);
+    fsys::create_directories(g_dir + "/Samples");
+    auto engine = std::make_unique<AudioEngine>();
+    g_engine = engine.get();
+
+    find_places();
+    const int only = argc > 1 ? std::atoi(argv[1]) : -1;   // `keys_test 24`: that topic alone
+    int unplaced = 0;
+    for (const Line& line : lines) {
+        if (only >= 0 && static_cast<int>(line.topic) != only) continue;
+        if (g_places.count(static_cast<int>(line.topic)) == 0) {
+            std::printf("NO PLACE topic %d \"%s\"\n", static_cast<int>(line.topic), line.text.c_str());
+            ++unplaced;
+            continue;
+        }
+        if (!check_line(line)) {
+            std::printf("NO CHECK topic %d \"%s\"\n", static_cast<int>(line.topic), line.text.c_str());
+            ++g_failures;
+        }
+    }
+    check_guide();
+    check_held_names();
+    check_audition();
+
+    fsys::remove_all(g_dir);
+    std::printf("%zu help lines, %d checks, %d failed, %d without a place\n", lines.size(), g_checks,
+                g_failures, unplaced);
+    return g_failures || unplaced ? 1 : 0;
+}

@@ -51,6 +51,8 @@ Chord handle_button(const ButtonEvent& e, Dispatcher& d, MapperState& ms, uint64
     if (e.button == Button::A) d.on_a_held(e.action == ButtonAction::PRESSED);
     if (e.button == Button::B) d.on_b_held(e.action == ButtonAction::PRESSED);
     if (e.button == Button::L_SHIFT) d.on_l_held(e.action == ButtonAction::PRESSED);
+    if (e.button == Button::SELECT) d.on_select_held(e.action == ButtonAction::PRESSED);
+    if (e.button == Button::START) d.on_start_held(e.action == ButtonAction::PRESSED);
 
     // ── Release ──────────────────────────────────────────────────────────────────────────────────
     if (e.action != ButtonAction::PRESSED) {

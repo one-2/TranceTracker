@@ -44,6 +44,7 @@ constexpr struct { const char* key; bool V::* field; } BOOLS[] = {
     {"midi_sync_out", &V::midiSyncOut},             {"midi_velocity", &V::midiVelocity},
     {"autosaveResumeAuto", &V::autosaveResumeAuto}, {"buttonSound", &V::buttonSoundEnabled},
     {"buttonVibro", &V::buttonVibroEnabled},            {"topPanelAsked", &V::topPanelAsked},
+    {"synthArt", &V::synthArt},
 };
 
 constexpr struct { const char* key; int V::* field; int lo, hi; } INTS[] = {
@@ -56,6 +57,7 @@ constexpr struct { const char* key; int V::* field; int lo, hi; } INTS[] = {
     {"buttonSoundVolume", &V::buttonSoundVolume, 0, 255},
     {"vibroPower", &V::vibroPower, 0, 255},
     {"overlayStrength", &V::overlayStrength, 0, 255},
+    {"arpModel", &V::arpModel, 0, 1},
 };
 
 // Devices by name — port lists reorder on every replug; a missing name resolves to OFF. SKIN and
@@ -66,6 +68,51 @@ constexpr struct { const char* key; std::string V::* field; } STRINGS[] = {
     {"portrait_skin", &V::portraitSkin},    {"overlay_name", &V::overlayName},
     {"font", &V::fontName},                 // a UI_FONTS name
 };
+
+// ARP's numbers, under "arp", with the range each is clamped to.
+constexpr struct { const char* key; int songcore::ArpSettings::* field; int lo, hi; } ARP_INTS[] = {
+    {"instrument", &songcore::ArpSettings::instrument, 0, songcore::POOL_INSTRUMENTS - 1},
+    {"seed", &songcore::ArpSettings::seed, 0, 255},
+    {"start", &songcore::ArpSettings::start, -999, 999},
+    {"jdRate", &songcore::ArpSettings::jdRate, 0, 5},
+    {"jdMode", &songcore::ArpSettings::jdMode, 0, songcore::ARP_JD_ORDER},
+    {"jdShuffle", &songcore::ArpSettings::jdShuffle, -100, 100},
+    {"jdShuffle8th", &songcore::ArpSettings::jdShuffle8th, 0, 1},
+    {"jdOct", &songcore::ArpSettings::jdOct, -3, 3},
+    {"jdTranspose", &songcore::ArpSettings::jdTranspose, -36, 36},
+    {"jdDuration", &songcore::ArpSettings::jdDuration, 0, 100},
+    {"jdVelocity", &songcore::ArpSettings::jdVelocity, 0, 127},
+    {"smType", &songcore::ArpSettings::smType, 0, songcore::ARP_SM_CHORD2},
+    {"smRhythm", &songcore::ArpSettings::smRhythm, 1, songcore::ARP_RHYTHM_COUNT},
+    {"smOctaves", &songcore::ArpSettings::smOctaves, 1, 6},
+    {"smGate", &songcore::ArpSettings::smGate, 0, 127},
+    {"smSwing", &songcore::ArpSettings::smSwing, 20, 80},
+    {"smRate", &songcore::ArpSettings::smRate, 0, 6},
+    {"smPlayed", &songcore::ArpSettings::smPlayed, 0, 1},
+    {"smChance", &songcore::ArpSettings::smChance, 0, 100},
+};
+
+void load_arp(const json& j, songcore::ArpSettings& arp) {
+    const auto it = j.find("arp");
+    if (it == j.end() || !it->is_object()) return;
+    for (const auto& s : ARP_INTS) arp.*s.field = std::clamp(get_int(*it, s.key, arp.*s.field), s.lo, s.hi);
+    const auto list = [&](const char* key, std::array<int, songcore::ARP_NOTES>& out, int lo, int hi) {
+        const auto a = it->find(key);
+        if (a == it->end() || !a->is_array()) return;
+        for (size_t i = 0; i < out.size() && i < a->size(); ++i)
+            if ((*a)[i].is_number_integer()) out[i] = std::clamp((*a)[i].get<int>(), lo, hi);
+    };
+    list("notes", arp.notes, -1, 127);
+    list("velocities", arp.velocities, 0, 127);
+}
+
+json save_arp(const songcore::ArpSettings& arp) {
+    json j;
+    for (const auto& s : ARP_INTS) j[s.key] = arp.*s.field;
+    j["notes"]      = arp.notes;
+    j["velocities"] = arp.velocities;
+    return j;
+}
 
 }  // namespace
 
@@ -81,6 +128,8 @@ bool load_settings(FileSystem& fs, SettingsValues& values, Theme& theme) {
     for (const auto& s : BOOLS)   values.*s.field = get_bool(j, s.key, values.*s.field);
     for (const auto& s : INTS)    values.*s.field = std::clamp(get_int(j, s.key, values.*s.field), s.lo, s.hi);
     for (const auto& s : STRINGS) values.*s.field = get_string(j, s.key, values.*s.field);
+
+    load_arp(j, values.arp);
 
     // ⚠️ After the offset, which its fallback reads: an older file is AUTO only if its offset was 0.
     values.midiOffsetAuto = get_bool(j, "midi_offset_auto", values.midiOffsetMs == 0);
@@ -114,6 +163,7 @@ std::string serialize_settings(const SettingsValues& values, const Theme& theme)
     for (const auto& s : BOOLS)   j[s.key] = values.*s.field;
     for (const auto& s : INTS)    j[s.key] = values.*s.field;
     for (const auto& s : STRINGS) j[s.key] = values.*s.field;
+    j["arp"]                  = save_arp(values.arp);
     j["midi_offset_auto"]     = values.midiOffsetAuto;
     j["midi_control_channel"] = values.midiControlChannel;   // 0-15 (shown 01-16), or MIDI_CTL_CH_ALL
     j["midi_in_voices"]       = values.midiInVoices;         // 1 = MONO, 2-8 = POLY
