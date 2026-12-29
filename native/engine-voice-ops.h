@@ -18,6 +18,8 @@ static inline void tableOffset(SoundfontVoice&, uint8_t) {}
 // a chord swapped under a sounding note would click. False when it came too late.
 static inline bool tableChord(Voice& v, const int* semis, int n, const int* wait) {
     if (!v.fadeIn.moving() || v.fadeIn.value() != 0.0f) return false;   // the fade-in has taken a sample
+    const int va = v.isSynth ? songcore::program_va_engine(v.synthType) : -1;
+    if (va >= 0 && !synth::va::engine(va).chords) return false;          // ACID and MONO play one note
     v.setChord(semis, n, wait);
     return true;
 }

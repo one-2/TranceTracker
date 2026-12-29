@@ -33,6 +33,8 @@ endif()
 if(TARGET pt-ui AND EXISTS "${PT_NATIVE_DIR}/synths/va/va-voice.h")
     pt_test_exe(keys_test)
     target_link_libraries(keys_test PRIVATE pt-ui)
+    pt_test_exe(chord_tests)         # CHD and CH5
+    target_link_libraries(chord_tests PRIVATE pt-ui)
 endif()
 if(EXISTS "${PT_NATIVE_DIR}/ui/modules/synth_art.h")
     # The PHOSPHOR theme, the OLED button skin and INSTRUMENT's synth drawing: the UI and the skin's PNGs.

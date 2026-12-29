@@ -581,6 +581,7 @@ private:
     void renderFmSource(Voice& voice, float* out, int n, float hz, bool chord, const songcore::SynthParams& sp,
                         float sr);
     void startVaVoice(int v, const ScheduledNote& note, bool sounding);
+    void startVaNotes(Voice& voice, int index);
     void renderVaSource(Voice& voice, float* out, int n, float rate, const songcore::SynthParams& sp);
     // The instances of engine `engine`, one a voice and chord note, made on first use. Control thread only.
     void prepareVaEngine(int engine);
