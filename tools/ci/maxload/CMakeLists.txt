@@ -10,6 +10,10 @@ find_package(Threads REQUIRED)
 
 add_executable(pt-maxload maxload.cpp)
 target_link_libraries(pt-maxload PRIVATE songcore Threads::Threads)
+# gcc 8 (the Miyoo toolchain) keeps std::filesystem in stdc++fs, as native/CMakeLists.txt says.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 9)
+    target_link_libraries(pt-maxload PRIVATE stdc++fs)
+endif()
 # It compiles songcore's headers, so it rounds as songcore does.
 target_compile_options(pt-maxload PRIVATE -fno-fast-math -ffp-contract=off -Wall -Wextra)
 

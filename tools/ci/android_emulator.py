@@ -55,7 +55,7 @@ def main():
     details, stage = [], "install"
     try:
         adb("logcat", "-G", "16M")
-        adb("install", "-g", apk)
+        adb("install", "-t", "-g", apk)   # -t: a debug build is test-only
 
         stage = "first start"
         adb("logcat", "-c")
