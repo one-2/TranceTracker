@@ -4075,6 +4075,30 @@ void check_audition() {
             EXPECT(sounds_on_a_start(*r));
         }
     }
+    // A+START is heard whatever the mixer says of the track at the SONG cursor: muted, its fader at 00,
+    // or another track soloed.
+    for (int mixer = 0; mixer < 3; ++mixer)
+        for (const ScreenType screen : {ScreenType::INSTRUMENT, ScreenType::TABLE, ScreenType::RACK,
+                                        ScreenType::BOOM}) {
+            auto r = std::make_unique<Rig>();
+            if (screen == ScreenType::BOOM) r->synth_instrument(0, songcore::InstrumentType::BOOM);
+            r->p().tracks[1].chainRefs = {0};
+            if (mixer == 0) r->p().tracks[0].mute = true;
+            if (mixer == 1) r->p().tracks[0].volume = 0;
+            if (mixer == 2) {   // track 2 soloed, as R+A does it
+                r->s.currentScreen = ScreenType::SONG;
+                r->s.songCursor = {0, 2};
+                r->latch(Button::A);
+                EXPECT(r->p().tracks[0].mute && !r->p().tracks[1].mute);
+            }
+            r->s.songCursor = {0, 1};
+            r->host.push_params();
+            r->s.currentScreen = screen;
+            if (screen == ScreenType::BOOM) r->s.drumCursor.row = 1;
+            const bool heard = sounds_on_a_start(*r);
+            EXPECT(heard);
+            if (!heard) std::printf("  mixer case %d screen %d\n", mixer, static_cast<int>(screen));
+        }
     // The fault the owner saw: a synth note holds a voice until the next note or OFF, so a song with all
     // eight tracks busy left the audition without one.
     for (auto type : {songcore::InstrumentType::ACID, songcore::InstrumentType::POLY, songcore::InstrumentType::MONO,
