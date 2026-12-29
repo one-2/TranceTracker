@@ -373,6 +373,10 @@ inline Instrument parse_instrument(const json& j, int index, int tempo) {
     { auto it = j.find("sfOverrides"); if (it != j.end() && it->is_object()) i.sfOverrides = parse_sf_overrides(*it); }
     i.reverbSend     = get_int(j, "reverbSend", i.reverbSend);
     i.delaySend      = get_int(j, "delaySend", i.delaySend);
+    {
+        const std::vector<int> sends = parse_int_array(j, "fxSends", {});
+        for (size_t k = 0; k < sends.size() && k < i.fxSends.size(); ++k) i.fxSends[k] = sends[k];
+    }
     i.eqSlot         = get_int(j, "eqSlot", i.eqSlot);
     i.slicingMode    = get_int(j, "slicingMode", i.slicingMode);
     i.transposeEnabled = get_bool(j, "transposeEnabled", i.transposeEnabled);
@@ -438,6 +442,38 @@ inline std::vector<T> parse_pool(const json& j, const char* k, F&& parse_elem) {
 
 // Parse a decoded .ptp object into a Project (field defaults for anything missing). Pools are taken
 // verbatim; normalize_project() repairs their sizes.
+inline void parse_fx_buses(const json& j, Project& p) {
+    using namespace detail;
+    auto it = j.find("fxSlots");
+    if (it == j.end() || !it->is_array()) return;
+    size_t n = 0;
+    for (const auto& e : *it) {
+        if (n >= p.fxSlots.size()) break;
+        BusSlot& s = p.fxSlots[n++];
+        if (!e.is_object()) continue;
+        s.type          = get_int(e, "type", s.type);
+        s.reverb.algo   = get_int(e, "algo", s.reverb.algo);
+        s.reverb.size   = get_int(e, "size", s.reverb.size);
+        s.reverb.decay  = get_int(e, "decay", s.reverb.decay);
+        s.reverb.damp   = get_int(e, "damp", s.reverb.damp);
+        s.reverb.pre    = get_int(e, "pre", s.reverb.pre);
+        s.reverb.width  = get_int(e, "width", s.reverb.width);
+        s.reverb.mod    = get_int(e, "mod", s.reverb.mod);
+        s.delay.pong     = get_bool(e, "pong", s.delay.pong);
+        s.delay.sync     = get_bool(e, "sync", s.delay.sync);
+        s.delay.time     = get_int(e, "time", s.delay.time);
+        s.delay.feedback = get_int(e, "feedback", s.delay.feedback);
+        s.delay.tone     = get_int(e, "tone", s.delay.tone);
+        s.delay.wobble   = get_int(e, "wobble", s.delay.wobble);
+        s.wet     = get_int(e, "wet", s.wet);
+        s.inputEq = get_int(e, "inputEq", s.inputEq);
+        s.mute    = get_bool(e, "mute", s.mute);
+        s.preset  = get_str(e, "preset", s.preset);
+        const std::vector<int> sends = parse_int_array(e, "send", {});
+        for (size_t k = 0; k < sends.size() && k < s.send.size(); ++k) s.send[k] = sends[k];
+    }
+}
+
 inline Project parse_project(const json& j) {
     using namespace detail;
     Project p;  // scalar members hold their field defaults; pools start EMPTY
@@ -473,6 +509,7 @@ inline Project parse_project(const json& j) {
     p.delay.wobble     = get_int(j, "delayWobble", p.delay.wobble);
     p.reverbMute      = get_bool(j, "reverbMute", p.reverbMute);
     p.delayMute       = get_bool(j, "delayMute", p.delayMute);
+    parse_fx_buses(j, p);
     p.dryMute         = get_bool(j, "dryMute", p.dryMute);
     p.masterEqSlot    = get_int(j, "masterEqSlot", p.masterEqSlot);
     p.phrases     = parse_pool<Phrase>(j, "phrases", parse_phrase);
@@ -906,6 +943,12 @@ inline void emit_instrument(JsonWriter& w, const Instrument& i, int tempo) {
     if (i.sfOverrides != SFOverrides{}) { w.key("sfOverrides"); emit_sf_overrides(w, i.sfOverrides); }
     if (i.reverbSend != 0x00) w.field_int("reverbSend", i.reverbSend);
     if (i.delaySend != 0x00) w.field_int("delaySend", i.delaySend);
+    if (i.fxSends != decltype(i.fxSends){}) {
+        w.key("fxSends");
+        w.begin_array();
+        for (int v : i.fxSends) { w.element(); w.value_int(v); }
+        w.end_array();
+    }
     if (i.eqSlot != -1)     w.field_int("eqSlot", i.eqSlot);
     if (i.slicingMode != 0) w.field_int("slicingMode", i.slicingMode);
     // ⚠️ Defaults to TRUE, so the guard is inverted: the field appears only once turned OFF.
@@ -1004,6 +1047,37 @@ inline void emit_instrument(JsonWriter& w, const Instrument& i, int tempo) {
     w.end_object();
 }
 
+// One entry per bus, each field guarded against its default; an untouched bus is `{}`.
+inline void emit_fx_bus(JsonWriter& w, const BusSlot& s) {
+    const BusSlot d;
+    w.begin_object();
+    if (s.type != d.type)                     w.field_int("type", s.type);
+    if (s.reverb.algo != d.reverb.algo)       w.field_int("algo", s.reverb.algo);
+    if (s.reverb.size != d.reverb.size)       w.field_int("size", s.reverb.size);
+    if (s.reverb.decay != d.reverb.decay)     w.field_int("decay", s.reverb.decay);
+    if (s.reverb.damp != d.reverb.damp)       w.field_int("damp", s.reverb.damp);
+    if (s.reverb.pre != d.reverb.pre)         w.field_int("pre", s.reverb.pre);
+    if (s.reverb.width != d.reverb.width)     w.field_int("width", s.reverb.width);
+    if (s.reverb.mod != d.reverb.mod)         w.field_int("mod", s.reverb.mod);
+    if (s.delay.pong != d.delay.pong)         w.field_bool("pong", s.delay.pong);
+    if (s.delay.sync != d.delay.sync)         w.field_bool("sync", s.delay.sync);
+    if (s.delay.time != d.delay.time)         w.field_int("time", s.delay.time);
+    if (s.delay.feedback != d.delay.feedback) w.field_int("feedback", s.delay.feedback);
+    if (s.delay.tone != d.delay.tone)         w.field_int("tone", s.delay.tone);
+    if (s.delay.wobble != d.delay.wobble)     w.field_int("wobble", s.delay.wobble);
+    if (s.wet != d.wet)                       w.field_int("wet", s.wet);
+    if (s.inputEq != d.inputEq)               w.field_int("inputEq", s.inputEq);
+    if (s.mute)                               w.field_bool("mute", s.mute);
+    if (!s.preset.empty())                    w.field_string("preset", s.preset);
+    if (s.send != d.send) {
+        w.key("send");
+        w.begin_array();
+        for (int v : s.send) { w.element(); w.value_int(v); }
+        w.end_array();
+    }
+    w.end_object();
+}
+
 template <class T, class F>
 inline void emit_pool(JsonWriter& w, const char* key, const std::vector<T>& pool, F&& emit_elem) {
     w.key(key);
@@ -1087,6 +1161,16 @@ inline std::string serialize_project(const Project& p) {
             if (m.rangeMax != 255)  w.field_int("rangeMax", m.rangeMax);
             w.end_object();
         }
+        w.end_array();
+    }
+    // Omitted whole while every bus is untouched, so an older song gains no byte.
+    bool anyBus = false;
+    for (const BusSlot& s : p.fxSlots)
+        if (s != BusSlot{}) anyBus = true;
+    if (anyBus) {
+        w.key("fxSlots");
+        w.begin_array();
+        for (const BusSlot& s : p.fxSlots) { w.element(); emit_fx_bus(w, s); }
         w.end_array();
     }
     w.end_object();

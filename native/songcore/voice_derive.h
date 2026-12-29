@@ -159,6 +159,7 @@ void push_instrument_mod_eq_sends(Engine& engine, const Instrument& ins, int sam
     if (!m.anyActive) engine.clearInstrumentModulation(ins.id);
     engine.setInstrumentEqSlot(ins.id, ins.eqSlot);
     engine.setInstrumentSendLevels(ins.id, ins.reverbSend, ins.delaySend);
+    engine.setInstrumentBusSends(ins.id, ins.fxSends);
 }
 
 // A synth's settings in the engine's units.

@@ -154,6 +154,7 @@ void preview_instrument_dry(Engine& engine, const Instrument& ins, int slotId, f
     engine.clearInstrumentModulation(slotId);
     engine.setInstrumentEqSlot(slotId, -1);          // −1 = the engine's own bypass
     engine.setInstrumentSendLevels(slotId, 0, 0);
+    engine.setInstrumentBusSends(slotId, {});
 
     engine.scheduleNote(engine.getCurrentFrame() + 100, slotId, Engine::PREVIEW_LANE,
                         /*frequency=*/targetFreq, /*baseFrequency=*/baseFreq, /*volume=*/1.0f,

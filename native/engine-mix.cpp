@@ -178,7 +178,7 @@ void AudioEngine::triggerSoundfontNote(const ScheduledNote& note, int frame, int
                                 ip.eqBands[i].q);
         }
     }
-    voiceSetSends(sv, ip.reverbSend, ip.delaySend);
+    voiceSetSends(sv, ip);
 
     sv.params.setBase(PARAM_VOL,   note.volume * chordGain);
     sv.params.setBase(PARAM_PAN,   note.pan);
@@ -466,7 +466,10 @@ float AudioEngine::mixTrackBuffer(V& v, int t, float* send, float* buf, const Bl
     }
 
     float sendPeak = 0.0f;
-    if ((stemsMode == 0 || stemsMode >= 9) && (v.reverbSend.audible() || v.delaySend.audible())) {
+    const bool toSends = stemsMode == 0 || stemsMode >= 9;
+    int        extra[songcore::BUS_EXTRA_COUNT];
+    const int  extraCount = toSends ? audibleBusSends(v.busSend, extra) : 0;
+    if (toSends && (v.reverbSend.audible() || v.delaySend.audible() || extraCount > 0)) {
         for (int i = 0; i < c.numFrames; i++) {
             const float rev = v.reverbSend.next(), dly = v.delaySend.next();
             const float l = send[i * 2], r = send[i * 2 + 1];
@@ -474,6 +477,12 @@ float AudioEngine::mixTrackBuffer(V& v, int t, float* send, float* buf, const Bl
             revSendBufR[i] += r * rev;
             dlySendBufL[i] += l * dly;
             dlySendBufR[i] += r * dly;
+            for (int e = 0; e < extraCount; e++) {
+                FxBus& bus = *blockBus_[extra[e]];
+                const float level = v.busSend[extra[e]].next();
+                bus.inL[i] += l * level;
+                bus.inR[i] += r * level;
+            }
             sendPeak = peak_hold(peak_hold(sendPeak, l), r);
         }
     }
@@ -535,6 +544,7 @@ void AudioEngine::processAudioBlock(float* output, int numFrames, int channelCou
     b.channelCount = channelCount;
     b.sampleRate   = sampleRate;
 
+    syncFxBuses();
     walkMixerRamps(b);
     clearBlockScratch(b);
     takeQueuedWork(b);
@@ -596,6 +606,15 @@ void AudioEngine::walkMixerRamps(BlockMix& b) {
              b.dlyReturnStart, b.dlyReturnEnd);
         walk(delayToReverbRamp, delayToReverbSend.load(std::memory_order_relaxed), faderStep, true,
              b.dlyToRevStart, b.dlyToRevEnd);
+        for (int k = 0; k < songcore::BUS_EXTRA_COUNT; k++) {
+            walk_gate(fxGate_[k], fxMuted_[k].load(std::memory_order_relaxed), b.fxGateStart[k], b.fxGateEnd[k]);
+            walk(fxReturnRamp_[k], fxReturnGain_[k].load(std::memory_order_relaxed), faderStep, true,
+                 b.fxReturnStart[k], b.fxReturnEnd[k]);
+        }
+        for (int i = 0; i < songcore::BUS_COUNT; i++)
+            for (int j = 0; j < songcore::BUS_COUNT; j++)
+                walk(busSendRamp_[i][j], routing_.level[i][j] / 255.0f, faderStep, true,
+                     b.busSendStart[i][j], b.busSendEnd[i][j]);
         for (Voice& v : voices)          if (v.faderHeld)  v.faderHeldStart  = v.faderHeldEnd;
         for (SoundfontVoice& v : sfVoices) if (v.faderHeld) v.faderHeldStart = v.faderHeldEnd;
         b.previewTrack    = previewLaneTrack.load(std::memory_order_relaxed);
@@ -624,6 +643,13 @@ void AudioEngine::clearBlockScratch(BlockMix& b) {
 
     memset(revSendBufL, 0, frameBytes); memset(revSendBufR, 0, frameBytes);
     memset(dlySendBufL, 0, frameBytes); memset(dlySendBufR, 0, frameBytes);
+    for (int k = 0; k < songcore::BUS_EXTRA_COUNT; k++) {
+        frameFxPeakL_[k] = frameFxPeakR_[k] = 0.0f;
+        if (FxBus* bus = blockBus_[k]) {
+            memset(bus->inL, 0, frameBytes);
+            memset(bus->inR, 0, frameBytes);
+        }
+    }
 
     // The OCTA accumulators (64 KB+) only while OCTA is shown.
     memset(trackWasActive, 0, sizeof(trackWasActive));
@@ -682,6 +708,7 @@ void AudioEngine::takeQueuedWork(BlockMix& b) {
     // first: the bus EQs are applied from the EQ presets it carries.
     syncInstrumentData();
     applyBusSettings();
+    applyFxBusParams();
 }
 
 // The drained batches, each record at its exact frame: params, then kills, then notes.
@@ -1224,6 +1251,8 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
     const bool   toOutput   = stemsMode == 0 || trackId == stemsMode - 1;
     float* const revL = revSendBufL; float* const revR = revSendBufR;
     float* const dlyL = dlySendBufL; float* const dlyR = dlySendBufR;
+    int       extra[songcore::BUS_EXTRA_COUNT];
+    const int extraCount = toSends ? audibleBusSends(voice.busSend, extra) : 0;
 
     const bool metered = trackId >= 0 && trackId < 8;
     float peakL = metered ? framePeaksPerTrackL[trackId] : 0.0f;
@@ -1378,6 +1407,12 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
                 dlyL[i] += procL * voiceFade * panL * dly;
                 dlyR[i] += procR * voiceFade * panR * dly;
             }
+        }
+        for (int e = 0; e < extraCount; e++) {
+            FxBus& bus = *blockBus_[extra[e]];
+            const float level = voice.busSend[extra[e]].next() * gate;
+            bus.inL[i] += procL * voiceFade * panL * level;
+            bus.inR[i] += procR * voiceFade * panR * level;
         }
 
         const float instrVol  = instrVolFrom + instrVolStep * t;
@@ -1713,16 +1748,7 @@ void AudioEngine::mixBuses(const BlockMix& b) {
         }
     }
 
-    // Delay first, so its output can feed the reverb.
-    delaySend.process(dlySendBufL, dlySendBufR, dlyWetL, dlyWetR, numFrames);
-    if (b.dlyToRevStart > 0.0f || b.dlyToRevEnd > 0.0f) {
-        for (int i = 0; i < numFrames; i++) {
-            const float feed = at(b.dlyToRevStart, b.dlyToRevEnd, i);
-            revSendBufL[i] += dlyWetL[i] * feed;
-            revSendBufR[i] += dlyWetR[i] * feed;
-        }
-    }
-    reverbSend.process(revSendBufL, revSendBufR, revWetL, revWetR, numFrames);
+    processBuses(b);
     // Only while the spectrum UI is polling; try_lock, and a block that finds it held is dropped.
     if (b.spectrumWanted) {
         std::unique_lock<std::mutex> lock(spectrumMutex, std::try_to_lock);
@@ -1761,6 +1787,7 @@ void AudioEngine::mixBuses(const BlockMix& b) {
         frameSendPeakDelL = peak_hold(frameSendPeakDelL, dl);
         frameSendPeakDelR = peak_hold(frameSendPeakDelR, dlR);
     }
+    mixFxReturns(b);
 }
 
 // The master fader, the master chain, the metronome on top, and the monitored instrument's spectrum.
@@ -1781,6 +1808,10 @@ void AudioEngine::mixMaster(const BlockMix& b) {
         frameSendPeakRevR *= b.masterVolEnd;
         frameSendPeakDelL *= b.masterVolEnd;
         frameSendPeakDelR *= b.masterVolEnd;
+        for (int k = 0; k < songcore::BUS_EXTRA_COUNT; k++) {
+            frameFxPeakL_[k] *= b.masterVolEnd;
+            frameFxPeakR_[k] *= b.masterVolEnd;
+        }
     }
 
     // Master EQ → bus FX → limiter; a stems render takes the limiter only.
@@ -1885,6 +1916,10 @@ void AudioEngine::processLiveBlock(float* output, int numFrames, int channelCoun
             meter(sendPeakRevR, frameSendPeakRevR);
             meter(sendPeakDelL, frameSendPeakDelL);
             meter(sendPeakDelR, frameSendPeakDelR);
+            for (int k = 0; k < songcore::BUS_EXTRA_COUNT; k++) {
+                meter(fxPeakL_[k], frameFxPeakL_[k]);
+                meter(fxPeakR_[k], frameFxPeakR_[k]);
+            }
         }
     }
 

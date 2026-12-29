@@ -1,0 +1,51 @@
+#pragma once
+
+// One optional send bus (3..8): its module, buffers and settings. Built and freed on the control
+// thread; the audio thread only runs one (engine-buses.cpp).
+
+#include <cstdint>
+#include <cstring>
+#include <memory>
+
+#include "../songcore/send_cells.h"
+#include "../songcore/seqlock.h"
+#include "send-chain.h"
+
+struct FxBus {
+    static constexpr int BLOCK = 256;   // the engine's sub-block
+
+    struct Params {
+        songcore::BusCells cells;
+        float              bpm = 120.0f;
+    };
+
+    int type = songcore::BUS_EMPTY;
+    std::unique_ptr<ReverbModule> reverb;
+    std::unique_ptr<DelayModule>  delay;
+
+    SeqPublisher<Params> published;   // control → audio
+    Params   live{};                  // the audio thread's copy
+    uint32_t seen = 0;
+
+    float inL[BLOCK] = {}, inR[BLOCK] = {};
+    float wetL[BLOCK] = {}, wetR[BLOCK] = {};
+
+    FxBus(int busType, float sampleRate) : type(busType) {
+        if (type == songcore::BUS_REVERB) reverb = std::make_unique<ReverbModule>();
+        else                              delay  = std::make_unique<DelayModule>();
+        reset(sampleRate);
+    }
+
+    // Back to factory defaults, and the published settings apply again at the next block. Never
+    // while the audio thread runs this bus.
+    void reset(float sampleRate) {
+        if (reverb) reverb->reset(sampleRate);
+        if (delay)  delay->reset(sampleRate);
+        seen = 0;
+    }
+
+    void process(int numFrames) {
+        if (reverb) reverb->process(inL, inR, wetL, wetR, numFrames);
+        else        delay->process(inL, inR, wetL, wetR, numFrames);
+    }
+};

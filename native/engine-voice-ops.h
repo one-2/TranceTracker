@@ -90,10 +90,11 @@ static inline void voiceSetMacroColor(IAudioVoice& v, int value) {
     v.params.setBase(PARAM_MACRO_COLOR, (float)value);
 }
 
-// REV / DEL
-template <typename V> static inline void voiceSetSends(V& v, float rev, float dly) {
-    v.reverbSend.set(rev, v.chain.started);
-    v.delaySend.set(dly, v.chain.started);
+// REV / DEL and the buses 3..8, at the instrument's levels
+template <typename V> static inline void voiceSetSends(V& v, const InstrumentParams& ip) {
+    v.reverbSend.set(ip.reverbSend, v.chain.started);
+    v.delaySend.set(ip.delaySend, v.chain.started);
+    for (int k = 0; k < songcore::BUS_EXTRA_COUNT; ++k) v.busSend[k].set(ip.busSend[k], v.chain.started);
 }
 
 // A sounding voice re-reads its instrument: a trigger copied it, so an edit is otherwise silent
@@ -105,7 +106,7 @@ static inline void voiceReloadInstrument(V& v, const InstrumentParams& ip, float
     voiceSetFilterRes(v, ip.filterRes, sampleRate);
     voiceSetDrive(v, ip.drive);
     voiceSetCrush(v, ((ip.crush & 0x0F) << 4) | (ip.downsample & 0x0F));
-    voiceSetSends(v, ip.reverbSend, ip.delaySend);
+    voiceSetSends(v, ip);
 }
 
 // A table PAN glides over PAN_GLIDE_SAMPLES (glide.h).

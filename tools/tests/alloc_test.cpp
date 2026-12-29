@@ -1,0 +1,73 @@
+// alloc_test <old_project.ptp> — counts operator new / delete on the rendering thread while the
+// engine renders a block at a time: with no extra bus, then with all six. ⚠️ malloc from C code is not
+// counted.
+#include <cstddef>
+#include <new>
+
+#include "common.h"
+
+namespace {
+thread_local bool counting = false;
+thread_local long allocations = 0, frees = 0;
+void* take(std::size_t n) {
+    if (counting) ++allocations;
+    if (void* p = std::malloc(n ? n : 1)) return p;
+    throw std::bad_alloc();
+}
+void give(void* p) {
+    if (counting && p) ++frees;
+    std::free(p);
+}
+}  // namespace
+
+void* operator new(std::size_t n) { return take(n); }
+void* operator new[](std::size_t n) { return take(n); }
+void operator delete(void* p) noexcept { give(p); }
+void operator delete[](void* p) noexcept { give(p); }
+void operator delete(void* p, std::size_t) noexcept { give(p); }
+void operator delete[](void* p, std::size_t) noexcept { give(p); }
+
+using namespace songcore;
+
+struct Count { long allocations, frees; };
+
+static Count measure(const Project& p) {
+    Rig rig;
+    rig.load(p);
+    rig.host.prepare_render(0, 0);
+    const int64_t frames = rig.host.schedule_song_range(0, 0, nullptr);
+    CHECK(frames > 0);
+    float out[256 * 2];
+    rig.engine->renderOffline(256, out, 48000);   // the first block settles lazy statics
+    allocations = frees = 0;
+    counting = true;
+    for (int64_t at = 256; at < frames + 48000; at += 256) rig.engine->renderOffline(256, out, 48000);
+    counting = false;
+    const Count c{allocations, frees};
+    rig.host.finish_render();
+    return c;
+}
+
+int main(int argc, char** argv) {
+    CHECK(argc == 2);
+    Project base;
+    {
+        Rig rig;
+        base = rig.open(argv[1]);
+    }
+    Project full = base;
+    for (int bus = BUS_EXTRA_FIRST; bus < BUS_COUNT; ++bus) {
+        add_bus(full, bus, bus % 2 ? BUS_DELAY : BUS_REVERB);
+        full.fxSlots[static_cast<size_t>(bus)].reverb.algo = bus == 2 ? 1 : 0;
+    }
+    for (int bus = BUS_EXTRA_FIRST; bus + 1 < BUS_COUNT; ++bus) CHECK(set_bus_send(full, bus, bus + 1, 0x60));
+    for (Instrument& i : full.instruments) i.fxSends.fill(0x60);
+
+    const Count without = measure(base);
+    const Count with    = measure(full);
+    std::printf("no extra bus: %ld new, %ld delete\n", without.allocations, without.frees);
+    std::printf("six extra buses: %ld new, %ld delete\n", with.allocations, with.frees);
+    CHECK(with.allocations == without.allocations);
+    CHECK(with.frees == without.frees);
+    return 0;
+}

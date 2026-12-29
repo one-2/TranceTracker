@@ -3,6 +3,7 @@
 #include <cstring>
 #include <cstdint>
 #include "audio-defs.h"
+#include "songcore/send_cells.h"   // BUS_EXTRA_COUNT
 #include "songcore/voice_codes.h"
 #include "effects/glide.h"
 #include "mods/primitives/note-on-mod.h"
@@ -191,6 +192,7 @@ public:
     // The note's send levels: from the instrument at trigger, then REV / DEL; they fade, never jump.
     Ramp reverbSend;
     Ramp delaySend;
+    Ramp busSend[songcore::BUS_EXTRA_COUNT];   // buses 3..8
 
     // A MIDI-in pitch wheel, semitones: zeroed at every trigger, then set by the channel's bend.
     float midiWheel = 0.0f;
