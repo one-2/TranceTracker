@@ -32,6 +32,36 @@ void push_app_event(Uint32 type) {
     SDL_PushEvent(&e);
 }
 
+// Copies the file at `path` to a free Projects/<name>[-n].ptp. True when `path` may be overwritten or
+// deleted: there is no file, it equals `seed`, or the copy is written.
+bool keep_copy(ui::FileSystem& fs, const std::string& path, const std::string& name, const std::string& seed) {
+    if (!fs.file_exists(path)) return true;
+    std::string content;
+    if (!fs.read_file(path, content)) return false;
+    if (content == seed) return true;
+    std::string copy = fs.projects_directory() + "/" + name + ".ptp";
+    for (int n = 2; fs.file_exists(copy); ++n)
+        copy = fs.projects_directory() + "/" + name + "-" + std::to_string(n) + ".ptp";
+    if (!fs.write_file(copy, content)) return false;
+    std::printf("demo:    old work kept as %s\n", copy.c_str());
+    return true;
+}
+
+// The bundled demo, as Projects/DEMO.ptp. When the bundled file changes (the stamp differs), a returning
+// visitor gets it too: the old DEMO.ptp and the autosave are kept as other projects, and no recovery
+// question stands in front of the new song.
+void install_demo(ui::FileSystem& fs, const std::string& demo) {
+    const std::string stamp = std::string(kAppRoot) + "/demo.seed";
+    std::string       seed, installed;
+    if (!fs.read_file("/demo.ptp", seed)) return;
+    if (fs.read_file(stamp, installed) && installed == seed && fs.file_exists(demo)) return;
+
+    const std::string autosave = fs.autosave_file_path();
+    if (keep_copy(fs, autosave, "RECOVERED", seed) && fs.file_exists(autosave)) fs.delete_path(autosave);
+    if (keep_copy(fs, demo, "DEMO-OLD", seed) && fs.write_file(demo, seed) && fs.write_file(stamp, seed))
+        std::printf("demo:    new demo installed\n");
+}
+
 }  // namespace
 
 extern "C" {
@@ -72,11 +102,9 @@ int main(int, char**) {
     cfg.appRoot    = kAppRoot;
     cfg.filesystem = &filesystem;
 
-    // The demo song: copied in when absent, then opened from the user's copy.
+    // The demo song: installed when new, then opened from the user's copy.
     const std::string demo = filesystem.projects_directory() + "/DEMO.ptp";
-    std::string       seed;
-    if (!filesystem.file_exists(demo) && filesystem.read_file("/demo.ptp", seed))
-        filesystem.write_file(demo, seed);
+    install_demo(filesystem, demo);
     if (filesystem.read_file(demo, cfg.projectBlob)) cfg.projectPath = demo;
     cfg.mediaBaseDir = filesystem.projects_directory();
 

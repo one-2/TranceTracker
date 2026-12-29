@@ -4,7 +4,7 @@ name: preview
 
 on:
   push:
-    branches: [preview]
+    branches: [preview, 'feat/**']
   workflow_dispatch:
 
 permissions:
