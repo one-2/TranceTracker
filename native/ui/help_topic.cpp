@@ -301,6 +301,7 @@ HelpTopic settings_cell_topic(int row, int column) {
         case SettingsRow::ONE_HAND:
             return second ? HelpTopic::SET_ONE_HAND_HOLD : HelpTopic::SET_ONE_HAND;
         case SettingsRow::FOLDER:     return HelpTopic::SET_FOLDER;
+        case SettingsRow::GET_ROW:    return HelpTopic::SET_GET_ROW;
         case SettingsRow::NOTE_PREV:  return HelpTopic::SET_NOTE_PREVIEW;
         case SettingsRow::VISUALIZER: return HelpTopic::SET_VISUALIZER;
         case SettingsRow::FONT:       return second ? HelpTopic::SET_FONT_CASE : HelpTopic::SET_FONT;

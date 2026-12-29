@@ -33,9 +33,10 @@ enum class SettingsRow {
     AUDIO_OUT  = 18,   // the output device (Windows)
     ONE_HAND   = 19,   // ON / OFF, + MS (the hold time) — a modifier held alone and let go stays down (sticky_buttons.h)
     FONT       = 20,   // the font every screen draws in (ui_fonts.h), + UPPER / lower / Title
+    GET_ROW    = 21,   // ON / OFF: the sample LOAD browser's GET row
 };
 
-inline constexpr int SETTINGS_ROW_COUNT = 21;
+inline constexpr int SETTINGS_ROW_COUNT = 22;
 
 // The order rows are drawn and walked; every SettingsRow exactly once.
 inline constexpr SettingsRow SETTINGS_DISPLAY_ORDER[SETTINGS_ROW_COUNT] = {
@@ -45,7 +46,7 @@ inline constexpr SettingsRow SETTINGS_DISPLAY_ORDER[SETTINGS_ROW_COUNT] = {
     SettingsRow::METRONOME,
     SettingsRow::KB_INSERT, SettingsRow::CURSOR,    SettingsRow::NAV,
     SettingsRow::ONE_HAND,
-    SettingsRow::FOLDER,    SettingsRow::NOTE_PREV,
+    SettingsRow::FOLDER,    SettingsRow::GET_ROW,   SettingsRow::NOTE_PREV,
     SettingsRow::VISUALIZER, SettingsRow::HELP,     SettingsRow::FONT,     SettingsRow::THEME,
     SettingsRow::TEMPLATE,
     SettingsRow::RESUME,    SettingsRow::TRACE,

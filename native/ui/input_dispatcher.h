@@ -88,6 +88,9 @@ class InputDispatcher {
 
     // ── The lifecycle: what only the shell knows. The autosave is otherwise internal ──
 
+    // The shell's way to the system's web browser; unset where there is none.
+    std::function<void(const std::string&)> openUrl;
+
     // Where relative sample paths resolve; once at start-up, the folder the shell gave `load_media`.
     // ⚠️ The wrong folder recovers a portable project that plays silence while looking correct.
     void set_media_base_dir(std::string dir) { mediaBaseDir_ = std::move(dir); }

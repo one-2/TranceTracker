@@ -92,6 +92,8 @@ struct SettingsValues {
 
     // FOLDER = REMEMBER / REFRESH: REMEMBER opens each kind of browse where it was last left.
     bool rememberFolder = false;
+    // GET ROW: list the GET row in the sample LOAD browser.
+    bool getRow = true;
     // Where each browse was left, keyed by the folder it was asked to start in. Not saved.
     std::map<std::string, std::string> lastFolders;
 

@@ -211,7 +211,10 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "song or theme. It shows only",
       "files of that kind. You can also",
       "copy, move, rename and delete",
-      "files here."},
+      "files here.",
+      "",
+      "*GET* opens a web page with free",
+      "samples."},
      {"↑/↓ move, ←/→ page",
       "A open folder or pick file",
       "START play file",
@@ -2238,6 +2241,12 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "the program by number and name."},
      {"A+←/→ change a cell",
       "A+B reset"}},
+    /* SET_GET_ROW */    {"GET ROW", "Shows GET in the sample list,", "a link to free samples.",
+     {"ON shows GET when you load a",
+      "sample. Press A on it to open a",
+      "web page with free samples. OFF",
+      "hides it."},
+     {"A+D-PAD on/off"}},
 };
 
 // ─── The guide's own lines (ui/guide.h) ──────────────────────────────────────────────────────────

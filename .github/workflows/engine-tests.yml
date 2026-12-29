@@ -64,6 +64,9 @@ jobs:
           python3 tools/ci/sounds_check.py
           (cd build && head/sounds_test ../sounds)
 
+      - name: The sample browser's GET row
+        run: cd build && head/get_test
+
       - name: The demo song is what its script writes, loads whole, and renders
         run: |
           python3 tools/demo/make_demo.py build/demo.ptp

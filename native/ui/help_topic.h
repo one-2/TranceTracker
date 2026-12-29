@@ -336,6 +336,8 @@ enum class HelpTopic {
     FX_BUS_FLANGER,
     FX_BUS_PREAMP,
     FX_BUS_MVERB,
+
+    SET_GET_ROW,   // appended
     COUNT
 };
 

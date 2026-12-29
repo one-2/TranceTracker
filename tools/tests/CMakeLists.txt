@@ -26,6 +26,8 @@ if(EXISTS "${PT_NATIVE_DIR}/synths/va/va-voice.h")
     pt_test_exe(va_tracker_test)
     pt_test_exe(demo_test)           # the browser preview's song
     pt_test_exe(va_tests)
+    pt_test_exe(get_test)            # the sample browser's GET row
+    target_link_libraries(get_test PRIVATE pt-ui)
     # The factory sounds in the user's folders: the shell's installer and the UI's file browser.
     pt_test_exe(sounds_test)
     target_link_libraries(sounds_test PRIVATE pt-ui)

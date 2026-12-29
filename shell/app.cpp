@@ -1355,6 +1355,9 @@ int run(const AppConfig& cfg) {
 
     // It edits the Project the sequencer reads, so an edit is live at once.
     ui::InputDispatcher dispatch(state, host, filesystem);
+    dispatch.openUrl = [](const std::string& url) {
+        if (SDL_OpenURL(url.c_str()) != 0) std::printf("url:     %s\n", SDL_GetError());
+    };
 
     open_midi_ports(cfg, host, dispatch, state);
     // Latched now: the port is closed by the exit report.
