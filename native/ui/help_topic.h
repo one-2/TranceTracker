@@ -320,6 +320,12 @@ enum class HelpTopic {
     THEME_TONE,
     THEME_MTR_BORDER,
 
+    // The optional buses: appended.
+    MIXER_BUS_RETURN,
+    MIXER_BUS_ADD,
+    FX_BUS_SEND,
+    FX_BUS_INST_SEND,
+    FX_BUS_REMOVE,
     COUNT
 };
 

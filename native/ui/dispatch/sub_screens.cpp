@@ -130,6 +130,18 @@ bool InputDispatcher::open_sub_screen_at_cursor(bool peek) {
                 case MixerCell::DLY_WET:
                     if (!peek) open_send_editor(EffectsSection::DELAY);
                     return true;
+                case MixerCell::BUS_WET: {
+                    const int bus = s_.mixerCursorColumn;
+                    if (songcore::bus_exists(p, bus)) {
+                        if (!peek) open_bus_editor(effects_bus_section(bus));
+                        return true;
+                    }
+                    if (bus == mixer_add_column(p)) {
+                        if (!peek) ask_add_bus(bus);
+                        return true;
+                    }
+                    break;
+                }
                 case MixerCell::TRACK_VOL:
                 case MixerCell::MASTER_VOL:
                 case MixerCell::MASTER_FX:

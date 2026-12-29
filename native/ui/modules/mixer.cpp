@@ -163,6 +163,32 @@ void MixerModule::draw(Canvas& c, int x, int y, const MixerState& s) {
     draw_cursor_cell(c, hex2(p.delayWet), delCX - (2 * CHAR_W) / 2, y + SEND_VALUE_Y, delSendSel,
                      delAudible ? t.textValue : t.textEmpty, t);
 
+    // ── The optional buses' returns, and `+` on the first free column ────────────────────────────
+    const int addColumn = mixer_add_column(p);
+    for (int bus = songcore::BUS_EXTRA_FIRST; bus < songcore::BUS_COUNT; ++bus) {
+        const int  mX  = x + FIRST_METER_X + bus * METER_SPACING;
+        const int  cx  = mX + (BAR_W + BAR_SEP + BAR_W) / 2;
+        const bool sel = (cur == MixerCell::BUS_WET && s.cursorColumn == bus);
+        if (songcore::bus_exists(p, bus)) {
+            const songcore::BusSlot& slot = p.fxSlots[static_cast<size_t>(bus)];
+            const int at = (bus - songcore::BUS_EXTRA_FIRST) * 2;
+            draw_stereo_meter(c, mX, y + SEND_METER_TOP, SEND_METER_H, peak_at(s.busPeaks, at),
+                              peak_at(s.busPeaks, at + 1), sel, /*is_muted=*/slot.mute, t, 22 + at,
+                              23 + at, steps);
+            const std::string name =
+                (slot.type == songcore::BUS_REVERB ? "RV" : "DL") + std::to_string(bus + 1);
+            draw_cell_label(c, c.cased(name), cx - (3 * CHAR_W) / 2, y + SEND_HEADER_Y, sel, t);
+            draw_cursor_cell(c, hex2(slot.wet), cx - (2 * CHAR_W) / 2, y + SEND_VALUE_Y, sel,
+                             slot.mute ? t.textEmpty : t.textValue, t);
+        } else {
+            // A removed bus leaves no marker behind.
+            const int at = 22 + (bus - songcore::BUS_EXTRA_FIRST) * 2;
+            peakHoldPx_[at] = peakHoldPx_[at + 1] = 0.0f;
+            if (bus == addColumn)
+                draw_cursor_cell(c, "+", cx - CHAR_W / 2, y + SEND_VALUE_Y, sel, t.textParam, t);
+        }
+    }
+
     // ── The master strip ─────────────────────────────────────────────────────────────────────────
     // Row 2 shows OTT or DUST (EFFECTS' TYPE picks); the label says which.
     const bool  isOtt      = (p.masterBusFx == 0);
@@ -281,6 +307,11 @@ CursorContext MixerModule::cursor_context(const MixerState& s) const {
             return cc::plain_byte(p.reverbWet, 0x80);
         case MixerCell::DLY_WET:
             return cc::plain_byte(p.delayWet, 0x80);
+        case MixerCell::BUS_WET:
+            if (songcore::bus_exists(p, s.cursorColumn))
+                return cc::plain_byte(p.fxSlots[static_cast<size_t>(s.cursorColumn)].wet, 0x80);
+            // `+` answers a bare A, and keeps its cursor box.
+            return mixer_add_column(p) == s.cursorColumn ? cc::read_only() : cc::none();
 
         case MixerCell::MASTER_EQ:
             return cc::eq_slot(p.masterEqSlot);
@@ -313,6 +344,7 @@ songcore::MapTarget MixerModule::map_target(const MixerState& s) const {
             return {s.project.masterBusFx == 0 ? MapDestId::OTT_DEPTH : MapDestId::DUST_DEPTH, 0};
         case MixerCell::LIMITER:    return {MapDestId::LIMIT_PRE, 0};
         case MixerCell::MASTER_EQ:  // a preset choice, nothing to sweep
+        case MixerCell::BUS_WET:    // no MIDI id
         case MixerCell::NONE:
             break;
     }
@@ -341,6 +373,10 @@ MixerInputResult MixerModule::handle_input(songcore::Project& p, int cursor_row,
             else                    p.dustDepth = v;
             return {true};
         case MixerCell::LIMITER:    p.limiterPreGain = v;                                   return {true};
+        case MixerCell::BUS_WET:
+            if (!songcore::bus_exists(p, cursor_column)) return {false};
+            p.fxSlots[static_cast<size_t>(cursor_column)].wet = v;
+            return {true};
         case MixerCell::MASTER_EQ:  // above
         case MixerCell::NONE:
             break;

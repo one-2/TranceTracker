@@ -243,6 +243,7 @@ MixerState mixer_state(const AppState& s) {
     xs.masterPeaks    = s.masterPeaks;
     xs.reverbPeaks    = &s.sendPeaks[0];
     xs.delayPeaks     = &s.sendPeaks[2];
+    xs.busPeaks       = s.busPeaks;
     xs.peaksVersion   = s.peaksVersion;
     xs.theme          = s.theme;
     return xs;
@@ -250,7 +251,8 @@ MixerState mixer_state(const AppState& s) {
 
 EffectState effects_state(const AppState& s) {
     EffectState es{*s.project};
-    es.cursorRow = s.effectsCursorRow;
+    es.cursorRow  = s.effectsCursorRow;
+    es.instrument = s.currentInstrument;
     es.reverb    = s.presetRows[static_cast<size_t>(PresetRow::REVERB)];
     es.delay     = s.presetRows[static_cast<size_t>(PresetRow::DELAY)];
     es.theme     = s.theme;

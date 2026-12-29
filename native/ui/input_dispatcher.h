@@ -394,7 +394,7 @@ class InputDispatcher {
 
     // ── The MUTE/SOLO chord's undo: all ten channels (8 tracks + 2 returns) as the chord found them ──
     // ⚠️ Taken on the chord's first toggle, or muting three channels in turn could only undo the last.
-    static constexpr int MIX_CHANNELS = 10;
+    static constexpr int MIX_CHANNELS = songcore::MIX_CH_COUNT;
     struct MixSnapshot {
         bool live = false;
         bool mute[MIX_CHANNELS] = {};
@@ -648,6 +648,10 @@ class InputDispatcher {
     GestureResult send_editor_layer(Gesture g);
 
     void open_send_editor(EffectsSection section);
+    void open_bus_editor(int section);      // any section, an optional bus's among them
+    void ask_add_bus(int bus);              // `+`: REVERB or DELAY
+    void add_bus(int bus, int type);
+    void remove_bus(int bus);
     void close_send_editor() { s_.sendEditor = SendEditorState{}; }
 
     // A+DPAD and A+B, through the editor's own cursor.

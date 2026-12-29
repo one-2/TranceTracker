@@ -697,14 +697,19 @@ inline bool track_audible(const Project& p, int trackId) {
     return !p.tracks[static_cast<size_t>(trackId)].mute;
 }
 
-// The mixer's ten channels: 0-7 the tracks, 8 and 9 the reverb and delay returns.
+// The mixer's channels: 0-7 the tracks, then one per send return in bus order (8 reverb, 9 delay,
+// 10-15 the optional buses).
 constexpr int MIX_CH_REVERB = 8;
 constexpr int MIX_CH_DELAY  = 9;
+constexpr int MIX_CH_COUNT  = MIX_CH_REVERB + BUS_COUNT;
 
 // Null for a channel the project does not have.
 inline bool* mix_channel_mute(Project& p, int ch) {
     if (ch == MIX_CH_REVERB) return &p.reverbMute;
     if (ch == MIX_CH_DELAY)  return &p.delayMute;
+    if (ch > MIX_CH_DELAY && ch < MIX_CH_COUNT)   // an empty slot takes no mute
+        return bus_exists(p, ch - MIX_CH_REVERB) ? &p.fxSlots[static_cast<size_t>(ch - MIX_CH_REVERB)].mute
+                                                 : nullptr;
     if (ch >= 0 && ch < static_cast<int>(p.tracks.size())) return &p.tracks[static_cast<size_t>(ch)].mute;
     return nullptr;
 }

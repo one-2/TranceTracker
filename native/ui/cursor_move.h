@@ -15,6 +15,7 @@
 #include "ui/effects_row_layout.h"
 #include "ui/grid_cursor.h"
 #include "ui/instrument_row_layout.h"
+#include "ui/mixer_cell_layout.h"
 #include "ui/modules/groove_editor.h"
 #include "ui/modules/midi_map_editor.h"
 #include "ui/modules/modulation.h"
@@ -286,27 +287,39 @@ inline void pool_step(AppState& s, int dr, int dc) {
 inline void mixer_step(AppState& s, int dr, int dc) {
     int& row = s.mixerMasterRow;
     int& col = s.mixerCursorColumn;
+    // The next cell of row 1 from `from` going `step`, or −1. Columns 0..7 are the buses.
+    const auto send_cell = [&s](int from, int step) {
+        for (int c = from; c >= 0 && c < 8; c += step)
+            if (mixer_cell_exists(1, c, s.project)) return c;
+        return -1;
+    };
     if (dr < 0) {
-        if (row == 1 && (col == 0 || col == 1)) { row = 0; col = 0; }   // out of a send onto the first track
-        else if (row > 0) row--;                                         // up the master strip
+        if (row == 1 && col < 8) { row = 0; col = 0; }   // out of a send onto the first track
+        else if (row > 0) row--;                          // up the master strip
     } else if (dr > 0) {
         if (row == 0 && col < 8)        { row = 1; col = 0; }   // any track meter → the REV send
         else if (col == 8 && row < 3)   row++;                  // MIX → EQ → OTT|DUST → LIM
     } else if (row == 0) {
         col = wrap_step(col, dc, 9);
     } else if (dc < 0) {
-        if (row == 1 && col == 1) col = 0;                  // DEL → REV
-        else if (col == 8)        { row = 1; col = 1; }     // the master strip exits onto the DEL send
-    } else {
-        if (row == 1 && col == 0)      col = 1;             // REV → DEL
-        else if (row == 1 && col == 1) col = 8;             // DEL → the master strip, at the EQ row
+        if (row == 1 && col < 8) {
+            const int to = send_cell(col - 1, -1);
+            if (to >= 0) col = to;
+        } else if (col == 8) {                              // the master strip exits onto the last send
+            row = 1;
+            col = send_cell(7, -1);
+        }
+    } else if (row == 1 && col < 8) {
+        const int to = send_cell(col + 1, +1);
+        col = to >= 0 ? to : 8;                             // past the last send: the EQ row
     }
 }
 
 // One drawn line per step, clamped; no column: LEFT/RIGHT move to the row beside.
 inline void effects_step(AppState& s, int dr, int dc) {
-    if (dr) s.effectsCursorRow = effects_next_row(s.effectsCursorRow, dr);
-    if (dc) s.effectsCursorRow = effects_step_column(s.effectsCursorRow, dc);
+    const EffectsLines lines = effects_lines(s.project);
+    if (dr) s.effectsCursorRow = effects_next_row(lines, s.effectsCursorRow, dr);
+    if (dc) s.effectsCursorRow = effects_step_column(lines, s.effectsCursorRow, dc);
 }
 
 // Column 0 is the label; a row change snaps the column to 1.

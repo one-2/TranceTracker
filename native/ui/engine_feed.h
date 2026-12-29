@@ -39,6 +39,13 @@ private:
             return;
         }
         state.eqSampleRate = host.sample_rate();
+        // An optional bus's input has no tap: the plot shows the curve alone.
+        if (state.eq.caller.kind == EqCallerContext::Kind::BUS_IN) {
+            state.eqSpectrum      = nullptr;
+            state.eqSpectrumCount = 0;
+            eqSmoothValid_        = false;
+            return;
+        }
 
         // 0 master bus · 1 the delay's input · 2 the reverb's input · 3 one instrument's voices.
         int source  = 0;
@@ -182,6 +189,7 @@ private:
         engine.getTrackPeaks(state.trackPeaks);
         engine.getMasterPeaks(state.masterPeaks);
         engine.getSendPeaks(state.sendPeaks);
+        engine.getFxBusPeaks(state.busPeaks);
         state.peaksVersion += static_cast<unsigned>(held);
     }
 

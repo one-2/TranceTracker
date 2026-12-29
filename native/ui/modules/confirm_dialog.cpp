@@ -34,6 +34,8 @@ std::string confirm_dialog_title(ConfirmDialogState::Kind kind) {
         case ConfirmDialogState::Kind::COLLECT_EXISTS: return "ALREADY IN SONGS";
         case ConfirmDialogState::Kind::PRESET_UNSAVED: return "PRESET NOT SAVED";
         case ConfirmDialogState::Kind::TOP_PANEL:   return "SHOW HINTS AT THE TOP?";
+        case ConfirmDialogState::Kind::ADD_BUS:     return "ADD A BUS";
+        case ConfirmDialogState::Kind::REMOVE_BUS:  return "REMOVE BUS?";
         case ConfirmDialogState::Kind::NONE:        break;
     }
     return "";
@@ -63,6 +65,7 @@ std::vector<const char*> confirm_choices(ConfirmDialogState::Kind kind) {
     if (kind == ConfirmDialogState::Kind::PRESET_UNSAVED) return {"SAVE", "DISCARD", "CANCEL"};
     if (kind == ConfirmDialogState::Kind::CHANGE_TYPE)    return {"DISCARD", "KEEP", "CANCEL"};
     if (kind == ConfirmDialogState::Kind::TOP_PANEL)      return {"YES", "NO"};
+    if (kind == ConfirmDialogState::Kind::ADD_BUS)        return {"REVERB", "DELAY", "CANCEL"};
     return {};
 }
 

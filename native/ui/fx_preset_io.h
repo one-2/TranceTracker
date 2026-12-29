@@ -44,6 +44,10 @@ inline void apply_reverb_cells(songcore::Project& p, const NamedReverb& r) {
 inline void apply_delay_cells(songcore::Project& p, const NamedDelay& d) {
     p.delayPreset = d.name;
     p.delay       = d.cells;
+    // A feed into the reverb that would close a loop with the reverb's own sends is dropped.
+    if (p.delay.reverbSend > 0 &&
+        songcore::bus_send_makes_loop(songcore::bus_matrix(p), songcore::BUS_DEL, songcore::BUS_REV))
+        p.delay.reverbSend = 0;
 }
 
 inline std::string serialize_reverb_cells(const NamedReverb& r) {

@@ -1,6 +1,6 @@
 #pragma once
 
-// The mixer: eight stereo track meters, the master, the two send returns, and the master strip (MIX,
+// The mixer: eight stereo track meters, the master, the send returns, and the master strip (MIX,
 // EQ, OTT/DUST, LIM). Stateful (peak hold), so `draw` is non-const.
 // ⚠️ The hold advances per peak poll (60 ms), not per draw: the feed bumps `peaksVersion` for every
 // slot that passed, even on another screen, and the hold catches up by as much.
@@ -25,6 +25,7 @@ struct MixerState {
     const float* masterPeaks = nullptr;  // 2
     const float* reverbPeaks = nullptr;  // 2
     const float* delayPeaks  = nullptr;  // 2
+    const float* busPeaks    = nullptr;  // 12 — L/R per optional bus, 3..8
 
     // Bumped once per 60 ms peak poll.
     unsigned peaksVersion = 0;
@@ -56,8 +57,9 @@ public:
                                   const InputAction& action) const;
 
 private:
-    // Peak hold in pixels: 0..15 tracks L/R, 16..17 master, 18..19 reverb, 20..21 delay.
-    static constexpr int PEAK_SLOTS = 22;
+    // Peak hold in pixels: 0..15 tracks L/R, 16..17 master, 18..19 reverb, 20..21 delay, 22..33 the
+    // optional buses.
+    static constexpr int PEAK_SLOTS = 34;
     float peakHoldPx_[PEAK_SLOTS]   = {};
     int   peakCounters_[PEAK_SLOTS] = {};
 

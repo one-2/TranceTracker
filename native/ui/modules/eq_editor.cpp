@@ -146,6 +146,7 @@ void EqModule::draw_header(Canvas& c, int x, int y, const EqState& s) const {
         case EqCallerContext::Kind::DELAY_IN:         caller = "DLY IN"; break;
         case EqCallerContext::Kind::INSTRUMENT:       caller = "INST "; break;
         case EqCallerContext::Kind::SAMPLE_EDITOR_FX: caller = "SAMPLE"; break;
+        case EqCallerContext::Kind::BUS_IN:           caller = "BUS" + std::to_string(s.caller.instrId + 1) + " IN"; break;
     }
     caller = c.cased(caller);
     if (s.caller.kind == EqCallerContext::Kind::INSTRUMENT) caller += songcore::hex2(s.caller.instrId);

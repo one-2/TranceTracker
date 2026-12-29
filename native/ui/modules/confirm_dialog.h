@@ -31,7 +31,15 @@ struct ConfirmDialogState {
 
         // Once per install, at boot: should the top panel show the guide? B is NO.
         TOP_PANEL,
+
+        ADD_BUS,      // MIXER `+`; the bus is in `step`
+        REMOVE_BUS,   // a bus editor's REMOVE; the bus is in `step`
     };
+
+    // ADD_BUS's answers, left to right.
+    static constexpr int BUS_REVERB_CHOICE = 0;
+    static constexpr int BUS_DELAY_CHOICE  = 1;
+    static constexpr int BUS_CANCEL_CHOICE = 2;
 
     // COLLECT_EXISTS's answers, left to right; `arg` is the one under the cursor.
     static constexpr int COLLECT_REPLACE  = 0;

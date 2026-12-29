@@ -216,6 +216,7 @@ HelpTopic mixer_cell_topic(int master_row, int column) {
         case MixerCell::MASTER_EQ:  return HelpTopic::MIXER_MASTER_EQ;
         case MixerCell::MASTER_FX:  return HelpTopic::MIXER_MASTER_FX;
         case MixerCell::LIMITER:    return HelpTopic::MIXER_LIMITER;
+        case MixerCell::BUS_WET:    return HelpTopic::MIXER_BUS_RETURN;   // or `+`: see the caller
         case MixerCell::NONE:       break;
     }
     return HelpTopic::NONE;
@@ -223,6 +224,14 @@ HelpTopic mixer_cell_topic(int master_row, int column) {
 
 // EFFECTS, and the send editor, which shows EFFECTS' own cells.
 HelpTopic effects_cell_topic(int row) {
+    // An optional bus's cell reads as REV's or DEL's own.
+    if (effects_is_bus_row(row)) {
+        const int field = effects_row_field(row);
+        if (field == EFFECTS_FIELD_INST_SEND) return HelpTopic::FX_BUS_INST_SEND;
+        if (field == EFFECTS_FIELD_REMOVE) return HelpTopic::FX_BUS_REMOVE;
+        if (field >= EFFECTS_FIELD_SEND) return HelpTopic::FX_BUS_SEND;
+        row = field;
+    }
     if (row < 0 || row >= EFFECTS_ROW_COUNT) return HelpTopic::NONE;
     switch (static_cast<EffectsRow>(row)) {
         case EffectsRow::MASTER_TYPE: return HelpTopic::FX_MASTER_TYPE;
@@ -481,6 +490,9 @@ HelpTopic help_topic(const AppState& s) {
             break;
         case ScreenType::MIXER:
             cell = mixer_cell_topic(s.mixerMasterRow, s.mixerCursorColumn);
+            if (cell == HelpTopic::MIXER_BUS_RETURN && s.project != nullptr &&
+                !songcore::bus_exists(*s.project, s.mixerCursorColumn))
+                cell = HelpTopic::MIXER_BUS_ADD;
             break;
         case ScreenType::EFFECTS:
             cell = effects_cell_topic(s.effectsCursorRow);
