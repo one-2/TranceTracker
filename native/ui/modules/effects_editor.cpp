@@ -419,11 +419,14 @@ CursorContext EffectModule::cursor_context(const EffectState& s) const {
                 CursorContext c = cc::index_cycle(mverb_program(f.mverbUnit, v),
                                                   songcore::bus_mverb_programs(f.mverbUnit));
                 cc::allow_steps(c.capabilities, true);
-                c.largeStep = 10;
+                c.largeStep    = 10;
+                c.defaultValue = mverb_program(f.mverbUnit, f.param->def);
                 return c;
             }
-            return f.param->names ? cc::index_cycle(songcore::bus_fx_clamp(*f.param, v), f.param->count)
-                                  : cc::plain_byte(v, f.param->def);
+            if (!f.param->names) return cc::plain_byte(v, f.param->def);
+            CursorContext c = cc::index_cycle(songcore::bus_fx_clamp(*f.param, v), f.param->count);
+            c.defaultValue  = f.param->def;   // A+B, as on every other bus cell
+            return c;
         }
     }
     if (const ByteCell* b = byte_cell(ref.field))

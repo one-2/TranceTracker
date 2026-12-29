@@ -59,6 +59,9 @@ jobs:
           build/head/va_tests
           cd build && head/va_tracker_test
 
+      - name: Every help line does what it says
+        run: build/head/keys_test
+
       - name: The demo song is what its script writes, loads whole, and renders
         run: |
           python3 tools/demo/make_demo.py build/demo.ptp
