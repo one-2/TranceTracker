@@ -22,6 +22,11 @@ if(EXISTS "${PT_NATIVE_DIR}/songcore/bus_graph.h")
     pt_test_exe(bus_tests)
     pt_test_exe(alloc_test)
 endif()
+if(EXISTS "${PT_NATIVE_DIR}/songcore/midi_feel.h")
+    pt_test_exe(feel_test)
+    pt_test_exe(feel_ui_test)    # the patch screen, driven and drawn without a window
+    target_link_libraries(feel_ui_test PRIVATE pt-ui)
+endif()
 if(EXISTS "${PT_NATIVE_DIR}/synths/va/va-voice.h")
     pt_test_exe(va_tracker_test)
     pt_test_exe(demo_test)           # the browser preview's song

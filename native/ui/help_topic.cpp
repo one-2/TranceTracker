@@ -9,6 +9,7 @@
 #include "ui/instrument_row_layout.h"
 #include "ui/mixer_cell_layout.h"
 #include "ui/modules/groove_editor.h"
+#include "ui/modules/midi_feel_editor.h"
 #include "ui/modules/midi_map_editor.h"
 #include "ui/modules/modulation.h"
 #include "ui/modules/sample_editor.h"
@@ -43,6 +44,7 @@ HelpTopic help_screen_topic(ScreenType screen) {
         case ScreenType::SAMPLE_EDITOR: return HelpTopic::SCREEN_SAMPLE_EDITOR;
         case ScreenType::MIDI:          return HelpTopic::SCREEN_MIDI;
         case ScreenType::MIDI_MAP:      return HelpTopic::SCREEN_MIDI_MAP;
+        case ScreenType::MIDI_FEEL:     return HelpTopic::SCREEN_MIDI_FEEL;
     }
     return HelpTopic::NONE;
 }
@@ -173,6 +175,8 @@ HelpTopic project_cell_topic(int row, int column) {
         case ProjectRow::COMPACT:
             return column == 1 ? HelpTopic::PROJECT_COMPACT_SEQ : HelpTopic::PROJECT_COMPACT_INST;
         case ProjectRow::SYSTEM:    return HelpTopic::PROJECT_SYSTEM;
+        case ProjectRow::FEEL:      return HelpTopic::PROJECT_FEEL;
+        case ProjectRow::HUMANISE:  return HelpTopic::PROJECT_HUMANISE;
         case ProjectRow::MIDI:      return HelpTopic::PROJECT_MIDI;
         case ProjectRow::EXIT:      return HelpTopic::PROJECT_EXIT;
         case ProjectRow::COLLECT:   return HelpTopic::PROJECT_COLLECT;
@@ -363,6 +367,25 @@ HelpTopic midi_cell_topic(int row) {
         case MidiRow::MAPPING:  return HelpTopic::MIDI_MAPPING;
         case MidiRow::PANIC:    return HelpTopic::MIDI_PANIC;
         case MidiRow::TEST:     return HelpTopic::MIDI_TEST;
+    }
+    return HelpTopic::NONE;
+}
+
+// MIDI FEEL: by the row under the cursor, then its column.
+HelpTopic midi_feel_cell_topic(const songcore::MidiFeel& f, int row, int column) {
+    const std::vector<FeelRow> rows = feel_rows(f);
+    if (row < 0 || row >= static_cast<int>(rows.size())) return HelpTopic::NONE;
+    switch (rows[static_cast<size_t>(row)].kind) {
+        case FeelRow::Kind::SETTINGS:
+            return column == FEEL_COL_ON ? HelpTopic::FEEL_ON
+                 : column == FEEL_COL_RUNNING ? HelpTopic::FEEL_RUNNING : HelpTopic::FEEL_SEED;
+        case FeelRow::Kind::TIMES:
+            return column == FEEL_COL_JITTER ? HelpTopic::FEEL_JITTER : HelpTopic::FEEL_THRU;
+        case FeelRow::Kind::OUTPUT: return HelpTopic::FEEL_OUTPUT;
+        case FeelRow::Kind::DEVICE:
+            return column == FEEL_COL_PLUG ? HelpTopic::FEEL_CABLE
+                 : column == FEEL_COL_INST ? HelpTopic::FEEL_INSTRUMENT : HelpTopic::FEEL_RESPONSE;
+        case FeelRow::Kind::ADD: return HelpTopic::FEEL_ADD;
     }
     return HelpTopic::NONE;
 }
@@ -568,6 +591,11 @@ HelpTopic help_topic(const AppState& s) {
             break;
         case ScreenType::MIDI:
             cell = midi_cell_topic(s.midiCursor.row);
+            break;
+
+        case ScreenType::MIDI_FEEL:
+            if (s.project != nullptr)
+                cell = midi_feel_cell_topic(s.project->midiFeel, s.feelCursor.row, s.feelCursor.column);
             break;
 
         // The ADD row, one past the end of the list, is a button with its own topic.

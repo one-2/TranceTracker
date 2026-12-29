@@ -7,6 +7,7 @@
 // `static_assert` below checks both.
 
 #include <cstddef>
+#include <utility>
 #include <initializer_list>
 
 #include "ui/help_topic.h"
@@ -267,6 +268,20 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "A on last line: add one",
       "A+B remove line",
       "A+B on MIN or MAX: reset",
+      "START play song from 00",
+      "B back"}},
+    /* SCREEN_MIDI_FEEL */    {"MIDI FEEL: hardware timing", "Notes come late, as they did on", "a real MIDI rig.",
+     {"MIDI is a slow cable. Notes on",
+      "one step go out one by one, and",
+      "each box takes a moment to",
+      "sound. Patch your instruments to",
+      "the cables here.",
+      "",
+      "The song grid does not move,",
+      "only the notes are late."},
+     {"A on a plug: take or drop it",
+      "A+D-PAD change value",
+      "A+B on INSTR: remove the box",
       "START play song from 00",
       "B back"}},
 
@@ -775,6 +790,17 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "the same for every song."},
      {"A open SETTINGS",
       "B there: come back"}},
+    /* PROJECT_FEEL */    {"MIDI FEEL", "A opens the patch screen,", "B comes back here.",
+     {"Late notes, like a rig of real",
+      "MIDI boxes. Saved with the song."},
+     {"A open MIDI FEEL",
+      "B there: come back"}},
+    /* PROJECT_HUMANISE */    {"HUMANISE", "Notes come a little late by", "chance, so it is less stiff.",
+     {"Each note waits a random time,",
+      "up to this. The grid does not",
+      "move. OFF keeps every note on",
+      "time."},
+     {"A+←/→ pick the amount"}},
     /* PROJECT_MIDI */    {"MIDI SETTINGS", "A opens the MIDI screen,", "B comes back here.",
      {"The MIDI devices the app sends",
       "to and listens to, and the",
@@ -1320,6 +1346,59 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "control from there. 128 lines at",
       "most."},
      {"A add line"}},
+
+    // ── MIDI FEEL ────────────────────────────────────────────────────────────────────────────────
+    /* FEEL_ON */    {"MIDI FEEL ON", "ON plays the notes late, as a", "rig does. OFF keeps them exact.",
+     {},
+     {"A+←/→ pick ON or OFF"}},
+    /* FEEL_RUNNING */    {"RUNNING STATUS", "Sends a note in 2 bytes, not 3,", "when the box is the same.",
+     {"MIDI skips the first byte when",
+      "the next note goes to the same",
+      "box. Most gear does this."},
+     {"A+←/→ pick ON or OFF"}},
+    /* FEEL_SEED */    {"RANDOM SEED", "Picks the random part of the", "timing. Same seed, same result.",
+     {},
+     {"A+←/→ by 1, A+↑/↓ by 16"}},
+    /* FEEL_JITTER */    {"JITTER", "The most a note is late by", "chance, in ms.",
+     {"Real gear is never exact. Each",
+      "note waits a random time, up to",
+      "this. Tight gear is under 0.5."},
+     {"A+←/→ by 0.1, A+↑/↓ by 1.0"}},
+    /* FEEL_THRU */    {"THRU DELAY", "How long a box takes to pass", "the notes on, in ms.",
+     {"A THRU socket takes about 0.003.",
+      "A box that copies the notes in",
+      "software takes about 1.000."},
+     {"A+←/→ by 0.001",
+      "A+↑/↓ by 0.100"}},
+    /* FEEL_OUTPUT */    {"OUT SOCKET", "SERIES: box to box, in a chain.", "PARALLEL: a THRU box splits it.",
+     {"*SERIES* each box passes the",
+      "notes on to the next one.",
+      "",
+      "*PARALLEL* a THRU box feeds every",
+      "box. They still share one cable,",
+      "so notes still wait in line. Use",
+      "another socket for a new line."},
+     {"A+←/→ SERIES or PARALLEL"}},
+    /* FEEL_CABLE */    {"CABLE PLUG", "The order of the boxes is the", "order their notes are sent in.",
+     {"Take the plug, move it up or",
+      "down to any socket, and drop it."},
+     {"A take the plug, again drop",
+      "↑/↓ move it",
+      "B put it back"}},
+    /* FEEL_INSTRUMENT */    {"INSTRUMENT", "The instrument this box plays.", "The rig skips the others.",
+     {"*MEAN* is how late its notes are",
+      "on average, and *SPRD* the gap",
+      "from the least to the most, over",
+      "4 bars of the song."},
+     {"A+←/→ by 1, A+↑/↓ by 16",
+      "A+B remove the box"}},
+    /* FEEL_RESPONSE */    {"RESPONSE TIME", "How long this box takes from", "note to sound, in ms.",
+     {"Old synths take about 2 to",
+      "14 ms."},
+     {"A+←/→ by 0.1, A+↑/↓ by 1.0"}},
+    /* FEEL_ADD */    {"ADD INSTRUMENT", "Patches the current instrument,", "or the first free one.",
+     {},
+     {"A add a box"}},
 
     // ── The EQ editor ────────────────────────────────────────────────────────────────────────────
     /* SCREEN_EQ */    {"EQ: three bands of tone", "The curve shows the three", "bands added together.",
@@ -2985,18 +3064,35 @@ constexpr bool help_line_ok(const char* s, bool body = false) {
     return n <= HELP_MAX_CHARS && marks % 2 == 0;
 }
 
+constexpr bool help_entry_ok(const HelpEntry& e) {
+    if (!help_line_ok(e.line1) || !help_line_ok(e.line2) || !help_line_ok(e.line3)) return false;
+    for (const char* b : e.body)
+        if (!help_line_ok(b, true)) return false;
+    for (const char* k : e.keys)
+        if (!help_line_ok(k)) return false;
+    for (const char* g : e.guide)
+        if (!help_line_ok(g)) return false;
+    for (const char* g : e.guideEmpty)
+        if (!help_line_ok(g)) return false;
+    return true;
+}
+
+// One constant of its own for each topic: clang stops a single constant after 2^20 steps, and the whole
+// table takes more.
+template <size_t I>
+inline constexpr bool help_entry_ok_at = help_entry_ok(HELP_ENTRIES[I]);
+
+template <size_t... I>
+constexpr bool help_entries_ok(std::index_sequence<I...>) {
+    const bool ok[] = {help_entry_ok_at<I>...};
+    for (bool one : ok)
+        if (!one) return false;
+    return true;
+}
+
 constexpr bool help_table_ok() {
-    for (const HelpEntry& e : HELP_ENTRIES) {
-        if (!help_line_ok(e.line1) || !help_line_ok(e.line2) || !help_line_ok(e.line3)) return false;
-        for (const char* b : e.body)
-            if (!help_line_ok(b, true)) return false;
-        for (const char* k : e.keys)
-            if (!help_line_ok(k)) return false;
-        for (const char* g : e.guide)
-            if (!help_line_ok(g)) return false;
-        for (const char* g : e.guideEmpty)
-            if (!help_line_ok(g)) return false;
-    }
+    if (!help_entries_ok(std::make_index_sequence<sizeof(HELP_ENTRIES) / sizeof(HELP_ENTRIES[0])>{}))
+        return false;
     for (const GuideScreenLines& l : GUIDE_L)
         if (!help_line_ok(l.line[0]) || !help_line_ok(l.line[1])) return false;
     for (const char* const* pair : {GUIDE_R_NOWHERE, GUIDE_L_ELSEWHERE, GUIDE_SELECT, GUIDE_SELECTION,

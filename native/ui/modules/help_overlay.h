@@ -13,6 +13,8 @@
 // `help_overlay_flow` alone decides where a word goes; a `static_assert` runs it over every topic, so a
 // box that would outgrow the canvas fails the build.
 
+#include <cstddef>
+#include <utility>
 #include "ui/canvas.h"
 #include "ui/help_text.h"
 #include "ui/helpers.h"
@@ -165,11 +167,17 @@ struct HelpFlowNoEmit {
     constexpr void operator()(int, int, const char*, int, bool, bool) const {}
 };
 
-constexpr bool help_overlay_fits() {
-    for (const HelpEntry& e : HELP_ENTRIES)
-        if (help_overlay_geometry::box_h(help_overlay_flow(e, HelpFlowNoEmit{})) >
-            help_overlay_geometry::MAX_BOX_H)
-            return false;
+// One constant for each topic: clang stops a single constant after 2^20 steps.
+template <std::size_t I>
+inline constexpr bool help_box_fits =
+    help_overlay_geometry::box_h(help_overlay_flow(HELP_ENTRIES[I], HelpFlowNoEmit{})) <=
+    help_overlay_geometry::MAX_BOX_H;
+
+template <std::size_t... I>
+constexpr bool help_overlay_fits(std::index_sequence<I...>) {
+    const bool fits[] = {help_box_fits<I>...};
+    for (bool one : fits)
+        if (!one) return false;
     return true;
 }
 
@@ -177,7 +185,8 @@ constexpr bool help_overlay_fits() {
 
 // ⚠️ Not GCC 9: see help_text.h.
 #if !defined(__GNUC__) || defined(__clang__) || __GNUC__ >= 10
-static_assert(detail::help_overlay_fits(),
+static_assert(detail::help_overlay_fits(
+                  std::make_index_sequence<sizeof(HELP_ENTRIES) / sizeof(HELP_ENTRIES[0])>{}),
               "a help topic's text, re-wrapped for the full overlay, makes a box taller than the canvas");
 #endif
 
