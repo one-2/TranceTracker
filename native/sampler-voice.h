@@ -289,6 +289,7 @@ struct Voice : public IAudioVoice {
     float   vaNote = 60.0f;
     int     vaVelocity = 127;
     bool    vaReleased = false;
+    bool    vaSounded = false;   // the track's last note still sounded when this one started
     uint8_t vaParams[synth::va::PARAMS] = {};
 
     // Note k of a virtual-analog voice, 0 the lowest: its instance and its pitch.
