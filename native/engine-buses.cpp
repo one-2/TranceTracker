@@ -19,7 +19,7 @@ inline float ramp_at(float start, float end, int i, int numFrames) {
 void AudioEngine::setFxBus(int bus, int type, const songcore::BusCells& cells, float bpm) {
     const int k = bus - songcore::BUS_EXTRA_FIRST;
     if (k < 0 || k >= songcore::BUS_EXTRA_COUNT) return;
-    if (type != songcore::BUS_REVERB && type != songcore::BUS_DELAY) type = songcore::BUS_EMPTY;
+    if (type < songcore::BUS_REVERB || type > songcore::BUS_TYPE_LAST) type = songcore::BUS_EMPTY;
 
     const float sr = static_cast<float>(getSampleRate());
     std::unique_ptr<FxBus>& owned = fxOwned_[k];
@@ -101,12 +101,14 @@ void AudioEngine::applyFxBusParams() {
             bus->reverb->setAlgo(c.reverb.algo);
             bus->reverb->setCharacter(c.reverb.pre, c.reverb.width, c.reverb.mod);
             applyEqPresetToModule(bus->reverb->inputEq, c.inputEq);
-        } else {
+        } else if (bus->delay) {
             if (c.delay.sync) bus->delay->setTimeSync(c.delay.time, bus->live.bpm);
             else              bus->delay->setTimeFree(c.delay.time);
             bus->delay->feedback = c.delay.feedback / 255.0f;
             bus->delay->setCharacter(c.delay.pong, c.delay.tone, c.delay.wobble);
             applyEqPresetToModule(bus->delay->inputEq, c.inputEq);
+        } else {
+            bus->fx->setParams(c.fx);
         }
     }
 }

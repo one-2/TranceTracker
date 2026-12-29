@@ -326,6 +326,7 @@ enum class HelpTopic {
     FX_BUS_SEND,
     FX_BUS_INST_SEND,
     FX_BUS_REMOVE,
+    FX_BUS_FILTER,
     COUNT
 };
 

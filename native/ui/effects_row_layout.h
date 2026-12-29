@@ -132,12 +132,30 @@ constexpr int effects_bus_row(int bus, int field) {
 constexpr int effects_bus_row(int bus, EffectsRow cell) {
     return effects_bus_row(bus, static_cast<int>(cell));
 }
+
+// The cells of the types after DELAY (songcore/bus_fx.h) have row numbers of their own, past the block
+// above; as a field they read EFFECTS_FIELD_FX + the cell's place.
+inline constexpr int EFFECTS_FX_ROW_BASE =
+    EFFECTS_BUS_ROW_BASE + songcore::BUS_COUNT * EFFECTS_BUS_ROW_STRIDE;
+inline constexpr int EFFECTS_FX_ROW_STRIDE = 8;
+inline constexpr int EFFECTS_FIELD_FX      = EFFECTS_BUS_ROW_STRIDE;
+static_assert(songcore::BUS_FX_PARAMS <= EFFECTS_FX_ROW_STRIDE, "a bus's cells overlap the next bus's");
+
+constexpr int effects_fx_row(int bus, int param) {
+    return EFFECTS_FX_ROW_BASE + bus * EFFECTS_FX_ROW_STRIDE + param;
+}
 constexpr bool effects_is_bus_row(int row) {
     return row >= EFFECTS_BUS_ROW_BASE &&
-           row < EFFECTS_BUS_ROW_BASE + songcore::BUS_COUNT * EFFECTS_BUS_ROW_STRIDE;
+           row < EFFECTS_FX_ROW_BASE + songcore::BUS_COUNT * EFFECTS_FX_ROW_STRIDE;
 }
-constexpr int effects_row_bus(int row) { return (row - EFFECTS_BUS_ROW_BASE) / EFFECTS_BUS_ROW_STRIDE; }
-constexpr int effects_row_field(int row) { return (row - EFFECTS_BUS_ROW_BASE) % EFFECTS_BUS_ROW_STRIDE; }
+constexpr int effects_row_bus(int row) {
+    return row >= EFFECTS_FX_ROW_BASE ? (row - EFFECTS_FX_ROW_BASE) / EFFECTS_FX_ROW_STRIDE
+                                      : (row - EFFECTS_BUS_ROW_BASE) / EFFECTS_BUS_ROW_STRIDE;
+}
+constexpr int effects_row_field(int row) {
+    return row >= EFFECTS_FX_ROW_BASE ? EFFECTS_FIELD_FX + (row - EFFECTS_FX_ROW_BASE) % EFFECTS_FX_ROW_STRIDE
+                                      : (row - EFFECTS_BUS_ROW_BASE) % EFFECTS_BUS_ROW_STRIDE;
+}
 
 // A section is a number: the three fixed ones, then one per optional bus (bus + 1).
 constexpr int effects_bus_section(int bus) { return bus + 1; }
@@ -201,7 +219,11 @@ inline EffectsLines effects_lines(const songcore::Project* p) {
         const auto pair    = [&](EffectsRow left, EffectsRow right) {
             out.add(section, effects_bus_row(bus, left), effects_bus_row(bus, right));
         };
-        if (p->fxSlots[static_cast<size_t>(bus)].type == songcore::BUS_REVERB) {
+        const int type = p->fxSlots[static_cast<size_t>(bus)].type;
+        if (const songcore::BusFxType* fx = songcore::bus_fx_type(type)) {
+            for (int i = 0; i < fx->params; i += 2)
+                out.add(section, effects_fx_row(bus, i), i + 1 < fx->params ? effects_fx_row(bus, i + 1) : -1);
+        } else if (type == songcore::BUS_REVERB) {
             pair(EffectsRow::REV_ALGO, EffectsRow::REV_SIZE);
             pair(EffectsRow::REV_PRE, EffectsRow::REV_DECAY);
             pair(EffectsRow::REV_WIDE, EffectsRow::REV_DAMP);

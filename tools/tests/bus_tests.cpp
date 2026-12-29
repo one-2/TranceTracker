@@ -1,6 +1,7 @@
 // bus_tests <old_project.ptp> — the send buses: loops, save and load, what reaches the output, and
 // buses built and freed while audio runs.
 #include <atomic>
+#include <cmath>
 #include <thread>
 
 #include "common.h"
@@ -160,8 +161,94 @@ static void test_note_send(const Project& base) {
     CHECK(passes.back().stemsMode == 11 && passes.back().suffix == "_bus3");
 }
 
+// Bursts of noise through one bus effect on its own; every sample out must be finite. Returns what
+// came out, so two settings can be compared.
+static std::vector<float> run_fx(int type, const BusFxCells& cells, float sampleRate) {
+    auto bus = std::make_unique<FxBus>(type, sampleRate);
+    CHECK(bus->fx != nullptr);
+    bus->fx->setParams(cells);
+    std::vector<float> out;
+    out.reserve(200 * FxBus::BLOCK * 2);
+    uint32_t noise = 1;
+    for (int block = 0; block < 200; ++block) {
+        const bool loud = (block / 25) % 2 == 0;
+        for (int i = 0; i < FxBus::BLOCK; ++i) {
+            noise = noise * 1664525u + 1013904223u;
+            const float x = static_cast<float>(static_cast<int32_t>(noise)) / 2147483648.0f;
+            bus->inL[i] = x * (loud ? 1.0f : 0.02f);
+            bus->inR[i] = bus->inL[i] * 0.5f;
+        }
+        bus->process(FxBus::BLOCK);
+        for (int i = 0; i < FxBus::BLOCK; ++i) {
+            for (const float v : {bus->wetL[i], bus->wetR[i]}) {
+                CHECK(std::isfinite(v) && std::fabs(v) < 64.0f);
+                out.push_back(v);
+            }
+        }
+    }
+    return out;
+}
+
+// Every type after DELAY: finite at every cell's ends, every cell heard, silent input gives silence.
+static void test_fx_cells() {
+    for (const BusFxType& t : BUS_FX_TYPES) {
+        for (const float sampleRate : {44100.0f, 48000.0f, 192000.0f}) {
+            // Every combination of each cell's two ends.
+            for (int ends = 0; ends < (1 << t.params); ++ends) {
+                BusFxCells cells = bus_fx_defaults(t.type);
+                for (int i = 0; i < t.params; ++i)
+                    cells[static_cast<size_t>(i)] = (ends >> i) & 1 ? t.param[i].count - 1 : 0;
+                run_fx(t.type, cells, sampleRate);
+            }
+        }
+        for (int i = 0; i < t.params; ++i) {
+            BusFxCells low = bus_fx_defaults(t.type), high = low;
+            low[static_cast<size_t>(i)]  = 0;
+            high[static_cast<size_t>(i)] = t.param[i].count - 1;
+            if (run_fx(t.type, low, 48000.0f) == run_fx(t.type, high, 48000.0f)) {
+                std::fprintf(stderr, "%s cell %s changes nothing\n", t.name, t.param[i].label);
+                CHECK(false);
+            }
+        }
+        auto bus = std::make_unique<FxBus>(t.type, 48000.0f);
+        bus->fx->setParams(bus_fx_defaults(t.type));
+        for (int block = 0; block < 200; ++block) bus->process(FxBus::BLOCK);
+        CHECK(bus->fx->sleep.asleep);
+        for (int i = 0; i < FxBus::BLOCK; ++i) CHECK(bus->wetL[i] == 0.0f && bus->wetR[i] == 0.0f);
+    }
+}
+
+// Every type after DELAY in a song: it sounds, it has a stem, and its cells come back from the file.
+static void test_fx_types(const Project& base) {
+    Rig rig;
+    const std::string dry = rig.render(base);
+    for (const BusFxType& t : BUS_FX_TYPES) {
+        Project p = base;
+        add_bus(p, 2, t.type);
+        CHECK(bus_exists(p, 2));
+        const std::string untouched = serialize_project(p);
+        for (int i = 0; i < t.params; ++i)   // a cell at its default is not written
+            CHECK(untouched.find(std::string("\"") + t.param[i].key + "\"") == std::string::npos);
+        CHECK(rig.render(p) == dry);
+        p.instruments[0].fxSends[0] = 0xC0;
+        CHECK(rig.render(p) != dry);
+        CHECK(audible(rig.render(p, 11)));
+        CHECK(rig.render(p, 1) == rig.render(base, 1));
+
+        for (int i = 0; i < t.params; ++i) p.fxSlots[2].fx[static_cast<size_t>(i)] = t.param[i].count - 1;
+        rig.load(p);
+        CHECK(rig.host.project().fxSlots[2] == p.fxSlots[2]);
+        CHECK(serialize_project(rig.host.project()) == serialize_project(p));
+
+        const std::string wet = rig.render(p);
+        p.fxSlots[2].mute = true;
+        CHECK(rig.render(p) != wet);
+    }
+    CHECK(rig.render(base) == dry);
+}
+
 // Buses freed and built under a running audio thread; CI runs this under AddressSanitizer too.
-// Bus 3+k holds type (pass + k) % 3, so every call but a few of the first pass frees or builds one.
+// Bus 3+k holds type (pass + k) % the number of types (empty among them), so every call but a few of the first pass frees or builds one.
 // A voice sends into all six and they feed each other. Each swap follows the start of a new block,
 // so the audio thread holds the old pointer: a free without the block wait is then a use-after-free.
 static void test_swap_while_running(const Project& base) {
@@ -183,6 +270,7 @@ static void test_swap_while_running(const Project& base) {
     });
     BusCells cells;
     cells.delay.time = 0x20;
+    cells.fx         = {1, 0x80, 0x80, 0x80, 0x80};   // a setting every type passes sound at
     bool heard[BUS_EXTRA_COUNT] = {};
     for (int i = 0; i < 300; ++i) {
         const int pass = i / BUS_EXTRA_COUNT, k = i % BUS_EXTRA_COUNT;
@@ -205,7 +293,7 @@ static void test_swap_while_running(const Project& base) {
         for (int e = 0; e < BUS_EXTRA_COUNT; ++e)
             if (peaks[e * 2] > 0.0f || peaks[e * 2 + 1] > 0.0f) heard[e] = true;
 
-        rig.engine->setFxBus(BUS_EXTRA_FIRST + k, (pass + k) % 3, cells, 120.0f);
+        rig.engine->setFxBus(BUS_EXTRA_FIRST + k, (pass + k) % (BUS_TYPE_LAST + 1), cells, 120.0f);
     }
     stop.store(true);
     audio.join();
@@ -229,6 +317,10 @@ int main(int argc, char** argv) {
     std::puts("output ok");
     test_note_send(base);
     std::puts("note send ok");
+    test_fx_cells();
+    std::puts("fx cells ok");
+    test_fx_types(base);
+    std::puts("fx types ok");
     test_swap_while_running(base);
     std::puts("swap ok");
     return 0;

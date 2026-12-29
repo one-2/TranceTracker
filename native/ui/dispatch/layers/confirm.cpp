@@ -15,6 +15,12 @@ GestureResult InputDispatcher::confirm_layer(Gesture g) {
     switch (g) {
         case Gesture::A: confirm_accept(); break;
         case Gesture::B: confirm_cancel(); break;
+        case Gesture::DPAD_UP:     // ADD_BUS's answers are a column
+        case Gesture::DPAD_DOWN:
+            if (s_.confirm.kind == ConfirmDialogState::Kind::ADD_BUS)
+                s_.confirm.arg = std::clamp(s_.confirm.arg + (g == Gesture::DPAD_UP ? -1 : 1), 0,
+                                            ConfirmDialogState::BUS_CANCEL_CHOICE);
+            break;
         case Gesture::DPAD_LEFT:
         case Gesture::DPAD_RIGHT: {
             const int n = static_cast<int>(confirm_choices(s_.confirm.kind).size());
@@ -60,8 +66,7 @@ void InputDispatcher::confirm_accept() {
 
         case ConfirmDialogState::Kind::ADD_BUS:
             if (argv != ConfirmDialogState::BUS_CANCEL_CHOICE)
-                add_bus(stepv, argv == ConfirmDialogState::BUS_DELAY_CHOICE ? songcore::BUS_DELAY
-                                                                            : songcore::BUS_REVERB);
+                add_bus(stepv, argv + 1);
             break;
 
         case ConfirmDialogState::Kind::REMOVE_BUS:

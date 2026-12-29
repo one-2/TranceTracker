@@ -3,6 +3,7 @@
 // counted.
 #include <cstddef>
 #include <new>
+#include <vector>
 
 #include "common.h"
 
@@ -63,11 +64,30 @@ int main(int argc, char** argv) {
     for (int bus = BUS_EXTRA_FIRST; bus + 1 < BUS_COUNT; ++bus) CHECK(set_bus_send(full, bus, bus + 1, 0x60));
     for (Instrument& i : full.instruments) i.fxSends.fill(0x60);
 
+    // And the types after DELAY, six at a time until each has had a turn.
+    constexpr int FX_COUNT = BUS_TYPE_LAST - BUS_DELAY;
+    std::vector<Project> turns;
+    for (int first = 0; first < FX_COUNT; first += BUS_EXTRA_COUNT) {
+        Project p = full;
+        for (int k = 0; k < BUS_EXTRA_COUNT; ++k)
+            add_bus(p, BUS_EXTRA_FIRST + k, BUS_DELAY + 1 + (first + k) % FX_COUNT);
+        // A new bus comes with no sends: feed each again, in a chain.
+        for (int bus = BUS_EXTRA_FIRST; bus + 1 < BUS_COUNT; ++bus) CHECK(set_bus_send(p, bus, bus + 1, 0x60));
+        for (Instrument& i : p.instruments) i.fxSends.fill(0x60);
+        turns.push_back(p);
+    }
+
     const Count without = measure(base);
     const Count with    = measure(full);
     std::printf("no extra bus: %ld new, %ld delete\n", without.allocations, without.frees);
     std::printf("six extra buses: %ld new, %ld delete\n", with.allocations, with.frees);
     CHECK(with.allocations == without.allocations);
     CHECK(with.frees == without.frees);
+    for (const Project& p : turns) {
+        const Count c = measure(p);
+        std::printf("new bus types: %ld new, %ld delete\n", c.allocations, c.frees);
+        CHECK(c.allocations == without.allocations);
+        CHECK(c.frees == without.frees);
+    }
     return 0;
 }

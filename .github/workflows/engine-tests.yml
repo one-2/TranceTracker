@@ -2,7 +2,7 @@ name: Engine tests
 
 on:
   push:
-    branches: [preview, feat/buses]
+    branches: [preview, 'feat/**']
   pull_request:
 
 permissions:

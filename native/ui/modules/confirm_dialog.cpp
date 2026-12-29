@@ -1,5 +1,6 @@
 #include "ui/modules/confirm_dialog.h"
 
+#include "songcore/bus_fx.h"
 #include "ui/helpers.h"
 
 #include <algorithm>
@@ -65,7 +66,12 @@ std::vector<const char*> confirm_choices(ConfirmDialogState::Kind kind) {
     if (kind == ConfirmDialogState::Kind::PRESET_UNSAVED) return {"SAVE", "DISCARD", "CANCEL"};
     if (kind == ConfirmDialogState::Kind::CHANGE_TYPE)    return {"DISCARD", "KEEP", "CANCEL"};
     if (kind == ConfirmDialogState::Kind::TOP_PANEL)      return {"YES", "NO"};
-    if (kind == ConfirmDialogState::Kind::ADD_BUS)        return {"REVERB", "DELAY", "CANCEL"};
+    if (kind == ConfirmDialogState::Kind::ADD_BUS) {
+        std::vector<const char*> out = {"REVERB", "DELAY"};
+        for (const songcore::BusFxType& t : songcore::BUS_FX_TYPES) out.push_back(t.name);
+        out.push_back("CANCEL");
+        return out;
+    }
     return {};
 }
 
@@ -111,6 +117,26 @@ void draw_choice_box(Canvas& c, const std::string& question, const std::vector<c
     }
 }
 
+// ADD A BUS: too many answers for a row, so a column.
+void draw_column_box(Canvas& c, const std::string& question, const std::vector<const char*>& answers,
+                     int chosen, const Theme& t) {
+    constexpr int LINE = 24;
+    constexpr int PAD  = 16;
+    const int count = static_cast<int>(answers.size());
+    const int boxH  = DLG_LINE_PITCH + count * LINE + 2 * PAD;
+    const int boxX  = (DESIGN_W - BOX_W) / 2;
+    const int boxY  = (DESIGN_H - boxH) / 2;
+    draw_modal_box(c, boxX, boxY, BOX_W, boxH, t);
+
+    const std::string title = c.cased(question);
+    c.text(title, boxX + (BOX_W - c.text_width(title)) / 2, boxY + PAD, t.textTitle);
+    for (int i = 0; i < count; ++i) {
+        const std::string label = c.cased(answers[static_cast<size_t>(i)]);
+        draw_cursor_cell(c, label, boxX + (BOX_W - c.text_width(label)) / 2,
+                         boxY + PAD + DLG_LINE_PITCH + 8 + i * LINE, i == chosen, t.textValue, t);
+    }
+}
+
 }  // namespace
 
 void draw_confirm_dialog(Canvas& c, const ConfirmDialogState& s, const Theme& t) {
@@ -118,6 +144,8 @@ void draw_confirm_dialog(Canvas& c, const ConfirmDialogState& s, const Theme& t)
     draw_modal_backdrop(c);
     const std::vector<const char*> answers = confirm_choices(s.kind);
     if (answers.empty()) draw_confirm_box(c, confirm_dialog_title(s.kind), t);
+    else if (s.kind == ConfirmDialogState::Kind::ADD_BUS)
+        draw_column_box(c, confirm_dialog_title(s.kind), answers, s.arg, t);
     else draw_choice_box(c, confirm_dialog_title(s.kind), confirm_dialog_note(s.kind), answers, s.arg, t);
 }
 

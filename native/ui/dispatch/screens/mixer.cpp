@@ -154,8 +154,7 @@ void InputDispatcher::ask_add_bus(int bus) {
 void InputDispatcher::add_bus(int bus, int type) {
     if (bus < songcore::BUS_EXTRA_FIRST || bus >= songcore::BUS_COUNT) return;
     songcore::Project& p = host_.edit_project();
-    songcore::remove_bus(p, bus);   // nothing a file left on the empty slot carries over
-    p.fxSlots[static_cast<size_t>(bus)].type = type;
+    songcore::init_bus(p, bus, type);
     mark_modified();
 }
 

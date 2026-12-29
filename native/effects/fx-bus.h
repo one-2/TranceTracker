@@ -8,6 +8,7 @@
 #include <memory>
 
 #include "../songcore/send_cells.h"
+#include "modules/bus-filter.h"
 #include "../songcore/seqlock.h"
 #include "send-chain.h"
 
@@ -22,6 +23,7 @@ struct FxBus {
     int type = songcore::BUS_EMPTY;
     std::unique_ptr<ReverbModule> reverb;
     std::unique_ptr<DelayModule>  delay;
+    std::unique_ptr<BusFx>        fx;       // any type after DELAY
 
     SeqPublisher<Params> published;   // control → audio
     Params   live{};                  // the audio thread's copy
@@ -31,8 +33,11 @@ struct FxBus {
     float wetL[BLOCK] = {}, wetR[BLOCK] = {};
 
     FxBus(int busType, float sampleRate) : type(busType) {
-        if (type == songcore::BUS_REVERB) reverb = std::make_unique<ReverbModule>();
-        else                              delay  = std::make_unique<DelayModule>();
+        switch (type) {
+            case songcore::BUS_REVERB: reverb = std::make_unique<ReverbModule>(); break;
+            case songcore::BUS_DELAY:  delay  = std::make_unique<DelayModule>();  break;
+            default:                   fx     = std::make_unique<BusFilter>();   break;
+        }
         reset(sampleRate);
     }
 
@@ -41,11 +46,13 @@ struct FxBus {
     void reset(float sampleRate) {
         if (reverb) reverb->reset(sampleRate);
         if (delay)  delay->reset(sampleRate);
+        if (fx)     fx->reset(sampleRate);
         seen = 0;
     }
 
     void process(int numFrames) {
-        if (reverb) reverb->process(inL, inR, wetL, wetR, numFrames);
-        else        delay->process(inL, inR, wetL, wetR, numFrames);
+        if (reverb)     reverb->process(inL, inR, wetL, wetR, numFrames);
+        else if (delay) delay->process(inL, inR, wetL, wetR, numFrames);
+        else            fx->process(inL, inR, wetL, wetR, numFrames);
     }
 };

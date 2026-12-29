@@ -19,6 +19,7 @@
 #include "voice_codes.h"
 #include "program.h"   // PROGRAM_SLOTS — the engine's program table is one row per instrument
 #include "send_cells.h"
+#include "bus_fx.h"
 #include "bus_graph.h"
 
 namespace songcore {
@@ -597,10 +598,12 @@ struct BusSlot {
     bool        mute = false;
     std::string preset;             // the preset row's label
     std::array<int, BUS_COUNT> send{};   // level to each bus, 00-FF
+    BusFxCells  fx{};               // the types after DELAY (bus_fx.h)
 };
 inline bool operator==(const BusSlot& a, const BusSlot& b) {
     return a.type == b.type && a.reverb == b.reverb && a.delay == b.delay && a.wet == b.wet &&
-           a.inputEq == b.inputEq && a.mute == b.mute && a.preset == b.preset && a.send == b.send;
+           a.inputEq == b.inputEq && a.mute == b.mute && a.preset == b.preset && a.send == b.send &&
+           a.fx == b.fx;
 }
 inline bool operator!=(const BusSlot& a, const BusSlot& b) { return !(a == b); }
 
@@ -653,7 +656,7 @@ inline bool bus_exists(const Project& p, int bus) {
     if (bus == BUS_REV || bus == BUS_DEL) return true;
     if (bus < 0 || bus >= BUS_COUNT) return false;
     const int type = p.fxSlots[static_cast<size_t>(bus)].type;
-    return type == BUS_REVERB || type == BUS_DELAY;
+    return type >= BUS_REVERB && type <= BUS_TYPE_LAST;
 }
 
 /** The sends between buses that exist, DEL → REV (the delay's `reverbSend`) among them. */
@@ -696,6 +699,15 @@ inline void remove_bus(Project& p, int bus) {
     p.fxSlots[static_cast<size_t>(bus)] = BusSlot{};
     for (BusSlot& s : p.fxSlots) s.send[static_cast<size_t>(bus)] = 0;
     for (Instrument& i : p.instruments) i.fxSends[static_cast<size_t>(bus - BUS_EXTRA_FIRST)] = 0;
+}
+
+/** A new bus of `type` on an optional slot, its cells at the type's defaults. */
+inline void init_bus(Project& p, int bus, int type) {
+    if (bus < BUS_EXTRA_FIRST || bus >= BUS_COUNT) return;
+    remove_bus(p, bus);   // nothing a file left on the empty slot carries over
+    BusSlot& s = p.fxSlots[static_cast<size_t>(bus)];
+    s.type = type;
+    s.fx   = bus_fx_defaults(type);
 }
 
 // The tempo the app plays at: a leading clock's, else the song's TEMPO.

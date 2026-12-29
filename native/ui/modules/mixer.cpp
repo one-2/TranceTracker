@@ -186,8 +186,9 @@ void MixerModule::draw(Canvas& c, int x, int y, const MixerState& s) {
             draw_stereo_meter(c, mX, y + SEND_METER_TOP, SEND_METER_H, peak_at(s.busPeaks, at),
                               peak_at(s.busPeaks, at + 1), sel, /*is_muted=*/slot.mute, t, 22 + at,
                               23 + at, steps, BUS_BAR_W);
-            const std::string name =
-                (slot.type == songcore::BUS_REVERB ? "R" : "D") + std::to_string(bus + 1);
+            const songcore::BusFxType* fx = songcore::bus_fx_type(slot.type);
+            const char letter = fx ? fx->letter : slot.type == songcore::BUS_REVERB ? 'R' : 'D';
+            const std::string name = std::string(1, letter) + std::to_string(bus + 1);
             draw_cell_label(c, c.cased(name), cx - (2 * CHAR_W) / 2, y + SEND_HEADER_Y, sel, t);
             draw_cursor_cell(c, hex2(slot.wet), cx - (2 * CHAR_W) / 2, y + SEND_VALUE_Y, sel,
                              slot.mute ? t.textEmpty : t.textValue, t);

@@ -58,9 +58,8 @@ inline bool audible(const std::string& wav) {
 }
 
 inline void add_bus(songcore::Project& p, int bus, int type) {
+    songcore::init_bus(p, bus, type);
     songcore::BusSlot& s = p.fxSlots[static_cast<size_t>(bus)];
-    s      = songcore::BusSlot{};
-    s.type = type;
     s.wet  = 0xC0;
     s.delay.time = 0x20;
 }

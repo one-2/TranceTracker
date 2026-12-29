@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "songcore/send_cells.h"
 #include "ui/canvas.h"
 #include "ui/theme.h"
 
@@ -39,7 +40,8 @@ struct ConfirmDialogState {
     // ADD_BUS's answers, left to right.
     static constexpr int BUS_REVERB_CHOICE = 0;
     static constexpr int BUS_DELAY_CHOICE  = 1;
-    static constexpr int BUS_CANCEL_CHOICE = 2;
+    // Every bus type in the order of its number (choice = type − 1), then CANCEL.
+    static constexpr int BUS_CANCEL_CHOICE = songcore::BUS_TYPE_LAST;
 
     // COLLECT_EXISTS's answers, left to right; `arg` is the one under the cursor.
     static constexpr int COLLECT_REPLACE  = 0;
