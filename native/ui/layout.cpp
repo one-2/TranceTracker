@@ -212,6 +212,7 @@ InstrumentEditorState instrument_state(const AppState& s) {
     is.sfPresetIndex = s.sfPresetIndex;
     is.fmPatchIndex  = s.fmPatchIndex;
     is.fmPatchCount  = s.fmPatchCount;
+    is.synthArtFrame = s.settings.synthArt ? s.synthArtFrame : -1;
     is.theme         = s.theme;
     return is;
 }

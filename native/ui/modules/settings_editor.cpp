@@ -61,6 +61,7 @@ constexpr TableRow ROWS[] = {
     {SettingsRow::NOTE_PREV, "NOTE PREV", flag(&V::notePreviewEnabled), nullptr, NO_CELL},
     {SettingsRow::RESUME,    "RESUME",    flag(&V::autosaveResumeAuto, "AUTO", "ASK"), nullptr, NO_CELL},
     {SettingsRow::TRACE,     "TRACE",     flag(&V::traceEnabled), nullptr, NO_CELL},
+    {SettingsRow::SYNTH_ART, "SYNTH ART", flag(&V::synthArt), nullptr, NO_CELL},
 };
 
 const TableRow* table_row(SettingsRow row) {

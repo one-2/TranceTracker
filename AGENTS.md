@@ -1,0 +1,91 @@
+# TranceTracker: notes for agents
+
+TranceTracker is a fork of [PocketTracker](https://github.com/conanizer/pockettracker) (GPL-3.0-or-later).
+It adds send buses, effects, synth engines, a web preview and a phone test channel.
+
+## Orders of the owner
+
+1. **Chiptune is banned from all demos and radio.** No drums from a chip-like synth model, no dry raw
+   pulse or square lead, no fast square arpeggios.
+2. **Every shortcut does what its label says.** A change to input or help text needs a check of both.
+3. **SELECT text follows the upstream help style.** Short, plain words. No jargon. Instructions
+   ("hold R, press up"), not "button X selects y". Explain a product name briefly ("MVERB: big
+   reverb"). Drop needless words ("ADD BUS").
+4. Do not offer an instrument that is known to be unfaithful. Use a SoundFont or samples instead.
+   No Oberheim, no 909 model, no instrument that needs a ROM.
+5. Where open projects already distribute a tool or its data files, use what they distribute.
+6. No premature optimisation. No optimisation of code outside the task.
+7. The owner tries a change before it goes to upstream or into `trance`.
+
+## Branches
+
+| Branch | Use |
+|---|---|
+| `trance` | default branch; do not merge into it until the owner says |
+| `preview` | integration branch; the web preview serves its newest good build |
+| `feat/**` | work branches; only `feat/**` and `preview` start the checks on push (`fix/**` does not) |
+| `mobile-test` | phone builds: `git push origin origin/preview:mobile-test` |
+
+Open a pull request into `preview`. Merge when all checks pass.
+
+## Build and test
+
+```sh
+cmake -S tools/tests -B build/head -DCMAKE_BUILD_TYPE=Release -DPT_WERROR=ON
+cmake --build build/head -j 4
+(cd build && head/bus_tests ../tools/tests/fixtures/v2_basic.ptp)
+(cd build && head/alloc_test ../tools/tests/fixtures/v2_basic.ptp)
+build/head/va_tests && (cd build && head/va_tracker_test)
+python3 tools/demo/make_demo.py build/demo.ptp && cmp build/demo.ptp shell/web/demo.ptp
+build/head/demo_test shell/web/demo.ptp build/demo.wav build/demo-resaved.json
+python3 tools/ci/demo_check.py shell/web/demo.ptp build/demo-resaved.json build/demo.wav
+```
+
+- `.github/workflows/engine-tests.yml` is the reference list. A version-2 project must render the same
+  bytes as on upstream commit `7eb13e43`.
+- Change the demo song only in `tools/demo/make_demo.py`, then write `shell/web/demo.ptp` again.
+- Every line of help text has a maximum length; a `static_assert` checks it.
+
+## Phone builds
+
+See [docs/MOBILE-TEST.md](docs/MOBILE-TEST.md).
+
+- Do not build a phone APK with `android.injected.*` properties. They mark it `testOnly`, and a phone
+  refuses it ("Invalid"). Use `-PptAbi=arm64-v8a`.
+- Each phone build has its own version code (`-PptTestBuild=N`). The literal `versionCode` stays for F-Droid.
+- A debug build of the same package with another signing key must be removed first.
+
+## CPU
+
+| Item | Value |
+|---|---|
+| Failing check | standard load on a Pixel 8 Pro only: mean ≤ 25 %, p99 ≤ 50 % of the 5.33 ms block |
+| Reported, never failing | the heavy load, an average phone, the other platforms |
+| Numbers today | estimates from an arm64 virtual machine with assumed speed factors; no real phone measured |
+
+See [tools/bench/README.md](tools/bench/README.md).
+
+## Engine facts
+
+- The radio generator (`one-2/trance-radio`) uses `native/` as its engine and pins a commit in
+  `engine.pin`. A change of engine behaviour reaches the radio only when the pin moves.
+- A synth engine instrument is mono per track unless the engine gives it chord voices. A chord command
+  on such an instrument can be silent for all notes but the root: test it.
+- Sends are taken before the instrument volume.
+- There is no sidechain, no group bus, and no per-part width. The limiter has no fixed ceiling.
+
+## Sounds and licences
+
+- Ship only files whose licence clearly allows redistribution. Record URL, commit, licence and SHA-256.
+- [docs/sounds.md](docs/sounds.md) lists sources that users get themselves. Do not commit those files.
+- Do not add samples from commercial sample CDs or magazine discs.
+
+## Web preview
+
+- The preview server publishes the newest good `preview` build by itself. Do not copy files into it.
+- The stream page is described in [docs/STREAM.md](docs/STREAM.md).
+- A browser pauses a hidden tab's timers. Playback needs the look-ahead in `shell/web/main-web.cpp`.
+
+## Records
+
+State each number with its sample size and spread. Say what you did not test.

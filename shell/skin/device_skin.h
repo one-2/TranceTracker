@@ -20,13 +20,15 @@ struct DeviceSkinDef {
     SkinArt     art;
 };
 
-// NORM = beige, near-black labels; DARK (the default) = slate, white labels. TRNS is Transparent art:
+// NORM = beige, near-black labels; DARK (the default) = slate, white labels; OLED = pure black, grey
+// labels (its art is shell/make-oled-skin.py's). TRNS is Transparent art:
 // button shapes only, the bare full-width layout, and the live theme's colours — its two constants
 // stay 0 so a mistaken read on the Chrome path comes out black, not plausibly beige.
 inline constexpr DeviceSkinDef kDeviceSkins[] = {
     {"amiga",             "NORM", 0xFFE1D0BA, 0x0D0D0D, 3.0f, SkinArt::Chrome},
     {"amiga-2",           "DARK", 0xFF56606C, 0xFFFFFF, 3.0f, SkinArt::Chrome},
     {"amiga-transparent", "TRNS", 0,          0,        0.0f, SkinArt::Transparent},
+    {"oled",              "OLED", 0xFF000000, 0x9A9A9A, 3.0f, SkinArt::Chrome},
 };
 inline constexpr int kDeviceSkinCount = static_cast<int>(sizeof(kDeviceSkins) / sizeof(kDeviceSkins[0]));
 
