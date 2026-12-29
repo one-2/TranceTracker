@@ -1,10 +1,41 @@
 # Platform status
 
-This file says which CI step checks what. It does not hold results. The result of each platform is the
+This file says which platforms can run the program, and which CI step checks what. The result of each
+run is the
 artifact `platform-status` (`status.json`) of the newest `CI` run, and the summary of that run. CI
 cannot write to the repository.
 
 No platform is run on real hardware. `device` in `status.json` stays `not run` until a person does it.
+
+## Which platforms can run it (2026-12-29)
+
+| platform | can it run? | basis |
+|---|---|---|
+| Android | yes, as far as tested | the APK starts in an x86_64 emulator; the engine runs on an arm64 VM. Not run on a phone |
+| PortMaster aarch64 | unknown on a device | the package builds; the engine runs under qemu in a 128 MB cap. Speed not measured |
+| TrimUI Brick / Smart Pro (NextUI) | unknown on a device | same binary as PortMaster |
+| Miyoo Mini / Mini+ | **no** | the package does not build (see "Miyoo Mini package"). The engine runs under qemu |
+| Linux desktop | yes, as far as tested | builds; the engine runs. The paced maximum load had late blocks on a shared VM |
+| Windows | yes, as far as tested | builds; the engine runs. The app is not started |
+| Web (preview) | yes | the preview page |
+
+## CPU cost of the synth engines
+
+**MONO costs far more than the other engines. 8 MONO voices do not fit in real time on the average phone.**
+
+Share of one block deadline (256 frames at 48 kHz). ⚠️ Estimates: measured on a GitHub VM (CI run
+52501720476, n = 28125 blocks, 5 runs; the range over the runs is 0.1 point or less), then scaled by
+an assumed factor. No phone was measured.
+
+| engine | Pixel 8 Pro, 1 voice | Pixel 8 Pro, 8 voices | Galaxy A16, 1 voice | Galaxy A16, 8 voices |
+|---|---|---|---|---|
+| ACID | 0.6 % | 4.8 % | 1.3 % | 11 % |
+| POLY | 1.0 % | 8.0 % | 2.3 % | 19 % |
+| MONO | 5.7 % | 45 % | 14 % | 106 % |
+| HOOVER | 0.3 % | 3.1 % | 0.8 % | 7.2 % |
+
+Miyoo Mini, PortMaster and NextUI have slower processors than the Galaxy A16. No factor exists for
+them.
 
 ## What CI does for each platform
 

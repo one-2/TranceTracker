@@ -1,6 +1,6 @@
 # TranceTracker
 
-TranceTracker is a modified version of [PocketTracker](https://github.com/conanizer/pockettracker) by conanizer, under the same license (GPL-3.0-or-later). Changes start on 2026-12-29. So far only the logo and icons differ; the app still calls itself PocketTracker. The text below is the README of PocketTracker, and its download links lead to PocketTracker.
+TranceTracker is a modified version of [PocketTracker](https://github.com/conanizer/pockettracker) by conanizer, under the same license (GPL-3.0-or-later). Changes start on 2026-12-29. It adds more effect buses, new effects and four synth engines (ACID, POLY, MONO, HOOVER); the app still calls itself PocketTracker. Platform status: [PLATFORMS.md](PLATFORMS.md). The text below is the README of PocketTracker, and its download links lead to PocketTracker.
 
 Where to get E-mu Proteus and Roland JD-800 sounds: [docs/sounds.md](docs/sounds.md).
 
