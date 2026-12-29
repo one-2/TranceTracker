@@ -2153,7 +2153,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "A+←/→ by 1, A+↑/↓ by 16"}},
     /* MIXER_BUS_RETURN */    {"BUS VOLUME", "How loud this send bus is.", "R+B mutes it, R+A solos it.",
      {"R reverb, D delay, F filter,",
-      "C compressor.",
+      "C compressor, H chorus.",
       "The number is the bus."},
      {"A open bus settings, B close",
       "A+←/→ by 1, A+↑/↓ by 16",
@@ -2187,6 +2187,11 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "*ATK* attack. *REL* release.",
       "*GAIN* make-up gain."},
      {"A+←/→ by 1, A+↑/↓ by 16",
+      "A+B reset"}},
+    /* FX_BUS_CHORUS */    {"CHORUS BUS", "A Juno style chorus on what is", "sent into the bus.",
+     {"*I* slow. *II* faster.",
+      "*I+II* a fast, shallow vibrato."},
+     {"A+←/→ pick the mode",
       "A+B reset"}},
 };
 

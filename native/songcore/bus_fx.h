@@ -27,6 +27,8 @@ struct BusFxType {
 
 inline constexpr const char* BUS_FILTER_MODES[] = {"LP", "HP"};
 
+inline constexpr const char* BUS_CHORUS_MODES[] = {"I", "II", "I+II"};
+
 inline constexpr BusFxType BUS_FX_TYPES[] = {
     {BUS_FILTER, "FILTER", 'F', 4,
      {{"MODE", "filterMode", 0, BUS_FILTER_MODES, 2},
@@ -39,6 +41,8 @@ inline constexpr BusFxType BUS_FX_TYPES[] = {
       {"ATK", "compAttack", 0x80, nullptr, 256},
       {"REL", "compRelease", 0x80, nullptr, 256},
       {"GAIN", "compGain", 0x20, nullptr, 256}}},
+    {BUS_CHORUS, "CHORUS", 'H', 1,
+     {{"MODE", "chorusMode", 0, BUS_CHORUS_MODES, 3}}},
 };
 
 /** The table row of a type, or null for empty, reverb, delay and a type this build does not know. */
