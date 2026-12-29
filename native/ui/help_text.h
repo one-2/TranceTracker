@@ -2198,7 +2198,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "A+B reset"}},
     /* FX_BUS_FLANGER */    {"FLANGER BUS", "A sweeping comb on what is sent", "into the bus.",
      {"*RATE* and *DPTH* of the sweep.",
-      "*FDBK* 80 is none; above and",
+      "*FDBK* 80 is none. Above and",
       "below it ring differently.",
       "*MAN* the middle delay time."},
      {"A+←/→ by 1, A+↑/↓ by 16",
