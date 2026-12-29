@@ -1592,7 +1592,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "zoom, the finer an edge or a",
       "slice moves."},
      {"A+D-PAD zoom",
-      "R+↑/↓ zoom from any row"}},
+      "R+↑/↓ zoom in, out"}},
     /* SE_SOURCE */    {"SOURCE CHANNEL", "LEFT, RIGHT or MONO. Only", "STEREO keeps both sides.",
      {"*LEFT* or *RIGHT*: one channel only.",
       HELP_NEW_ROW,

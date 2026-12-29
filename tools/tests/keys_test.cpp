@@ -3738,7 +3738,7 @@ bool check_line(const Line& line) {
         }
         return true;
     }
-    if (t == "R+↑/↓ zoom in, out" || t == "R+↑/↓ zoom from any row") {
+    if (t == "R+↑/↓ zoom in, out") {
         for (SampleRow row : {SampleRow::VIEW, SampleRow::OPS1, SampleRow::NAME}) {
             auto r = at(tp);
             se_cursor(*r, row, 0);
@@ -3878,6 +3878,12 @@ void check_held_names() {
         auto r = at(n.screen);
         r->down(n.button);
         EXPECT(has(text(*r), n.says));
+    }
+    {   // On the ZOOM cell, held R names the zoom once.
+        auto r = at(HelpTopic::SE_ZOOM);
+        r->down(Button::R_SHIFT);
+        const GuideLines g = guide_lines(canvas, r->s);
+        EXPECT(g.line[1].text == "R+\xE2\x86\x91/\xE2\x86\x93 zoom in, out" && !has(g.line[2].text, "zoom"));
     }
     {   // START on the name cell plays: it must not say what START does in the keyboard.
         auto r = at(HelpTopic::INST_NAME);
