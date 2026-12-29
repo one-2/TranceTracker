@@ -184,7 +184,7 @@ Value from_context(const CursorContext& k) {
 }
 
 // ARP keeps its values in the app's settings, not in a cell. Signed ones read with +24, as "A+B reset to +0"
-// expects, and RHYTHM and OCTAVES from 0, as "A+B reset to 1" expects.
+// expects, and RHYTHM and OCTAVES from 0: "A+B reset to 2" on OCTAVES reads 1.
 Value arp_value(Rig& r) {
     const songcore::ArpSettings& a = r.s.settings.arp;
     const ArpEditorState&        e = r.s.arp;
@@ -1474,14 +1474,19 @@ bool check_a_line(const Line& line) {
 bool check_arp(const Line& line) {
     const std::string& t = line.text;
     static const std::map<std::string, long> RESETS = {
-        {"A+B reset to UP", 0},    {"A+B reset to 50", 50},   {"A+B reset to 16TH", 0}, {"A+B reset to 100", 100},
-        {"A+B reset to 127", 127}, {"A+B reset to REAL", 0},  {"A+B reset to RHYTHM", 0}, {"A+B reset to 01", 1}};
+        {"A+B reset to UP", 0},    {"A+B reset to 50", 50},   {"A+B reset to 16TH", 0}, {"A+B reset to 63", 63},
+        {"A+B reset to +1", 25},   {"A+B reset to REAL", 0},  {"A+B reset to RHYTHM", 0}, {"A+B reset to 01", 1},
+        {"A+B reset to 100", 100}};
     if (const auto it = RESETS.find(t); it != RESETS.end()) { check_reset(line, it->second); return true; }
     auto r = at(line.topic);
     ArpEditorState& e = r->s.arp;
     songcore::ArpSettings& a = r->s.settings.arp;
     EXPECT(e.isOpen);
-    if (t == "A+B reset to 16") {
+    if (line.topic == HelpTopic::ARP_RHYTHM && t == "A+B reset to 16") {
+        check_reset(line, 15);   // pattern 16, read from 0
+    } else if (line.topic == HelpTopic::ARP_OCTAVES && t == "A+B reset to 2") {
+        check_reset(line, 1);    // two octaves, read from 0
+    } else if (t == "A+B reset to 16") {
         long want = -1;
         for (size_t i = 0; i < std::size(songcore::ARP_RATES); ++i)
             if (std::string(songcore::ARP_RATES[i].name) == "16") want = static_cast<long>(i);

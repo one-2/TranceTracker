@@ -684,14 +684,49 @@ Novation synth). The chord and the settings are kept in `settings.json`, not in 
 **START** is the note of the pattern that opens the phrase. The same chord and settings with START
 raised by the notes of the first phrase (A + UP on the START row) continue it.
 
-The Summit's 33 **RHYTHM** patterns are **our own**. Novation does not publish theirs.
+**The first WRITE.** A new setup plays a trance arpeggio: UP, 16ths, two octaves, notes half as long
+as their step. In SUMMIT the rhythm is 16: every step, every second note softer. A + B on a row puts
+this default back. Settings you already saved stay as they were.
+
+| Row | JD-08 | SUMMIT |
+|---|---|---|
+| MODE / TYPE | UP | UP |
+| RATE / SYNC RATE | 16 | 16 |
+| OCT / OCTAVES | +1 | 2 |
+| DURATION / GATE | 50 | 63 |
+| RHYTHM | — | 16 |
+
+The sources for these values: [Synthbasics, arpeggiators](https://synthbasics.com/learn/arpeggiator)
+(16ths, two octaves, UP or UP and down, gate near half, 130–140 BPM) and
+[Myloops, programming trance arpeggios](https://www.myloops.net/programming-trance-arpeggios-and-rhythmic-sequences)
+(UP, 16ths, two octaves).
+
+**RHYTHM.** SUMMIT has 33 patterns. They are **not Novation's**: we found no published list of
+those. These follow what trance lessons teach. The cells are our reading of the lesson. In the
+table, `X` is loud, `x` softer, `o` softest, `-` holds the note, `.` is silent.
+
+| RHYTHM | 16 steps | What it is | Source |
+|---|---|---|---|
+| 1 | `X---X---X---X---` | Quarter notes | [Novation Summit User Guide](https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/downloads/Summit%20User%20Guide%201.1%20EN.pdf): its pattern 1 is quarter notes |
+| 2 | `X-X-X-X-X-X-X-X-` | 8ths. With OCTAVES 2 and one note: the octave bass | [The Producer School, bass patterns](https://theproducerschool.com/blogs/featured-blogs/5-essential-bass-patterns-that-define-hard-house-and-trance-music) |
+| 3 | `XXXXXXXXXXXXXXXX` | Rolling 16ths | The Producer School, as above |
+| 7 | `X-XXXXX-XXXXXXXX` | 14 short notes, 2 long: on beat 1 and after beat 2 | [Myloops, programming trance arpeggios](https://www.myloops.net/programming-trance-arpeggios-and-rhythmic-sequences) |
+| 8 | `.XXX.XXX.XXX.XXX` | Rolling bass between the kicks | [Myloops, uplifting trance bassline](https://www.myloops.net/how-to-make-an-uplifting-trance-bassline) |
+| 9 | `..XX..XX..XX..XX` | Double off beat | The Producer School, as above |
+| 12 | `..X-..X-..X-..X-` | Off beat | The Producer School, as above |
+| 13 | `X--X--X-X--X--X-` | 3-3-2, held | [8notes, trance keyboard pattern 1](https://www.8notes.com/school/lessons/piano/trance_pattern1.asp) |
+| 14 | `X--X--X--X--X--X` | Every third step (dotted 8ths) | Myloops, programming trance arpeggios |
+| 16 | `XxXxXxXxXxXxXxXx` | 16ths, soft and loud in turn | Myloops, programming trance arpeggios |
+| 19 | `XooXooXoXooXooXo` | 3-3-2 as accents | 8notes, as above |
+
+All the other numbers are **our own** patterns.
 
 **What the cells can hold.** A step is 12 ticks. Late notes are written with `LAT`, short ones with
 `KIL`, and a chord (CHORD1, CHORD2) with `CHD`. At rates **16T** and **32**, and with some negative
 SHUFFLE, a step holds two notes. They are written with `ARC` and `ARP`, or `RPT` for the same note
-twice. Such a step needs full-length notes, one volume, and notes at most 15 semitones apart. Where a
-setting cannot be written, the line beside WRITE says why and nothing is written. `=6T` is an exact
-length in ticks; `NEAR 4T` is rounded.
+twice. Such a step needs full-length notes (DURATION 100 or GATE 127), one volume, and notes at most
+15 semitones apart. Where a setting cannot be written, the line beside WRITE says why and nothing is
+written. `=6T` is an exact length in ticks; `NEAR 4T` is rounded.
 
 - `CHD` plays only its own sixteen chords. A three-note chord gets its lowest note again an octave up.
 - CHORD2 keeps CHANCE at 100: a `CHD` cell cannot drop one note.

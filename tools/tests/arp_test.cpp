@@ -141,20 +141,54 @@ void report(const char* what, const ArpResult& r) {
                      h.pitches[0], int(h.pitches.size()) - 1, h.gain);
 }
 
-ArpSettings chord_of(std::initializer_list<int> notes) {
-    ArpSettings s;
+ArpSettings chord_of(std::initializer_list<int> notes, ArpSettings s = {}) {
     int i = 0;
     for (int n : notes) s.notes[static_cast<size_t>(i++)] = n;
     return s;
+}
+
+// One octave, full-length notes and quarters: each test below turns on what it is about.
+ArpSettings plain_of(std::initializer_list<int> notes) {
+    ArpSettings s;
+    s.jdOct      = 0;
+    s.jdDuration = 100;
+    s.smRhythm   = 1;
+    s.smOctaves  = 1;
+    s.smGate     = 127;
+    return chord_of(notes, s);
+}
+
+// What the first WRITE gives: a trance arpeggio.
+void defaults() {
+    constexpr int C = 60, E = 64, G = 67;
+    const std::vector<int> two_octaves = {C, E, G, C + 12, E + 12, G + 12};
+    for (const ArpModel model : {ArpModel::JD08, ArpModel::SUMMIT}) {
+        const ArpResult r = arp_generate(model, chord_of({C, E, G}));
+        CHECK(r.error == nullptr && r.notes.size() == 16 && r.gateTics == 6 && r.gateExact);
+        for (size_t i = 0; i < r.notes.size(); ++i) {
+            const ArpNote& n = r.notes[i];
+            CHECK(n.midi == two_octaves[i % 6] && n.tic == static_cast<int>(i) * 12 && n.length == 6);
+            CHECK(n.velocity == (model == ArpModel::SUMMIT && i % 2 ? 0x60 : 0x7F));
+        }
+        CHECK(plays_as_meant(r));
+    }
+
+    // The rhythms the manual takes from a source, by their number on screen.
+    const std::pair<int, const char*> taught[] = {
+        {1, "X---X---X---X---"},  {2, "X-X-X-X-X-X-X-X-"},  {3, "XXXXXXXXXXXXXXXX"},
+        {7, "X-XXXXX-XXXXXXXX"},  {8, ".XXX.XXX.XXX.XXX"},  {9, "..XX..XX..XX..XX"},
+        {12, "..X-..X-..X-..X-"}, {13, "X--X--X-X--X--X-"}, {14, "X--X--X--X--X--X"},
+        {16, "XxXxXxXxXxXxXxXx"}, {19, "XooXooXoXooXooXo"}};
+    for (const auto& [number, cells] : taught) CHECK(std::strcmp(ARP_RHYTHMS[number - 1], cells) == 0);
 }
 
 void sweep(ArpModel model) {
     std::mt19937 rng(model == ArpModel::JD08 ? 8 : 49);
     const auto pick = [&](std::initializer_list<int> v) { return *(v.begin() + rng() % v.size()); };
     const std::vector<ArpSettings> chords = {
-        chord_of({60, 64, 67}),     chord_of({60, 64, 67, 71}), chord_of({60}),     chord_of({60, 67}),
-        chord_of({48, 64, 79}),     chord_of({72, 60, 67, 64}), chord_of({60, 61}), chord_of({64, 60, 64}),
-        chord_of({36, 39, 43, 46}), chord_of({60, 66, 72, 78, 84, 90})};
+        plain_of({60, 64, 67}),     plain_of({60, 64, 67, 71}), plain_of({60}),     plain_of({60, 67}),
+        plain_of({48, 64, 79}),     plain_of({72, 60, 67, 64}), plain_of({60, 61}), plain_of({64, 60, 64}),
+        plain_of({36, 39, 43, 46}), plain_of({60, 66, 72, 78, 84, 90})};
     std::map<std::string, int> refused;
     int written = 0, total = 0;
     for (int i = 0; i < 60000; ++i) {
@@ -219,7 +253,7 @@ std::vector<int> repeated(std::initializer_list<int> cycle, size_t n, size_t fro
 
 void patterns() {
     constexpr int C = 60, E = 64, G = 67;
-    ArpSettings s = chord_of({G, C, E});   // entered out of order
+    ArpSettings s = plain_of({G, C, E});   // entered out of order
     const auto jd = [&](int mode) { s.jdMode = mode; return midi_of(arp_generate(ArpModel::JD08, s)); };
     CHECK(jd(ARP_JD_UP) == repeated({C, E, G}, 16));
     CHECK(jd(ARP_JD_DOWN) == repeated({G, E, C}, 16));
@@ -333,7 +367,7 @@ void patterns() {
 }
 
 void chords_and_limits() {
-    ArpSettings s = chord_of({60, 64, 67, 71});   // C major 7, as CHD has it
+    ArpSettings s = plain_of({60, 64, 67, 71});   // C major 7, as CHD has it
     s.smType   = ARP_SM_CHORD1;
     s.smRhythm = 1;
     ArpResult r = arp_generate(ArpModel::SUMMIT, s);
@@ -342,7 +376,7 @@ void chords_and_limits() {
     CHECK(pitches_of(r.notes[0]) == (std::vector<int>{60, 64, 67, 71}) && plays_as_meant(r));
 
     // Three notes: CHD plays four, and the result says which one it adds.
-    ArpSettings t = chord_of({60, 64, 67});
+    ArpSettings t = plain_of({60, 64, 67});
     t.smType = ARP_SM_CHORD2;
     t.smRhythm = 1;
     t.smChance = 10;   // CHORD2 keeps CHANCE at 100
@@ -353,20 +387,20 @@ void chords_and_limits() {
     CHECK(arp_generate(ArpModel::SUMMIT, t).notes.size() < 4);
 
     // Notes no CHD plays are refused, not bent to one.
-    ArpSettings odd = chord_of({60, 61, 62});
+    ArpSettings odd = plain_of({60, 61, 62});
     odd.smType = ARP_SM_CHORD1;
     CHECK(arp_generate(ArpModel::SUMMIT, odd).error != nullptr);
-    ArpSettings two = chord_of({60, 67});
+    ArpSettings two = plain_of({60, 67});
     two.smType = ARP_SM_CHORD1;
     CHECK(arp_generate(ArpModel::SUMMIT, two).error != nullptr);
 
     // Two notes a step, going down: LAT + ARC + ARP.
-    ArpSettings fast = chord_of({60, 64, 67});
+    ArpSettings fast = plain_of({60, 64, 67});
     fast.jdRate = 5;
     fast.jdMode = ARP_JD_DOWN;
     r = arp_generate(ArpModel::JD08, fast);
     CHECK(r.error == nullptr && r.steps[0].fx[0].type == FX_LAT && plays_as_meant(r));
-    ArpSettings wide = chord_of({36, 72});
+    ArpSettings wide = plain_of({36, 72});
     wide.jdRate = 5;
     CHECK(arp_generate(ArpModel::JD08, wide).error != nullptr);
     // A refusal names the field as its screen does.
@@ -381,7 +415,7 @@ void chords_and_limits() {
     CHECK(r.error && std::strncmp(r.error, "GATE", 4) == 0);
 
     CHECK(arp_generate(ArpModel::JD08, ArpSettings{}).error != nullptr);
-    ArpSettings high = chord_of({127});
+    ArpSettings high = plain_of({127});
     high.jdOct = 1;
     CHECK(arp_generate(ArpModel::JD08, high).error != nullptr);
 
@@ -491,7 +525,8 @@ void screen(const std::string& shots) {
 
     app.go_to(ui::ArpRow::WRITE);
     app.tap(B::A);
-    CHECK(app.names(0, 4) == "C-4 E-4 G-4 C-4 " && !s.confirm.is_open());
+    CHECK(app.names(0, 4) == "C-4 E-4 G-4 C-5 " && !s.confirm.is_open());
+    CHECK(app.phrase(0).steps[0].fx[0].type == FX_KILL && app.phrase(0).steps[0].fx[0].value == 6);
 
     // A phrase that holds something is asked about first.
     app.tap(B::A);
@@ -516,7 +551,7 @@ void screen(const std::string& shots) {
     app.chord(B::R_SHIFT, B::DPAD_RIGHT);
     CHECK(s.arp.isOpen && s.currentPhrase == 1 && s.settings.arp.start == 16);
     app.tap(B::A);
-    CHECK(app.names(1, 3) == "E-4 G-4 C-4 " && !s.confirm.is_open());
+    CHECK(app.names(1, 3) == "E-5 G-5 C-4 " && !s.confirm.is_open());
     app.chord(B::R_SHIFT, B::DPAD_LEFT);
     CHECK(s.currentPhrase == 0 && s.settings.arp.start == 0);
 
@@ -545,7 +580,8 @@ void screen(const std::string& shots) {
     app.chord(B::R_SHIFT, B::A);
     CHECK(s.settings.arp.notes[0] == 60);
     app.chord(B::L_SHIFT, B::A);
-    CHECK(s.settings.arp.notes[0] == 64 && s.settings.arp.notes[1] == 67 && s.settings.arp.notes[2] == 60);
+    // Both octaves of the phrase.
+    CHECK(s.settings.arp.notes[0] == 76 && s.settings.arp.notes[1] == 79 && s.settings.arp.notes[2] == 60);
     CHECK(s.settings.arp.start == 0);
 
     // A+B empties a note and resets a value.
@@ -554,12 +590,12 @@ void screen(const std::string& shots) {
     app.chord(B::A, B::B);
     CHECK(s.settings.arp.notes[1] == -1 && s.arp.isOpen);
     app.tap(B::A);
-    CHECK(s.settings.arp.notes[1] == 64);
+    CHECK(s.settings.arp.notes[1] == 76);   // the note before it
     app.go_to(ui::ArpRow::GATE);
-    app.chord(B::A, B::DPAD_DOWN, 5);
-    CHECK(s.settings.arp.jdDuration == 50);
-    app.chord(B::A, B::B);
+    app.chord(B::A, B::DPAD_UP, 5);
     CHECK(s.settings.arp.jdDuration == 100);
+    app.chord(B::A, B::B);
+    CHECK(s.settings.arp.jdDuration == 50);
 
     // SEED: A draws a new number; A+← steps without drawing.
     app.go_to(ui::ArpRow::SEED);
@@ -626,14 +662,23 @@ void screen(const std::string& shots) {
     app.shot("settings-arp");
     s.currentScreen = ui::ScreenType::PHRASE;
     s.currentPhrase = 8;
-    s.settings.arp.notes[1] = 67;   // C E G again, E first
+    s.settings.arp.notes = {64, 67, 60, -1, -1, -1, -1, -1};   // C E G again, E first
     app.shot("phrase");
     app.chord(B::R_SHIFT, B::A);
     CHECK(!ui::arp_row_visible(ui::ArpRow::TRANSPOSE, ArpModel::SUMMIT));
     app.go_to(ui::ArpRow::RHYTHM);
-    app.chord(B::A, B::DPAD_RIGHT, 20);
+    CHECK(s.settings.arp.smRhythm == 16);
+    app.shot("arp-summit-default");
+    app.tap(B::SELECT);
+    app.shot("arp-help-rhythm");
+    app.tap(B::B);
+    app.chord(B::A, B::DPAD_RIGHT, 20);   // 36 wraps to 3
+    CHECK(s.settings.arp.smRhythm == 3);
+    app.chord(B::A, B::B);
+    CHECK(s.settings.arp.smRhythm == 16);
     app.go_to(ui::ArpRow::GATE);
-    app.chord(B::A, B::DPAD_DOWN, 4);
+    app.chord(B::A, B::DPAD_UP, 2);
+    CHECK(s.settings.arp.smGate == 95);
     app.shot("arp-summit");
     app.go_to(ui::ArpRow::TYPE);
     app.chord(B::A, B::DPAD_LEFT, 2);
@@ -654,12 +699,21 @@ void screen(const std::string& shots) {
     CHECK(back.arpModel == 1 && back.arp.notes == s.settings.arp.notes && back.arp.start == -7 &&
           back.arp.smType == ARP_SM_CHORD1 && back.arp.velocities == s.settings.arp.velocities &&
           back.arp.seed == s.settings.arp.seed);
+    // Settings saved with the old defaults load as they were.
+    ui::SettingsValues old;
+    old.arp = plain_of({60});
+    CHECK(ui::save_settings(app.fs, old, s.theme));
+    ui::SettingsValues kept;
+    CHECK(ui::load_settings(app.fs, kept, theme));
+    CHECK(kept.arp.jdOct == 0 && kept.arp.jdDuration == 100 && kept.arp.smRhythm == 1 &&
+          kept.arp.smOctaves == 1 && kept.arp.smGate == 127);
     std::remove(app.fs.settings_path().c_str());
 }
 
 }  // namespace
 
 int main(int argc, char** argv) {
+    defaults();
     patterns();
     chords_and_limits();
     sweep(ArpModel::JD08);
