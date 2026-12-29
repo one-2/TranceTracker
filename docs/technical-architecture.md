@@ -68,6 +68,7 @@ Everything a user sees is drawn by `pt-ui` into a software framebuffer.
 native/                            The portable program
 ├── audio-engine.cpp / .h          The engine: lifecycle, scheduling, modulation, meters
 ├── engine-params.cpp              What the UI sets: instrument rows, EQ presets, the mixer, the buses
+├── engine-buses.cpp               Send buses 3..8: build and free, routing, the per-block bus pass
 ├── engine-mix.cpp                 processAudioBlock: the queue drain, the triggers, every voice's mix
 ├── engine-tables.cpp              The table walk, the INS chain, the TABLE screen's row readout
 ├── engine-samples.cpp             The sample pool: loading, clearing, the memory count

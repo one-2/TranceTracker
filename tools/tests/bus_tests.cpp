@@ -4,6 +4,8 @@
 #include <thread>
 
 #include "common.h"
+#include "songcore/effect_codes.h"
+#include "songcore/render.h"
 
 using namespace songcore;
 
@@ -110,6 +112,23 @@ static void test_output(const Project& base) {
     CHECK(rig.render(base) == dry);                // every bus gone again
 }
 
+// SN3 on a step feeds bus 3 with no instrument send; the stems plan lists it.
+static void test_note_send(const Project& base) {
+    Rig rig;
+    Project p = base;
+    add_bus(p, 2, BUS_REVERB);
+    const size_t before = stems_plan(p).size();
+    const std::string dry = rig.render(p);
+    for (auto& phrase : p.phrases)
+        for (auto& step : phrase.steps)
+            if (step_has_note(step)) step.fx[2] = FxSlot{FX_SN3, 0xC0, false};
+    CHECK(rig.render(p) != dry);
+    CHECK(audible(rig.render(p, 11)));
+    const std::vector<StemPass> passes = stems_plan(p);
+    CHECK(passes.size() == before + 1);
+    CHECK(passes.back().stemsMode == 11 && passes.back().suffix == "_bus3");
+}
+
 // Buses swapped under a running audio thread; CI runs this under AddressSanitizer too.
 static void test_swap_while_running(const Project& base) {
     Rig rig;
@@ -148,6 +167,8 @@ int main(int argc, char** argv) {
     std::puts("round trip ok");
     test_output(base);
     std::puts("output ok");
+    test_note_send(base);
+    std::puts("note send ok");
     test_swap_while_running(base);
     std::puts("swap ok");
     return 0;

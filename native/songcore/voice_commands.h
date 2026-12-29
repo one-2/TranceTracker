@@ -18,6 +18,7 @@ enum VoiceLane : int {
     LANE_REVERB_SEND, LANE_DELAY_SEND, LANE_FILTER_MODE, LANE_FILTER_CUT, LANE_FILTER_RES,
     LANE_DRIVE, LANE_CRUSH, LANE_FINE_TUNE,
     LANE_MACRO_TIMBRE, LANE_MACRO_COLOR,
+    LANE_SEND_3, LANE_SEND_4, LANE_SEND_5, LANE_SEND_6, LANE_SEND_7, LANE_SEND_8,
     LANE_LOOP_SLIDE,
     VOICE_LANES
 };
@@ -46,6 +47,12 @@ inline constexpr VoiceCommand VOICE_COMMANDS[] = {
     { FX_FIN,   CC_FINE_TUNE,   LANE_FINE_TUNE,   false },   // goes out as the pitch wheel (midi_out.h)
     { FX_TMB,   CC_MACRO_TIMBRE, LANE_MACRO_TIMBRE, false },   // this engine's oscillators only
     { FX_CLR,   CC_MACRO_COLOR,  LANE_MACRO_COLOR,  false },
+    { FX_SN3,   CC_BUS_SEND + 0,  LANE_SEND_3,      false },
+    { FX_SN4,   CC_BUS_SEND + 1,  LANE_SEND_4,      false },
+    { FX_SN5,   CC_BUS_SEND + 2,  LANE_SEND_5,      false },
+    { FX_SN6,   CC_BUS_SEND + 3,  LANE_SEND_6,      false },
+    { FX_SN7,   CC_BUS_SEND + 4,  LANE_SEND_7,      false },
+    { FX_SN8,   CC_BUS_SEND + 5,  LANE_SEND_8,      false },
     { FX_LPO,   CC_LOOP_SLIDE,  LANE_LOOP_SLIDE,  true  },
 };
 

@@ -143,6 +143,9 @@ constexpr uint8_t CC_DELAY_TIME = 142;  // scheduleDelayTime (authored byte /255
 constexpr uint8_t CC_MACRO_TIMBRE = 143;  // (authored byte /255)
 constexpr uint8_t CC_MACRO_COLOR  = 144;  // (authored byte /255)
 
+// SN3..SN8: the send into bus 3..8, six ids in a row. Nothing goes on the wire.
+constexpr uint8_t CC_BUS_SEND = 145;       // + bus − 2 (authored byte /255)
+
 /** Slot index 0-3 for CC_SLOT_A..D, or -1 for a literal controller number. */
 constexpr int cc_slot_index(uint8_t param) {
     return (param >= CC_SLOT_A && param <= CC_SLOT_D) ? param - CC_SLOT_A : -1;

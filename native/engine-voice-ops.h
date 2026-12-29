@@ -168,7 +168,10 @@ static inline void applyVoiceCc(V& v, int cc, float value, float sampleRate) {
         case CC_LOOP_SLIDE:  voiceSlideLoop(v, byte); break;  // ⚠️ accumulates: two records slide twice
         case CC_MACRO_TIMBRE: voiceSetMacroTimbre(v, byte); break;
         case CC_MACRO_COLOR:  voiceSetMacroColor(v, byte);  break;
-        default: break;
+        default:   // SN3..SN8
+            if (cc >= CC_BUS_SEND && cc < CC_BUS_SEND + BUS_EXTRA_COUNT)
+                v.busSend[cc - CC_BUS_SEND].set(value, v.chain.started);
+            break;
     }
 }
 

@@ -13,6 +13,7 @@
 #include <string>
 #include <vector>
 
+#include "effect_codes.h"
 #include "engine_setup.h"
 #include "path_parts.h"   // safe_name
 #include "model.h"
@@ -218,12 +219,48 @@ inline std::string project_file_name(const std::string& name) {
     return safe.empty() ? "UNTITLED" : safe;
 }
 
-/** One pass of a stems render. `stemsMode`: 1-8 = track N, 9 = reverb return, 10 = delay return. */
+/** One pass of a stems render. `stemsMode`: 1-8 = track N, 9 = reverb return, 10 = delay return,
+ *  11-16 = the returns of buses 3..8. */
 struct StemPass {
     int         stemsMode = 0;
     std::string suffix;   // appended to the safe project name: "_1", "_reverb", …
     std::string label;    // the progress line
 };
+
+// Which buses hear something through the optional buses or their sends: fed by an instrument of
+// `used`, by an SN command anywhere in the song, or by a bus that is. REV and DEL come in already
+// marked when an instrument feeds them.
+inline void mark_fed_buses(const Project& project, const std::set<int>& used, bool (&fed)[BUS_COUNT]) {
+    for (int id : used) {
+        if (id < 0 || id >= static_cast<int>(project.instruments.size())) continue;
+        const Instrument& ins = project.instruments[static_cast<size_t>(id)];
+        for (int k = 0; k < BUS_EXTRA_COUNT; ++k)
+            if (ins.fxSends[static_cast<size_t>(k)] > 0) fed[BUS_EXTRA_FIRST + k] = true;
+    }
+
+    const auto commands = [&fed](const FxSlots& fx) {
+        for (const FxSlot& f : fx)
+            if (!f.off && f.value > 0 && f.type >= FX_SN3 && f.type <= FX_SN8)
+                fed[BUS_EXTRA_FIRST + f.type - FX_SN3] = true;
+    };
+    for (const Phrase& ph : project.phrases)
+        for (const PhraseStep& step : ph.steps) commands(step.fx);
+    for (const Table& table : project.tables)
+        for (const TableRow& row : table.rows) commands(row.fx);
+
+    // ⚠️ DEL → REV alone adds no reverb stem, as before; a DEL fed by another bus does.
+    for (int pass = 0; pass < BUS_COUNT; ++pass)
+        for (int from = 0; from < BUS_COUNT; ++from) {
+            if (!fed[from] || !bus_exists(project, from)) continue;
+            for (int to = 0; to < BUS_COUNT; ++to) {
+                if (to == from || !bus_exists(project, to) ||
+                    project.fxSlots[static_cast<size_t>(from)].send[static_cast<size_t>(to)] <= 0)
+                    continue;
+                fed[to] = true;
+                if (to == BUS_DEL && project.delay.reverbSend > 0) fed[BUS_REV] = true;
+            }
+        }
+}
 
 // The passes over `startRow..endRow` (−1, −1 = all): a stem per unmuted track with a chain IN THE
 // RANGE, numbered _1.._N, and per send return an instrument in the range feeds.
@@ -258,6 +295,13 @@ inline std::vector<StemPass> stems_plan(const Project& project, int startRow = -
         if (ins.delaySend  > 0) hasDelaySend  = true;
     }
 
+    bool fed[BUS_COUNT] = {};
+    fed[BUS_REV] = hasReverbSend;
+    fed[BUS_DEL] = hasDelaySend;
+    mark_fed_buses(project, used, fed);
+    hasReverbSend = fed[BUS_REV];
+    hasDelaySend  = fed[BUS_DEL];
+
     for (size_t i = 0; i < activeTracks.size(); ++i) {
         StemPass pass;
         pass.stemsMode = activeTracks[i] + 1;
@@ -268,6 +312,11 @@ inline std::vector<StemPass> stems_plan(const Project& project, int startRow = -
     }
     if (hasReverbSend) passes.push_back(StemPass{9,  "_reverb", "Rendering reverb stem..."});
     if (hasDelaySend)  passes.push_back(StemPass{10, "_delay",  "Rendering delay stem..."});
+    for (int bus = BUS_EXTRA_FIRST; bus < BUS_COUNT; ++bus) {
+        if (!fed[bus] || !bus_exists(project, bus)) continue;
+        const std::string n = std::to_string(bus + 1);
+        passes.push_back(StemPass{11 + bus - BUS_EXTRA_FIRST, "_bus" + n, "Rendering bus " + n + " stem..."});
+    }
 
     return passes;
 }

@@ -583,7 +583,9 @@ void AudioEngine::applyTableWrite(V& voice, uint8_t fxType, uint8_t fxValue, flo
             tableDelayTimeTouched.store(true, std::memory_order_relaxed);
             break;
 
-        default:
+        default:   // SN3..SN8
+            if (fxType >= songcore::FX_SN3 && fxType <= songcore::FX_SN8)
+                voice.busSend[fxType - songcore::FX_SN3].set(fxValue / 255.0f, voice.chain.started);
             break;
     }
 }
@@ -667,7 +669,10 @@ void AudioEngine::applyTableRamps(V& voice, const TableRow* rows,
                 tableDelayTimeTouched.store(true, std::memory_order_relaxed);
                 break;
             // No CRU arm: two packed nibbles are not a quantity (`rampable = false` in effects.h).
-            default: break;   // the registry admits nothing else the table has an arm for
+            default:   // SN3..SN8; the registry admits nothing else the table has an arm for
+                if (r.fxCode >= songcore::FX_SN3 && r.fxCode <= songcore::FX_SN8)
+                    voice.busSend[r.fxCode - songcore::FX_SN3].set(value / 255.0f, voice.chain.started);
+                break;
         }
     }
 }
