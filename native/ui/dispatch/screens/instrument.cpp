@@ -30,6 +30,9 @@ void page_instrument(AppState& s, int direction) {
     show_instrument(s, step_wrapping(s.currentInstrument, direction * 16, songcore::POOL_INSTRUMENTS));
 }
 
+// The factory SoundFont in the user's folder (shell/factory-sounds.h copies it there at the first start).
+std::string factory_soundfont(FileSystem& fs) { return fs.soundfonts_directory() + "/Factory.sf2"; }
+
 }  // namespace
 
 // ─── The buttons ─────────────────────────────────────────────────────────────────────────────────
@@ -222,13 +225,16 @@ void InputDispatcher::request_instrument_type_toggle(int delta) {
 }
 
 /** No source, and nothing set but what an empty slot of this type has. The kept place does not count,
- *  and neither does FM's patch or mode: picking one is browsing a list. */
+ *  and neither does FM's patch or mode: picking one is browsing a list. The factory SoundFont on its
+ *  first patch is what a new SOUNDFONT slot has, so it is no source either. */
 bool InputDispatcher::instrument_is_untouched() const {
     const Instrument& ins = host_.project().instruments[static_cast<size_t>(s_.currentInstrument)];
-    if (ins.sampleFilePath.has_value() || ins.soundfontPath.has_value()) return false;
+    if (ins.sampleFilePath.has_value()) return false;
+    if (ins.soundfontPath.has_value() && *ins.soundfontPath != factory_soundfont(fs_)) return false;
 
     const auto settings = [&ins](Instrument x) {
         songcore::keep_instrument_place(x, ins);
+        x.soundfontPath.reset();   // the factory one or none, from the check above
         const int bright = x.fm.bright, env = x.fm.env;
         x.fm        = {};
         x.fm.bright = bright;
@@ -268,6 +274,11 @@ void InputDispatcher::toggle_instrument_type(int delta, bool keepSettings) {
     if (va >= 0 && ins.va.count(synth::va::engine(va).name) == 0) {
         songcore::va_apply_preset(ins, synth::va::engine(va), 1);
         host_.push_instrument(id);
+    }
+    // A new SOUNDFONT instrument sounds at once. Without the file it stays empty.
+    if (next == songcore::InstrumentType::SOUNDFONT && !ins.soundfontPath.has_value()) {
+        const std::string path = factory_soundfont(fs_);
+        if (fs_.file_exists(path)) host_.load_soundfont(id, path);
     }
     name.settle(ins);
 
