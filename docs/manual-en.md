@@ -889,7 +889,7 @@ A bass synth after the TB-303. The filters and envelopes are from Open303.
 | ACCENT | How much louder and brighter an accented note is |
 | SLIDE | Glide time of a slide, up to 200 ms |
 | TUNE | Fine tune. `80` = in tune, one semitone down or up at the ends |
-| DRIVE | Distortion at the output |
+| DIST | Distortion at the output |
 
 - **Accent** comes from the V column. V `64`–`7F` accents the note. V `63` or less does not. A note that
   you enter on an ACID instrument gets V `60`, without accent. Raise V to `64` or more to accent it.

@@ -19,7 +19,7 @@ static_assert(COUNT <= PARAMS, "too many parameters");
 
 // What each byte means: README.md, "Parameters".
 constexpr Param kParams[COUNT] = {
-    {"OSC", 0xF0},   {"PW", 0x00},    {"SUB", 0x40},   {"NOISE", 0x00},  {"FREQ", 0x48},  {"RES", 0x30},
+    {"OSC", 0xF0},   {"PW", 0x00},    {"SUB", 0x40},   {"NOISE", 0x00},  {"CUTOFF", 0x48}, {"RESO", 0x30},
     {"ENV", 0x50},   {"KYBD", 0x60},  {"MOD", 0x80},   {"LFO", 0x60},    {"ATTACK", 0x00}, {"DECAY", 0x60},
     {"SUSTN", 0x40}, {"RELSE", 0x20}, {"PORTA", 0x00}, {"SW", 0x00},
 };

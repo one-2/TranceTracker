@@ -60,7 +60,14 @@ static float peak(const std::vector<float>& s) {
 static void test_engine(const Engine& e) {
     CHECK(e.paramCount > 0 && e.paramCount <= PARAMS, e.name);
     CHECK(e.presetCount > 0, e.name);
-    for (int i = 0; i < e.paramCount; ++i) CHECK(std::strlen(e.params[i].name) <= 6, e.name);
+    // One name each on the INSTRUMENT screen, whose other rows have these.
+    static const char* const SCREEN[] = {"TYPE",  "NAME",   "ROOT",    "DETUNE", "TIC", "VOL", "PAN", "TSP", "PRESET", "DRIVE",
+                                         "FILTER", "CRUSH", "FREQ",    "DWNSMPL", "RES", "REV", "DEL", "EQ"};
+    for (int i = 0; i < e.paramCount; ++i) {
+        CHECK(std::strlen(e.params[i].name) <= 6, e.name);
+        for (const char* other : SCREEN) CHECK(std::strcmp(e.params[i].name, other) != 0, e.name);
+        for (int j = 0; j < i; ++j) CHECK(std::strcmp(e.params[i].name, e.params[j].name) != 0, e.name);
+    }
 
     auto v = e.make();
     v->prepare(RATE);

@@ -94,7 +94,7 @@ not legal advice.
 | PW | 00..7F pulse width by hand; 80..BF by the LFO; C0..FF by the envelope |
 | SUB | 00..54 one octave down, square; 55..A9 two down, square; AA..FF two down, pulse. Level rises in each band |
 | NOISE | noise level |
-| FREQ, RES | cutoff, resonance |
+| CUTOFF, RESO | cutoff, resonance |
 | ENV, KYBD | envelope and keyboard amounts on the cutoff |
 | MOD | 80 none; above: LFO to cutoff; below: LFO to pitch |
 | LFO | LFO rate |

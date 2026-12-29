@@ -133,10 +133,10 @@ enum { WAVE, CUTOFF, RESO, ENVMOD, DECAY, ACCENT, SLIDE, TUNE, DRIVE, COUNT };
 
 constexpr Param ACID_PARAMS[] = {
     {"WAVE", 0x00},  {"CUTOFF", 0x60}, {"RESO", 0xA0}, {"ENVMOD", 0x60}, {"DECAY", 0x80},
-    {"ACCENT", 0x80}, {"SLIDE", 0x4D}, {"TUNE", 0x80}, {"DRIVE", 0x00}};
+    {"ACCENT", 0x80}, {"SLIDE", 0x4D}, {"TUNE", 0x80}, {"DIST", 0x00}};
 static_assert(std::size(ACID_PARAMS) == COUNT && COUNT <= PARAMS, "a name per parameter");
 
-//                                   WAVE  CUT   RESO  ENV   DEC   ACC   SLIDE TUNE  DRIVE
+//                                   WAVE  CUT   RESO  ENV   DEC   ACC   SLIDE TUNE  DIST
 constexpr Preset ACID_PRESETS[] = {
     {"CLASSIC SAW",  {0x00, 0x60, 0xB0, 0x70, 0x80, 0x90, 0x4D, 0x80, 0x00}},
     {"SQUARE BASS",  {0xFF, 0x50, 0x90, 0x50, 0x90, 0x70, 0x4D, 0x80, 0x00}},

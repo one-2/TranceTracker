@@ -53,7 +53,7 @@ static_assert(P_COUNT <= PARAMS, "too many parameters");
 // pulse with LFO PWM; saw+pulse with LFO PWM; pulse with ENV PWM; saw+pulse with ENV PWM; neither.
 constexpr Param kParams[P_COUNT] = {
     {"SWITCH", 0x12}, {"PWM", 0x00},    {"SUB", 0x00},   {"NOISE", 0x00},
-    {"CUTOFF", 0xA0}, {"RES", 0x20},    {"ENV", 0x80},   {"LFOVCF", 0x00},
+    {"CUTOFF", 0xA0}, {"RESO", 0x20},    {"ENV", 0x80},   {"LFOVCF", 0x00},
     {"KYBD", 0x80},   {"ATK", 0x00},    {"DEC", 0x60},   {"SUS", 0xC0},
     {"REL", 0x40},    {"RATE", 0x60},   {"DELAY", 0x00}, {"LFODCO", 0x00},
 };
