@@ -79,6 +79,23 @@ jobs:
           build/head/va_tests
           cd build && head/va_tracker_test
 
+      - name: CHD and CH5 chords
+        run: mkdir -p build/chord && cd build/chord && ../head/chord_tests
+
+      # chord_tests wrote chd_song.ptp: CHD on every instrument, no CH5. A deliberate change of an
+      # instrument's sound moves the commit below.
+      - name: A CHD song renders the same bytes as on 1608bdd1 (before CH5)
+        run: |
+          git worktree add --detach build/chd-src 1608bdd1
+          cmake -S tools/tests -B build/chd -DCMAKE_BUILD_TYPE=Release -DPT_NATIVE_DIR="$PWD/build/chd-src/native"
+          cmake --build build/chd -j "$(nproc)" --target render_ptp
+          cd build/chord
+          for mode in 0 1 2; do
+            ../chd/render_ptp chd_song.ptp "$mode-base.wav" "$mode"
+            ../head/render_ptp chd_song.ptp "$mode-head.wav" "$mode"
+            cmp "$mode-base.wav" "$mode-head.wav"
+          done
+
       - name: Every help line does what it says
         run: build/head/keys_test
 

@@ -387,8 +387,9 @@ static void test_table_on_synths() {
 
 // ─── No allocation while rendering ───────────────────────────────────────────────────────────────
 
-// Track t plays instrument t: a chord, a strummed one, a LEG onto another and an AUS / AUF.
-static Project all_types_song(int code, int first, int second) {
+// Track t plays instrument t: a chord, a strummed one, a LEG onto another, an AUS / AUF and a table's
+// chord. `synthTables` false leaves POLY and SUCKER without the table: before CH5 it crashed there.
+static Project all_types_song(int code, int first, int second, bool synthTables = true) {
     Project p = make_default_project();
     p.tempo = 120;
     for (int t = 0; t < static_cast<int>(std::size(TYPES)); ++t) {
@@ -412,9 +413,10 @@ static Project all_types_song(int code, int first, int second) {
         steps[15].fx[0] = FxSlot{FX_AUF, second};
         steps[12].note = Note{4, 4};   // the instrument's table gives this one its chord
         steps[12].instrument = t;
+        const bool synth = TYPES[t] == InstrumentType::POLY || TYPES[t] == InstrumentType::HOOVER;
         p.instruments[static_cast<size_t>(t)].tableId = t;
         p.instruments[static_cast<size_t>(t)].tableTicRate = 0x00;
-        p.tables[static_cast<size_t>(t)].rows[3].fx[0] = FxSlot{code, 0x34};
+        if (!synth || synthTables) p.tables[static_cast<size_t>(t)].rows[3].fx[0] = FxSlot{code, 0x34};
     }
     return p;
 }
@@ -523,7 +525,7 @@ static void test_hint_and_help() {
 
 int main() {
     write_media();
-    write_file("chd_song.ptp", serialize_project(all_types_song(FX_CHD, 0x70, 0x1C)));
+    write_file("chd_song.ptp", serialize_project(all_types_song(FX_CHD, 0x70, 0x1C, false)));
     test_voicings();
     test_every_type();
     test_table_on_synths();

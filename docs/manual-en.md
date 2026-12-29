@@ -309,7 +309,7 @@ Hold **A** and press a direction to edit the value under the cursor:
 | A + B | Delete / clear value |
 
 - **Key repeat is active:** hold the combo for ~400 ms and it starts repeating, speeding up to ~30/s. Both can be changed in `config.json` — see [section 27](#27-configuration-file-configjson).
-- While A is held on a frequency or a time, the top panel spells it out: a filter's FREQ and `CUT`/`LPF`/`HPF`/`BPF` in Hz, an LFO's FREQ, envelope times, `LAT`, `KIL`, `PSL`, `LEG`, `TIC`, EXTERNAL LEN and a groove step in ms at the song's tempo, and the reverb's PRE, DCAY and DAMP and the delay's TIME, `TIM` and TONE. On a `CHD` it names the chord.
+- While A is held on a frequency or a time, the top panel spells it out: a filter's FREQ and `CUT`/`LPF`/`HPF`/`BPF` in Hz, an LFO's FREQ, envelope times, `LAT`, `KIL`, `PSL`, `LEG`, `TIC`, EXTERNAL LEN and a groove step in ms at the song's tempo, and the reverb's PRE, DCAY and DAMP and the delay's TIME, `TIM` and TONE. On a `CHD` or `CH5` it names the chord.
 - For **note values**, large step = ±12 semitones (one octave).
 - For **hex byte values**, large step = ±0x10.
 - Under a scale, a note's small step is the next note **of that scale** rather than the next semitone — see [section 14](#14-scale-screen). The large step stays a full octave.
@@ -869,10 +869,10 @@ modulation slots and the pitch commands work as on the other synths. **INST PRES
 in a `.pti` file.
 
 - A track plays one note of the engine at a time. A chord counts as one note.
-- **CHD on POLY and HOOVER** plays a chord, as on a sample. Each note of the chord is a whole voice of the
+- **CHD and CH5 on POLY and HOOVER** play a chord, as on a sample. Each note of the chord is a whole voice of the
   synth, with its own envelopes and filter. Inversions, strums, slides and the level are the same as
-  CHD's elsewhere. Four notes cost about four times the CPU of one note.
-- **CHD on ACID and MONO** does nothing: the hardware plays one note. The row's note plays.
+  CHD's elsewhere. Four notes cost about four times the CPU of one note, five about five times.
+- **CHD and CH5 on ACID and MONO** do nothing: the hardware plays one note. The row's note plays.
 - **Older projects:** a CHD on a POLY or HOOVER note did nothing before. It now plays the chord. Delete the
   CHD to get the single note again.
 - A note that slides in with `LEG` or `PSL`, while a note of the same instrument sounds, does not
@@ -2197,7 +2197,7 @@ Persists across steps. Configure with **ARC**.
 
 - High nibble = mode: `0`=UP, `1`=DOWN, `2`=PINGPONG, `3`=RANDOM
 - Low nibble = speed in ticks (`4` = default)
-- To the right of a **CHD** it strums that chord instead — see CHD.
+- To the right of a **CHD** or **CH5** it strums that chord instead — see CHD.
 
 ---
 
@@ -2206,6 +2206,7 @@ Persists across steps. Configure with **ARC**.
 The row's note plays as a chord of four notes, on its own track and through the instrument's one
 filter and effects. `X` picks the chord, `Y` how its notes are laid out. Hold **A** on the value to
 see the chord's name and notes in the top panel. ACID and MONO instruments play the row's note only.
+For five notes, see CH5.
 
 | X | Chord | X | Chord |
 |---|---|---|---|
@@ -2243,13 +2244,37 @@ see the chord's name and notes in the top panel. ACID and MONO instruments play 
   together, each ringing on. ARC's mode is the order — `0` low to high, `1` high to low, `2`
   alternating each time the chord sounds, `3` random — and its speed the ticks between notes; speed
   `0` plays the chord all at once. RPT strums every repeat; ARP's notes play the chord all at once.
-- An ARC belongs to the nearest CHD or ARP on its left. With an ARP there, or nothing, it sets the
+- An ARC belongs to the nearest CHD, CH5 or ARP on its left. With an ARP there, or nothing, it sets the
   arpeggio and the chord is not strummed.
 - On a phrase row with a note. An EXTERNAL instrument sends one note-on per chord note.
 - **In a table**, CHD works in a column whose TIC is `00`, `FC` or `FE`: each note plays the chord of
   the row it reads, and the row's transpose moves the whole chord — one note in the phrase, the chords
   in the table. An ARC in a column to its right strums it — the ARC that column's playhead is on, so
   the strums can cycle on their own. A table's chord replaces the phrase's and is not moved into a scale.
+
+---
+
+### CH5 `XY` — Chord of five notes
+
+As CHD, with up to five notes and its own sixteen chords. Everything under CHD works for CH5 too:
+strum, tables, scales, LEG, AUS/AUF, MIDI out and the level. `Y` picks the layout from the CHD table.
+
+| X | Chord | Notes | X | Chord | Notes |
+|---|---|---|---|---|---|
+| `0` | minor wide | 0 7 12 15 19 | `8` | major 9 | 0 4 7 11 14 |
+| `1` | major wide | 0 7 12 16 19 | `9` | dominant 9 | 0 4 7 10 14 |
+| `2` | fifths | 0 7 12 19 24 | `A` | minor 11 (no ninth) | 0 3 7 10 17 |
+| `3` | octaves | -12 0 12 24 | `B` | minor add9 | 0 3 7 12 14 |
+| `4` | sus2 wide | 0 7 12 14 19 | `C` | add9 | 0 4 7 12 14 |
+| `5` | sus4 wide | 0 7 12 17 19 | `D` | 6/9 | 0 4 7 9 14 |
+| `6` | 7sus4 | 0 5 7 10 12 | `E` | minor 6/9 | 0 3 7 9 14 |
+| `7` | minor 9 | 0 3 7 10 14 | `F` | minor 7 | 0 3 7 10 12 |
+
+The notes are semitones from the row's note. Octaves has four notes.
+
+The layouts count the chord's own notes: drop-2 lowers the second-highest, drop-3 the third-highest. A
+note that lands on another one moves one more octave, so a layout never doubles or loses a note.
+Inversions of fifths and octaves therefore reach high: octaves `3F` goes six octaves up.
 
 ---
 
@@ -2386,11 +2411,11 @@ ticks, on PSL's scale.
   move a playing note — CUT, RES, FIN, DRV, REV and the like — work beside it as on any row.
 - With nothing sounding — the note ran out, an OFF or KIL ended it, it is in its release — or with
   another instrument sounding, the row plays as a plain note.
-- A chord moves as a whole. With a CHD on the row, each of its notes slides to the new chord's, lowest
+- A chord moves as a whole. With a CHD or CH5 on the row, each of its notes slides to the new chord's, lowest
   to lowest. A slice note always plays plain.
 - On a SoundFont instrument the glide is the pitch wheel, so it reaches four octaves at most.
 - On an EXTERNAL instrument the new note-on goes out before the old note-off, which tells a mono synth
-  to glide or carry on; a slide is sent as pitch bend, scaled to the instrument's BEND. CHD and LEG on one
+  to glide or carry on; a slide is sent as pitch bend, scaled to the instrument's BEND. CHD or CH5 and LEG on one
   row cannot both act there: the leftmost does, and the other is drawn dimmed.
 - In a phrase only.
 
@@ -2666,7 +2691,7 @@ skipping any that are not:
 | `FIN` | the fine tune — end to end is a two-semitone glide |
 | `TMB` `CLR` | a MACRO note's TIMBRE and COLOR |
 | `PVB` `PVX` | the vibrato — its speed and its depth each slide on their own |
-| `CHD` | the chord — each note slides to its place in the `AUF`'s chord (not on an EXTERNAL instrument) |
+| `CHD` `CH5` | the chord — each note slides to its place in the `AUF`'s chord (not on an EXTERNAL instrument) |
 | `EQN` | this track's EQ — **between two presets** (see below) |
 | `EQM` | the master EQ — **between two presets** (see below) |
 
@@ -3666,6 +3691,7 @@ Open with **A** on an EQ cell.
 | ARP | Arpeggio | `XY` = intervals | Persists — cancel with `ARP 00` |
 | ARC | Arpeggio Config | `XY` | High nibble=mode (0=UP 1=DN 2=PP 3=RND), low=speed |
 | CHD | Chord | `XY` | X = one of 16 chords, Y = inversion and layout. This row's note only. ARC right of it strums it. In a table: columns at TIC 00, FC, FE |
+| CH5 | Chord of five notes | `XY` | As CHD, with its own 16 chords of up to five notes |
 | CHA | Chance | `XY` | X = chance of the nearest filled FX to its left (or the note), Y = to its right (0=never F=always) |
 | NTH | Nth Pass | `XY` | The row plays on pass X of every Y passes of its phrase (Y=0: on pass X only). Phrase only |
 | LAT | Latency | `XX` ticks | Delays row trigger |

@@ -355,7 +355,7 @@ inline const std::vector<std::vector<std::string>>& effect_descriptions() {
         /* SN6 */ {"SN6: Send to bus 6", "xx=send level (00-FF)", "this note only"},
         /* SN7 */ {"SN7: Send to bus 7", "xx=send level (00-FF)", "this note only"},
         /* SN8 */ {"SN8: Send to bus 8", "xx=send level (00-FF)", "this note only"},
-        /* CH5 */ {"CH5: Chord of five notes", "x=chord 0=min 1=maj .. F=m7", "y=0-3 inversion, +4 drop-2",
+        /* CH5 */ {"CH5: 5-note chord", "x=chord 0=min 1=maj .. F=m7", "y=0-3 inversion, +4 drop-2",
                    "+8 drop-3, +C spread"},
         /* 50 LPO */ {"LPO: Loop window slide", "moves the whole loop, both ends", "10=one loop 01=a 16th", "F0=back a loop  adds up"},
         /* 51 MPG */ {"MPG: MIDI program change", "xx=program (00-7F)", "external instruments only"},
