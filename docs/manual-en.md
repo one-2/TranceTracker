@@ -276,21 +276,27 @@ lists every control it has. Any button closes it, and that press does nothing el
 
 #### Hints
 
-With **SETTINGS → TOP PANEL** set to **HINTS**, the top panel shows three lines that follow the cursor: what
-the cell is, then its two main controls. On an empty cell of SONG, CHAIN or PHRASE they say how to fill it.
-The two control lines change with what you hold:
+**While you hold a button, the top panel names what it does**, whatever TOP PANEL is set to. Let go and the
+panel shows its picture again. With **SETTINGS → TOP PANEL** set to **HINTS**, the lines stay up all the time
+and follow the cursor: what the cell is, then its two main controls. On an empty cell of SONG, CHAIN or PHRASE
+they say how to fill it. The two control lines change with what you hold:
 
 | Held | The hints show |
 |---|---|
 | R | The screens R + D-pad leads to from here, by name, and what else R does on this screen |
 | L | What the clipboard holds, and what L does on this screen |
 | B | The B combinations of this screen |
+| A | The A combinations of this cell |
+| SELECT | That a tap opens help |
+| START | What START plays |
 | A, on a frequency or a time | The value in Hz or ms |
 | A, on CRUSH or DWNSMPL | The bits left, or the rate. On a sampler the rate is the file's own on the ROOT note, and moves with the note |
 | *(a selection is up)* | The size of the selection, and the buttons that work on it |
 
 On SONG in LIVE mode the lines say what START does there. A status message takes the first line while it
-lasts. The sample editor and the file browser have no top panel, so they have no hints.
+lasts. A popup prints its own buttons, so the panel stays away from it. The sample editor shows the lines over
+its title while a button is held. The file browser does the same for L and R; its top line already names the
+SELECT combinations.
 
 The app asks once, when it starts, whether to turn the hints on.
 
@@ -602,6 +608,7 @@ Notes are written as pitch + octave: `C-4`, `C#4`, `D-4`, … `G-9`. Range is **
 | R + B on a command | Switch it off / on — it stays in its cell, drawn dim, and plays as an empty one. Let go of B before R to switch it back; a selection switches every command in it |
 | L + R | Switch every command in this phrase back on — one thing per press, most recent first, as with muted tracks |
 | L + D-pad | Fill rows from the cell under the cursor — see *Fill* below |
+| R + A | Open ARP, the arpeggio generator — see *Arpeggio generator* below |
 | START | Play current phrase (loops) |
 
 ### Fill
@@ -650,6 +657,82 @@ cursor or edit something else.
 > [!TIP]
 > Put a kick on the first row and press **L + RIGHT** three times for a kick on every 4th row. For a
 > melody, type one note, fill every 2nd row, then press **L + UP** until you like it.
+
+### Arpeggio generator
+
+**R + A** opens ARP over the phrase. Put in up to eight notes, set how they play, and press **A** on
+**WRITE**: ordinary notes and commands go into the 16 steps. The pattern repeats and is cut where the
+phrase ends. The right-hand column shows what will be written. A phrase that holds anything is asked
+about first. An empty chord starts with the notes of the phrase; **L + A** takes them again.
+
+**SETTINGS → ARP** picks the settings: **JD-08** (after the Roland synth) or **SUMMIT** (after the
+Novation synth). The chord and the settings are kept in `settings.json`, not in the song.
+
+| Input | Action |
+|---|---|
+| D-pad | Move |
+| A + D-pad | Change the value |
+| A + B | Reset it; on a note, empty it |
+| A | Put a note; new SEED; WRITE |
+| START | Hear the result without writing it; again to stop |
+| L + LEFT / RIGHT | START: begin one note of the pattern earlier or later |
+| R + RIGHT | Go to the next phrase and carry the pattern on |
+| R + LEFT | Go back a phrase |
+| B + D-pad | Switch phrase |
+| B | Close |
+
+**START** is the note of the pattern that opens the phrase. The same chord and settings with START
+raised by the notes of the first phrase (A + UP on the START row) continue it.
+
+**The first WRITE.** A new setup plays a trance arpeggio: UP, 16ths, two octaves, notes half as long
+as their step. In SUMMIT the rhythm is 16: every step, every second note softer. A + B on a row puts
+this default back. Settings you already saved stay as they were.
+
+| Row | JD-08 | SUMMIT |
+|---|---|---|
+| MODE / TYPE | UP | UP |
+| RATE / SYNC RATE | 16 | 16 |
+| OCT / OCTAVES | +1 | 2 |
+| DURATION / GATE | 50 | 63 |
+| RHYTHM | — | 16 |
+
+The sources for these values: [Synthbasics, arpeggiators](https://synthbasics.com/learn/arpeggiator)
+(16ths, two octaves, UP or UP and down, gate near half, 130–140 BPM) and
+[Myloops, programming trance arpeggios](https://www.myloops.net/programming-trance-arpeggios-and-rhythmic-sequences)
+(UP, 16ths, two octaves).
+
+**RHYTHM.** SUMMIT has 33 patterns. They are **not Novation's**: we found no published list of
+those. The ones in this table follow a source. The cells are our reading of that source. In the
+table, `X` is loud, `x` softer, `o` softest, `-` holds the note, `.` is silent.
+
+| RHYTHM | 16 steps | What it is | Source |
+|---|---|---|---|
+| 1 | `X---X---X---X---` | Quarter notes | [Novation Summit User Guide](https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/downloads/Summit%20User%20Guide%201.1%20EN.pdf): its pattern 1 is quarter notes |
+| 2 | `X-X-X-X-X-X-X-X-` | 8ths. With OCTAVES 2 and one note: the octave bass | [The Producer School, bass patterns](https://theproducerschool.com/blogs/featured-blogs/5-essential-bass-patterns-that-define-hard-house-and-trance-music) |
+| 3 | `XXXXXXXXXXXXXXXX` | Rolling 16ths | The Producer School, as above |
+| 7 | `X-XXXXX-XXXXXXXX` | 14 short notes, 2 long: on beat 1 and after beat 2 | [Myloops, programming trance arpeggios](https://www.myloops.net/programming-trance-arpeggios-and-rhythmic-sequences) |
+| 8 | `.XXX.XXX.XXX.XXX` | Rolling bass between the kicks | [Myloops, uplifting trance bassline](https://www.myloops.net/how-to-make-an-uplifting-trance-bassline) |
+| 9 | `..XX..XX..XX..XX` | Double off beat | The Producer School, as above |
+| 12 | `..X-..X-..X-..X-` | Off beat | The Producer School, as above |
+| 14 | `X--X--X--X--X--X` | Every third step (dotted 8ths) | Myloops, programming trance arpeggios |
+| 16 | `XxXxXxXxXxXxXxXx` | 16ths, soft and loud in turn | Myloops, programming trance arpeggios |
+
+All the other numbers are **our own** patterns, the 3-3-2 rhythms (13 and 19) among them.
+
+**What the cells can hold.** A step is 12 ticks. Late notes are written with `LAT`, short ones with
+`KIL`, and a chord (CHORD1, CHORD2) with `CHD`. At rates **16T** and **32**, and with some negative
+SHUFFLE, a step holds two notes. They are written with `ARC` and `ARP`, or `RPT` for the same note
+twice. Such a step needs full-length notes (DURATION 100 or GATE 127), one volume, and notes at most
+15 semitones apart. Where a setting cannot be written, the line beside WRITE says why and nothing is
+written. `=6T` is an exact length in ticks; `NEAR 4T` is rounded.
+
+- `CHD` plays only its own sixteen chords. A three-note chord gets its lowest note again an octave up.
+- CHORD2 keeps CHANCE at 100: a `CHD` cell cannot drop one note.
+- ACID, MONO and EXTERNAL instruments play one note of a `CHD`.
+- `ARC` stays set on the track: a later `ARP` without its own `ARC` uses that speed and direction.
+- `ARP` and `RPT` run on into empty steps. The last step of a 16T or 32 phrase runs into the next
+  phrase until a note or a command there stops it.
+- A falling pair on step 0 takes the volume and commands of the note played before it.
 
 ### FX columns
 
@@ -864,6 +947,12 @@ keeps its settings when you save.
 | PRESET | 1 – the engine's count | A ready-made sound. It sets every parameter below. A new instrument of an engine starts on preset 1. A + LEFT/RIGHT steps one preset. |
 | Parameters | 00–FF, some stop lower | Up to 16 rows, named by the engine. A parameter that holds two switches takes each hex digit only as far as its switch goes. The screen scrolls to keep the cursor visible. A + B goes back to the parameter's default. A change is heard on the note that is sounding. |
 
+**The panel.** To open it, press **RIGHT** from a parameter value to the drawing of the synth and press
+**A**. With SYNTH ART off, the word RACK is there in
+place of the drawing. The panel shows each parameter as a knob, a slider or a switch. A parameter that
+holds several settings has one control for each. D-pad moves, **A + D-pad** changes the value, **A + B**
+sets the default, **B** goes back and **START** plays the instrument.
+
 ROOT, DETUNE, TIC, VOL, TSP, PAN, DRIVE, FILTER, CRUSH, FREQ, DWNSMPL, RES, REV, DEL, EQ, tables, the
 modulation slots and the pitch commands work as on the other synths. **INST PRESET** saves the settings
 in a `.pti` file.
@@ -1056,6 +1145,10 @@ own.
 - **R+UP** from INSTRUMENT → MODULATION screen
 - **A** on the TYPE row's **LOAD** button → opens the file browser
 - **A** on the TYPE row's **EDIT >** button → opens the SAMPLE EDITOR
+
+### Get free samples
+
+When you load a sample, the browser lists `GET`. Press **A** on it: your web browser opens a MusicRadar page with a free sample pack. The address is on screen too, for a device with no web browser. **A** or **B** closes it. **SETTINGS → GET ROW** hides the row.
 
 ### File browser controls
 
@@ -1865,6 +1958,7 @@ Navigate here: **R+UP** from SONG or CHAIN.
 | TEMPO | BPM. |
 | TEMPO — TAP | Press RIGHT from the tempo value to reach **TAP**, then press A in time with the tempo you want and the number follows your taps. The first tap starts the count and each one after it refines the reading, so tap at least twice. Leave it alone for three seconds and the next press starts a fresh count. |
 | TRANSPOSE | Global semitone offset applied to all tracks. |
+| HUMANISE | OFF, 5, 10, 20 or 30 MS. Each note comes late by a random time, up to the amount. See [MIDI-FEEL.md](MIDI-FEEL.md). |
 
 ### File operations
 
@@ -1878,6 +1972,7 @@ Navigate here: **R+UP** from SONG or CHAIN.
 | CLEAN SEQ | Remove unused chains and phrases (with confirmation dialog). |
 | CLEAN INST | Remove unused instruments (with confirmation dialog). |
 | SETTINGS | Open the SETTINGS screen (press A). |
+| MIDI FEEL | Open the MIDI FEEL screen (press A). It makes notes late as a hardware MIDI rig does. Press **A** on a plug to take it, move it with UP/DOWN, press **A** to drop it or **B** to put it back. See [MIDI-FEEL.md](MIDI-FEEL.md). |
 | MIDI | Open the MIDI screen (press A) — see [section 22](#22-midi-screen). |
 
 A song whose files have gone missing from their own folders plays the copies in its `Songs/` folder, and a collected song whose copies are gone plays the originals.
@@ -1942,11 +2037,12 @@ All value rows are edited with **A + D-pad**. A single **A** press is reserved f
 | NAV | POOL / SONG | What B + D-pad walks. **SONG** (the default) walks the arrangement: the cursor is a song cell, and the chain and phrase on screen are the ones that cell holds. **POOL** steps through the 00–FF chain and phrase pools instead, which is what earlier versions did — see §5.4. |
 | ONE HAND | ON / OFF (+ MS) | For playing with one hand. With it on, **A**, **B**, **L**, **R** or **SELECT** held alone for a moment and let go stays down until you press it again, so a combination can be played one button at a time: lock R, then press B to mute. Its letter shows under the note monitor while it is held. A lock lets go by itself after a combination done in one go — delete, cut, paste, clone, a new selection — and when a question box opens; it stays for the ones you repeat, such as A + D-pad or a mute. **MS**, shown while it is on, sets how long the hold takes, from 150 to 1000 ms (300 by default). |
 | FOLDER | REMEMBER / REFRESH | With REMEMBER, the file browser reopens where you last left it, for as long as the app is running — samples, SoundFonts, projects, themes and the rest each keep their own. With REFRESH it always starts at the default (or at whatever `config.json` names — see section 27). |
+| GET ROW | ON / OFF | With ON, the sample LOAD browser lists a `GET` row. **A** on it opens a web page with a free sample pack and shows the address. OFF hides the row. |
 | NOTE PREV | ON / OFF | On the PHRASE screen, play the note under the cursor for as long as you hold **A** — when you insert it, change it with A + D-pad, or just hold A on it. Not in selection mode, and not while playing. |
 | TOP PANEL | OCTA / OCTA.F / SPCT.P / EMPTY / HINTS | What the strip across the top shows: a visualizer, nothing, or hints (see §3 for descriptions). |
 | FONT | 5X5 / UNSCII / SLIM, then UPPER / lower / Title | The font every screen is drawn in, and how the app's own words are written: all capitals, all small letters, or a capital at the start of each word. Names you typed, numbers and notes are shown as they are. |
 | THEME | theme name > | Shows the current theme name. Press A to open the THEME EDITOR. |
-| SYNTH ART | ON / OFF | ON (the default): on the INSTRUMENT screen, ACID, POLY, MONO and HOOVER show a drawing of the synth they copy, in the theme's colours. It moves while the instrument plays |
+| SYNTH ART | ON / OFF | ON (the default): on the INSTRUMENT screen, ACID, POLY, MONO and HOOVER show an upright drawing of the synth they copy, in the theme's colours, beside the parameters. Its knobs, sliders and switches show the values, roughly in the list's order from the top (HOOVER: the display shows the envelope, the dial CUTOFF). Its keys light with the notes that sound, the release included; a note off the keyboard (C-3 to B-5) shows an octave up or down. ACID's buttons are one octave |
 | TEMPLATE | SAVE / CLEAR | SAVE stores the current project as a template for new projects. CLEAR removes the saved template. |
 | ABXY | AUTO / XBOX / NINTENDO | Which face button your controller has **printed** A. Appears only while a controller is attached. **AUTO** trusts the controller and is right for a handheld's built-in pad and for a real Switch pad. Use **NINTENDO** if A is the right-hand button but the app reads it as B - common with 8BitDo pads in XInput mode, which report themselves as Xbox controllers. **XBOX** = A is the bottom button. Keyboard keys are never affected. |
 | RESUME | ASK / AUTO | What happens to unsaved work after the app is killed in the background. **ASK** shows a "RECOVER WORK?" prompt on the next launch; **AUTO** silently restores the autosave (use on ROMs that kill the app when backgrounded, e.g. Miyoo Flip / Ayaneo). |

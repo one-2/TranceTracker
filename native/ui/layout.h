@@ -21,6 +21,7 @@
 #include "ui/modules/instrument_editor.h"
 #include "ui/modules/instrument_pool.h"
 #include "ui/modules/loading_strip.h"
+#include "ui/modules/midi_feel_editor.h"
 #include "ui/modules/midi_map_editor.h"
 #include "ui/modules/midi_settings.h"
 #include "ui/modules/mixer.h"
@@ -29,6 +30,7 @@
 #include "ui/modules/oscilloscope.h"
 #include "ui/modules/phrase_editor.h"
 #include "ui/modules/project_editor.h"
+#include "ui/modules/rack.h"
 #include "ui/modules/qwerty_keyboard.h"
 #include "ui/modules/scale_editor.h"
 #include "ui/modules/sample_editor.h"
@@ -85,11 +87,10 @@ private:
     void draw_right_bar(Canvas& c, const AppState& s) const;
     void draw_button_locks(Canvas& c, const AppState& s) const;
     void draw_status_line(Canvas& c, const AppState& s) const;
-    bool draw_value_hint(Canvas& c, const AppState& s) const;
     void draw_selection_clipboard(Canvas& c, const AppState& s) const;
 
     OscilloscopeModule    oscilloscope_;
-    HelpPanelModule       helpPanel_;    // instead of the oscilloscope when TOP PANEL is GUIDE
+    HelpPanelModule       helpPanel_;    // instead of the oscilloscope: TOP PANEL is GUIDE, or a button is held
     HelpOverlayModule     helpOverlay_;
     PhraseEditorModule    phraseEditor_;
     ChainEditorModule     chainEditor_;
@@ -107,12 +108,14 @@ private:
     SettingsModule        settings_;
     MidiModule            midi_;
     MidiMapModule         midiMap_;
+    MidiFeelModule        midiFeel_;
     NavigationMapModule   navigationMap_;
     FileBrowserModule     fileBrowser_;
     SampleEditorModule    sampleEditor_;
     QwertyKeyboardOverlay qwerty_;
     EqModule              eq_;
     ThemeEditorModule     themeEditor_;
+    RackModule            rack_;
 };
 
 }  // namespace pt::ui

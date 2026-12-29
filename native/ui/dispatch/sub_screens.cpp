@@ -22,7 +22,9 @@ bool InputDispatcher::defer_a_to_release() const {
 
     // ⚠️ No cell opens a sub-screen under a layer (else every A in the EQ editor is deferred), except the
     // send editor's own INP EQ and TIME.
-    if (top_overlay(s_)) {
+    if (const OverlayRow* top = top_overlay(s_)) {
+        // ARP's SEED: a plain A draws a new one, so it must not fire ahead of A+←.
+        if (top->id == Overlay::ARP) return s_.arp.row == ArpRow::SEED;
         return send_editor_on_top() &&
                self.effects_release_action(s_.sendEditor.cursorRow, /*peek=*/true);
     }
@@ -55,6 +57,8 @@ bool InputDispatcher::defer_a_to_release() const {
 bool InputDispatcher::defer_b_to_release() const {
     // The EQ editor: B is both CLOSE and the slot-cycle modifier, and only the release says which.
     if (eq_open()) return true;
+    // ARP: B closes, and B+D-pad switches phrase.
+    if (s_.arp.isOpen) return true;
     // BOOM's panel: B closes it and B+L/R changes the phrase, so only the release says which.
     if (s_.currentScreen == ScreenType::BOOM) return true;
 

@@ -27,6 +27,7 @@ enum class HelpTopic {
     SCREEN_SAMPLE_EDITOR,
     SCREEN_MIDI,
     SCREEN_MIDI_MAP,
+    SCREEN_MIDI_FEEL,
 
     // SONG
     SONG_CELL,
@@ -105,6 +106,8 @@ enum class HelpTopic {
     PROJECT_COMPACT_SEQ,
     PROJECT_COMPACT_INST,
     PROJECT_SYSTEM,
+    PROJECT_FEEL,
+    PROJECT_HUMANISE,
     PROJECT_MIDI,
     PROJECT_EXIT,
 
@@ -195,6 +198,18 @@ enum class HelpTopic {
     MAP_DEST,
     MAP_SCOPE,
     MAP_ADD,
+
+    // MIDI FEEL — the settings, a socket, and the three cells of a patched box
+    FEEL_ON,
+    FEEL_RUNNING,
+    FEEL_SEED,
+    FEEL_JITTER,
+    FEEL_THRU,
+    FEEL_OUTPUT,
+    FEEL_CABLE,
+    FEEL_INSTRUMENT,
+    FEEL_RESPONSE,
+    FEEL_ADD,
 
     // ── The two in-place overlays (not a `ScreenType`, so their screen topics sit here) ──────────
     SCREEN_EQ,
@@ -339,6 +354,45 @@ enum class HelpTopic {
 
     // The synth drawing's SETTINGS row: appended.
     SET_SYNTH_ART,
+    // ARP, the arpeggio generator: appended.
+    SCREEN_ARP,
+    ARP_NOTE,
+    ARP_VOLUME,
+    ARP_INSTRUMENT,
+    ARP_MODE,
+    ARP_TYPE,
+    ARP_RHYTHM,
+    ARP_SHUFFLE,
+    ARP_SWING,
+    ARP_SHUFFLE_RES,
+    ARP_OCT,
+    ARP_OCTAVES,
+    ARP_TRANSPOSE,
+    ARP_DURATION,
+    ARP_GATE,
+    ARP_RATE,
+    ARP_SYNC,
+    ARP_VELOCITY,
+    ARP_VEL_MODE,
+    ARP_CHANCE,
+    ARP_SEED,
+    ARP_START,
+    ARP_WRITE,
+    SET_ARP,
+
+    // INSTRUMENT's way into the rack, the rack's screen and each of its controls (ui/modules/rack.h): appended.
+    INST_RACK, SCREEN_RACK, RACK_ACID_WAVE, RACK_TUNE, RACK_CUTOFF, RACK_RESO, RACK_ACID_ENVMOD,
+    RACK_ACID_DECAY, RACK_ACID_ACCENT, RACK_ACID_SLIDE, RACK_ACID_DIST, RACK_LFO_RATE,
+    RACK_LFO_DELAY, RACK_LFO_PITCH, RACK_POLY_PWM, RACK_POLY_PULSE, RACK_POLY_SAW, RACK_POLY_SUB,
+    RACK_NOISE, RACK_POLY_HPF, RACK_POLY_ENV, RACK_POLY_LFOVCF, RACK_KYBD, RACK_VCA, RACK_ATTACK,
+    RACK_DECAY, RACK_SUSTAIN, RACK_RELEASE, RACK_MONO_WAVE, RACK_MONO_MOD, RACK_MONO_PWM,
+    RACK_MONO_PW, RACK_MONO_PULSE, RACK_MONO_SAW, RACK_MONO_SUB, RACK_MONO_SUBTYPE, RACK_MONO_ENV,
+    RACK_MONO_TRIG, RACK_MONO_PORTA, RACK_HV_DCOENV, RACK_HV_INV, RACK_HV_PW, RACK_HV_PWM,
+    RACK_HV_PULSE, RACK_HV_SAW, RACK_HV_SUB, RACK_HV_SUBLEVEL, RACK_HV_NOISE, RACK_HV_HPF,
+    RACK_HV_VCFENV, RACK_HV_T1, RACK_HV_L1, RACK_HV_T2, RACK_HV_L2, RACK_HV_T3, RACK_HV_L3,
+    RACK_HV_T4,
+    SET_GET_ROW,   // appended
+    FILE_GET,      // the sample browser's GET row
     // BOOM, the drum machine: appended.
     SCREEN_BOOM,
     BOOM_NAME,

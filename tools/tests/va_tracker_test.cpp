@@ -281,6 +281,25 @@ static void test_poly_chords(InstrumentType type) {
 }
 
 // ACID and MONO play the row's note only, whatever the chord: the same bytes as without CHD.
+// A CHD in the instrument's table: a chord on POLY and SUCKER (this crashed), one note on ACID and MONO.
+static void test_table_chord(InstrumentType type) {
+    const bool chords = type == InstrumentType::POLY || type == InstrumentType::HOOVER;
+    Project p = synth_song(type);
+    Rig plain;
+    const std::string without = plain.render(p);
+    p.instruments[0].tableId = 0;
+    p.instruments[0].tableTicRate = 0x00;   // the table stays on its first row
+    fx_slot_ref(p.tables[0].rows[0], 1) = FxSlot{FX_CHD, 0x60};   // C major seventh
+    Rig rig;
+    const std::string with = rig.render(p);
+    if (!chords) {
+        CHECK(with == without);
+        return;
+    }
+    const Wave w = left_of(with);
+    for (int midi : {60, 64, 67, 71}) CHECK(tone(w, midi, 0.5, 1.5) > 0.1 * tone(left_of(without), 60, 0.5, 1.5));
+}
+
 static void test_mono_engines() {
     for (const InstrumentType type : {InstrumentType::ACID, InstrumentType::MONO}) {
         Project p = synth_song(type);
@@ -472,6 +491,10 @@ int main() {
     test_mono_engines();
     test_chord_voice(synth::va::poly_engine());
     test_chord_voice(synth::va::hoover_engine());
+
+    for (const InstrumentType type : {InstrumentType::POLY, InstrumentType::HOOVER, InstrumentType::ACID,
+                                      InstrumentType::MONO})
+        test_table_chord(type);
 
     std::puts("va tracker ok");
     return 0;

@@ -4,6 +4,7 @@
 #include "engine-voice-ops.h"
 #include "songcore/table_automation.h"  // AUS/AUF pairing over a table's rows — shared with the table editor
 #include <cstdint>
+#include <type_traits>
 
 using songcore::FX_ARC, songcore::FX_ARPEGGIO, songcore::FX_BPF, songcore::FX_CHA, songcore::FX_CHD,
       songcore::FX_CRU, songcore::FX_CUT, songcore::FX_DRV, songcore::FX_EQM, songcore::FX_EQN,
@@ -484,7 +485,13 @@ bool AudioEngine::processTableRow(V& voice, const TableRow (&rows)[16], const Ta
                     const double perTic = framesPerTableRow(1, currentTempo.load(std::memory_order_relaxed), sampleRate);
                     for (int k = 0; k < n; ++k) wait[k] = static_cast<int>(order[k] * (arc & 0x0F) * perTic);
                 }
-                if (tableChord(voice, semis, n, wait) && strum) ++tableStrumPass[t];
+                if (!tableChord(voice, semis, n, wait)) break;
+                if (strum) ++tableStrumPass[t];
+                // A virtual-analog note has one engine instance a note: the chord needs its own.
+                if constexpr (std::is_same_v<V, Voice>) {
+                    const int va = voice.isSynth ? songcore::program_va_engine(voice.synthType) : -1;
+                    if (va >= 0 && voice.va) startVaNotes(voice, va);
+                }
                 break;
             }
 
@@ -733,6 +740,14 @@ void AudioEngine::publishVoiceView() {
         d.sampleGen = src.sampleGen;
         d.position  = src.position;
         lanesOf(src.lanes, d.lanes);
+        if (src.isActive && src.va) {
+            static_assert(Voice::CHORD_EXTRA == 3, "VoiceView::Sampler::vaNotes holds four notes");
+            for (int k = 0; k <= src.chordExtra; ++k) {
+                if (src.chordExtra > 0 && src.chordWait[k] > 0) continue;   // a strum has not struck it yet
+                const float note = k == 0 ? src.vaNote : src.vaNote + 12.0f * log2f(src.chordRatioNow(k - 1));
+                d.vaNotes[k] = static_cast<int8_t>(std::clamp(note + 0.5f, 0.0f, 127.0f));
+            }
+        }
     }
     for (int t = 0; t < SF_VOICE_COUNT; t++) {
         const SoundfontVoice& src = sfVoices[t];

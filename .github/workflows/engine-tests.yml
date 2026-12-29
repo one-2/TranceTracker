@@ -74,6 +74,9 @@ jobs:
           head/bus_tests ../tools/tests/fixtures/v2_basic.ptp
           head/alloc_test ../tools/tests/fixtures/v2_basic.ptp
 
+      - name: MIDI FEEL tests
+        run: cd build && head/feel_test && head/feel_ui_test
+
       - name: Synth engine tests
         run: |
           build/head/va_tests
@@ -83,6 +86,9 @@ jobs:
         run: |
           python3 tools/ci/sounds_check.py
           (cd build && head/sounds_test ../sounds)
+
+      - name: The sample browser's GET row
+        run: cd build && head/get_test
 
       - name: The drum machine
         run: |
@@ -94,12 +100,25 @@ jobs:
       - name: Theme, button skin and synth drawing tests
         run: cd build && head/look_tests
 
+      - name: Synth panel tests
+        run: cd build && head/rack_tests
+
+      - name: Arpeggio generator tests
+        run: cd build && head/arp_test
+
+      # docs: AGENTS.md, "Orders of the owner". One screen size; touch on the simulated buttons only.
+      - name: Screen size and touch
+        run: |
+          build/head/screen_test
+          python3 tools/ci/input_check.py
+
       - name: The demo song is what its script writes, loads whole, and renders
         run: |
           python3 tools/demo/make_demo.py build/demo.ptp
           cmp build/demo.ptp shell/web/demo.ptp
           build/head/demo_test shell/web/demo.ptp build/demo.wav build/demo-resaved.json sounds
           python3 tools/ci/demo_check.py shell/web/demo.ptp build/demo-resaved.json build/demo.wav
+          (cd build && head/demo_song_test ../shell/web/demo.ptp ../sounds)
 
       - name: Bus tests under AddressSanitizer
         run: |

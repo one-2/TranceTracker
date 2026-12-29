@@ -105,6 +105,10 @@ void InputDispatcher::project_action() {
             go_to_screen(s_, {ScreenType::SETTINGS, s_.previousColumn});
             break;
 
+        case ProjectRow::FEEL:
+            open_midi_feel();
+            break;
+
         case ProjectRow::MIDI: {
             // ⚠️ The real gate: the row is hidden without MIDI, and PROJECT is the screen's only door.
             if (!s_.caps.midi) break;

@@ -53,7 +53,8 @@ void InputDispatcher::on_start() {
         case ScreenType::PROJECT:
         case ScreenType::SETTINGS:
         case ScreenType::MIDI:
-        case ScreenType::MIDI_MAP: host_.play_song(0); break;
+        case ScreenType::MIDI_MAP:
+        case ScreenType::MIDI_FEEL: host_.play_song(0); break;
 
         // The rest play the phrase, through the chain on screen (one phrase may sit in five chains).
         default:
@@ -98,6 +99,7 @@ void InputDispatcher::on_r_start() {
         case ScreenType::INSTRUMENT:
         case ScreenType::INST_POOL:
         case ScreenType::MODS:
+        case ScreenType::RACK:
             if (host_.is_playing()) {
                 host_.stop();
             } else if (host_.live_mode()) {

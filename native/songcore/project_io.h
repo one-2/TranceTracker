@@ -531,6 +531,35 @@ inline void parse_fx_buses(const json& j, Project& p) {
     }
 }
 
+// Clamped and put in order, so a hand-edited file cannot reach the model out of range.
+inline void parse_midi_feel(const json& j, Project& p) {
+    using namespace detail;
+    auto it = j.find("midiFeel");
+    if (it == j.end() || !it->is_object()) return;
+    const auto in = [](int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); };
+    MidiFeel& f = p.midiFeel;
+    f.on            = get_bool(*it, "on", f.on);
+    f.runningStatus = get_bool(*it, "runningStatus", f.runningStatus);
+    f.jitter        = in(get_int(*it, "jitter", f.jitter), 0, FEEL_JITTER_MAX);
+    f.thru          = in(get_int(*it, "thru", f.thru), 0, FEEL_THRU_MAX);
+    f.seed          = in(get_int(*it, "seed", f.seed), 0, 255);
+    const std::vector<int> par = parse_int_array(*it, "parallel", {});
+    for (size_t i = 0; i < par.size() && i < f.parallel.size(); ++i) f.parallel[i] = par[i] != 0;
+    auto devs = it->find("devices");
+    if (devs == it->end() || !devs->is_array()) return;
+    for (const auto& e : *devs) {
+        if (static_cast<int>(f.devices.size()) >= FEEL_DEVICES) break;
+        if (!e.is_object()) continue;
+        FeelDevice d;
+        d.instrument = in(get_int(e, "instrument", d.instrument), 0, POOL_INSTRUMENTS - 1);
+        d.output     = in(get_int(e, "output", d.output), 0, FEEL_OUTPUTS - 1);
+        d.response   = in(get_int(e, "response", d.response), 0, FEEL_RESPONSE_MAX);
+        f.devices.push_back(d);
+    }
+    std::stable_sort(f.devices.begin(), f.devices.end(),
+                     [](const FeelDevice& a, const FeelDevice& b) { return a.output < b.output; });
+}
+
 inline Project parse_project(const json& j) {
     using namespace detail;
     Project p;  // scalar members hold their field defaults; pools start EMPTY
@@ -589,6 +618,9 @@ inline Project parse_project(const json& j) {
               if ((int)p.midiMappings.size() >= MIDI_MAP_MAX) break;
               if (e.is_object()) p.midiMappings.push_back(parse_midi_mapping(e));
           } }
+    { const int ms = get_int(j, "humanise", 0);
+      p.humanise = ms < 0 ? 0 : (ms > HUMANISE_MS_MAX ? HUMANISE_MS_MAX : ms); }
+    parse_midi_feel(j, p);
     cut_bus_loops(p);
     return p;
 }
@@ -1263,6 +1295,39 @@ inline std::string serialize_project(const Project& p) {
             w.end_object();
         }
         w.end_array();
+    }
+    if (p.humanise != 0) w.field_int("humanise", p.humanise);
+    // Omitted whole while untouched, as the buses below. Fields guarded against their defaults.
+    if (p.midiFeel != MidiFeel{}) {
+        const MidiFeel& f = p.midiFeel;
+        const MidiFeel  def;
+        w.key("midiFeel");
+        w.begin_object();
+        if (f.on)                                 w.field_bool("on", f.on);
+        if (f.runningStatus != def.runningStatus) w.field_bool("runningStatus", f.runningStatus);
+        if (f.jitter != def.jitter)               w.field_int("jitter", f.jitter);
+        if (f.thru != def.thru)                   w.field_int("thru", f.thru);
+        if (f.seed != def.seed)                   w.field_int("seed", f.seed);
+        if (f.parallel != def.parallel) {
+            w.key("parallel");
+            w.begin_array();
+            for (bool b : f.parallel) { w.element(); w.value_int(b ? 1 : 0); }
+            w.end_array();
+        }
+        if (!f.devices.empty()) {
+            w.key("devices");
+            w.begin_array();
+            for (const FeelDevice& d : f.devices) {
+                w.element();
+                w.begin_object();
+                w.field_int("instrument", d.instrument);
+                if (d.output != 0)    w.field_int("output", d.output);
+                if (d.response != 30) w.field_int("response", d.response);
+                w.end_object();
+            }
+            w.end_array();
+        }
+        w.end_object();
     }
     // Omitted whole while every bus is untouched, so an older song gains no byte.
     bool anyBus = false;

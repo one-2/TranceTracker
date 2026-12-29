@@ -13,6 +13,15 @@ constexpr int NAME_X   = 10;                       // the label column
 constexpr int OPTION_W = 80;   // the stride between the buttons on a multi-button row
 
 
+// The place of HUMANISE's amount in the list: the last one not above it, for a hand-edited file.
+int humanise_index(int ms) {
+    int i = 0;
+    while (i + 1 < static_cast<int>(songcore::HUMANISE_MS.size()) &&
+           songcore::HUMANISE_MS[static_cast<size_t>(i + 1)] <= ms)
+        ++i;
+    return i;
+}
+
 /** `tempo` as three digits, zero-padded. */
 std::string pad3(int v) {
     std::string s = std::to_string(v);
@@ -91,6 +100,9 @@ void ProjectModule::draw(Canvas& c, int x, int y, const ProjectState& s) const {
 
     param_row(ProjectRow::TRANSPOSE, "TRANSPOSE", hex2(p.transpose));
 
+    param_row(ProjectRow::HUMANISE, "HUMANISE",
+              p.humanise > 0 ? std::to_string(p.humanise) + " MS" : std::string("OFF"));
+
     // ── NAME — one cell; A opens the keyboard ────────────────────────────────────────────────────
     param_row(ProjectRow::NAME, "NAME",
               p.name.empty() ? "______"
@@ -118,6 +130,8 @@ void ProjectModule::draw(Canvas& c, int x, int y, const ProjectState& s) const {
 
     param_row(ProjectRow::SYSTEM, "SYSTEM", c.cased("SETTINGS >"));
 
+    door_row(ProjectRow::FEEL, "MIDI FEEL >");
+
     // ── MIDI — the door to the MIDI screen ───────────────────────────────────────────────────────
     // Gated on the build, not the device: this row is the only way to the MIDI screen.
     if (hasMidi) door_row(ProjectRow::MIDI, "MIDI >");
@@ -131,7 +145,7 @@ void ProjectModule::draw(Canvas& c, int x, int y, const ProjectState& s) const {
     if (s.caps.debug) {
         const int ramY = firstRowY +
                          project_row_offset_y(static_cast<ProjectRow>(lastRow), s.caps, ROW_HEIGHT) +
-                         ROW_HEIGHT * 2;
+                         ROW_HEIGHT * 3 / 2;
         c.label("USED RAM", labelX, ramY + TEXT_PADDING, t.textParam);
         c.text(megabytes_str(s.sampleRamBytes),
                valueX, ramY + TEXT_PADDING, t.textValue);
@@ -173,6 +187,14 @@ CursorContext ProjectModule::cursor_context(const ProjectState& s) const {
             return c;
         }
 
+        case ProjectRow::HUMANISE: {
+            // The value is the place in the list, so each press is the next amount.
+            CursorContext c = cc::hex_byte(humanise_index(p.humanise), 0,
+                                           static_cast<int>(songcore::HUMANISE_MS.size()) - 1);
+            c.largeStep = 1;
+            return c;
+        }
+
         // Everything below is a button: plain A is the dispatcher's.
         case ProjectRow::NAME:
         case ProjectRow::PROJECT:
@@ -180,6 +202,7 @@ CursorContext ProjectModule::cursor_context(const ProjectState& s) const {
         case ProjectRow::EXPORT:
         case ProjectRow::COMPACT:
         case ProjectRow::SYSTEM:
+        case ProjectRow::FEEL:
             return cc::read_only();
 
         // The conditional rows answer `none()` where this build does not draw them.
@@ -206,6 +229,12 @@ ProjectInputResult ProjectModule::handle_input(songcore::Project& project, int c
         case ProjectRow::TRANSPOSE:
             if (action.type == ActionType::SET_VALUE)
                 project.transpose = clamp(action.value, 0, 255);
+            break;
+
+        case ProjectRow::HUMANISE:
+            if (action.type == ActionType::SET_VALUE)
+                project.humanise = songcore::HUMANISE_MS[static_cast<size_t>(
+                    clamp(action.value, 0, static_cast<int>(songcore::HUMANISE_MS.size()) - 1))];
             break;
 
         // The button rows edit nothing.

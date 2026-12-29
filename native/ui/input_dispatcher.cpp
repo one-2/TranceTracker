@@ -191,7 +191,8 @@ InputDispatcher::BootRecovery InputDispatcher::boot_recovery() {
 bool InputDispatcher::on_instrument_screen() const {
     return s_.currentScreen == ScreenType::INSTRUMENT ||
            s_.currentScreen == ScreenType::INST_POOL ||
-           s_.currentScreen == ScreenType::MODS;
+           s_.currentScreen == ScreenType::MODS ||
+           s_.currentScreen == ScreenType::RACK;
 }
 
 bool InputDispatcher::on_globals_screen() const {

@@ -7,6 +7,7 @@
 #include "screen.h"
 #include "table-lanes.h"
 #include "songcore/model.h"
+#include "songcore/midi_feel.h"   // FeelStats
 #include "theme.h"
 #include "ui/folder_config.h"
 #include "ui/fx_helper.h"
@@ -20,6 +21,7 @@
 #include "ui/modules/file_browser.h"
 #include "ui/modules/groove_editor.h"   // GROOVE_COL_TICK
 #include "ui/modules/qwerty_keyboard.h"
+#include "ui/modules/arp_editor.h"
 #include "ui/modules/render_dialog.h"
 #include "ui/modules/sample_editor.h"
 #include "ui/modules/midi_settings.h"   // AudioLoad
@@ -102,6 +104,13 @@ struct AppState {
     CursorPosition midiCursor    = GRID_HOME;
     // MIDI MAPPING: one row per mapping plus ADD; clamped on the way in and after every edit.
     CursorPosition midiMapCursor = GRID_HOME;
+
+    // ── MIDI FEEL ────────────────────────────────────────────────────────────────────────────────
+    CursorPosition                    feelCursor = GRID_HOME;   // ui/modules/midi_feel_editor.h
+    int                               feelHeld   = -1;          // the device whose plug is in the hand
+    std::vector<songcore::FeelDevice> feelBackup;               // the rig before the take, for B
+    songcore::FeelStats               feelStats{};              // measured on each change
+    int                               feelStartRow = 0;         // the song row they start at
     // SETTINGS: the row is a SettingsRow (its number), not a position in the filtered list.
     CursorPosition settingsCursor = GRID_HOME;
 
@@ -129,8 +138,11 @@ struct AppState {
     // The queue markers' blink phase, 0..999 ms — handed in so a headless screenshot is repeatable.
     int blinkPhaseMs = 0;
 
-    // INSTRUMENT's synth drawing (modules/synth_art.h): 0 at rest, 1.. while the instrument sounds.
-    int synthArtFrame = 0;
+    // INSTRUMENT's synth drawing (modules/synth_art.h): the keys down, a bit each.
+    uint64_t synthArtKeys = 0;
+
+    // The control under the cursor on each engine's panel (modules/rack.h).
+    int rackCursor[synth::va::ENGINES] = {};
 
     // The TABLE row a voice is on, per FX column (−1 = not running). Read off the voice: a table runs
     // on its own clock, each column separately (ui/engine_feed.h).
@@ -237,6 +249,7 @@ struct AppState {
 
     ScreenType midiReturnScreen = ScreenType::PROJECT;   // the same for MIDI…
     ScreenType midiMapReturnScreen = ScreenType::MIDI;   // …and the mapping list
+    ScreenType feelReturnScreen = ScreenType::PROJECT;   // …and MIDI FEEL
 
     // ── MIDI ─────────────────────────────────────────────────────────────────────────────────────
     // The output port; null with no backend, and every use is guarded.
@@ -350,7 +363,7 @@ struct AppState {
     int           lastEditedFxValue    = 0;
 
     // A is down. While it is, a value under the cursor whose context names a unit is spelled out in
-    // the status line's place (value_hint.h).
+    // the top panel (value_hint.h).
     bool aHeld = false;
 
     // B, L and R are down, as the mapper sees them (a ONE HAND lock counts): the guide then tells what
@@ -358,6 +371,9 @@ struct AppState {
     bool bHeld = false;
     bool lHeld = false;
     bool rHeld = false;
+    // SELECT and START, likewise.
+    bool selectHeld = false;
+    bool startHeld  = false;
 
     // The cell under the cursor, as its screen describes it to the edit handlers; none while a layer
     // is up. Set by the dispatcher, asked at draw time so it is never a frame behind. Empty = no hints.
@@ -389,6 +405,9 @@ struct AppState {
 
     // Which rows go into the file (ui/modules/render_dialog.h).
     RenderDialogState renderDialog{};
+
+    // ARP, over PHRASE (ui/modules/arp_editor.h). What it generates from is in `settings`.
+    ArpEditorState arp{};
 
     // Unsaved work: bumped only by `mark_modified`; SAVE / LOAD / NEW align the two.
     int projectVersion      = 0;
@@ -427,7 +446,7 @@ inline bool stretch_editor_up(const AppState& s) {
 // brings the furniture back.
 inline bool full_screen_module(const AppState& s) {
     return s.currentScreen == ScreenType::FILE_BROWSER ||
-           (s.currentScreen == ScreenType::SAMPLE_EDITOR && !s.eq.isOpen);
+           (s.currentScreen == ScreenType::SAMPLE_EDITOR && !s.eq.isOpen) || s.currentScreen == ScreenType::RACK;
 }
 
 // Keep `row` inside SONG's 16-row window.

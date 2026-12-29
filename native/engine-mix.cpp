@@ -1165,16 +1165,26 @@ void AudioEngine::startVaVoice(int v, const ScheduledNote& note, bool sounding) 
     const songcore::SynthParams& sp = instrumentParams[note.sampleId].synth;
     const float unit = std::sqrt(std::max(note.volume, 0.0f));
     voice.vaVelocity = std::clamp((int)std::lround(unit * 127.0f), 1, 127);
-    voice.vaNote     = 60.0f + 12.0f * log2f(fmaxf(voice.playbackRate, 1.0e-6f)) + voice.pitchOffset;
+    for (int i = 0; i < e.paramCount && i < synth::va::PARAMS; ++i)
+        voice.vaParams[i] = sp.vaEngine == index ? sp.va[i] : e.params[i].def;
+    voice.vaSounded = sounding;
+    startVaNotes(voice, index);
+}
+
+// Each of a virtual-analog voice's notes on its own instance, from silence. Again when a table gives the
+// note its chord, before it has sounded.
+void AudioEngine::startVaNotes(Voice& voice, int index) {
+    const int v = (int)(&voice - voices);
+    const synth::va::Engine& e = synth::va::engine(index);
+    voice.vaNote    = 60.0f + 12.0f * log2f(fmaxf(voice.playbackRate, 1.0e-6f)) + voice.pitchOffset;
+    voice.vaPending = 0;
     for (int k = 0; k <= voice.chordExtra; ++k) {
         synth::va::Voice* const va = vaVoices[index][v][k].get();
         (k == 0 ? voice.va : voice.vaChord[k - 1]) = va;
         va->reset();
-        for (int i = 0; i < e.paramCount && i < synth::va::PARAMS; ++i) {
-            voice.vaParams[i] = sp.vaEngine == index ? sp.va[i] : e.params[i].def;
-            va->set(i, voice.vaParams[i]);
-        }
-        if (note.trackId >= 0 && note.trackId < SF_VOICE_COUNT) va->load(vaCarry[index][note.trackId], sounding);
+        for (int i = 0; i < e.paramCount && i < synth::va::PARAMS; ++i) va->set(i, voice.vaParams[i]);
+        if (voice.trackId >= 0 && voice.trackId < SF_VOICE_COUNT)
+            va->load(vaCarry[index][voice.trackId], voice.vaSounded);
         if (voice.chordWait[k] > 0) voice.vaPending |= static_cast<uint8_t>(1 << k);   // a strum: not yet
         else va->noteOn(voice.vaNoteOf(k), voice.vaVelocity, false);
     }

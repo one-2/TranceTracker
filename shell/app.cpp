@@ -1,4 +1,5 @@
 #include "app.h"
+#include "demo-song.h"
 
 // <cmath> before <SDL.h> — see sdl-audio-engine.h.
 #include <cmath>
@@ -561,7 +562,7 @@ class FrameLoop {
     bool audibleEdge   = true;
     bool timedWorkEdge = false;
     bool drewOnce      = false;
-    int  drawnArtFrame = 0;   // the synth drawing's pose in the last frame drawn
+    uint64_t drawnArtKeys = 0;   // the synth drawing's keys in the last frame drawn
 
     LoopCounts counts;   // for the status line
 
@@ -646,6 +647,8 @@ bool FrameLoop::pump_events() {
             case ui::Button::B:       dispatch.on_b_held(false); break;
             case ui::Button::L_SHIFT: dispatch.on_l_held(false); break;
             case ui::Button::R_SHIFT: dispatch.on_r_held(false); break;
+            case ui::Button::SELECT:  dispatch.on_select_held(false); break;
+            case ui::Button::START:   dispatch.on_start_held(false); break;
             default:                  break;
         }
     }
@@ -896,6 +899,8 @@ void FrameLoop::handle_input(Uint64 now) {
             host.set_app_root(cfg.filesystem->parent_path(cfg.filesystem->samples_directory()));
             dispatch.refresh_browser_on_foreground();
         }
+        if (install_demo_song(*cfg.filesystem, sdl_sound_reader(cfg.factorySoundsDir)).fresh)
+            dispatch.refresh_browser_on_foreground();
     }
 
     dispatch.set_now(static_cast<long long>(now));
@@ -1165,8 +1170,8 @@ void FrameLoop::draw_frame(Uint64 now) {
         screen.video.invalidate_backbuffer(/*texture_lost=*/false);
         --resizeSettle;
     }
-    // The synth drawing's next pose: a voice can still sound under the scope's silence threshold.
-    const bool artMoved = state.synthArtFrame != drawnArtFrame;
+    // The synth drawing's keys: a voice can still sound under the scope's silence threshold.
+    const bool artMoved = state.synthArtKeys != drawnArtKeys;
     if (audible || audibleEdge || sawInput || !drewOnce || settling || metersFalling ||
         timedWork || timedWorkEdge || scrolling || artMoved) {
         screen.canvas.begin_frame(static_cast<long long>(now));
@@ -1175,8 +1180,8 @@ void FrameLoop::draw_frame(Uint64 now) {
 
         const bool didPresent = screen.present(state, input);
         if (didPresent) ++counts.presented;
-        drewOnce      = true;
-        drawnArtFrame = state.synthArtFrame;
+        drewOnce     = true;
+        drawnArtKeys = state.synthArtKeys;
 
         // ⚠️ Anchored on the present's return (a vblank, with vsync). A frame not presented blocked on
         // nothing, so it takes the plain deadline below.
@@ -1311,6 +1316,7 @@ int run(const AppConfig& cfg) {
 
     // Before the project: its instruments may use them.
     install_factory_sounds(filesystem, sdl_sound_reader(cfg.factorySoundsDir));
+    install_demo_song(filesystem, sdl_sound_reader(cfg.factorySoundsDir));   // so that LOAD shows it
 
     if (!open_boot_project(cfg, host)) return 1;
 
@@ -1359,6 +1365,11 @@ int run(const AppConfig& cfg) {
 
     // It edits the Project the sequencer reads, so an edit is live at once.
     ui::InputDispatcher dispatch(state, host, filesystem);
+#if SDL_VERSION_ATLEAST(2, 0, 14)   // older SDL has no SDL_OpenURL: the address on screen is all
+    dispatch.openUrl = [](const std::string& url) {
+        if (SDL_OpenURL(url.c_str()) != 0) std::printf("url:     %s\n", SDL_GetError());
+    };
+#endif
 
     open_midi_ports(cfg, host, dispatch, state);
     // Latched now: the port is closed by the exit report.

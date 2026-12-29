@@ -5,27 +5,41 @@
 // fourth engine a slim polysynth with a big dial (Alpha Juno). Original pixel art, with no lettering
 // and no logos, in the theme's colours. SETTINGS > SYNTH ART switches it off.
 //
-// It has one resting pose and SYNTH_ART_FRAMES moving ones. The pose follows the clock, so the screen
-// changes at most 1000 / SYNTH_ART_FRAME_MS times a second, and only while the instrument sounds.
+// It stands upright beside the parameter rows: the panel on the left, the keys down the right side,
+// low notes at the bottom. Its controls show the instrument's parameters, roughly in the list's order
+// from the top, left to right (the fourth: its display shows the envelope, its dial CUTOFF); its keys
+// show the notes that sound. It has no clock of its own: the picture changes only with a parameter or a
+// key.
+
+#include <cstdint>
 
 #include "ui/canvas.h"
 #include "ui/theme.h"
 
 namespace pt::ui {
 
-inline constexpr int SYNTH_ART_PX       = 3;    // canvas px per art px: the font's own pixel
-inline constexpr int SYNTH_ART_W        = 90 * SYNTH_ART_PX;
-inline constexpr int SYNTH_ART_H        = 48 * SYNTH_ART_PX;
-inline constexpr int SYNTH_ART_FRAMES   = 8;    // moving poses
-inline constexpr int SYNTH_ART_FRAME_MS = 125;  // 8 frames a second
+inline constexpr int SYNTH_ART_PX = 3;    // canvas px per art px: the font's own pixel
+inline constexpr int SYNTH_ART_W  = 44 * SYNTH_ART_PX;
+inline constexpr int SYNTH_ART_H  = 63 * SYNTH_ART_PX;   // nine parameter rows
 
-// The pose of a sounding instrument now: 1..SYNTH_ART_FRAMES. 0 is the resting pose.
-inline int synth_art_frame(long long now_ms) {
-    return 1 + static_cast<int>((now_ms / SYNTH_ART_FRAME_MS) % SYNTH_ART_FRAMES);
+// The keyboards: three octaves from C-3 (MIDI 48, C-4 = 60). ACID has the bass box's 13 buttons.
+inline constexpr int SYNTH_ART_LOW_NOTE = 48;
+inline constexpr int SYNTH_ART_KEYS     = 36;
+
+// The key of engine `engine`'s drawing that shows MIDI note `note`: 0 the lowest. A note off the
+// keyboard shows an octave up or down, on the nearest key of its name.
+inline int synth_art_key(int engine, int note) {
+    if (engine == 0) return note % 12 == 0 && note >= 60 ? 12 : note % 12;   // the top button is C too
+    int k = note - SYNTH_ART_LOW_NOTE;
+    while (k < 0) k += 12;
+    while (k >= SYNTH_ART_KEYS) k -= 12;
+    return k;
 }
 
 // The box SYNTH_ART_W x SYNTH_ART_H at (x, y). `engine` is songcore::va_engine_index; another number
-// draws nothing. It fills no ground of its own.
-void draw_synth_art(Canvas& c, int x, int y, int engine, int frame, const Theme& t);
+// draws nothing. `values` are the engine's parameters, in its order (synth::va::PARAMS of them). Bit k
+// of `keys` holds key k down (synth_art_key). It fills no ground of its own.
+void draw_synth_art(Canvas& c, int x, int y, int engine, const uint8_t* values, uint64_t keys,
+                    const Theme& t);
 
 }  // namespace pt::ui
