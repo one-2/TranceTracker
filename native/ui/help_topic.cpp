@@ -227,6 +227,7 @@ HelpTopic bus_fx_topic(const songcore::Project& p, int row, HelpTopic otherwise)
     if (!effects_is_bus_row(row) || effects_row_field(row) < EFFECTS_FIELD_FX) return otherwise;
     switch (p.fxSlots[static_cast<size_t>(effects_row_bus(row))].type) {
         case songcore::BUS_FILTER: return HelpTopic::FX_BUS_FILTER;
+        case songcore::BUS_COMP: return HelpTopic::FX_BUS_COMP;
         default:                   return otherwise;
     }
 }

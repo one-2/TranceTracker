@@ -33,6 +33,12 @@ inline constexpr BusFxType BUS_FX_TYPES[] = {
       {"CUT", "filterCutoff", 0x80, nullptr, 256},
       {"RES", "filterRes", 0x40, nullptr, 256},
       {"DRIV", "filterDrive", 0x00, nullptr, 256}}},
+    {BUS_COMP, "COMP", 'C', 5,
+     {{"THR", "compThresh", 0xA0, nullptr, 256},
+      {"RAT", "compRatio", 0xC0, nullptr, 256},
+      {"ATK", "compAttack", 0x80, nullptr, 256},
+      {"REL", "compRelease", 0x80, nullptr, 256},
+      {"GAIN", "compGain", 0x20, nullptr, 256}}},
 };
 
 /** The table row of a type, or null for empty, reverb, delay and a type this build does not know. */

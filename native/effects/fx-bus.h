@@ -9,6 +9,7 @@
 
 #include "../songcore/send_cells.h"
 #include "modules/bus-filter.h"
+#include "modules/bus-comp.h"
 #include "../songcore/seqlock.h"
 #include "send-chain.h"
 
@@ -36,7 +37,8 @@ struct FxBus {
         switch (type) {
             case songcore::BUS_REVERB: reverb = std::make_unique<ReverbModule>(); break;
             case songcore::BUS_DELAY:  delay  = std::make_unique<DelayModule>();  break;
-            default:                   fx     = std::make_unique<BusFilter>();   break;
+            case songcore::BUS_FILTER: fx     = std::make_unique<BusFilter>(); break;
+            default:                   fx     = std::make_unique<BusComp>();   break;
         }
         reset(sampleRate);
     }

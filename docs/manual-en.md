@@ -1572,6 +1572,7 @@ A bus sends back only the processed signal. The dry signal is the track itself. 
 | REVERB | `R` | As the reverb (bus 1) |
 | DELAY | `D` | As the delay (bus 2) |
 | FILTER | `F` | **MODE** LP or HP, **CUT** cutoff, **RES** resonance, **DRIV** drive. An MS-20 style (Korg 35) filter. |
+| COMP | `C` | **THR** threshold (-48 to 0 dB), **RAT** ratio (1:1 to ∞:1), **ATK** attack (0.1 to 200 ms), **REL** release (20 ms to 2 s), **GAIN** make-up (0 to +24 dB). Feed-forward, RMS detector, soft knee. |
 
 > [!WARNING]
 > Red meters mean the master limiter is working hard. The output won't clip, but heavy limiting can colour the sound. Lower individual track volumes to give the limiter more headroom.

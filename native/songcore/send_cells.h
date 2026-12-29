@@ -21,7 +21,8 @@ inline constexpr int BUS_EMPTY  = 0;
 inline constexpr int BUS_REVERB = 1;
 inline constexpr int BUS_DELAY  = 2;
 inline constexpr int BUS_FILTER = 3;
-inline constexpr int BUS_TYPE_LAST = BUS_FILTER;
+inline constexpr int BUS_COMP = 4;
+inline constexpr int BUS_TYPE_LAST = BUS_COMP;
 
 // The cells of the types after DELAY, in the order of the type's table (bus_fx.h).
 inline constexpr int BUS_FX_PARAMS = 5;
