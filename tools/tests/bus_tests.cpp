@@ -1,6 +1,7 @@
 // bus_tests <old_project.ptp> — the send buses: loops, save and load, what reaches the output, and
 // buses built and freed while audio runs.
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <thread>
 
@@ -537,6 +538,45 @@ static void test_swap_while_running(const Project& base) {
     for (const bool h : heard) CHECK(h);   // audio did go through every bus
 }
 
+// Holds the audio thread inside a block, after it has taken the block's bus pointers.
+struct BlockGate : AudioEngine::LiveInputSource {
+    std::atomic<bool> hold{true}, inside{false};
+    void drainLiveInput(int64_t, const AudioEngine::LiveClock&) override {
+        inside.store(true);
+        while (hold.load()) std::this_thread::yield();
+    }
+    void discardLiveInput() override {}
+};
+
+// Freeing a bus waits for the block that may hold it. No timing decides a correct run: the free cannot
+// end while the gate is shut.
+static void test_free_waits_for_block(const Project& base) {
+    Project p = base;
+    add_bus(p, 2, BUS_REVERB);
+    BlockGate gate;
+    Rig rig;
+    rig.load(p);
+    rig.engine->setLiveInput(&gate);
+    std::thread audio([&] {
+        float out[256 * 2];
+        rig.engine->processLiveBlock(out, 256, 2, 48000.0f);
+    });
+    while (!gate.inside.load()) std::this_thread::yield();
+
+    std::atomic<bool> freed{false};
+    std::thread control([&] {
+        rig.engine->setFxBus(2, BUS_EMPTY, BusCells{}, 120.0f);
+        freed.store(true);
+    });
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));   // ample for a free that does not wait
+    CHECK(!freed.load());
+    gate.hold.store(false);
+    control.join();
+    audio.join();
+    CHECK(freed.load() && !rig.engine->hasFxBus(2));
+    rig.engine->setLiveInput(nullptr);
+}
+
 int main(int argc, char** argv) {
     CHECK(argc == 2);
     Project base;
@@ -572,6 +612,8 @@ int main(int argc, char** argv) {
     std::puts("clock tempo ok");
     test_budget(base);
     std::puts("budget ok");
+    test_free_waits_for_block(base);
+    std::puts("free waits ok");
     test_swap_while_running(base);
     std::puts("swap ok");
     return 0;
