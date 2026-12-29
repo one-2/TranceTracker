@@ -285,6 +285,10 @@ else()
         target_compile_options(pockettracker PRIVATE -ffast-math)
     endif ()
 
+    # The MONO engine solves its circuit iteratively: IEEE rounding, as its source expects.
+    file(GLOB_RECURSE VA_STRICT_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/synths/va/mono/*.cpp)
+    set_source_files_properties(${VA_STRICT_SOURCES} PROPERTIES COMPILE_OPTIONS "-fno-fast-math")
+
     # ⚠️ The decoders without it: -ffinite-math-only can corrupt a Vorbis decode. A file's flags come
     # after the target's, so -fno-fast-math wins.
     set_source_files_properties(audio-decoders.cpp PROPERTIES COMPILE_OPTIONS "-fno-fast-math")
