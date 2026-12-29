@@ -21,6 +21,7 @@
 #include "ui/canvas.h"
 #include "ui/cursor.h"
 #include "ui/instrument_row_layout.h"
+#include "ui/modules/rack.h"
 #include "ui/theme.h"
 
 namespace pt::ui {
@@ -89,6 +90,11 @@ public:
 
     // Where the synth's drawing starts, from the module's left: right of the parameters' values.
     static constexpr int ART_X = 216;
+
+    // The synth drawing's box from the module's left top, where the cursor's way into the rack stands;
+    // with SYNTH ART off (`art` false) the word RACK stands there instead. Zero width:
+    // no engine, so neither.
+    static RackRect rack_box(songcore::InstrumentType type, int cursor_row, bool art);
 
     void draw(Canvas& c, int x, int y, const InstrumentEditorState& s) const;
 

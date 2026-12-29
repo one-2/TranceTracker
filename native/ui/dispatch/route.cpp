@@ -49,6 +49,7 @@ const D::ScreenHandler D::SCREENS[] = {
     {ScreenType::SCALE,         &D::scale_screen,         &D::scale_context,         &D::scale_edit,         nullptr},
     {ScreenType::MIXER,         &D::mixer_screen,         &D::mixer_context,         &D::mixer_edit,         &D::mixer_knob},
     {ScreenType::EFFECTS,       &D::effects_screen,       &D::effects_context,       &D::effects_edit,       &D::effects_knob},
+    {ScreenType::RACK,          &D::rack_screen,          &D::rack_context,          &D::rack_edit,          nullptr},
 };
 
 const InputDispatcher::ScreenHandler* InputDispatcher::screen() const {

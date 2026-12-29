@@ -81,6 +81,8 @@ void test_covers_nothing() {
                     s.settings.synthArt = false;
                     const auto bare = screen.draw(s);
                     s.settings.synthArt = true;
+                    // With the drawing off the word RACK stands in its place.
+                    const ui::RackRect word = ui::InstrumentEditorModule::rack_box(type, row, false);
                     for (const uint64_t keys : {uint64_t{0}, ~uint64_t{0}}) {
                         s.synthArtKeys = keys;
                         const auto with = screen.draw(s);
@@ -92,14 +94,39 @@ void test_covers_nothing() {
                                 ++changed;
                                 top    = std::min(top, y);
                                 bottom = std::max(bottom, y);
-                                CHECK(bare[i] == theme.background);
                                 const int left = ui::SIDE_SPACER + ui::InstrumentEditorModule::ART_X;
+                                const bool onWord = x >= left - ui::CHAR_SPACING && x < left + word.w &&
+                                                    y >= ui::EDITOR_Y + word.y &&
+                                                    y < ui::EDITOR_Y + word.y + word.h;
+                                CHECK(onWord || bare[i] == theme.background);
                                 CHECK(x >= left && x < left + ui::SYNTH_ART_W && x < ui::EDITOR_CLIP_RIGHT);
                                 CHECK(y >= ui::EDITOR_Y && y < ui::EDITOR_Y + ui::InstrumentEditorModule::HEIGHT);
                             }
                         }
                         CHECK(changed > 0);   // and it is there, wherever the cursor is
                         CHECK(bottom - top + 1 > ui::SYNTH_ART_W);   // upright
+                    }
+                }
+                // The cursor's frame round the drawing, its way into the rack, covers no field either.
+                const int row = ui::instrument_row_count(type) - 1;
+                for (int r = 0; r <= row; ++r) {
+                    if (ui::instrument_row(type, r).cells[1] != ui::InstrumentCell::RACK) continue;
+                    s.instrumentCursor  = {r, 3};
+                    s.settings.synthArt = false;
+                    const auto bare = screen.draw(s);
+                    s.settings.synthArt = true;
+                    const auto with = screen.draw(s);
+                    const ui::RackRect word = ui::InstrumentEditorModule::rack_box(type, r, false);
+                    const int left = ui::SIDE_SPACER + ui::InstrumentEditorModule::ART_X;
+                    for (int y = 0; y < ui::DESIGN_H; ++y) {
+                        for (int x = 0; x < ui::DESIGN_W; ++x) {
+                            const size_t i = static_cast<size_t>(y * ui::DESIGN_W + x);
+                            if (bare[i] == with[i]) continue;
+                            const bool onWord = x >= left - ui::CHAR_SPACING && x < left + word.w &&
+                                                y >= ui::EDITOR_Y + word.y && y < ui::EDITOR_Y + word.y + word.h;
+                            CHECK(onWord || bare[i] == theme.background);
+                            CHECK(x >= left - 3 && x < left + ui::SYNTH_ART_W + 3 && x < ui::EDITOR_CLIP_RIGHT);
+                        }
                     }
                 }
             }

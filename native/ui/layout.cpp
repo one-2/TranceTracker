@@ -60,11 +60,15 @@ void TrackerLayout::draw_frame(Canvas& c, const AppState& s) {
     draw_overlays(c, s);
 }
 
-// ─── The file browser and sample editor: full screen, no furniture ───────────────────────────────
+// ─── The file browser, sample editor and rack: full screen, no furniture ─────────────────────────
 void TrackerLayout::draw_full_screen(Canvas& c, const AppState& s) {
     const Theme& t = s.theme;
     if (s.currentScreen == ScreenType::FILE_BROWSER) {
         fileBrowser_.draw(c, 0, 0, s.fileBrowser, t);
+    } else if (s.currentScreen == ScreenType::RACK) {
+        const songcore::Instrument& ins = s.project->instruments[static_cast<size_t>(s.currentInstrument)];
+        const int                   va  = songcore::va_engine_index(ins.instrumentType);
+        rack_.draw(c, ins, va >= 0 ? s.rackCursor[va] : 0, t);
     } else {
         sampleEditor_.draw(c, 0, 0, s.sampleEditor, t);
         if (s.project) draw_stretch_editor(c, s.sampleEditor, s.project->tempo, t);
