@@ -91,6 +91,7 @@ install -m 755 "$SRC/shell/linux/install-desktop.sh" "$STAGE/install-desktop.sh"
 cp "$SRC/docs/images/logo-app.png"                 "$STAGE/pockettracker.png"
 
 cp -r "$SRC/sounds" "$STAGE/factory-sounds"
+cp "$SRC/shell/web/demo.ptp" "$STAGE/factory-sounds/"   # shell/demo-song.h
 
 mkdir -p "$STAGE/licenses"
 copy_licences "$STAGE/licenses"

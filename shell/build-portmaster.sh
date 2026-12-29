@@ -79,6 +79,7 @@ aarch64-linux-gnu-strip "$BIN"
 # ⚠️ THIRD-PARTY-NOTICES.md carries the text inline where upstream ships no file (KissFFT, opusfile).
 copy_licences "$STAGE/pockettracker/licenses"
 cp -r "$SRC/sounds" "$STAGE/pockettracker/factory-sounds"
+cp "$SRC/shell/web/demo.ptp" "$STAGE/pockettracker/factory-sounds/"   # shell/demo-song.h
 ls -1 "$STAGE/pockettracker/licenses/"
 
 echo

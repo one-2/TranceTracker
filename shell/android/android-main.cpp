@@ -497,7 +497,8 @@ int main(int argc, char** argv) {
     }
 
     // Sets nothing when unsaved work waits: the start is then the same as in a release build.
-    ptshell::boot_demo(filesystem, privateRoot, mediaRoot != "pt://roots", cfg.projectBlob, cfg.projectPath);
+    ptshell::boot_demo(filesystem, ptshell::sdl_sound_reader(cfg.factorySoundsDir), mediaRoot != "pt://roots",
+                       cfg.projectBlob, cfg.projectPath);
 #endif
 
     // `converged()`: the touch layouts, BTN SOUND/VIBRO and overlay rows, plus `sdl()`'s exit and

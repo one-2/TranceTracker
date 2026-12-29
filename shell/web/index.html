@@ -44,18 +44,21 @@
 </div>
 
 <h2>The demo song</h2>
-<p>A trance song in F# minor, written for this tracker, with sampled drums, strings, piano and harp: 200 bars at 138 BPM, 5 minutes 47 seconds. Press
+<p>A Frankfurt trance song in F# minor, written for this tracker: no melody line, short figures that repeat, and
+filters that open and close. Sampled drums and strings. 200 bars at 138 BPM, 5 minutes 47 seconds. Press
 <kbd>Space</kbd> on the first screen (SONG) to play or stop it. After the last row it starts again.
 Each song row is 8 bars.</p>
 <table>
   <tr><th>Song rows</th><th>Bars</th><th>Part</th></tr>
   <tr><td>00–02</td><td>1–24</td><td>intro: kick, hats, then bass</td></tr>
   <tr><td>03–04</td><td>25–40</td><td>build: ACID, clap, pad, riser</td></tr>
-  <tr><td>05–09</td><td>41–80</td><td>first drop</td></tr>
-  <tr><td>0A–0D</td><td>81–112</td><td>breakdown: strings, piano, harp and the lead</td></tr>
-  <tr><td>0E–0F</td><td>113–128</td><td>riser and snare roll, then one beat of silence</td></tr>
-  <tr><td>10–13</td><td>129–160</td><td>main drop and its variations</td></tr>
-  <tr><td>14–15</td><td>161–176</td><td>ACID solo, then the melody again</td></tr>
+  <tr><td>05–06</td><td>41–56</td><td>first drop</td></tr>
+  <tr><td>07–0A</td><td>57–88</td><td>groove: the ACID filter opens; pulse, stab and ride come in</td></tr>
+  <tr><td>0B–0C</td><td>89–104</td><td>toms; then the kick leaves</td></tr>
+  <tr><td>0D–0F</td><td>105–128</td><td>breakdown: strings, then the ACID returns</td></tr>
+  <tr><td>10</td><td>129–136</td><td>snare roll, then one beat of silence</td></tr>
+  <tr><td>11–13</td><td>137–160</td><td>main drop</td></tr>
+  <tr><td>14–15</td><td>161–176</td><td>ACID with toms, then every layer</td></tr>
   <tr><td>16–18</td><td>177–200</td><td>outro</td></tr>
 </table>
 <ul>
@@ -67,19 +70,19 @@ Each song row is 8 bars.</p>
 <table>
   <tr><th>Track</th><th>Instrument</th><th>Synth</th><th>Sends to</th></tr>
   <tr><td>1</td><td>00 ACID 303</td><td>ACID</td><td>delay, reverb</td></tr>
-  <tr><td>1</td><td>0E HARP (breakdown)</td><td>SoundFont</td><td>delay, reverb</td></tr>
   <tr><td>2</td><td>01 MONO BASS</td><td>MONO</td><td>none</td></tr>
   <tr><td>3, 4 (one chord note each)</td><td>02 PUMP PAD (with TABLE 02)</td><td>POLY</td><td>CHORUS, reverb</td></tr>
   <tr><td>3, 4</td><td>09 STRINGS (breakdown)</td><td>SoundFont</td><td>CHORUS, reverb</td></tr>
-  <tr><td>5</td><td>0A LEAD</td><td>POLY</td><td>CHORUS, delay, reverb</td></tr>
-  <tr><td>5</td><td>0D PIANO (breakdown)</td><td>SoundFont</td><td>delay, reverb</td></tr>
+  <tr><td>5</td><td>0A ACID PULSE</td><td>ACID</td><td>delay, reverb</td></tr>
   <tr><td>6</td><td>03 SAW STAB</td><td>POLY</td><td>CHORUS, delay, reverb</td></tr>
   <tr><td>6</td><td>0B RISER, 0C CRASH</td><td>sample</td><td>reverb, FLANGER (riser)</td></tr>
+  <tr><td>6</td><td>0E TOM LO, 10 TOM MID, 11 TOM HI</td><td>sample</td><td>reverb</td></tr>
   <tr><td>7</td><td>04 KICK, 06 SNARE (roll), 0F BOOM</td><td>sample</td><td>reverb (snare, boom)</td></tr>
-  <tr><td>8</td><td>05 HAT, 07 OPEN HAT, 08 CLAP, 06 SNARE</td><td>sample</td><td>reverb</td></tr>
+  <tr><td>8</td><td>05 HAT, 07 OPEN HAT, 08 CLAP, 0D RIDE, 06 SNARE</td><td>sample</td><td>reverb</td></tr>
 </table>
-<p>When a build brings a new demo, it opens in place of the old one. Your old demo and unsaved work stay in this
-browser as the projects DEMO-OLD and RECOVERED (PROJECT screen, LOAD).</p>
+<p>The song is in the app as the project DEMO (PROJECT screen, LOAD). When a build brings a new demo, it takes the
+place of an unchanged DEMO. A DEMO that you saved stays; the new song is then DEMO-2. Unsaved work stays as the
+project RECOVERED.</p>
 
 <h2>Your own sounds</h2>
 <p><input type="file" id="files" multiple accept=".sf2,.sf3,.wav"> <span id="added"></span></p>
