@@ -304,7 +304,31 @@ static void test_flanger_reach() {
     }
 }
 
-// MVERB: every program of every unit sounds (DEFEAT alone does not), and some through the bus.
+// The same 300 Hz sine sounds as loud from every effect at every rate, within 2 dB.
+static void test_rates_sound_alike() {
+    for (const BusFxType& t : BUS_FX_TYPES) {
+        double reference = 0.0;
+        for (const float sampleRate : {48000.0f, 44100.0f, 192000.0f}) {
+            auto bus = std::make_unique<FxBus>(t.type, sampleRate);
+            bus->fx->setParams(bus_fx_defaults(t.type));
+            const std::vector<float> out =
+                run_sine(*bus, sampleRate, static_cast<int>(2.0f * sampleRate) / FxBus::BLOCK, 0.25f);
+            double sum = 0.0;   // the second half, once it has settled
+            for (size_t i = out.size() / 2; i < out.size(); ++i) sum += static_cast<double>(out[i]) * out[i];
+            const double rms = std::sqrt(sum / static_cast<double>(out.size() - out.size() / 2));
+            CHECK(rms > 0.0);
+            if (reference == 0.0) reference = rms;
+            const double db = 20.0 * std::log10(rms / reference);
+            if (std::fabs(db) > 2.0) {
+                std::fprintf(stderr, "%s at %.0f Hz is %+.2f dB from 48000 Hz\n", t.name,
+                             static_cast<double>(sampleRate), db);
+                CHECK(false);
+            }
+        }
+    }
+}
+
+// MVERB: every program of every unit sounds (DEFEAT alone does not), on its own and through the bus.
 static void test_mverb() {
     MverbMachine machine;
     for (int unit = 0; unit < MverbMachine::UNITS; ++unit) {
@@ -325,7 +349,22 @@ static void test_mverb() {
                 CHECK(false);
             }
         }
-        // 20 runs on an LFO on II.
+        // Every program through the bus at 48 kHz.
+        for (int index = 0; index < bus_mverb_programs(unit); ++index) {
+            BusFxCells cells = bus_fx_defaults(BUS_MVERB);
+            cells[0] = unit;
+            cells[1] = index;
+            bool heard = false;
+            for (const float v : run_fx(BUS_MVERB, cells, 48000.0f, 48000 / FxBus::BLOCK))
+                heard = heard || v != 0.0f;
+            const std::string name = bus_mverb_name(unit, index);
+            if (!heard && name != "DEFEAT" && name != "Defeat") {
+                std::fprintf(stderr, "MVERB unit %d program %d (%s) is silent on the bus\n", unit, index,
+                             name.c_str());
+                CHECK(false);
+            }
+        }
+        // Some at the other rates too, and twice. 20 runs on an LFO on II.
         for (const int index : {0, 20, 49, 55, 63, 68, 99}) {
             if (index >= bus_mverb_programs(unit)) continue;
             for (const float sampleRate : {44100.0f, 48000.0f, 192000.0f}) {
@@ -523,6 +562,8 @@ int main(int argc, char** argv) {
     std::puts("wake ok");
     test_flanger_reach();
     std::puts("flanger reach ok");
+    test_rates_sound_alike();
+    std::puts("rates alike ok");
     test_mverb();
     std::puts("mverb ok");
     test_fx_types(base);
