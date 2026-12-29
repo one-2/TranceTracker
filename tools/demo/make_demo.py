@@ -141,8 +141,7 @@ def ramp(a, b, n, i):
 # name: (bass root, third above the root, the pad's two notes)
 CHORDS = {
     "F#m": ("F#2", 3, "A3", "C#4"), "D": ("D2", 4, "A3", "D4"), "Bm": ("B1", 3, "B3", "D4"),
-    "E": ("E2", 4, "G#3", "B3"), "A": ("A1", 4, "A3", "C#4"), "C#4sus": ("C#2", 5, "G#3", "C#4"),
-    "C#": ("C#2", 4, "G#3", "F4"),
+    "E": ("E2", 4, "G#3", "B3"), "C#4sus": ("C#2", 5, "G#3", "C#4"),
 }
 DROP = ["F#m", "F#m", "D", "D", "Bm", "Bm", "E", "E"]   # song rows 04-06
 # After row 06 the bass and the 303 stay on F#. Only the pad's two notes move, one chord for 8 bars.
