@@ -12,9 +12,9 @@
 #ifdef __EMSCRIPTEN__
 #include <emscripten/emscripten.h>
 #include <malloc.h>
-#define EXPORT extern "C" EMSCRIPTEN_KEEPALIVE
+#define STREAM_EXPORT extern "C" EMSCRIPTEN_KEEPALIVE
 #else
-#define EXPORT extern "C"
+#define STREAM_EXPORT extern "C"
 #endif
 
 #include "core/radio.h"
@@ -111,7 +111,7 @@ void follow() {
 }  // namespace
 
 // Returns the frames of one stream_render(), or 0 when a built-in profile is wrong.
-EXPORT int stream_start(unsigned seed) {
+STREAM_EXPORT int stream_start(unsigned seed) {
     std::string error;
     if (!radio::check_profiles(error)) {
         std::fprintf(stderr, "%s\n", error.c_str());
@@ -125,7 +125,7 @@ EXPORT int stream_start(unsigned seed) {
 }
 
 // The next FRAMES of interleaved stereo float at 48 kHz. Changes the style every UNITS_PER_STYLE units.
-EXPORT float* stream_render() {
+STREAM_EXPORT float* stream_render() {
     g->radio->render(g_audio, FRAMES);
     g->frames += FRAMES;
     if (g->radio->units_started() >= g->styleSince + UNITS_PER_STYLE) {
@@ -138,7 +138,7 @@ EXPORT float* stream_render() {
 }
 
 // The tracker's screen now, as 640×480 RGBA.
-EXPORT uint8_t* stream_draw(double nowMs) {
+STREAM_EXPORT uint8_t* stream_draw(double nowMs) {
     ui::AppState&         s    = g->state;
     songcore::SongcoreHost& h  = host();
     const long long       now  = static_cast<long long>(nowMs);
@@ -175,15 +175,15 @@ EXPORT uint8_t* stream_draw(double nowMs) {
 }
 
 // trance-radio's state (style, section, bar, units_started) as JSON.
-EXPORT const char* stream_state() {
+STREAM_EXPORT const char* stream_state() {
     g_reply = g->radio->state_json();
     return g_reply.c_str();
 }
 
 // For the test. The view on screen, a hash of the project as a .ptp, and the heap bytes in use.
-EXPORT int stream_view() { return g->view; }
+STREAM_EXPORT int stream_view() { return g->view; }
 
-EXPORT unsigned stream_project_hash() {
+STREAM_EXPORT unsigned stream_project_hash() {
     uint32_t h = 2166136261u;   // FNV-1a
     for (const char c : songcore::serialize_project(host().project()))
         h = (h ^ static_cast<uint8_t>(c)) * 16777619u;
@@ -191,6 +191,6 @@ EXPORT unsigned stream_project_hash() {
 }
 
 #ifdef __EMSCRIPTEN__
-EXPORT unsigned stream_heap_used() { return static_cast<unsigned>(mallinfo().uordblks); }
+STREAM_EXPORT unsigned stream_heap_used() { return static_cast<unsigned>(mallinfo().uordblks); }
 int main() { return 0; }
 #endif
