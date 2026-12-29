@@ -2,6 +2,8 @@
 
 TranceTracker is a modified version of [PocketTracker](https://github.com/conanizer/pockettracker) by conanizer, under the same license (GPL-3.0-or-later). Changes start on 2026-12-29. So far only the logo and icons differ; the app still calls itself PocketTracker. The text below is the README of PocketTracker, and its download links lead to PocketTracker.
 
+Where to get E-mu Proteus and Roland JD-800 sounds: [docs/sounds.md](docs/sounds.md).
+
 <p align="center">
   <img src="docs/images/logo-dark.png" alt="TranceTracker" height="240">
   &nbsp;&nbsp;
