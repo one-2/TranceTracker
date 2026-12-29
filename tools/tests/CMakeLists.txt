@@ -40,3 +40,8 @@ if(EXISTS "${PT_NATIVE_DIR}/ui/modules/synth_art.h")
     target_link_libraries(look_tests PRIVATE pt-ui)
     target_compile_definitions(look_tests PRIVATE "PT_REPO_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/../..\"")
 endif()
+if(EXISTS "${PT_NATIVE_DIR}/ui/modules/rack.h")
+    pt_test_exe(rack_tests)          # the synth panels INSTRUMENT's drawing opens
+    target_include_directories(rack_tests PRIVATE "${PT_NATIVE_DIR}")
+    target_link_libraries(rack_tests PRIVATE pt-ui)
+endif()

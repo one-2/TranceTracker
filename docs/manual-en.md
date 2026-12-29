@@ -864,6 +864,12 @@ keeps its settings when you save.
 | PRESET | 1 – the engine's count | A ready-made sound. It sets every parameter below. A new instrument of an engine starts on preset 1. A + LEFT/RIGHT steps one preset. |
 | Parameters | 00–FF, some stop lower | Up to 16 rows, named by the engine. A parameter that holds two switches takes each hex digit only as far as its switch goes. The screen scrolls to keep the cursor visible. A + B goes back to the parameter's default. A change is heard on the note that is sounding. |
 
+**The panel.** To open it, press **RIGHT** from a parameter value to the drawing of the synth and press
+**A**. With SYNTH ART off, the word RACK is there in
+place of the drawing. The panel shows each parameter as a knob, a slider or a switch. A parameter that
+holds several settings has one control for each. D-pad moves, **A + D-pad** changes the value, **A + B**
+sets the default, **B** goes back and **START** plays the instrument.
+
 ROOT, DETUNE, TIC, VOL, TSP, PAN, DRIVE, FILTER, CRUSH, FREQ, DWNSMPL, RES, REV, DEL, EQ, tables, the
 modulation slots and the pitch commands work as on the other synths. **INST PRESET** saves the settings
 in a `.pti` file.

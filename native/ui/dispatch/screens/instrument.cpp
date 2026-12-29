@@ -135,7 +135,7 @@ bool InputDispatcher::instrument_open_at_cursor(bool peek) {
     if (peek) {
         return cell == InstrumentCell::SOURCE_LOAD || cell == InstrumentCell::SOURCE_EDIT ||
                cell == InstrumentCell::PRESET_SAVE || cell == InstrumentCell::PRESET_LOAD || picksFolder ||
-               patchList || modelList;
+               patchList || modelList || cell == InstrumentCell::RACK;
     }
     if (picksFolder) return open_folder_picker();
     if (patchList) {
@@ -147,6 +147,10 @@ bool InputDispatcher::instrument_open_at_cursor(bool peek) {
         return true;
     }
     switch (cell) {
+        case InstrumentCell::RACK:
+            open_rack();
+            return true;
+
         case InstrumentCell::SOURCE_LOAD:
             // FM: every patch file of every mode, from `<FM>`.
             if (ins.instrumentType == songcore::InstrumentType::FM) {

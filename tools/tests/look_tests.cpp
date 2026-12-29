@@ -78,14 +78,18 @@ void test_covers_nothing() {
                 for (int frame = 0; frame <= ui::SYNTH_ART_FRAMES; ++frame) {
                     s.synthArtFrame = frame;
                     const auto with = screen.draw(s);
+                    // With the drawing off the word RACK stands in its place.
+                    const ui::RackRect word = ui::InstrumentEditorModule::rack_box(type, row, false);
+                    const int left = ui::SIDE_SPACER + ui::InstrumentEditorModule::ART_X;
                     int changed = 0;
                     for (int y = 0; y < ui::DESIGN_H; ++y) {
                         for (int x = 0; x < ui::DESIGN_W; ++x) {
                             const size_t i = static_cast<size_t>(y * ui::DESIGN_W + x);
                             if (bare[i] == with[i]) continue;
                             ++changed;
-                            CHECK(bare[i] == theme.background);
-                            const int left = ui::SIDE_SPACER + ui::InstrumentEditorModule::ART_X;
+                            const bool onWord = x >= left - ui::CHAR_SPACING && x < left + word.w &&
+                                                y >= ui::EDITOR_Y + word.y && y < ui::EDITOR_Y + word.y + word.h;
+                            CHECK(onWord || bare[i] == theme.background);
                             CHECK(x >= left && x < left + ui::SYNTH_ART_W && x < ui::EDITOR_CLIP_RIGHT);
                             CHECK(y >= ui::EDITOR_Y);
                         }

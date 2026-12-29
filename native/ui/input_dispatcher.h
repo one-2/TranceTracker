@@ -792,6 +792,12 @@ class InputDispatcher {
     // B on SETTINGS, MIDI and the mapping list: back to the screen stored on the way in.
     void leave_to(ScreenType back);
 
+    // The synth engine's panel (modules/rack.h), from INSTRUMENT's drawing.
+    void open_rack();
+    GestureResult rack_screen(Gesture g);
+    CursorContext rack_context() const;
+    bool          rack_edit(const InputAction& action);
+
     // A on PROJECT: SAVE / LOAD / NEW / MIX / STEMS / SEQ / INST / SETTINGS> / EXIT.
     void project_action();
 
