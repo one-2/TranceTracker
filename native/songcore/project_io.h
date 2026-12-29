@@ -465,6 +465,13 @@ inline void parse_fx_buses(const json& j, Project& p) {
         BusSlot& s = p.fxSlots[n++];
         if (!e.is_object()) continue;
         s.type          = get_int(e, "type", s.type);
+        if (const BusFxType* t = bus_fx_type(s.type)) {
+            s.fx = bus_fx_defaults(s.type);
+            for (int i = 0; i < t->params; ++i) {
+                int& v = s.fx[static_cast<size_t>(i)];
+                v = bus_fx_clamp(t->param[i], get_int(e, t->param[i].key, v));
+            }
+        }
         s.reverb.algo   = get_int(e, "algo", s.reverb.algo);
         s.reverb.size   = get_int(e, "size", s.reverb.size);
         s.reverb.decay  = get_int(e, "decay", s.reverb.decay);
@@ -1084,6 +1091,11 @@ inline void emit_fx_bus(JsonWriter& w, const BusSlot& s) {
     const BusSlot d;
     w.begin_object();
     if (s.type != d.type)                     w.field_int("type", s.type);
+    if (const BusFxType* t = bus_fx_type(s.type)) {
+        for (int i = 0; i < t->params; ++i)
+            if (s.fx[static_cast<size_t>(i)] != t->param[i].def)
+                w.field_int(t->param[i].key, s.fx[static_cast<size_t>(i)]);
+    }
     if (s.reverb.algo != d.reverb.algo)       w.field_int("algo", s.reverb.algo);
     if (s.reverb.size != d.reverb.size)       w.field_int("size", s.reverb.size);
     if (s.reverb.decay != d.reverb.decay)     w.field_int("decay", s.reverb.decay);

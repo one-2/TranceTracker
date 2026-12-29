@@ -71,6 +71,28 @@ int send_level(const songcore::Project& p, int from, int to) {
     if (from == songcore::BUS_DEL && to == songcore::BUS_REV) return p.delay.reverbSend;
     return p.fxSlots[static_cast<size_t>(from)].send[static_cast<size_t>(to)];
 }
+// The table entry and value of a row that is a cell of a type after DELAY, or a null entry.
+struct FxCell {
+    const songcore::BusFxParam* param = nullptr;
+    int                         index = 0;
+    int                         mverbUnit = -1;   // set on MVERB's PROG, whose list follows UNIT
+};
+FxCell fx_cell(const songcore::Project& p, int bus, int field) {
+    if (bus < 0 || field < EFFECTS_FIELD_FX) return {};
+    const int index = field - EFFECTS_FIELD_FX;
+    const songcore::BusFxType* t = songcore::bus_fx_type(p.fxSlots[static_cast<size_t>(bus)].type);
+    if (!t || index >= t->params) return {};
+    FxCell out{&t->param[index], index, -1};
+    if (t->type == songcore::BUS_MVERB && index == songcore::BUS_MVERB_PROG)
+        out.mverbUnit = songcore::bus_fx_clamp(t->param[0], p.fxSlots[static_cast<size_t>(bus)].fx[0]);
+    return out;
+}
+
+// The program a stored PROG plays on `unit`.
+int mverb_program(int unit, int stored) {
+    return std::min(std::max(stored, 0), songcore::bus_mverb_programs(unit) - 1);
+}
+
 // A+B: the cells' own default, which older projects play with.
 int byte_default(const ByteCell& b) {
     return b.reverb ? songcore::ReverbCells{}.*b.reverb : songcore::DelayCells{}.*b.delay;
@@ -98,6 +120,8 @@ constexpr const char* SECTION_NAMES[EFFECTS_SECTION_COUNT] = {"MASTER FX", "REVE
 std::string section_name(const songcore::Project& p, int section) {
     if (section < EFFECTS_SECTION_COUNT) return SECTION_NAMES[section];
     const int  bus    = section - 1;
+    if (const songcore::BusFxType* fx = songcore::bus_fx_type(p.fxSlots[static_cast<size_t>(bus)].type))
+        return "BUS " + std::to_string(bus + 1) + " " + fx->name;
     const bool reverb = p.fxSlots[static_cast<size_t>(bus)].type == songcore::BUS_REVERB;
     return "BUS " + std::to_string(bus + 1) + (reverb ? " REVERB" : " DELAY");
 }
@@ -228,6 +252,22 @@ void draw_cells(Canvas& c, int x, int line1_y, const EffectsLines& lines,
             const int bus = effects_row_bus(row), field = effects_row_field(row);
             const songcore::BusSlot& slot = p.fxSlots[static_cast<size_t>(bus)];
 
+            if (const FxCell f = fx_cell(p, bus, field); f.param) {
+                const int v = slot.fx[static_cast<size_t>(f.index)];
+                if (f.mverbUnit >= 0) {   // number and name, no label: together they fill the line
+                    const int program = mverb_program(f.mverbUnit, v);
+                    const int number  = program + songcore::bus_mverb_first(f.mverbUnit);
+                    const std::string text = std::string(number < 10 ? "0" : "") + std::to_string(number) +
+                                             " " + songcore::bus_mverb_name(f.mverbUnit, program);
+                    draw_cursor_cell(c, c.cased(text), xOf(row), yOf(row), s.cursorRow == row,
+                                     t.textValue, t);
+                    continue;
+                }
+                param(f.param->label, row,
+                      f.param->names ? c.cased(f.param->names[songcore::bus_fx_clamp(*f.param, v)])
+                                     : hex2(v));
+                continue;
+            }
             if (field >= EFFECTS_FIELD_SEND && field < EFFECTS_FIELD_SEND + songcore::BUS_COUNT) {
                 const int to = field - EFFECTS_FIELD_SEND;
                 // Grey: it would close a loop, so it takes no value.
@@ -371,6 +411,20 @@ CursorContext EffectModule::cursor_context(const EffectState& s) const {
                                       .fxSends[static_cast<size_t>(ref.bus - songcore::BUS_EXTRA_FIRST)],
                                   0x00);
         if (ref.field == EFFECTS_FIELD_REMOVE) return cc::read_only();
+        if (ref.field >= EFFECTS_FIELD_FX) {
+            const FxCell f = fx_cell(p, ref.bus, ref.field);
+            if (!f.param) return cc::none();
+            const int v = p.fxSlots[static_cast<size_t>(ref.bus)].fx[static_cast<size_t>(f.index)];
+            if (f.mverbUnit >= 0) {   // up to 100 programs: UP/DOWN step ten
+                CursorContext c = cc::index_cycle(mverb_program(f.mverbUnit, v),
+                                                  songcore::bus_mverb_programs(f.mverbUnit));
+                cc::allow_steps(c.capabilities, true);
+                c.largeStep = 10;
+                return c;
+            }
+            return f.param->names ? cc::index_cycle(songcore::bus_fx_clamp(*f.param, v), f.param->count)
+                                  : cc::plain_byte(v, f.param->def);
+        }
     }
     if (const ByteCell* b = byte_cell(ref.field))
         return cc::plain_byte(b->reverb ? reverb_of(p, ref.bus).*b->reverb
@@ -484,6 +538,13 @@ EffectInputResult EffectModule::handle_input(songcore::Project& p, int cursor_ro
             EffectInputResult r{true};
             r.instrument = instrument;
             return r;
+        }
+        if (ref.field >= EFFECTS_FIELD_FX) {
+            const FxCell f = fx_cell(p, ref.bus, ref.field);
+            if (!isSet || !f.param) return {false};
+            p.fxSlots[static_cast<size_t>(ref.bus)].fx[static_cast<size_t>(f.index)] =
+                songcore::bus_fx_clamp(*f.param, action.value);
+            return {true};
         }
     }
     if (const ByteCell* b = byte_cell(ref.field)) {

@@ -1,8 +1,10 @@
 #pragma once
 
 // A send's cells, as the project, a built-in preset and a `.ptr` / `.ptd` file all hold them.
-// No includes: the effect modules' preset lists read this too.
+// Only <array> is included: the effect modules' preset lists read this too.
 // ⚠️ The defaults are what older projects play with, and match no built-in preset.
+
+#include <array>
 
 namespace songcore {
 
@@ -18,6 +20,17 @@ inline constexpr int BUS_EXTRA_COUNT = BUS_COUNT - BUS_EXTRA_FIRST;
 inline constexpr int BUS_EMPTY  = 0;
 inline constexpr int BUS_REVERB = 1;
 inline constexpr int BUS_DELAY  = 2;
+inline constexpr int BUS_FILTER = 3;
+inline constexpr int BUS_COMP = 4;
+inline constexpr int BUS_CHORUS = 5;
+inline constexpr int BUS_FLANGER = 6;
+inline constexpr int BUS_PREAMP = 7;
+inline constexpr int BUS_MVERB = 8;
+inline constexpr int BUS_TYPE_LAST = BUS_MVERB;
+
+// The cells of the types after DELAY, in the order of the type's table (bus_fx.h).
+inline constexpr int BUS_FX_PARAMS = 5;
+using BusFxCells = std::array<int, BUS_FX_PARAMS>;
 
 struct ReverbCells {
     int algo  = 0;      // which reverb reads the rest (`kReverbAlgo*`); stored — append, never insert
@@ -58,6 +71,7 @@ struct BusCells {
     DelayCells  delay;
     int         wet     = 0x80;
     int         inputEq = -1;
+    BusFxCells  fx      = {};
 };
 
 }  // namespace songcore

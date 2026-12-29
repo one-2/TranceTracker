@@ -176,6 +176,9 @@ void MixerModule::draw(Canvas& c, int x, int y, const MixerState& s) {
 
     // ── The optional buses' returns, and `+` on the first free column ────────────────────────────
     const int addColumn = mixer_add_column(p);
+    const int percent   = (std::max(0, s.engineLoad) + 5) / 10;
+    const std::string load = percent > 99 ? std::string("MAX") : std::to_string(percent) + "%";
+    std::string off;   // the buses the CPU budget leaves out
     for (int bus = songcore::BUS_EXTRA_FIRST; bus < songcore::BUS_COUNT; ++bus) {
         const int  mX  = x + BUS_FIRST_X + (bus - songcore::BUS_EXTRA_FIRST) * BUS_METER_SPACING;
         const int  cx  = mX + BUS_METER_W / 2;
@@ -183,22 +186,39 @@ void MixerModule::draw(Canvas& c, int x, int y, const MixerState& s) {
         if (songcore::bus_exists(p, bus)) {
             const songcore::BusSlot& slot = p.fxSlots[static_cast<size_t>(bus)];
             const int at = (bus - songcore::BUS_EXTRA_FIRST) * 2;
+            const bool runs   = songcore::bus_runs(p, bus, s.busBudget);
+            const bool silent = slot.mute || !runs;
+            if (!runs) off += std::to_string(bus + 1);
             draw_stereo_meter(c, mX, y + SEND_METER_TOP, SEND_METER_H, peak_at(s.busPeaks, at),
-                              peak_at(s.busPeaks, at + 1), sel, /*is_muted=*/slot.mute, t, 22 + at,
+                              peak_at(s.busPeaks, at + 1), sel, /*is_muted=*/silent, t, 22 + at,
                               23 + at, steps, BUS_BAR_W);
-            const std::string name =
-                (slot.type == songcore::BUS_REVERB ? "R" : "D") + std::to_string(bus + 1);
+            const songcore::BusFxType* fx = songcore::bus_fx_type(slot.type);
+            const char letter = fx ? fx->letter : slot.type == songcore::BUS_REVERB ? 'R' : 'D';
+            const std::string name = std::string(1, letter) + std::to_string(bus + 1);
             draw_cell_label(c, c.cased(name), cx - (2 * CHAR_W) / 2, y + SEND_HEADER_Y, sel, t);
             draw_cursor_cell(c, hex2(slot.wet), cx - (2 * CHAR_W) / 2, y + SEND_VALUE_Y, sel,
-                             slot.mute ? t.textEmpty : t.textValue, t);
+                             silent ? t.textEmpty : t.textValue, t);
         } else {
             // A removed bus leaves no marker behind.
             const int at = 22 + (bus - songcore::BUS_EXTRA_FIRST) * 2;
             peakHoldPx_[at] = peakHoldPx_[at + 1] = 0.0f;
-            if (bus == addColumn)
-                draw_cursor_cell(c, "+", cx - CHAR_W / 2, y + SEND_VALUE_Y, sel, t.textParam, t);
+            if (bus == addColumn) {
+                // `+` greys when not even the cheapest effect fits; over it, the engine's load.
+                const bool room = s.busBudget - songcore::bus_budget_used(p, s.busBudget) >=
+                                  songcore::bus_cost(songcore::BUS_FILTER);
+                draw_cursor_cell(c, "+", cx - CHAR_W / 2, y + SEND_VALUE_Y, sel,
+                                 room ? t.textParam : t.textEmpty, t);
+                const int w  = static_cast<int>(load.size()) * CHAR_W;
+                const int lx = std::min(cx - w / 2, x + MSTR_LABEL_X - w - 2);
+                c.text(load, lx, y + SEND_HEADER_Y, t.textParam);
+            }
         }
     }
+
+    // Beside the title: the load when there is no `+` to carry it, and the buses left out.
+    std::string note = addColumn < 0 ? load + " " : std::string();
+    if (!off.empty()) note += "NO CPU FOR BUS " + off;
+    if (!note.empty()) c.text(c.cased(note), x + 10 + 7 * CHAR_W, y + TEXT_PADDING, t.textParam);
 
     // ── The master strip ─────────────────────────────────────────────────────────────────────────
     // Row 2 shows OTT or DUST (EFFECTS' TYPE picks); the label says which.

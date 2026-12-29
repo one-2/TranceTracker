@@ -245,6 +245,8 @@ MixerState mixer_state(const AppState& s) {
     xs.delayPeaks     = &s.sendPeaks[2];
     xs.busPeaks       = s.busPeaks;
     xs.peaksVersion   = s.peaksVersion;
+    xs.engineLoad     = s.audioLoad.meanLoad;
+    xs.busBudget      = s.caps.busBudget;
     xs.theme          = s.theme;
     return xs;
 }

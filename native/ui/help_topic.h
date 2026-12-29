@@ -330,6 +330,12 @@ enum class HelpTopic {
     // The virtual-analog engines: appended.
     INST_VA_PRESET,
     INST_VA_PARAM,
+    FX_BUS_FILTER,
+    FX_BUS_COMP,
+    FX_BUS_CHORUS,
+    FX_BUS_FLANGER,
+    FX_BUS_PREAMP,
+    FX_BUS_MVERB,
     COUNT
 };
 

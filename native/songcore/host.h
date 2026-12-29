@@ -216,6 +216,9 @@ class SongcoreHost {
     // The audio callback's cost over the last second; zero without an engine.
     AudioEngine::BlockTiming block_timing() const;
 
+    // The platform's CPU budget for the optional buses; a new one builds and frees buses at once.
+    void set_bus_budget(int units);
+
     // A mapped knob moved: write the value into the project at once and make it heard. Returns how
     // many mappings it drove. A mapping whose destination is gone is skipped, not deleted.
     int apply_mapped_cc(int controller, int value);

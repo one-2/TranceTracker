@@ -30,6 +30,9 @@ struct MixerState {
     // Bumped once per 60 ms peak poll.
     unsigned peaksVersion = 0;
 
+    int engineLoad = 0;   // the audio callback's mean cost, in tenths of a percent
+    int busBudget  = songcore::BUS_BUDGET_NONE;
+
     Theme theme = theme_classic();
 };
 

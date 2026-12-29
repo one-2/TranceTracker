@@ -5,6 +5,20 @@
 
 namespace pt::ui {
 
+// CPU units for the optional send buses (songcore::bus_cost).
+// ⚠️ ASSUMED, not measured on any device.
+constexpr int platform_bus_budget() {
+#if defined(__ANDROID__)
+    return 96;    // Android: four reverbs
+#elif defined(__arm__) && defined(__linux__)
+    return 30;    // Miyoo Mini (32-bit ARM): one reverb and one small effect
+#elif defined(PT_HANDHELD)
+    return 60;    // PortMaster and NextUI
+#else
+    return 200;   // desktop and the browser: every bus
+#endif
+}
+
 struct PlatformCaps {
     // A developer build: OVERLAY, TRACE and the RAM readouts.
     bool debug = false;
@@ -37,6 +51,9 @@ struct PlatformCaps {
 
     // AUDIO OUT: the output can be switched while running (Windows: ASIO).
     bool audioOutputs = false;
+
+    // What the optional send buses may cost together.
+    int busBudget = platform_bus_budget();
 
     // The tests' row map: every device row, no exit.
     static PlatformCaps android(bool debug_build) {

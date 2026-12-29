@@ -1593,10 +1593,10 @@ The master column also has stereo send peak meters showing REV and DEL bus level
 ### Send buses
 
 There are eight send buses. Bus 1 is the reverb (REV) and bus 2 is the delay (DEL). Buses 3–8 are
-empty until you add them. Each bus holds one effect: a reverb or a delay.
+empty until you add them. Each bus holds one effect.
 
-- **Add:** move to the `+` right of the last return and press **A**. Choose **REVERB** or **DELAY**.
-  The return is named `R3` (reverb) or `D3` (delay): effect and bus number.
+- **Add:** move to the `+` right of the last return and press **A**. Pick the effect with **UP/DOWN**
+  and press **A**. The return name is a letter for the effect and the bus number (`R3`, `D4`).
 - **Edit:** press **A** on a return. **B** closes the editor.
 - **Feed from an instrument:** in the bus editor or its EFFECTS section, set **INS xx**, the send of
   the current instrument (the one shown on INSTRUMENT).
@@ -1607,6 +1607,39 @@ empty until you add them. Each bus holds one effect: a reverb or a delay.
   buses keep their numbers.
 
 An empty bus uses no memory and no CPU. A project with buses 3–8 is saved in a newer format.
+
+#### Bus effects
+
+A bus sends back only the processed signal. The dry signal is the track itself. All cells are
+`00`–`FF` unless the table gives names.
+
+| Effect | Name | Cells |
+|---|---|---|
+| REVERB | `R` | As the reverb (bus 1) |
+| DELAY | `D` | As the delay (bus 2) |
+| FILTER | `F` | **MODE** LP or HP, **CUT** cutoff, **RES** resonance, **DRIV** drive. An MS-20 style (Korg 35) filter. |
+| COMP | `C` | **THR** threshold (-48 to 0 dB), **RAT** ratio (1:1 to ∞:1), **ATK** attack (0.1 to 200 ms), **REL** release (20 ms to 2 s), **GAIN** make-up (0 to +24 dB). Feed-forward, RMS detector, soft knee. |
+| CHORUS | `H` | **MODE** I (0.51 Hz), II (0.84 Hz) or I+II (7.85 Hz, shallow). The KR-106 Juno chorus: mono in, stereo out. |
+| FLANGER | `L` | **RATE** (0.02 to 10 Hz), **DPTH** depth (up to ±2 octaves of delay), **FDBK** feedback (`80` none; above positive, below negative), **MAN** middle delay (0.1 to 10 ms). |
+| PREAMP | `P` | **DRIV** drive (0 to +36 dB), **TONE** low-pass (800 Hz to 20 kHz), **LVL** level (`80` unity). Asymmetric waveshaper, 4x oversampling. |
+| MVERB | `M` | **UNIT** I (MidiVerb), II (MidiVerb II) or FEX (Midifex), **PROG** the program by number and name (I and FEX 1–64, II 0–99), **IN** input level (`80` unity). The units' own programs at their sample rate (23437.5 Hz) on 16-bit data: mono in, stereo out. A new UNIT or PROG fades over and starts empty. |
+
+#### CPU budget
+
+ Each effect has a cost, and each device has a budget for buses 3–8. MIXER shows the
+audio engine's load above `+` (or beside the title when all eight buses exist). The add list shows an
+effect that does not fit in grey and says what it needs. A project made on a faster device keeps all
+its buses and settings. The buses are filled in number order; one that does not fit is silent, and
+MIXER says `NO CPU FOR BUS` and its number. A WAV export on that device leaves it out too. The costs
+and budgets are estimates, not measurements.
+
+| Effect | REVERB | DELAY | FILTER | COMP | CHORUS | FLANGER | PREAMP | MVERB |
+|---|---|---|---|---|---|---|---|---|
+| Cost | 24 | 8 | 6 | 6 | 8 | 6 | 12 | 10 |
+
+| Device | Desktop, browser | Android | PortMaster, NextUI | Miyoo Mini |
+|---|---|---|---|---|
+| Budget | 200 | 96 | 60 | 30 |
 
 > [!WARNING]
 > Red meters mean the master limiter is working hard. The output won't clip, but heavy limiting can colour the sound. Lower individual track volumes to give the limiter more headroom.
@@ -1624,7 +1657,7 @@ An empty bus uses no memory and no CPU. A project with buses 3–8 is saved in a
 | A + UP/DOWN | Increase / decrease value by 16 |
 | A (on the master EQ cell) | Open EQ EDITOR. A + LEFT/RIGHT picks the EQ slot. |
 | A (on a return) | Open that bus's settings. B closes them. |
-| A (on `+`) | Add a reverb or a delay bus. |
+| A (on `+`) | Open the list of bus effects. |
 | R + B / R + A (on a return) | Mute / solo the return. |
 
 ---
@@ -1680,8 +1713,8 @@ The delay return volume is set on the MIXER screen (DEL row in master column).
 
 ### Buses 3–8
 
-Each added bus has its own section below DELAY. It has the reverb or delay cells above (without the
-preset line, SAVE and LOAD), its **TO** sends, **INS xx** and **REMOVE**. MIDI mapping does not reach
+Each added bus has its own section below DELAY. It has its effect's cells (a reverb or a delay: the
+cells above, without the preset line, SAVE and LOAD; other effects: see **Bus effects**), its **TO** sends, **INS xx** and **REMOVE**. MIDI mapping does not reach
 these cells. The EQ EDITOR shows no spectrum for a bus 3–8 input.
 
 The REV and DEL sections also list their **TO** sends to other buses.

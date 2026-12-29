@@ -219,6 +219,8 @@ set(ENGINE_CORE_SOURCES
         effects/primitives/dragonfly/freeverb/zrev.cpp
         effects/primitives/dragonfly/freeverb/zrev2.cpp
         effects/modules/dust-chain.cpp
+        # The MVERB bus: the one file that includes the vendored MidiVerb programs.
+        effects/modules/mverb-programs.cpp
 )
 
 # Android's audio: the Oboe stream, which android-main.cpp (pockettracker-sdl below) constructs.
@@ -240,6 +242,7 @@ endif()
 # new warning must not fail it. CI turns it on.
 option(PT_WERROR "Treat warnings in PocketTracker's own sources as errors" OFF)
 set(PT_VENDORED_ENGINE_SOURCES
+        effects/modules/mverb-programs.cpp
         kissfft/kiss_fft.c
         kissfft/kiss_fftr.c
         effects/primitives/daisysp/svf.cpp
@@ -478,6 +481,11 @@ endif()
 
 # PUBLIC: pt-ui's headers include songcore's, so a consumer gets the sequencer and the engine with it.
 target_link_libraries(pt-ui PUBLIC songcore)
+
+# ui/platform_caps.h: the handhelds' bus budget. The option is shell/CMakeLists.txt's.
+if(PT_HANDHELD)
+    target_compile_definitions(pt-ui PUBLIC PT_HANDHELD=1)
+endif()
 
 # std_filesystem.cpp asks Windows where `Documents` is (shell32, ole32). MSVC links both by default;
 # MinGW does not.

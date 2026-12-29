@@ -224,11 +224,26 @@ HelpTopic mixer_cell_topic(int master_row, int column) {
     return HelpTopic::NONE;
 }
 
+// A cell of a bus type after DELAY reads its type's page.
+HelpTopic bus_fx_topic(const songcore::Project& p, int row, HelpTopic otherwise) {
+    if (!effects_is_bus_row(row) || effects_row_field(row) < EFFECTS_FIELD_FX) return otherwise;
+    switch (p.fxSlots[static_cast<size_t>(effects_row_bus(row))].type) {
+        case songcore::BUS_FILTER: return HelpTopic::FX_BUS_FILTER;
+        case songcore::BUS_COMP: return HelpTopic::FX_BUS_COMP;
+        case songcore::BUS_CHORUS: return HelpTopic::FX_BUS_CHORUS;
+        case songcore::BUS_FLANGER: return HelpTopic::FX_BUS_FLANGER;
+        case songcore::BUS_PREAMP: return HelpTopic::FX_BUS_PREAMP;
+        case songcore::BUS_MVERB: return HelpTopic::FX_BUS_MVERB;
+        default:                   return otherwise;
+    }
+}
+
 // EFFECTS, and the send editor, which shows EFFECTS' own cells.
 HelpTopic effects_cell_topic(int row) {
     // An optional bus's cell reads as REV's or DEL's own.
     if (effects_is_bus_row(row)) {
         const int field = effects_row_field(row);
+        if (field >= EFFECTS_FIELD_FX) return HelpTopic::NONE;   // the caller knows the bus's type
         if (field == EFFECTS_FIELD_INST_SEND) return HelpTopic::FX_BUS_INST_SEND;
         if (field == EFFECTS_FIELD_REMOVE) return HelpTopic::FX_BUS_REMOVE;
         if (field >= EFFECTS_FIELD_SEND) return HelpTopic::FX_BUS_SEND;
@@ -435,7 +450,8 @@ HelpTopic help_topic(const AppState& s) {
     }
     // The send editor's cells are EFFECTS' own. Asked after the EQ editor, which opens over it.
     if (send_editor_up(s)) {
-        const HelpTopic fx = effects_cell_topic(s.sendEditor.cursorRow);
+        HelpTopic fx = effects_cell_topic(s.sendEditor.cursorRow);
+        if (s.project != nullptr) fx = bus_fx_topic(*s.project, s.sendEditor.cursorRow, fx);
         return (fx == HelpTopic::NONE) ? HelpTopic::SCREEN_EFFECTS : fx;
     }
 
@@ -498,6 +514,7 @@ HelpTopic help_topic(const AppState& s) {
             break;
         case ScreenType::EFFECTS:
             cell = effects_cell_topic(s.effectsCursorRow);
+            if (s.project != nullptr) cell = bus_fx_topic(*s.project, s.effectsCursorRow, cell);
             break;
         case ScreenType::SETTINGS:
             cell = settings_cell_topic(s.settingsCursor.row, s.settingsCursor.column);

@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "songcore/bus_fx.h"
 #include "ui/canvas.h"
 #include "ui/theme.h"
 
@@ -39,7 +40,8 @@ struct ConfirmDialogState {
     // ADD_BUS's answers, left to right.
     static constexpr int BUS_REVERB_CHOICE = 0;
     static constexpr int BUS_DELAY_CHOICE  = 1;
-    static constexpr int BUS_CANCEL_CHOICE = 2;
+    // Every bus type in the order of its number (choice = type − 1), then CANCEL.
+    static constexpr int BUS_CANCEL_CHOICE = songcore::BUS_TYPE_LAST;
 
     // COLLECT_EXISTS's answers, left to right; `arg` is the one under the cursor.
     static constexpr int COLLECT_REPLACE  = 0;
@@ -66,6 +68,8 @@ struct ConfirmDialogState {
     int arg = 0;
     // CHANGE_TYPE's direction (±1), so A+LEFT still steps backwards after the answer.
     int step = 0;
+    // ADD_BUS: the CPU units still free; an effect that costs more is greyed.
+    int budgetFree = songcore::BUS_BUDGET_NONE;
 
     bool is_open() const     { return kind != Kind::NONE; }
     void open(Kind k, int a = 0) { kind = k; arg = a; step = 0; }

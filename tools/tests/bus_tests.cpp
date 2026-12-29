@@ -1,11 +1,13 @@
 // bus_tests <old_project.ptp> — the send buses: loops, save and load, what reaches the output, and
 // buses built and freed while audio runs.
 #include <atomic>
+#include <cmath>
 #include <thread>
 
 #include "common.h"
 #include "songcore/effect_codes.h"
 #include "songcore/render.h"
+#include "ui/platform_caps.h"
 
 using namespace songcore;
 
@@ -160,8 +162,173 @@ static void test_note_send(const Project& base) {
     CHECK(passes.back().stemsMode == 11 && passes.back().suffix == "_bus3");
 }
 
+// Bursts of noise through one bus effect on its own; every sample out must be finite. Returns what
+// came out, so two settings can be compared.
+static std::vector<float> run_fx(int type, const BusFxCells& cells, float sampleRate, int blocks = 200) {
+    auto bus = std::make_unique<FxBus>(type, sampleRate);
+    CHECK(bus->fx != nullptr);
+    bus->fx->setParams(cells);
+    std::vector<float> out;
+    out.reserve(static_cast<size_t>(blocks) * FxBus::BLOCK * 2);
+    uint32_t noise = 1;
+    for (int block = 0; block < blocks; ++block) {
+        const bool loud = (block / 25) % 2 == 0;
+        for (int i = 0; i < FxBus::BLOCK; ++i) {
+            noise = noise * 1664525u + 1013904223u;
+            const float x = static_cast<float>(static_cast<int32_t>(noise)) / 2147483648.0f;
+            bus->inL[i] = x * (loud ? 1.0f : 0.02f);
+            bus->inR[i] = bus->inL[i] * 0.5f;
+        }
+        bus->process(FxBus::BLOCK);
+        for (int i = 0; i < FxBus::BLOCK; ++i) {
+            for (const float v : {bus->wetL[i], bus->wetR[i]}) {
+                CHECK(std::isfinite(v) && std::fabs(v) < 64.0f);
+                out.push_back(v);
+            }
+        }
+    }
+    return out;
+}
+
+// Every type after DELAY: finite at every cell's ends, every cell heard, silent input gives silence.
+static void test_fx_cells() {
+    for (const BusFxType& t : BUS_FX_TYPES) {
+        for (const float sampleRate : {44100.0f, 48000.0f, 192000.0f}) {
+            // Every combination of each cell's two ends.
+            for (int ends = 0; ends < (1 << t.params); ++ends) {
+                BusFxCells cells = bus_fx_defaults(t.type);
+                for (int i = 0; i < t.params; ++i)
+                    cells[static_cast<size_t>(i)] = (ends >> i) & 1 ? t.param[i].count - 1 : 0;
+                run_fx(t.type, cells, sampleRate);
+            }
+        }
+        for (int i = 0; i < t.params; ++i) {
+            BusFxCells low = bus_fx_defaults(t.type), high = low;
+            low[static_cast<size_t>(i)]  = 0;
+            high[static_cast<size_t>(i)] = t.param[i].count - 1;
+            if (run_fx(t.type, low, 48000.0f) == run_fx(t.type, high, 48000.0f)) {
+                std::fprintf(stderr, "%s cell %s changes nothing\n", t.name, t.param[i].label);
+                CHECK(false);
+            }
+        }
+        auto bus = std::make_unique<FxBus>(t.type, 48000.0f);
+        bus->fx->setParams(bus_fx_defaults(t.type));
+        for (int block = 0; block < 200; ++block) bus->process(FxBus::BLOCK);
+        CHECK(bus->fx->sleep.asleep);
+        for (int i = 0; i < FxBus::BLOCK; ++i) CHECK(bus->wetL[i] == 0.0f && bus->wetR[i] == 0.0f);
+    }
+}
+
+// MVERB: every program of every unit sounds (DEFEAT alone does not), and some through the bus.
+static void test_mverb() {
+    MverbMachine machine;
+    for (int unit = 0; unit < MverbMachine::UNITS; ++unit) {
+        CHECK(MverbMachine::programs(unit) == bus_mverb_programs(unit));
+        for (int index = 0; index < MverbMachine::programs(unit); ++index) {
+            machine.select(unit, index);
+            uint32_t noise = 1;
+            bool     heard = false;
+            for (int i = 0; i < 40000; ++i) {
+                noise = noise * 1664525u + 1013904223u;
+                int16_t l = 0, r = 0;
+                machine.tick(static_cast<int16_t>(static_cast<int>(noise >> 20) - 2048), l, r);
+                heard = heard || l != 0 || r != 0;
+            }
+            const std::string name = bus_mverb_name(unit, index);
+            if (!heard && name != "DEFEAT" && name != "Defeat") {
+                std::fprintf(stderr, "MVERB unit %d program %d (%s) is silent\n", unit, index, name.c_str());
+                CHECK(false);
+            }
+        }
+        // 20 runs on an LFO on II.
+        for (const int index : {0, 20, 49, 55, 63, 68, 99}) {
+            if (index >= bus_mverb_programs(unit)) continue;
+            for (const float sampleRate : {44100.0f, 48000.0f, 192000.0f}) {
+                BusFxCells cells = bus_fx_defaults(BUS_MVERB);
+                cells[0] = unit;
+                cells[1] = index;
+                // 1.5 s: longer than the programs' 0.7 s of memory, at every rate.
+                const int blocks = static_cast<int>(sampleRate * 1.5f) / FxBus::BLOCK;
+                const std::vector<float> out = run_fx(BUS_MVERB, cells, sampleRate, blocks);
+                bool heard = false;
+                for (const float v : out) heard = heard || v != 0.0f;
+                const std::string name = bus_mverb_name(unit, index);
+                if (!heard && name != "DEFEAT" && name != "Defeat") {
+                    std::fprintf(stderr, "MVERB unit %d program %d (%s) is silent at %.0f Hz\n", unit, index,
+                                 name.c_str(), static_cast<double>(sampleRate));
+                    CHECK(false);
+                }
+                CHECK(run_fx(BUS_MVERB, cells, sampleRate, blocks) == out);   // a render repeats
+            }
+        }
+    }
+}
+
+// Every type after DELAY in a song: it sounds, it has a stem, and its cells come back from the file.
+static void test_fx_types(const Project& base) {
+    Rig rig;
+    const std::string dry = rig.render(base);
+    for (const BusFxType& t : BUS_FX_TYPES) {
+        Project p = base;
+        add_bus(p, 2, t.type);
+        CHECK(bus_exists(p, 2));
+        const std::string untouched = serialize_project(p);
+        for (int i = 0; i < t.params; ++i)   // a cell at its default is not written
+            CHECK(untouched.find(std::string("\"") + t.param[i].key + "\"") == std::string::npos);
+        CHECK(rig.render(p) == dry);
+        p.instruments[0].fxSends[0] = 0xC0;
+        CHECK(rig.render(p) != dry);
+        CHECK(audible(rig.render(p, 11)));
+        CHECK(rig.render(p, 1) == rig.render(base, 1));
+
+        for (int i = 0; i < t.params; ++i) p.fxSlots[2].fx[static_cast<size_t>(i)] = t.param[i].count - 1;
+        // The last program of I and of FEX is DEFEAT, which is silent.
+        if (t.type == BUS_MVERB) p.fxSlots[2].fx[BUS_MVERB_PROG] = 20;
+        rig.load(p);
+        CHECK(rig.host.project().fxSlots[2] == p.fxSlots[2]);
+        CHECK(serialize_project(rig.host.project()) == serialize_project(p));
+
+        const std::string wet = rig.render(p);
+        p.fxSlots[2].mute = true;
+        CHECK(rig.render(p) != wet);
+    }
+    CHECK(rig.render(base) == dry);
+}
+
+// The CPU budget: buses in number order while they fit; the project keeps the others.
+static void test_budget(const Project& base) {
+    Project p = base;
+    add_bus(p, 2, BUS_REVERB);
+    add_bus(p, 3, BUS_DELAY);
+    add_bus(p, 4, BUS_FILTER);
+    p.instruments[0].fxSends = {0xC0, 0xC0, 0xC0, 0, 0, 0};
+    const int budget = bus_cost(BUS_REVERB) + bus_cost(BUS_FILTER);
+    CHECK(bus_cost(BUS_DELAY) > bus_cost(BUS_FILTER));
+    CHECK(bus_runs(p, BUS_REV, 0) && bus_runs(p, BUS_DEL, 0));
+    CHECK(bus_runs(p, 2, budget) && !bus_runs(p, 3, budget) && bus_runs(p, 4, budget));
+    CHECK(!bus_runs(p, 2, 0) && !bus_runs(p, 5, BUS_BUDGET_NONE));
+    CHECK(bus_budget_used(p, budget) == budget);
+    CHECK(pt::ui::platform_bus_budget() >= BUS_EXTRA_COUNT * bus_cost(BUS_REVERB));   // this is a desktop
+    for (int type = BUS_REVERB; type <= BUS_TYPE_LAST; ++type) CHECK(bus_cost(type) > 0);
+
+    Rig rig;
+    const std::string all = rig.render(p);
+    Project fitting = p;
+    remove_bus(fitting, 3);
+    const std::string without = rig.render(fitting);
+    CHECK(all != without);
+
+    rig.engine->setBusBudget(budget);
+    CHECK(rig.render(p) == without);                                       // bus 4 is left out
+    CHECK(serialize_project(rig.host.project()) == serialize_project(p));  // and nothing is lost
+
+    rig.host.set_bus_budget(BUS_BUDGET_NONE);
+    CHECK(rig.engine->busBudget() == BUS_BUDGET_NONE);
+    CHECK(rig.render(p) == all);
+}
+
 // Buses freed and built under a running audio thread; CI runs this under AddressSanitizer too.
-// Bus 3+k holds type (pass + k) % 3, so every call but a few of the first pass frees or builds one.
+// Bus 3+k holds type (pass + k) % the number of types (empty among them), so every call but a few of the first pass frees or builds one.
 // A voice sends into all six and they feed each other. Each swap follows the start of a new block,
 // so the audio thread holds the old pointer: a free without the block wait is then a use-after-free.
 static void test_swap_while_running(const Project& base) {
@@ -183,6 +350,7 @@ static void test_swap_while_running(const Project& base) {
     });
     BusCells cells;
     cells.delay.time = 0x20;
+    cells.fx         = {1, 0x80, 0x80, 0x80, 0x80};   // a setting every type passes sound at
     bool heard[BUS_EXTRA_COUNT] = {};
     for (int i = 0; i < 300; ++i) {
         const int pass = i / BUS_EXTRA_COUNT, k = i % BUS_EXTRA_COUNT;
@@ -205,7 +373,7 @@ static void test_swap_while_running(const Project& base) {
         for (int e = 0; e < BUS_EXTRA_COUNT; ++e)
             if (peaks[e * 2] > 0.0f || peaks[e * 2 + 1] > 0.0f) heard[e] = true;
 
-        rig.engine->setFxBus(BUS_EXTRA_FIRST + k, (pass + k) % 3, cells, 120.0f);
+        rig.engine->setFxBus(BUS_EXTRA_FIRST + k, (pass + k) % (BUS_TYPE_LAST + 1), cells, 120.0f);
     }
     stop.store(true);
     audio.join();
@@ -229,6 +397,14 @@ int main(int argc, char** argv) {
     std::puts("output ok");
     test_note_send(base);
     std::puts("note send ok");
+    test_fx_cells();
+    std::puts("fx cells ok");
+    test_mverb();
+    std::puts("mverb ok");
+    test_fx_types(base);
+    std::puts("fx types ok");
+    test_budget(base);
+    std::puts("budget ok");
     test_swap_while_running(base);
     std::puts("swap ok");
     return 0;

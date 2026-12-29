@@ -3,6 +3,7 @@
 // counted.
 #include <cstddef>
 #include <new>
+#include <vector>
 
 #include "common.h"
 
@@ -63,11 +64,47 @@ int main(int argc, char** argv) {
     for (int bus = BUS_EXTRA_FIRST; bus + 1 < BUS_COUNT; ++bus) CHECK(set_bus_send(full, bus, bus + 1, 0x60));
     for (Instrument& i : full.instruments) i.fxSends.fill(0x60);
 
+    // And the types after DELAY, six at a time until each has had a turn.
+    constexpr int FX_COUNT = BUS_TYPE_LAST - BUS_DELAY;
+    std::vector<Project> turns;
+    for (int first = 0; first < FX_COUNT; first += BUS_EXTRA_COUNT) {
+        Project p = full;
+        for (int k = 0; k < BUS_EXTRA_COUNT; ++k)
+            add_bus(p, BUS_EXTRA_FIRST + k, BUS_DELAY + 1 + (first + k) % FX_COUNT);
+        // A new bus comes with no sends: feed each again, in a chain.
+        for (int bus = BUS_EXTRA_FIRST; bus + 1 < BUS_COUNT; ++bus) CHECK(set_bus_send(p, bus, bus + 1, 0x60));
+        for (Instrument& i : p.instruments) i.fxSends.fill(0x60);
+        turns.push_back(p);
+    }
+
     const Count without = measure(base);
     const Count with    = measure(full);
     std::printf("no extra bus: %ld new, %ld delete\n", without.allocations, without.frees);
     std::printf("six extra buses: %ld new, %ld delete\n", with.allocations, with.frees);
     CHECK(with.allocations == without.allocations);
     CHECK(with.frees == without.frees);
+    for (const Project& p : turns) {
+        const Count c = measure(p);
+        std::printf("new bus types: %ld new, %ld delete\n", c.allocations, c.frees);
+        CHECK(c.allocations == without.allocations);
+        CHECK(c.frees == without.frees);
+    }
+
+    // A new UNIT or PROG while the bus runs.
+    auto bus = std::make_unique<FxBus>(BUS_MVERB, 48000.0f);
+    BusFxCells cells = bus_fx_defaults(BUS_MVERB);
+    bus->fx->setParams(cells);
+    allocations = frees = 0;
+    counting = true;
+    for (int block = 0; block < 300; ++block) {
+        cells[0] = (block / 20) % 3;
+        cells[1] = (block / 7) % 100;
+        bus->fx->setParams(cells);
+        for (int i = 0; i < FxBus::BLOCK; ++i) bus->inL[i] = bus->inR[i] = (i & 16) ? 0.5f : -0.5f;
+        bus->process(FxBus::BLOCK);
+    }
+    counting = false;
+    std::printf("mverb program changes: %ld new, %ld delete\n", allocations, frees);
+    CHECK(allocations == 0 && frees == 0);
     return 0;
 }
