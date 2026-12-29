@@ -48,6 +48,10 @@ inline constexpr BusFxType BUS_FX_TYPES[] = {
       {"DPTH", "flangeDepth", 0x80, nullptr, 256},
       {"FDBK", "flangeFeedback", 0xC0, nullptr, 256},
       {"MAN", "flangeManual", 0x80, nullptr, 256}}},
+    {BUS_PREAMP, "PREAMP", 'P', 3,
+     {{"DRIV", "preampDrive", 0x60, nullptr, 256},
+      {"TONE", "preampTone", 0xC0, nullptr, 256},
+      {"LVL", "preampLevel", 0x80, nullptr, 256}}},
 };
 
 /** The table row of a type, or null for empty, reverb, delay and a type this build does not know. */

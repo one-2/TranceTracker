@@ -330,6 +330,7 @@ enum class HelpTopic {
     FX_BUS_COMP,
     FX_BUS_CHORUS,
     FX_BUS_FLANGER,
+    FX_BUS_PREAMP,
     COUNT
 };
 
