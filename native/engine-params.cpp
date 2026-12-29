@@ -81,10 +81,13 @@ void AudioEngine::setProgram(int instrumentId, const songcore::Program& program,
 void AudioEngine::prepareVaEngine(int engine) {
     if (vaReady[engine].load(std::memory_order_relaxed)) return;
     const float sr = (float)getSampleRate();
-    for (auto& v : vaVoices[engine]) {
-        v = synth::va::engine(engine).make();
-        v->prepare(sr);
-    }
+    const synth::va::Engine& e = synth::va::engine(engine);
+    const int notes = e.chords ? 1 + Voice::CHORD_EXTRA : 1;
+    for (auto& voice : vaVoices[engine])
+        for (int k = 0; k < notes; ++k) {
+            voice[k] = e.make();
+            voice[k]->prepare(sr);
+        }
     vaReady[engine].store(true, std::memory_order_release);
 }
 

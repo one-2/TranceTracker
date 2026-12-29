@@ -504,7 +504,8 @@ private:
 const Engine& poly_engine() {
     static const Engine e{"POLY", kParams, P_COUNT, kPresets,
                           static_cast<int>(sizeof(kPresets) / sizeof(kPresets[0])),
-                          []() -> std::unique_ptr<Voice> { return std::make_unique<Poly>(); }};
+                          []() -> std::unique_ptr<Voice> { return std::make_unique<Poly>(); },
+                          true};
     return e;
 }
 
