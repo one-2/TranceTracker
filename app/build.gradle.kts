@@ -174,7 +174,38 @@ val stageLicenseAssets = tasks.register<StageLicenseAssets>("stageLicenseAssets"
     outputDir.set(layout.buildDirectory.dir("generated/licenseAssets"))
 }
 
+// The demo song, in debug builds only (shell/android/demo-install.h). Copied at build time, so
+// shell/web/demo.ptp stays the one source.
+abstract class StageDemoAsset : DefaultTask() {
+    @get:InputFile abstract val demo: RegularFileProperty
+
+    // Becomes `assets/` in the APK.
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun stage() {
+        demo.get().asFile.copyTo(outputDir.get().asFile.resolve("demo.ptp"), overwrite = true)
+    }
+}
+
+val stageDemoAsset = tasks.register<StageDemoAsset>("stageDemoAsset") {
+    demo.set(rootProject.layout.projectDirectory.file("shell/web/demo.ptp"))
+    outputDir.set(layout.buildDirectory.dir("generated/demoAsset"))
+}
+
 androidComponents {
+    // Phone test builds (mobile-test.yml): a new number for each build, so that an updater sees it.
+    // The literal versionCode above stays; `-PptTestBuild=N` overrides it in the debug build.
+    onVariants(selector().withBuildType("debug")) { variant ->
+        val n = providers.gradleProperty("ptTestBuild").orNull ?: return@onVariants
+        variant.outputs.forEach {
+            it.versionCode.set(100000 + n.toInt())
+            it.versionName.set("mobile-test-$n")
+        }
+    }
+    onVariants(selector().withBuildType("debug")) { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(stageDemoAsset, StageDemoAsset::outputDir)
+    }
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(
             stageLicenseAssets, StageLicenseAssets::outputDir

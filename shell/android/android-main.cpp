@@ -20,6 +20,9 @@
 #include "skin/button_feedback.h"
 #include "android/android-jni.h"
 #include "android/saf-filesystem.h"    // the ONLY ui::FileSystem here; Android-only by construction
+#ifndef NDEBUG
+#include "android/demo-install.h"       // debug builds only: the demo song at start
+#endif
 #include "android/midi-in-android.h"    // the MIDI INPUT port;    compiles to nothing elsewhere
 #include "android/midi-out-android.h"   // the EXTERNAL MIDI port; compiles to nothing elsewhere
 
@@ -482,6 +485,11 @@ int main(int argc, char** argv) {
 
     // ⚠️ The tree the samples are in, or a portable project loads fine and plays silence.
     cfg.mediaBaseDir = mediaRoot;
+
+#ifndef NDEBUG
+    // Sets nothing when unsaved work waits: the start is then the same as in a release build.
+    ptshell::boot_demo(filesystem, privateRoot, mediaRoot != "pt://roots", cfg.projectBlob, cfg.projectPath);
+#endif
 
     // `converged()`: the touch layouts, BTN SOUND/VIBRO and overlay rows, plus `sdl()`'s exit and
     // RESUME row.
