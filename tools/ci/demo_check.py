@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""Checks the bundled demo song:  demo_check.py <demo.ptp> <resaved.json> <render.wav>
+
+resaved.json and render.wav come from tools/tests/demo_test.cpp. Exit status 1 on a failure.
+Levels are over 0.5 s windows, both channels, in dB below full scale.
+"""
+import array
+import json
+import math
+import operator
+import sys
+import wave
+
+WINDOW_S = 0.5
+SILENT_DB = -45.0       # a window below this is silent
+MAX_SILENT_S = 1.0      # the one intended break is one beat (0.43 s)
+CLIP_LEVEL = 32700      # of 32767
+MAX_CLIPPED = 0.001     # the share of samples at CLIP_LEVEL or above
+MAX_RMS_DB = -6.0       # the whole song: louder than this is a limiter held down
+MIN_SECTION_DB = -36.0  # every 8-bar song row
+
+failures = []
+
+
+def check(ok, what):
+    if not ok:
+        failures.append(what)
+
+
+def missing(want, got, where):
+    """The first place where `want` is not in `got`: the loader dropped or changed it."""
+    if isinstance(want, dict):
+        if not isinstance(got, dict):
+            return where
+        for key, value in want.items():
+            if key not in got:
+                return f"{where}.{key}"
+            found = missing(value, got[key], f"{where}.{key}")
+            if found:
+                return found
+    elif isinstance(want, list):
+        if not isinstance(got, list) or len(got) < len(want):
+            return where
+        for i, value in enumerate(want):
+            found = missing(value, got[i], f"{where}[{i}]")
+            if found:
+                return found
+    elif want != got:
+        return f"{where}: {want!r} became {got!r}"
+    return None
+
+
+def check_song(song):
+    phrases, chains, tracks = song["phrases"], song["chains"], song["tracks"]
+    instruments = {i["id"] for i in song["instruments"]}
+    check(len(phrases) <= 256 and len(chains) <= 256, "more than 256 phrases or chains")
+    check(1 <= len(tracks) <= 8, "not 1 to 8 tracks")
+    check(136 <= song["tempo"] <= 142, "tempo is not 136 to 142 BPM")
+    check([p["id"] for p in phrases] == list(range(len(phrases))), "phrase ids are not their places")
+    check([c["id"] for c in chains] == list(range(len(chains))), "chain ids are not their places")
+    for p in phrases:
+        check(len(p["steps"]) == 16, f"phrase {p['id']}: not 16 steps")
+        for step in p["steps"]:
+            note = step.get("note")
+            if note and note["pitch"] >= 0:
+                check(note["pitch"] < 12 and 0 <= note["octave"] <= 8, f"phrase {p['id']}: note out of range")
+                check(step.get("instrument", 0) in instruments, f"phrase {p['id']}: no such instrument")
+            check(0 <= step.get("volume", 127) <= 127, f"phrase {p['id']}: volume out of range")
+            for n in (1, 2, 3):
+                check(0 <= step.get(f"fx{n}Value", 0) <= 255, f"phrase {p['id']}: command value out of range")
+    for c in chains:
+        check(all(-1 <= r < len(phrases) for r in c["phraseRefs"]), f"chain {c['id']}: no such phrase")
+    rows = {len(t["chainRefs"]) for t in tracks}
+    check(len(rows) == 1 and max(rows) <= 256, "the tracks do not have one number of song rows")
+    for t in tracks:
+        # A cell without a chain stops its track in SONG mode, so every cell has one.
+        check(all(0 <= r < len(chains) and chains[r]["phraseRefs"][0] >= 0 for r in t["chainRefs"]),
+              f"track {t['id']}: a song row without a chain")
+
+    bars = 0
+    for r in tracks[0]["chainRefs"]:
+        bars += sum(1 for ref in chains[r]["phraseRefs"] if ref >= 0)
+    return bars, max(rows)
+
+
+def decibels(square_sum, count):
+    return 10 * math.log10(square_sum / count / 32768.0 ** 2) if square_sum else -120.0
+
+
+def check_audio(path, song_seconds, rows):
+    with wave.open(path, "rb") as w:
+        check(w.getsampwidth() == 2, "the render is not 16-bit")
+        channels, rate = w.getnchannels(), w.getframerate()
+        frames = w.getnframes()
+        window = int(rate * WINDOW_S)
+        levels, squares, clipped, total = [], 0, 0, 0
+        while True:
+            samples = array.array("h", w.readframes(window))
+            if not samples:
+                break
+            if sys.byteorder == "big":
+                samples.byteswap()
+            s = sum(map(operator.mul, samples, samples))
+            levels.append((s, len(samples)))
+            squares += s
+            total += len(samples)
+            if max(samples) >= CLIP_LEVEL or min(samples) <= -CLIP_LEVEL:
+                clipped += sum(1 for v in samples if v >= CLIP_LEVEL or v <= -CLIP_LEVEL)
+
+    seconds = frames / rate
+    check(300 <= song_seconds <= 420, f"the song is {song_seconds:.0f} s, not 5 to 7 minutes")
+    check(song_seconds - 1 <= seconds <= song_seconds + 31, f"the render is {seconds:.1f} s for {song_seconds:.1f} s")
+
+    in_song = levels[:int(song_seconds / WINDOW_S)]
+    run = longest = 0
+    for s, n in in_song:
+        run = run + 1 if decibels(s, n) < SILENT_DB else 0
+        longest = max(longest, run)
+    check(longest * WINDOW_S <= MAX_SILENT_S, f"silence of {longest * WINDOW_S:.1f} s")
+
+    per_row = len(in_song) / rows
+    sections = []
+    for row in range(rows):
+        part = in_song[int(row * per_row):int((row + 1) * per_row)]
+        level = decibels(sum(s for s, _ in part), sum(n for _, n in part) or 1)
+        sections.append(level)
+        check(level >= MIN_SECTION_DB, f"song row {row:02X} is at {level:.1f} dB")
+
+    rms = decibels(squares, total or 1)
+    share = clipped / (total or 1)
+    check(share <= MAX_CLIPPED, f"{share:.4%} of samples are at full scale")
+    check(rms <= MAX_RMS_DB, f"the level is {rms:.1f} dB: the limiter is overdriven")
+
+    print(f"{seconds:.1f} s, {channels} channels at {rate} Hz, level {rms:.1f} dB, "
+          f"at full scale {share:.4%}, longest silence {longest * WINDOW_S:.1f} s")
+    print("level of each song row, dB: " + " ".join(f"{v:.1f}" for v in sections))
+
+
+def main():
+    demo, resaved, render = sys.argv[1:4]
+    with open(demo, encoding="utf-8") as f:
+        song = json.load(f)
+    with open(resaved, encoding="utf-8") as f:
+        lost = missing(song, json.load(f), "demo")
+    check(lost is None, f"the loader did not keep {lost}")
+    bars, rows = check_song(song)
+    check_audio(render, bars * 4 * 60 / song["tempo"], rows)
+    for what in failures[:30]:
+        print(f"::error::demo song: {what}")
+    sys.exit(1 if failures else 0)
+
+
+if __name__ == "__main__":
+    main()
