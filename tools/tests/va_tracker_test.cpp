@@ -77,8 +77,8 @@ int main() {
         // From 20 ms into row 1, 50 ms of it. The WAV's byte rate is at offset 28.
         uint32_t byteRate = 0;
         std::memcpy(&byteRate, wav.data() + 28, sizeof byteRate);
-        const size_t step = 15.0 / two.tempo * byteRate;
-        const size_t from = 44 + ((step + byteRate / 50) & ~size_t{7});
+        const size_t rowBytes = 15.0 / two.tempo * byteRate;
+        const size_t from = 44 + ((rowBytes + byteRate / 50) & ~size_t{7});
         CHECK(wav.size() > from + byteRate / 20);
         return wav.substr(from, byteRate / 20);
     };

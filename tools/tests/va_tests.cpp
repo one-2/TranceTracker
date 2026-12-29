@@ -153,12 +153,12 @@ static void test_mono_carry() {
     first->prepare(RATE);
     next->prepare(RATE);
     // NOISE HIT for the noise; a saw swept by the RANDOM wave for the LFO.
-    uint8_t random[PARAMS] = {};
-    for (int i = 0; i < e.paramCount; ++i) random[i] = e.params[i].def;
-    random[8] = 0xFF;    // MOD: the LFO on the cutoff
-    random[9] = 0xC0;    // LFO rate
-    random[15] = 0x20;   // SW: the RANDOM wave
-    for (const uint8_t* value : {e.presets[4].value, static_cast<const uint8_t*>(random)}) {
+    uint8_t swept[PARAMS] = {};
+    for (int i = 0; i < e.paramCount; ++i) swept[i] = e.params[i].def;
+    swept[8] = 0xFF;    // MOD: the LFO on the cutoff
+    swept[9] = 0xC0;    // LFO rate
+    swept[15] = 0x20;   // SW: the RANDOM wave
+    for (const uint8_t* value : {e.presets[4].value, static_cast<const uint8_t*>(swept)}) {
         const auto play_note = [&e, value](Voice& v, const Carry& carry) {
             std::vector<float> out(RATE / 2);
             v.reset();
