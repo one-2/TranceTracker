@@ -4171,6 +4171,18 @@ void check_audition() {
             EXPECT(heard);
             if (!heard) std::printf("  mixer case %d screen %d\n", mixer, static_cast<int>(screen));
         }
+    // TABLE's "A+START play table" sounds where instrument N, which owns table N, is empty.
+    {
+        auto r = std::make_unique<Rig>();
+        r->s.currentScreen = ScreenType::TABLE;
+        r->s.currentTable  = 5;
+        EXPECT(songcore::instrument_is_free(r->p().instruments[5]));
+        EXPECT(sounds_on_a_start(*r));   // through instrument 00, the one in hand
+        r->s.currentInstrument = 6;      // empty too: nothing to play, and it says so
+        r->s.statusMessage.clear();
+        EXPECT(!sounds_on_a_start(*r));
+        EXPECT(r->s.statusMessage == "INSTRUMENT 05 IS EMPTY");
+    }
     // The fault the owner saw: a synth note holds a voice until the next note or OFF, so a song with all
     // eight tracks busy left the audition without one.
     for (auto type : {songcore::InstrumentType::ACID, songcore::InstrumentType::POLY, songcore::InstrumentType::MONO,

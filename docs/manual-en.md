@@ -449,7 +449,8 @@ the tracks go on feeding it. Soloing a track leaves the returns as they are.
 | START on CHAIN | Play current chain from the cursor row |
 | START on PHRASE, INSTRUMENT, MODULATION, TABLE | Play current phrase (loops) |
 | R + START on CHAIN, PHRASE, INSTRUMENT, MODULATION, TABLE | Play the whole song from the song row you came through — on CHAIN and PHRASE from that chain row |
-| A + START on INSTRUMENT, MODULATION, TABLE | Preview current instrument |
+| A + START on INSTRUMENT, MODULATION | Preview current instrument |
+| A + START on TABLE | Play the table, with the instrument of the same number (empty: the current instrument) |
 | START on SAMPLE EDITOR | Preview edited sample |
 | START on SONG in LIVE mode | Queue the chain under the cursor ([LIVE Mode](#live-mode)) |
 
@@ -3640,7 +3641,8 @@ exports and sample-editor saves keep their own folders.
 | START on CHAIN | Play current chain from the cursor row |
 | START on PHRASE, INSTRUMENT, MODULATION, TABLE | Play current phrase (loops) |
 | R + START on CHAIN, PHRASE, INSTRUMENT, MODULATION, TABLE | Play the whole song from where you came through |
-| A + START on INSTRUMENT, MODULATION, TABLE | Preview instrument |
+| A + START on INSTRUMENT, MODULATION | Preview instrument |
+| A + START on TABLE | Play the table (see [5.8](#58-playback-controls)) |
 | START on SAMPLE EDITOR | Preview sample |
 | START in file browser | Preview highlighted sample |
 
