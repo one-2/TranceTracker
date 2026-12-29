@@ -917,6 +917,51 @@ engines.
 | PORTA | `00` off. Else the glide time, between overlapping notes |
 | SW | First hex digit, LFO wave: `0` triangle, `1` square, `2` random, `3` noise. Second digit, envelope trigger: `0` GATE+TRIG, `1` GATE, `2` LFO; `3`–`5` the same with the volume on the gate |
 
+### BOOM, the drum machine
+
+BOOM is a TR-808 played from recordings of one. One instrument holds the eleven drums. The recordings come
+with the factory sounds (`Samples/Factory/BOOM`). [DRUMS.md](DRUMS.md) gives the sources and limits.
+
+The note picks the drum:
+
+| Note | C | C# | D | D# | E | F | F# | G | G# | A | A# |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Drum | BD | SD | LT | MT | HT | RS | CP | CB | CY | OH | CH |
+
+- `HIT XY` adds drums to the step. See section 23.
+- The V column sets the accent. V `7F` is an accented hit. A new BOOM note gets V `40`.
+- A drum rings on under the next note of the track. A closed hat (CH) stops the open hat (OH).
+- TSP and scales do not move BOOM notes. Pitch commands do nothing.
+
+**PANEL >** on the TYPE row opens the panel. It shows the phrase on screen: 16 steps for each drum, and an
+accent row. The PHRASE screen shows the same notes.
+
+| Press | On | Does |
+|---|---|---|
+| A | a step | adds or removes a hit |
+| A | a step of the AC row | accent on or off |
+| A | a drum's name | mutes or unmutes the drum |
+| A+LEFT/RIGHT | a knob | turns it by one |
+| A+UP/DOWN | a level | turns it by 16 |
+| A+B | a knob | resets it |
+| A+START | a drum's row | plays the drum |
+| START | anywhere | plays the phrase, again stops |
+| B+LEFT/RIGHT | anywhere | other phrase |
+| B | anywhere | back to INSTRUMENT |
+
+| Knob | Drums | Positions |
+|---|---|---|
+| LV (level) | all | 00–FF |
+| AC (accent depth) | the whole machine | 00–FF |
+| TONE, DECAY | BD, CY | 5 |
+| TONE, SNAPPY | SD | 5 |
+| TUNING | LT, MT, HT and their congas | 5 |
+| DECAY | OH | 5 |
+| SW (switch) | LT/LC, MT/MC, HT/HC, RS/CL, CP/MA | 2 |
+
+A step holds up to 7 drums: the note and two in each of the three FX columns. A step with another
+instrument's note shows `/`.
+
 ### Volume chain
 
 Volume is applied in this order:
@@ -2182,6 +2227,18 @@ Persists across steps. Configure with **ARC**.
 
 > [!TIP]
 > Place **ARC** once at step 00 to configure the arpeggio mode and speed for the whole phrase. It only needs to be set once — subsequent steps just use the same ARC config.
+
+---
+
+### HIT `XY` — More drums on the step
+
+BOOM instruments only. Each digit is one more drum that plays with the note. `0` is no drum.
+
+| Digit | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | A | B |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Drum | BD | SD | LT | MT | HT | RS | CP | CB | CY | OH | CH |
+
+A `C-4` with `HIT 2B` plays BD, SD and CH.
 
 ---
 
