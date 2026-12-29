@@ -229,6 +229,10 @@ A box is a send bus: FILTER, COMP, CHORUS, FLANGER, PREAMP or MVERB, plus the fi
 box to a mixer AUX to add the bus. Delete the box to remove it. The tabletop asks first, because this
 removes every send to the bus. The CPU budget of the tracker applies: a box can show `NO CPU FOR BUS`.
 
+R+← on the table opens the rack: REV, DEL and the six AUX. A on an empty AUX picks a box from the shelf.
+A on a box opens its knobs, its return level (`RET`) and the send of each device on the table. A+B takes a
+box off after the question of the tracker.
+
 ## 3. Song data
 
 ### The model

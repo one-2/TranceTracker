@@ -438,6 +438,8 @@ enum class HelpTopic {
     SCREEN_TT_CRATE, TT_CRATE_PAD, TT_CRATE_STEP, TT_CRATE_ACCENT, TT_CRATE_TUNE, TT_CRATE_KNOB, TT_CRATE_SAMPLE,
     // The REC button of a device's panel.
     TT_REC,
+    // The rack of effect boxes, and one box.
+    SCREEN_TT_RACK, TT_RACK_BOX, TT_RACK_FIXED, TT_RACK_EMPTY, SCREEN_TT_BOX, TT_BOX_KNOB, TT_BOX_SEND,
     COUNT
 };
 

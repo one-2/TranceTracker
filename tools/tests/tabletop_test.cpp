@@ -11,6 +11,7 @@
 
 #include "songcore/drum_steps.h"
 #include "songcore/project_io.h"
+#include "tabletop/boxes.h"
 #include "tabletop/crate.h"
 #include "tabletop/pattern_view.h"
 #include "tabletop/rig.h"
@@ -463,6 +464,74 @@ void test_record_song() {
     std::printf("ok: a take writes SONG rows below the patterns, silence for a muted bar, and undoes\n");
 }
 
+// ─── The effect boxes ────────────────────────────────────────────────────────────────────────────
+
+void test_boxes() {
+    App a;
+    a.open();
+    a.hit(PAD_BD, 0);
+    a.tap(Button::B);
+    a.chord(Button::R_SHIFT, Button::DPAD_LEFT);
+    CHECK(a.s.tabletop.screen == tt::Screen::RACK && a.s.tabletop.rack == songcore::BUS_REV);
+    const std::string before = a.music();
+    a.chord(Button::A, Button::B);
+    CHECK(a.music() == before && a.s.statusMessage.find("STAY") != std::string::npos);
+
+    // An empty AUX: the shelf's box goes on it.
+    a.s.tabletop.rack = 4;
+    a.a();
+    CHECK(a.s.tabletop.screen == tt::Screen::SHELF && a.s.tabletop.tab == tt::SHELF_BOXES);
+    for (int i = 0; i < 5; ++i) a.tap(Button::DPAD_DOWN);   // MVERB
+    a.a();
+    CHECK(a.p().fxSlots[4].type == songcore::BUS_MVERB && a.s.tabletop.screen == tt::Screen::RACK);
+    a.a();
+    CHECK(a.s.tabletop.screen == tt::Screen::BOX);
+    // The unit has its programs: a smaller one pulls the program in.
+    a.s.tabletop.boxKnob = songcore::BUS_MVERB_PROG;
+    for (int i = 0; i < 8; ++i) a.chord(Button::A, Button::DPAD_UP);
+    CHECK(a.p().fxSlots[4].fx[songcore::BUS_MVERB_PROG] == 99);
+    a.s.tabletop.boxKnob = 0;
+    a.chord(Button::A, Button::DPAD_LEFT);
+    CHECK(a.p().fxSlots[4].fx[0] == 0 && a.p().fxSlots[4].fx[songcore::BUS_MVERB_PROG] == 63);
+
+    // The send of the drum machine into it, and back off.
+    a.tap(Button::DPAD_DOWN);
+    a.chord(Button::A, Button::DPAD_UP);
+    const int kit = a.drum().instrument;
+    CHECK(a.p().instruments[static_cast<size_t>(kit)].fxSends[4 - songcore::BUS_EXTRA_FIRST] == 16);
+    // A device that has made no sound has nothing to send.
+    a.tap(Button::DPAD_RIGHT);
+    const std::string sent = a.music();
+    a.chord(Button::A, Button::DPAD_UP);
+    CHECK(a.music() == sent && a.s.statusMessage.find("NO SOUND") != std::string::npos);
+
+    // Off again, after asking.
+    a.tap(Button::B);
+    a.chord(Button::A, Button::B);
+    CHECK(a.s.confirm.is_open() && a.p().fxSlots[4].type == songcore::BUS_MVERB);
+    a.a();
+    CHECK(a.p().fxSlots[4].type == songcore::BUS_EMPTY && a.music() == before);
+
+    // Six AUX, then no more; and no box past the device's CPU.
+    for (int i = 0; i < 6; ++i) {
+        a.s.tabletop.rack = songcore::BUS_EXTRA_FIRST + i;
+        a.a();
+        a.a();   // FILTER
+        CHECK(songcore::bus_exists(a.p(), songcore::BUS_EXTRA_FIRST + i));
+    }
+    while (a.s.tabletop.screen != tt::Screen::TABLE) a.tap(Button::B);
+    a.s.tabletop.cell = tt::table_count(a.s.tabletop.rig) - 1;
+    a.a();
+    while (a.s.tabletop.tab != tt::SHELF_BOXES) a.tap(Button::DPAD_RIGHT);
+    a.a();
+    CHECK(a.s.statusMessage.find("NO FREE AUX") != std::string::npos);
+    songcore::remove_bus(a.p(), 7);
+    a.s.caps.busBudget = 5;
+    a.a();
+    CHECK(a.p().fxSlots[7].type == songcore::BUS_EMPTY && a.s.statusMessage.find("NO CPU") != std::string::npos);
+    std::printf("ok: the rack adds, turns, sends into and takes off boxes, within AUX and CPU\n");
+}
+
 // ─── Only what it shows ──────────────────────────────────────────────────────────────────────────
 
 bool fx_equal(const FxSlot& a, const FxSlot& b) { return a.type == b.type && a.value == b.value && a.off == b.off; }
@@ -482,7 +551,8 @@ std::set<int> named_instruments(const Project& p) {
 // Copies into `expected` (the song as it was) every change TABLETOP may make, and says whether what is
 // left equals the song as it is. `live`: LIVE 4 was on the table.
 bool only_shown_changed(const Project& before, const Project& after, const tt::Rig& rig,
-                        const std::vector<tt::Device>& devices, bool sequencers = false, bool live = false) {
+                        const std::vector<tt::Device>& devices, bool sequencers = false, bool live = false,
+                        bool boxes = false) {
     Project expected = before;
     bool ok = true;
     const auto fail = [&](const char* why, int a, int b) {
@@ -514,6 +584,24 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
         expected.instruments[i].reverbSend = after.instruments[i].reverbSend;
         expected.instruments[i].delaySend  = after.instruments[i].delaySend;
         expected.instruments[i].pan        = after.instruments[i].pan;
+    }
+
+    // The rack: the buses themselves, REV's and DEL's returns, and every device's sends. A box taken
+    // off takes every instrument's send to it.
+    if (boxes) {
+        expected.fxSlots   = after.fxSlots;
+        expected.reverbWet = after.reverbWet;
+        expected.delayWet  = after.delayWet;
+        for (size_t i = 0; i < after.instruments.size(); ++i)
+            for (int bus = songcore::BUS_EXTRA_FIRST; bus < songcore::BUS_COUNT; ++bus) {
+                const size_t k = static_cast<size_t>(bus - songcore::BUS_EXTRA_FIRST);
+                const bool device = std::any_of(devices.begin(), devices.end(), [&](const tt::Device& d) {
+                    const std::vector<int> ids = tt::device_sounds(d);
+                    return std::count(ids.begin(), ids.end(), static_cast<int>(i)) > 0;
+                });
+                if (device || after.instruments[i].fxSends[k] == 0)
+                    expected.instruments[i].fxSends[k] = after.instruments[i].fxSends[k];
+            }
     }
 
     // LIVE 4: MIX's effect, depth and echo; REV of the groups' sounds; and their filters, where the
@@ -737,7 +825,7 @@ void remember(const tt::Rig& rig, std::vector<tt::Device>& seen) {
 }
 
 // Every button the popup takes, pressed at random.
-bool mash(App& a, unsigned seed, int presses, std::vector<tt::Device>& seen, bool& live) {
+bool mash(App& a, unsigned seed, int presses, std::vector<tt::Device>& seen, bool& live, bool& boxes) {
     bool sequencers = false;   // one stood on the table
     std::mt19937 rng(seed);
     const Button way[] = {Button::DPAD_UP, Button::DPAD_DOWN, Button::DPAD_LEFT, Button::DPAD_RIGHT};
@@ -746,6 +834,8 @@ bool mash(App& a, unsigned seed, int presses, std::vector<tt::Device>& seen, boo
         remember(a.s.tabletop.rig, seen);
         sequencers = sequencers || tt::seq_count(a.s.tabletop.rig) > 0;
         live       = live || a.s.tabletop.live();
+        boxes      = boxes || a.s.tabletop.screen == tt::Screen::RACK || a.s.tabletop.screen == tt::Screen::BOX ||
+                (a.s.tabletop.screen == tt::Screen::SHELF && a.s.tabletop.tab == tt::SHELF_BOXES);
         // The table's places are few: now and then, jump to a screen.
         if (rng() % 60 == 0) {
             while (a.s.tabletop.screen != tt::Screen::TABLE) a.tap(Button::B);
@@ -907,8 +997,9 @@ void test_only_shown(const std::vector<std::string>& songs) {
             }
             bool live = seed % 3 == 0;
             if (live) a.place_mixer(tt::MixerKind::LIVE);
-            const bool sequencers = mash(a, seed, 2500, seen, live) || seed > 6;
-            CHECK(only_shown_changed(before, a.p(), a.s.tabletop.rig, seen, sequencers, live));
+            bool       boxes      = false;
+            const bool sequencers = mash(a, seed, 2500, seen, live, boxes) || seed > 6;
+            CHECK(only_shown_changed(before, a.p(), a.s.tabletop.rig, seen, sequencers, live, boxes));
             changed += a.music() != music;
             most = std::max(most, seen.size());
         }
@@ -2482,6 +2573,30 @@ void record_shots() {
     shot(a, "52-rec-help");
 }
 
+void box_shots() {
+    App a;
+    a.open();
+    a.hit(PAD_BD, 0);
+    a.tap(Button::B);
+    a.chord(Button::R_SHIFT, Button::DPAD_LEFT);
+    a.s.tabletop.rack = 2;
+    a.a();
+    a.tap(Button::DPAD_DOWN);
+    a.tap(Button::DPAD_DOWN);
+    shot(a, "60-shelf-boxes");
+    a.a();   // CHORUS
+    a.s.tabletop.rack = 3;
+    a.a();
+    for (int i = 0; i < 5; ++i) a.tap(Button::DPAD_DOWN);
+    a.a();   // MVERB
+    shot(a, "61-rack");
+    a.a();
+    shot(a, "62-box-mverb");
+    a.tap(Button::DPAD_DOWN);
+    a.chord(Button::A, Button::DPAD_UP);
+    shot(a, "63-box-send");
+}
+
 void crate_shots() {
     install_kit();
     App a;
@@ -2639,6 +2754,7 @@ int main(int argc, char** argv) {
     test_record_live();
     test_record_midi();
     test_record_song();
+    test_boxes();
     test_sequencers();
     test_minikey();
     test_sequencer_sound();
@@ -2654,6 +2770,7 @@ int main(int argc, char** argv) {
         live_shots();
         crate_shots();
         record_shots();
+        box_shots();
     }
     std::filesystem::remove_all(g_dir);
     return 0;

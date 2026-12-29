@@ -3,6 +3,7 @@
 // Where the tabletop's cursor is. Nothing here is saved: the steps are in the song.
 
 #include "songcore/arp.h"
+#include "tabletop/boxes.h"
 #include "tabletop/live.h"
 #include "tabletop/record.h"
 #include "tabletop/rig.h"
@@ -10,8 +11,8 @@
 namespace pt::tabletop {
 
 // What fills the screen: the table, the shelf of devices to add, one device's panel, the mixer, the
-// cables, or a sequencer.
-enum class Screen { TABLE, SHELF, DEVICE, DESK, CABLES, SEQ };
+// cables, a sequencer, the rack of effect boxes, or one box.
+enum class Screen { TABLE, SHELF, DEVICE, DESK, CABLES, SEQ, RACK, BOX };
 
 // The rows of a device panel, top to bottom.
 enum class Row { PATTERN, PADS, KNOBS, STEPS, ACCENT, SLIDE };
@@ -199,8 +200,8 @@ inline int midi_targets(const Rig& rig, int (&out)[MAX_DEVICES]) {
 
 // ─── The shelf ───────────────────────────────────────────────────────────────────────────────────
 
-inline constexpr int SHELF_KINDS = 4, SHELF_SEQS = 2, SHELF_MIXERS = 3;   // DRUMS, SYNTHS, SEQS, MIXERS
-inline constexpr const char* SHELF_NAMES[SHELF_KINDS] = {"DRUMS", "SYNTHS", "SEQS", "MIXERS"};
+inline constexpr int SHELF_KINDS = 5, SHELF_SEQS = 2, SHELF_MIXERS = 3, SHELF_BOXES = 4;
+inline constexpr const char* SHELF_NAMES[SHELF_KINDS] = {"DRUMS", "SYNTHS", "SEQS", "MIXERS", "BOXES"};
 
 // The devices under one tab, in KINDS order. MIDI OUT is listed only where the build has MIDI.
 inline int shelf_list(int tab, bool midi, DeviceKind (&out)[KIND_COUNT]) {
@@ -213,10 +214,11 @@ inline int shelf_list(int tab, bool midi, DeviceKind (&out)[KIND_COUNT]) {
     return n;
 }
 
-// The rows under one tab: the devices, the sequencers, or the mixers.
+// The rows under one tab: the devices, the sequencers, the mixers or the boxes.
 inline int shelf_count(int tab, bool midi) {
     DeviceKind list[KIND_COUNT];
-    return tab == SHELF_SEQS ? SEQ_KINDS : tab == SHELF_MIXERS ? MIXERS : shelf_list(tab, midi, list);
+    return tab == SHELF_SEQS ? SEQ_KINDS : tab == SHELF_MIXERS ? MIXERS
+           : tab == SHELF_BOXES ? BOX_KINDS : shelf_list(tab, midi, list);
 }
 
 struct State {
@@ -224,7 +226,7 @@ struct State {
     Screen     screen = Screen::TABLE;
     Rig        rig;                // read when the popup opens
     int        cell   = 0;         // the table's cursor
-    int        tab    = 0;         // the shelf: DRUMS, SYNTHS, SEQS or MIXERS
+    int        tab    = 0;         // the shelf: DRUMS, SYNTHS, SEQS, MIXERS or BOXES
     int        item   = 0;         // and the row under its cursor
     int        device = 0;         // the panel on screen, and the one START plays the pattern of
     DeviceView view[MAX_DEVICES];
@@ -249,6 +251,11 @@ struct State {
     MixRow     mixRow     = MixRow::FADER;
     GroupFader groupFader;
     Recorder   rec;
+    int        rack     = 0;       // the rack's cursor: a bus
+    int        boxFor   = -1;      // the empty AUX the shelf was opened for, or -1
+    int        boxRow   = 0;       // the box's screen: 0 its knobs, 1 the sends into it
+    int        boxKnob  = 0;
+    int        sendKnob = 0;       // a device
 
     DeviceView&       cursor() { return view[device]; }
     const DeviceView& cursor() const { return view[device]; }

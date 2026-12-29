@@ -133,6 +133,18 @@ const struct { const char* name; void (*open)(ui::AppState&); } POPUPS[] = {
          s.tabletop.view[0].slot       = pt::tabletop::SLOT_REC;
          s.tabletop.rec.armed          = true;
      }},
+    {"tabletop-rack", [](ui::AppState& s) {
+         s.currentScreen   = ui::ScreenType::PROJECT;
+         s.tabletop.open   = true;
+         s.tabletop.screen = pt::tabletop::Screen::RACK;
+         s.tabletop.rack   = 2;
+     }},
+    {"tabletop-box", [](ui::AppState& s) {
+         s.currentScreen   = ui::ScreenType::PROJECT;
+         s.tabletop.open   = true;
+         s.tabletop.screen = pt::tabletop::Screen::BOX;
+         s.tabletop.rack   = songcore::BUS_DEL;
+     }},
     {"tabletop-cables", [](ui::AppState& s) {
          s.currentScreen   = ui::ScreenType::PROJECT;
          s.tabletop.open   = true;

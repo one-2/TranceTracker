@@ -468,8 +468,14 @@ HelpTopic tabletop_unwired(const pt::tabletop::State& t) {
 }
 
 // TABLETOP: the place under the table's cursor, or the row of a panel.
-HelpTopic tabletop_topic(const pt::tabletop::State& t) {
+HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* project) {
     namespace tt = pt::tabletop;
+    if (t.screen == tt::Screen::RACK) {
+        if (t.rack < songcore::BUS_EXTRA_FIRST) return HelpTopic::TT_RACK_FIXED;
+        return project && songcore::bus_exists(*project, t.rack) ? HelpTopic::TT_RACK_BOX
+                                                                 : HelpTopic::TT_RACK_EMPTY;
+    }
+    if (t.screen == tt::Screen::BOX) return t.boxRow == 0 ? HelpTopic::TT_BOX_KNOB : HelpTopic::TT_BOX_SEND;
     if (t.screen == tt::Screen::SHELF) return HelpTopic::SCREEN_TT_SHELF;
     if (const HelpTopic unwired = tabletop_unwired(t); unwired != HelpTopic::NONE) return unwired;
     if (t.screen == tt::Screen::CABLES && t.cablePage == 1)
@@ -554,6 +560,8 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t) {
 
 HelpTopic tabletop_screen(const pt::tabletop::State& t) {
     namespace tt = pt::tabletop;
+    if (t.screen == tt::Screen::RACK) return HelpTopic::SCREEN_TT_RACK;
+    if (t.screen == tt::Screen::BOX) return HelpTopic::SCREEN_TT_BOX;
     if (t.screen == tt::Screen::SHELF) return HelpTopic::SCREEN_TT_SHELF;
     if (const HelpTopic unwired = tabletop_unwired(t); unwired != HelpTopic::NONE) return unwired;
     if (t.screen == tt::Screen::CABLES)
@@ -635,7 +643,7 @@ HelpTopic stretch_cell_topic(StretchCell cell) {
 // The arms read the same cursor fields each module's `cursor_context()` does.
 HelpTopic help_topic(const AppState& s) {
     // TABLETOP covers the screen, and has rows of its own.
-    if (s.tabletop.open) return tabletop_topic(s.tabletop);
+    if (s.tabletop.open) return tabletop_topic(s.tabletop, s.project);
 
     // ⚠️ The overlays first: neither changes `currentScreen`, and the screen under them is not on the
     // canvas. The EQ editor first of those — it can be up over the sample editor.

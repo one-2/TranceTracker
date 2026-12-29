@@ -36,7 +36,7 @@ constexpr int FADER_TOP = 256, FADER_H = 142, VALUE_Y = 406;
 // The table: twelve places, four across.
 constexpr int CELL_X = 14, CELL_Y = 42, CELL_W = 148, CELL_H = 122, CELL_GAP = 6;
 // The shelf: two tabs, then a row for each device.
-constexpr int TAB_Y = 44, TAB_W = 140, SHELF_Y = 74, SHELF_ROW = 38;
+constexpr int TAB_Y = 44, TAB_W = 112, SHELF_Y = 74, SHELF_ROW = 38;
 // The cables: a row for each output and each input.
 constexpr int JACK_Y = 76, JACK_ROW = 43, OUT_X = 214, IN_X = 496;
 // The sequencers: parts, a line, their knobs, MINIKEY's keys or QUADKEY's lanes, then the steps.
@@ -891,6 +891,17 @@ void draw_shelf(Canvas& c, const DrawState& s) {
         const int  y      = SHELF_Y + i * SHELF_ROW;
         const bool seqs   = s.state.tab == SHELF_SEQS;
         draw_face(c, t, 20, y, 600, SHELF_ROW - 6, cursor);
+        if (s.state.tab == SHELF_BOXES) {
+            const songcore::BusFxType* fx = songcore::bus_fx_type(BOX_TYPE[i]);
+            const bool room = free_aux(s.project) >= 0 &&
+                              songcore::bus_budget_used(s.project, s.busBudget) + songcore::bus_cost(BOX_TYPE[i]) <=
+                                  s.busBudget;
+            c.text(c.cased(fx->name), 38, y + 8, cursor ? t.textValue : t.textTitle);
+            c.text(c.cased(BOX_WORDS[i]), 210, y + 11, t.textParam, TextSize::SMALL);
+            c.text(c.cased(room ? "1 AUX" : free_aux(s.project) < 0 ? "NO AUX" : "NO CPU"), 500, y + 11,
+                   room ? t.textValue : t.textEmpty, TextSize::SMALL);
+            continue;
+        }
         if (s.state.tab == SHELF_MIXERS) {
             const bool on = static_cast<int>(s.state.rig.mixer) == i;
             c.text(c.cased(MIXER_NAMES[i]), 38, y + 8, cursor ? t.textValue : t.textTitle);
@@ -915,6 +926,93 @@ void draw_shelf(Canvas& c, const DrawState& s) {
         }
         c.text(takes, 500, y + 11, open ? t.textValue : t.textEmpty, TextSize::SMALL);
     }
+}
+
+// ─── The effect boxes ────────────────────────────────────────────────────────────────────────────
+
+// The eight buses as the rack holds them: REV and DEL, then the six AUX.
+void draw_rack(Canvas& c, const DrawState& s) {
+    const Theme& t = s.theme;
+    for (int bus = 0; bus < RACK_SLOTS; ++bus) {
+        const int  x      = CELL_X + (bus % RACK_COLUMNS) * (CELL_W + CELL_GAP);
+        const int  y      = CELL_Y + (bus / RACK_COLUMNS) * (CELL_H + CELL_GAP);
+        const bool cursor = bus == s.state.rack;
+        const bool there  = songcore::bus_exists(s.project, bus);
+        draw_face(c, t, x, y, CELL_W, CELL_H, cursor);
+        const std::string at = bus < songcore::BUS_EXTRA_FIRST
+                                   ? std::string("FIXED")
+                                   : "AUX " + std::to_string(bus - songcore::BUS_EXTRA_FIRST + 1);
+        c.text(c.cased(at), x + 14, y + 34, t.textParam, TextSize::SMALL);
+        if (!there) {
+            centred(c, "+", x + CELL_W / 2, y + 54, cursor ? t.textValue : t.textEmpty, TextSize::LARGE);
+            continue;
+        }
+        const std::string name = c.cased(box_name(s.project, bus));
+        c.text(name, x + 14, y + 12, cursor ? t.textValue : t.textTitle);
+        const int ret = box_value(s.project, bus, box_knobs(s.project, bus) - 1);
+        pt::ui::draw_knob(c, x + CELL_W / 2, y + 68, 16, ret / 255.0, false, t);
+        centred(c, c.cased("RET ") + songcore::hex2(ret), x + CELL_W / 2, y + 92, t.textParam, TextSize::SMALL);
+        if (!songcore::bus_runs(s.project, bus, s.busBudget))
+            centred(c, c.cased("NO CPU FOR BUS"), x + CELL_W / 2, y + 104, t.meterHigh, TextSize::SMALL);
+    }
+}
+
+constexpr int BOX_KNOB_Y = 96, BOX_SEND_Y = 236, BOX_INFO_Y = 320;
+
+void draw_box(Canvas& c, const DrawState& s) {
+    const Theme& t     = s.theme;
+    const int    bus   = s.state.rack;
+    if (!songcore::bus_exists(s.project, bus)) return;
+    const int    knobs = box_knobs(s.project, bus);
+    const int    w     = KNOBS_W / knobs;
+    for (int i = 0; i < knobs; ++i) {
+        const int  cx     = KNOBS_X + i * w + w / 2;
+        const bool cursor = s.state.boxRow == 0 && i == std::min(s.state.boxKnob, knobs - 1);
+        const int  count  = box_knob_count(s.project, bus, i);
+        const double turn = count > 1 ? box_value(s.project, bus, i) / static_cast<double>(count - 1) : 0.0;
+        pt::ui::draw_knob(c, cx, BOX_KNOB_Y, 22, turn, false, t);
+        centred(c, c.cased(box_knob_name(s.project, bus, i)), cx, BOX_KNOB_Y + 34, t.textParam, TextSize::SMALL);
+        centred(c, c.cased(box_text(s.project, bus, i)), cx, BOX_KNOB_Y + 48, cursor ? t.textValue : t.textTitle);
+        if (cursor) c.stroke_rect(cx - w / 2 + 2, BOX_KNOB_Y - 34, w - 4, 104, t.rowCursor, 3);
+    }
+
+    c.text(c.cased("SEND"), 20, BOX_SEND_Y - 52, t.textParam);
+    c.fill_rect(20, BOX_SEND_Y - 34, 600, 2, t.textEmpty);
+    const int devices = s.state.rig.count;
+    for (int i = 0; i < devices; ++i) {
+        const Device& d      = s.state.rig.device[i];
+        const int     cw     = KNOBS_W / std::max(devices, 4);
+        const int     cx     = KNOBS_X + i * cw + cw / 2;
+        const bool    cursor = s.state.boxRow == 1 && i == std::min(s.state.sendKnob, devices - 1);
+        const int     send   = device_send(s.project, d, bus);
+        pt::ui::draw_knob(c, cx, BOX_SEND_Y, 15, send < 0 ? 0.0 : send / 255.0, false, t);
+        centred(c, c.cased(kind_def(d.kind).name), cx, BOX_SEND_Y + 26, t.textParam, TextSize::SMALL);
+        centred(c, send < 0 ? std::string("--") : songcore::hex2(send), cx, BOX_SEND_Y + 40,
+                cursor ? t.textValue : t.textTitle, TextSize::SMALL);
+        if (cursor) c.stroke_rect(cx - cw / 2 + 2, BOX_SEND_Y - 24, cw - 4, 80, t.rowCursor, 3);
+    }
+
+    // The line under them: a message, else MVERB's program, else that the box does not run.
+    std::string info = s.status;
+    if (info.empty() && !songcore::bus_runs(s.project, bus, s.busBudget)) info = c.cased("NO CPU FOR BUS");
+    const songcore::BusFxType* fx = box_fx(s.project, bus);
+    if (info.empty() && fx && fx->type == songcore::BUS_MVERB) {
+        const songcore::BusFxCells& cells = s.project.fxSlots[static_cast<size_t>(bus)].fx;
+        info = c.cased(songcore::bus_mverb_name(cells[0], cells[songcore::BUS_MVERB_PROG]));
+    }
+    c.text(info, 20, BOX_INFO_Y, s.status.empty() ? t.textValue : t.textTitle);
+}
+
+// The box's name and where it sits.
+void draw_box_title(Canvas& c, const DrawState& s) {
+    const Theme& t    = s.theme;
+    const int    bus  = s.state.rack;
+    const std::string name = c.cased(box_name(s.project, bus));
+    c.text(name, 10, 7, t.textTitle);
+    if (bus >= songcore::BUS_EXTRA_FIRST)
+        c.text(c.cased("AUX ") + std::to_string(bus - songcore::BUS_EXTRA_FIRST + 1),
+               std::max(150, 10 + c.text_width(name) + 12), 7, t.textParam);
+    draw_tempo(c, s);
 }
 
 // ─── The cables ──────────────────────────────────────────────────────────────────────────────────
@@ -1354,6 +1452,8 @@ void draw(Canvas& c, const DrawState& s) {
             break;
         case Screen::SEQ:    draw_seq_title(c, s); break;
         case Screen::DEVICE: draw_title(c, s); break;
+        case Screen::RACK:   draw_table_title(c, s, "BOXES"); break;
+        case Screen::BOX:    draw_box_title(c, s); break;
     }
     c.fill_rect(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, t.rowEvery4th);
     c.stroke_rect(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, t.textEmpty, 2);
@@ -1366,6 +1466,8 @@ void draw(Canvas& c, const DrawState& s) {
             break;
         case Screen::CABLES: draw_cables(c, s); break;
         case Screen::SEQ:    draw_seq(c, s); break;
+        case Screen::RACK:   draw_rack(c, s); break;
+        case Screen::BOX:    draw_box(c, s); break;
         case Screen::DEVICE:
             if (s.state.rig.device[s.state.device].kind == DeviceKind::DRUM) draw_drums(c, s);
             else if (s.state.rig.device[s.state.device].kind == DeviceKind::CRATE) draw_crate(c, s);

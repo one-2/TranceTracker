@@ -27,6 +27,7 @@ void InputDispatcher::open_tabletop() {
     t.stash      = tt::Stash{};
     t.groupFader = tt::GroupFader{};
     t.jack       = 0;
+    t.boxFor     = -1;
     t.rec.end();
     t.rec.armed  = false;
     t.rec.device = -1;
@@ -1056,7 +1057,10 @@ void InputDispatcher::tabletop_table_gesture(Gesture g) {
                     tabletop_seq_sync();
                     break;
                 case tt::Item::MIXER: tabletop_open_desk(); break;
-                case tt::Item::ADD:   t.screen = tt::Screen::SHELF; break;
+                case tt::Item::ADD:
+                    t.screen = tt::Screen::SHELF;
+                    t.boxFor = -1;
+                    break;
             }
             break;
         case Gesture::A_B:    tabletop_remove(); break;
@@ -1066,6 +1070,7 @@ void InputDispatcher::tabletop_table_gesture(Gesture g) {
             t.held      = -1;
             t.midiHeld  = -1;
             break;
+        case Gesture::R_LEFT: t.screen = tt::Screen::RACK; break;
         case Gesture::R_DOWN: tabletop_open_desk(); break;
         case Gesture::B:      close_tabletop(); break;
         default:              tabletop_common(g); break;
@@ -1087,11 +1092,15 @@ void InputDispatcher::tabletop_shelf_gesture(Gesture g) {
             break;
         case Gesture::A:
         case Gesture::A_A:
-            if (t.tab == tt::SHELF_MIXERS) tabletop_place_mixer(static_cast<tt::MixerKind>(std::min(t.item, n - 1)));
+            if (t.tab == tt::SHELF_BOXES) tabletop_place_box(tt::BOX_TYPE[std::min(t.item, n - 1)]);
+            else if (t.tab == tt::SHELF_MIXERS) tabletop_place_mixer(static_cast<tt::MixerKind>(std::min(t.item, n - 1)));
             else if (t.tab == tt::SHELF_SEQS) tabletop_place_seq(static_cast<tt::SeqKind>(std::min(t.item, n - 1)));
             else tabletop_place(list[std::min(t.item, n - 1)]);
             break;
-        case Gesture::B:      t.screen = tt::Screen::TABLE; break;
+        case Gesture::B:
+            t.screen = t.boxFor >= 0 ? tt::Screen::RACK : tt::Screen::TABLE;
+            t.boxFor = -1;
+            break;
         case Gesture::START:  tabletop_start(); break;
         case Gesture::SELECT: s_.helpFull = true; break;
         default:              break;
@@ -1620,6 +1629,8 @@ GestureResult InputDispatcher::tabletop_layer(Gesture g) {
         case tt::Screen::DESK:  tabletop_desk_gesture(g); break;
         case tt::Screen::CABLES: tabletop_cable_gesture(g); break;
         case tt::Screen::SEQ:    tabletop_seq_gesture(g); break;
+        case tt::Screen::RACK:   tabletop_rack_gesture(g); break;
+        case tt::Screen::BOX:    tabletop_box_gesture(g); break;
         case tt::Screen::DEVICE:
             if (s_.tabletop.panel()) tabletop_panel_gesture(g);
             else s_.tabletop.screen = tt::Screen::TABLE;

@@ -28,6 +28,7 @@ struct DrawState {
     const float*                 trackPeaks   = nullptr;   // 16, L and R a track; the desk's meters
     const float*                 masterPeaks  = nullptr;   // 2
     bool                         midi         = false;     // the shelf lists MIDI OUT
+    int                          busBudget    = 0;         // the rack says which boxes run
 };
 
 void draw(pt::ui::Canvas& c, const DrawState& s);

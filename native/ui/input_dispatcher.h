@@ -1089,6 +1089,11 @@ class InputDispatcher {
     void          tabletop_queue_row();            // L+START
     void          tabletop_midi_gesture(Gesture g);      // the cable screen's MIDI page
     void          tabletop_place_seq(tabletop::SeqKind kind);
+    // The effect boxes (layers/tabletop_boxes.cpp).
+    void          tabletop_place_box(int type);
+    void          tabletop_rack_gesture(Gesture g);
+    void          tabletop_box_gesture(Gesture g);
+    void          tabletop_box_turn(int by, bool reset);
     // Recording (layers/tabletop_record.cpp). The device on screen is the one armed.
     int           tabletop_record_device() const;    // -1: none on screen
     void          tabletop_record_switch();          // REC on or off
