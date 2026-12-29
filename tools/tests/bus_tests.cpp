@@ -89,6 +89,22 @@ static void test_round_trip(const Project& base) {
     CHECK(p.instruments[0].fxSends[0] == 0 && p.instruments[0].fxSends[3] == 0x40);
 }
 
+// A hand-edited file: 3 ↔ 4 is a loop, 3 → DEL is not part of it.
+static void test_load_loop(const Project& base) {
+    Project p = base;
+    add_bus(p, 2, BUS_REVERB);
+    add_bus(p, 3, BUS_DELAY);
+    p.fxSlots[2].send[3]       = 0x80;
+    p.fxSlots[3].send[2]       = 0x40;
+    p.fxSlots[2].send[BUS_DEL] = 0x20;
+    Rig rig;
+    rig.load(p);
+    const Project& back = rig.host.project();
+    CHECK(back.fxSlots[2].send[3] == 0 && back.fxSlots[3].send[2] == 0);
+    CHECK(back.fxSlots[2].send[BUS_DEL] == 0x20);
+    CHECK(back.delay.reverbSend == base.delay.reverbSend);
+}
+
 static void test_output(const Project& base) {
     Rig rig;
     const std::string dry = rig.render(base);
@@ -207,6 +223,8 @@ int main(int argc, char** argv) {
     std::puts("loops ok");
     test_round_trip(base);
     std::puts("round trip ok");
+    test_load_loop(base);
+    std::puts("load loop ok");
     test_output(base);
     std::puts("output ok");
     test_note_send(base);

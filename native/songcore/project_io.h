@@ -532,6 +532,7 @@ inline Project parse_project(const json& j) {
               if ((int)p.midiMappings.size() >= MIDI_MAP_MAX) break;
               if (e.is_object()) p.midiMappings.push_back(parse_midi_mapping(e));
           } }
+    cut_bus_loops(p);
     return p;
 }
 
