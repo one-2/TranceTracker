@@ -129,29 +129,56 @@ static void test_note_send(const Project& base) {
     CHECK(passes.back().stemsMode == 11 && passes.back().suffix == "_bus3");
 }
 
-// Buses swapped under a running audio thread; CI runs this under AddressSanitizer too.
+// Buses freed and built under a running audio thread; CI runs this under AddressSanitizer too.
+// Bus 3+k holds type (pass + k) % 3, so every call but a few of the first pass frees or builds one.
+// A voice sends into all six and they feed each other. Each swap follows the start of a new block,
+// so the audio thread holds the old pointer: a free without the block wait is then a use-after-free.
 static void test_swap_while_running(const Project& base) {
+    Project p = base;
+    for (auto& instrument : p.instruments) instrument.fxSends.fill(0x80);
     Rig rig;
-    rig.load(base);
+    rig.load(p);
+    const Note note = p.phrases[0].steps[0].note;
+    CHECK(note_is_pitch(note));
+
     std::atomic<bool> stop{false};
+    std::atomic<int>  blocks{0};
     std::thread audio([&] {
         float out[256 * 2];
-        while (!stop.load()) rig.engine->processLiveBlock(out, 256, 2, 48000.0f);
+        while (!stop.load()) {
+            rig.engine->processLiveBlock(out, 256, 2, 48000.0f);
+            blocks.fetch_add(1);
+        }
     });
     BusCells cells;
-    std::array<int, BUS_EXTRA_COUNT> sends{};
-    sends.fill(0x80);
+    cells.delay.time = 0x20;
+    bool heard[BUS_EXTRA_COUNT] = {};
     for (int i = 0; i < 300; ++i) {
-        const int bus = BUS_EXTRA_FIRST + i % BUS_EXTRA_COUNT;
-        rig.engine->setInstrumentBusSends(0, sends);
-        rig.engine->setFxBus(bus, i % 3, cells, 120.0f);
+        const int pass = i / BUS_EXTRA_COUNT, k = i % BUS_EXTRA_COUNT;
+        rig.host.preview_note(i % 3, note, 0);
+
+        // A chain through the extra buses into REV, turned round every other pass.
         BusMatrix m{};
-        m[static_cast<size_t>(bus)][BUS_REV] = 0x80;
+        for (int bus = BUS_EXTRA_FIRST; bus + 1 < BUS_COUNT; ++bus) {
+            if (pass % 2 == 0) m[static_cast<size_t>(bus)][static_cast<size_t>(bus + 1)] = 0x80;
+            else               m[static_cast<size_t>(bus + 1)][static_cast<size_t>(bus)] = 0x80;
+        }
+        m[pass % 2 == 0 ? BUS_COUNT - 1 : BUS_EXTRA_FIRST][BUS_REV] = 0x80;
         rig.engine->setBusRouting(m);
-        rig.engine->scheduleNoteOff(0, 0);
+
+        // Four blocks with this routing and these buses, then swap one at the start of the next.
+        const int from = blocks.load();
+        while (blocks.load() < from + 4) std::this_thread::yield();
+        float peaks[BUS_EXTRA_COUNT * 2];
+        rig.engine->getFxBusPeaks(peaks);
+        for (int e = 0; e < BUS_EXTRA_COUNT; ++e)
+            if (peaks[e * 2] > 0.0f || peaks[e * 2 + 1] > 0.0f) heard[e] = true;
+
+        rig.engine->setFxBus(BUS_EXTRA_FIRST + k, (pass + k) % 3, cells, 120.0f);
     }
     stop.store(true);
     audio.join();
+    for (const bool h : heard) CHECK(h);   // audio did go through every bus
 }
 
 int main(int argc, char** argv) {
