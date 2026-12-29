@@ -181,6 +181,17 @@ async function run() {
   await tap('space');   // START
   await until('sound from the demo song', `window.ptPeak > 0.001`, 15000);
   check(true, 'the demo song makes sound');
+
+  // A hidden tab: the song goes on. (Headless Chromium does not slow the timers as a real one does.)
+  const visibility = (state) => evaluate(`(() => { Object.defineProperty(document, 'visibilityState',
+    { configurable: true, get: () => '${state}' }); document.dispatchEvent(new Event('visibilitychange')); })()`);
+  await visibility('hidden');
+  await sleep(5000);
+  await evaluate('window.ptPeak = 0');
+  await sleep(3000);
+  check(await evaluate('window.ptPeak > 0.001'), 'the song goes on while the page is hidden');
+  await visibility('visible');
+  await sleep(500);
   writeFileSync(join(shots, 'playing.png'), Buffer.from(await capture(), 'base64'));
 
   // For a person to check the layout, while the song plays. From SONG: three screens right is

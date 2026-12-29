@@ -110,13 +110,15 @@ struct AppConfig {
     std::function<bool()> terminate_requested;
 
     // Android: a song playing when the app leaves the screen keeps playing under a notification.
-    // Null elsewhere. ⚠️ Java starts the service in `onPause` (Android refuses one started from the
+    // Web: a playing song goes on in a hidden tab. Null elsewhere. ⚠️ Java starts the service in `onPause` (Android refuses one started from the
     // background); the shell only publishes whether it plays and asks whether the service came up.
     struct BackgroundPlayback {
         std::function<void(bool)> publishPlaying;   // every tick: is the transport running
         std::function<bool()>     serviceStarted;   // did onPause bring the playback service up
         std::function<bool()>     takeStopRequest;  // the notification's STOP, once per press
         std::function<void()>     end;              // the song has stopped: take the service down
+        // > 0: the lookahead while off the screen. A browser can wake a hidden tab only once a second.
+        int                       aheadMs = 0;
     } background;
 };
 

@@ -67,7 +67,7 @@ void install_demo(ui::FileSystem& fs, const std::string& demo) {
 extern "C" {
 
 // The page calls these as it is hidden and shown. Hiding is the browser's "the app may be killed":
-// app.cpp's background watcher stops the song and writes the autosave and settings at once.
+// app.cpp's background watcher writes the autosave and settings at once. A playing song goes on.
 EMSCRIPTEN_KEEPALIVE void ptweb_hide() { push_app_event(SDL_APP_WILLENTERBACKGROUND); }
 EMSCRIPTEN_KEEPALIVE void ptweb_show() { push_app_event(SDL_APP_DIDENTERFOREGROUND); }
 
@@ -111,6 +111,10 @@ int main(int, char**) {
     cfg.caps         = ui::PlatformCaps::sdl(/*debug_build=*/false);
     cfg.caps.midi    = false;   // no backend in this build
     cfg.caps.appExit = false;   // a page has no launcher to return to
+
+    // A hidden tab keeps its audio, so the song goes on. The browser slows its timers to about 1 s.
+    cfg.background.serviceStarted = [] { return true; };
+    cfg.background.aheadMs        = 2000;
 
     const int rc = ptshell::run(cfg);
 
