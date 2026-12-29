@@ -12,6 +12,7 @@
 #include "songcore/host.h"
 #include "ui/app_state.h"
 #include "ui/modules/oscilloscope.h"
+#include "ui/modules/synth_art.h"
 
 namespace pt::ui {
 
@@ -26,6 +27,7 @@ public:
         poll_eq_spectrum(host, state, now_ms);
         poll_sample_editor(host, state);
         poll_sample_ram(engine, state);
+        poll_synth_art(engine, state, now_ms);
     }
 
 private:
@@ -93,6 +95,18 @@ private:
             float&      v      = eqSpectrum_[i];
             v += (target - v) * (target > v ? rise : fall);
         }
+    }
+
+    // The synth drawing's pose: moving while the instrument on INSTRUMENT sounds, its release included.
+    void poll_synth_art(AudioEngine& engine, AppState& state, long long now_ms) {
+        state.synthArtFrame = 0;
+        if (!state.settings.synthArt || state.currentScreen != ScreenType::INSTRUMENT || !state.project)
+            return;
+        const int id = state.currentInstrument;
+        if (id < 0 || id >= static_cast<int>(state.project->instruments.size())) return;
+        const songcore::Instrument& ins = state.project->instruments[static_cast<size_t>(id)];
+        if (songcore::va_engine_index(ins.instrumentType) < 0) return;
+        if (engine.isInstrumentSounding(id)) state.synthArtFrame = synth_art_frame(now_ms);
     }
 
     // USED and FREE RAM on PROJECT and INST.POOL. ⚠️ Debug builds only: both stay 0 in release.

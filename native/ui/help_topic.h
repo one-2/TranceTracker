@@ -336,6 +336,9 @@ enum class HelpTopic {
     FX_BUS_FLANGER,
     FX_BUS_PREAMP,
     FX_BUS_MVERB,
+
+    // The synth drawing's SETTINGS row: appended.
+    SET_SYNTH_ART,
     COUNT
 };
 

@@ -48,6 +48,26 @@ jobs:
             done
           done
 
+      # POLY and HOOVER play chords; a note without CHD must sound as before they did. A deliberate
+      # change of either synth's sound moves the commit below.
+      - name: Build the render tool against 828263e0 (before chords on POLY and HOOVER)
+        run: |
+          git worktree add --detach build/nochord-src 828263e0
+          cmake -S tools/tests -B build/nochord -DCMAKE_BUILD_TYPE=Release -DPT_NATIVE_DIR="$PWD/build/nochord-src/native"
+          cmake --build build/nochord -j "$(nproc)" --target render_ptp
+
+      - name: A POLY or HOOVER note without a chord renders the same bytes as on 828263e0
+        run: |
+          for mode in 0 1 2; do
+            build/nochord/render_ptp tools/tests/fixtures/va/no_chord.ptp "build/wav/nochord-$mode-base.wav" "$mode"
+            build/head/render_ptp tools/tests/fixtures/va/no_chord.ptp "build/wav/nochord-$mode-head.wav" "$mode"
+            cmp "build/wav/nochord-$mode-base.wav" "build/wav/nochord-$mode-head.wav"
+            if [ "$(tail -c +45 "build/wav/nochord-$mode-head.wav" | tr -d '\0' | head -c 1 | wc -c)" -eq 0 ]; then
+              echo "::error::stem mode $mode is silent"
+              exit 1
+            fi
+          done
+
       - name: Bus tests
         run: |
           cd build
@@ -63,6 +83,12 @@ jobs:
         run: |
           python3 tools/ci/sounds_check.py
           (cd build && head/sounds_test ../sounds)
+
+      - name: Every help line does what it says
+        run: build/head/keys_test
+
+      - name: Theme, button skin and synth drawing tests
+        run: cd build && head/look_tests
 
       - name: The demo song is what its script writes, loads whole, and renders
         run: |
