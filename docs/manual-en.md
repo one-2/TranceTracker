@@ -1631,15 +1631,16 @@ audio engine's load above `+` (or beside the title when all eight buses exist). 
 effect that does not fit in grey and says what it needs. A project made on a faster device keeps all
 its buses and settings. The buses are filled in number order; one that does not fit is silent, and
 MIXER says `NO CPU FOR BUS` and its number. A WAV export on that device leaves it out too. The costs
-and budgets are estimates, not measurements.
+come from a benchmark on a virtual machine, scaled to a Pixel 8 Pro. The budgets for Miyoo Mini,
+PortMaster and NextUI are assumed. No device was measured.
 
 | Effect | REVERB | DELAY | FILTER | COMP | CHORUS | FLANGER | PREAMP | MVERB |
 |---|---|---|---|---|---|---|---|---|
-| Cost | 24 | 8 | 6 | 6 | 8 | 6 | 12 | 10 |
+| Cost | 4 | 1 | 1 | 1 | 3 | 1 | 2 | 4 |
 
 | Device | Desktop, browser | Android | PortMaster, NextUI | Miyoo Mini |
 |---|---|---|---|---|
-| Budget | 200 | 96 | 60 | 30 |
+| Budget | 185 | 70 | 12 | 5 |
 
 > [!WARNING]
 > Red meters mean the master limiter is working hard. The output won't clip, but heavy limiting can colour the sound. Lower individual track volumes to give the limiter more headroom.

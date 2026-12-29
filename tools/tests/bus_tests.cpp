@@ -299,11 +299,11 @@ static void test_fx_types(const Project& base) {
 static void test_budget(const Project& base) {
     Project p = base;
     add_bus(p, 2, BUS_REVERB);
-    add_bus(p, 3, BUS_DELAY);
+    add_bus(p, 3, BUS_CHORUS);
     add_bus(p, 4, BUS_FILTER);
     p.instruments[0].fxSends = {0xC0, 0xC0, 0xC0, 0, 0, 0};
     const int budget = bus_cost(BUS_REVERB) + bus_cost(BUS_FILTER);
-    CHECK(bus_cost(BUS_DELAY) > bus_cost(BUS_FILTER));
+    CHECK(bus_cost(BUS_CHORUS) > bus_cost(BUS_FILTER));
     CHECK(bus_runs(p, BUS_REV, 0) && bus_runs(p, BUS_DEL, 0));
     CHECK(bus_runs(p, 2, budget) && !bus_runs(p, 3, budget) && bus_runs(p, 4, budget));
     CHECK(!bus_runs(p, 2, 0) && !bus_runs(p, 5, BUS_BUDGET_NONE));
