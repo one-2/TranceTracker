@@ -219,6 +219,50 @@ static void test_fx_cells() {
     }
 }
 
+// A 300 Hz sine into a bus on its own, from phase 0; the left wet.
+static std::vector<float> run_sine(FxBus& bus, float sampleRate, int blocks, float level) {
+    std::vector<float> out;
+    out.reserve(static_cast<size_t>(blocks) * FxBus::BLOCK);
+    for (int block = 0; block < blocks; ++block) {
+        for (int i = 0; i < FxBus::BLOCK; ++i) {
+            const int n = block * FxBus::BLOCK + i;
+            bus.inL[i] = bus.inR[i] =
+                level * std::sin(BusFx::TWO_PI * 300.0f * static_cast<float>(n) / sampleRate);
+        }
+        bus.process(FxBus::BLOCK);
+        out.insert(out.end(), bus.wetL, bus.wetL + FxBus::BLOCK);
+    }
+    return out;
+}
+
+// A slept bus wakes on its input. COMP then plays a hit as a new bus does: no reduction is left over.
+static void test_wake() {
+    for (const BusFxType& t : BUS_FX_TYPES) {
+        auto bus = std::make_unique<FxBus>(t.type, 48000.0f);
+        bus->fx->setParams(bus_fx_defaults(t.type));
+        run_sine(*bus, 48000.0f, 200, 0.0f);
+        CHECK(bus->fx->sleep.asleep);
+        bool heard = false;
+        for (const float v : run_sine(*bus, 48000.0f, 200, 0.5f)) heard = heard || v != 0.0f;
+        CHECK(heard && !bus->fx->sleep.asleep);
+    }
+
+    for (const int release : {bus_fx_defaults(BUS_COMP)[3], 0xFF}) {
+        BusFxCells cells = bus_fx_defaults(BUS_COMP);
+        cells[3] = release;
+        auto used  = std::make_unique<FxBus>(BUS_COMP, 48000.0f);
+        auto fresh = std::make_unique<FxBus>(BUS_COMP, 48000.0f);
+        used->fx->setParams(cells);
+        fresh->fx->setParams(cells);
+        run_sine(*used, 48000.0f, 200, 0.5f);
+        run_sine(*used, 48000.0f, 15 * 48000 / FxBus::BLOCK, 0.0f);   // longer than the longest span
+        CHECK(used->fx->sleep.asleep);
+        const std::vector<float> again = run_sine(*used, 48000.0f, 50, 0.5f);
+        const std::vector<float> first = run_sine(*fresh, 48000.0f, 50, 0.5f);
+        for (size_t i = 0; i < first.size(); ++i) CHECK(std::fabs(again[i] - first[i]) < 0.01f);
+    }
+}
+
 // MVERB: every program of every unit sounds (DEFEAT alone does not), and some through the bus.
 static void test_mverb() {
     MverbMachine machine;
@@ -399,6 +443,8 @@ int main(int argc, char** argv) {
     std::puts("note send ok");
     test_fx_cells();
     std::puts("fx cells ok");
+    test_wake();
+    std::puts("wake ok");
     test_mverb();
     std::puts("mverb ok");
     test_fx_types(base);

@@ -10,6 +10,7 @@ struct BusComp final : BusFx {
     static constexpr float RMS_SECONDS = 0.005f;
 
     float threshDb = -18.0f, slope = 0.75f, attack = 1.0f, release = 1.0f;
+    float releaseSeconds = 0.2f;
     float makeup = 1.0f, makeupTarget = 1.0f, smoothStep = 1.0f, rmsStep = 1.0f;
     float power = 0.0f;     // the detector: mean square
     float reduction = 0.0f; // dB taken off, >= 0
@@ -31,7 +32,8 @@ private:
         threshDb     = -48.0f + 48.0f * unit(c[0]);        // THR  -48..0 dBFS
         slope        = unit(c[1]);                         // RAT  1:1 .. infinity:1
         attack       = smoothing(sweep(c[2], 0.0001f, 0.2f));
-        release      = smoothing(sweep(c[3], 0.02f, 2.0f));
+        releaseSeconds = sweep(c[3], 0.02f, 2.0f);
+        release      = smoothing(releaseSeconds);
         makeupTarget = from_db(24.0f * unit(c[4]));        // GAIN 0..+24 dB
         rmsStep      = smoothing(RMS_SECONDS);
         smoothStep   = smoothing(0.01f);
@@ -51,5 +53,11 @@ private:
             outL[i] = l * g;
             outR[i] = r * g;
         }
+    }
+
+    // A sleeping bus keeps its reduction, so the release must end first: 0.1 s for the detector to
+    // fall, then six time constants, which leave 0.25% of the reduction.
+    int quietSpan() const override {
+        return static_cast<int>(sampleRate * (0.1f + 6.0f * releaseSeconds));
     }
 };
