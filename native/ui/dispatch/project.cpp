@@ -33,6 +33,7 @@ void InputDispatcher::reset_editing_context() {
     s_.songScrollPosition = 0;
     s_.effectsCursorRow   = 0;
     s_.projectCursor      = GRID_HOME;
+    s_.feelCursor         = GRID_HOME;
     // The quantize pointer is an editing aid, not a setting, so it resets with the project.
     s_.grooveQuantize = 0;
 

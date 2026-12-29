@@ -54,6 +54,9 @@ jobs:
           head/bus_tests ../tools/tests/fixtures/v2_basic.ptp
           head/alloc_test ../tools/tests/fixtures/v2_basic.ptp
 
+      - name: MIDI FEEL tests
+        run: cd build && head/feel_test && head/feel_ui_test
+
       - name: Synth engine tests
         run: |
           build/head/va_tests

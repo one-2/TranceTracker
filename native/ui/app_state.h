@@ -7,6 +7,7 @@
 #include "screen.h"
 #include "table-lanes.h"
 #include "songcore/model.h"
+#include "songcore/midi_feel.h"   // FeelStats
 #include "theme.h"
 #include "ui/folder_config.h"
 #include "ui/fx_helper.h"
@@ -101,6 +102,13 @@ struct AppState {
     CursorPosition midiCursor    = GRID_HOME;
     // MIDI MAPPING: one row per mapping plus ADD; clamped on the way in and after every edit.
     CursorPosition midiMapCursor = GRID_HOME;
+
+    // ── MIDI FEEL ────────────────────────────────────────────────────────────────────────────────
+    CursorPosition                    feelCursor = GRID_HOME;   // ui/modules/midi_feel_editor.h
+    int                               feelHeld   = -1;          // the device whose plug is in the hand
+    std::vector<songcore::FeelDevice> feelBackup;               // the rig before the take, for B
+    songcore::FeelStats               feelStats{};              // measured on each change
+    int                               feelStartRow = 0;         // the song row they start at
     // SETTINGS: the row is a SettingsRow (its number), not a position in the filtered list.
     CursorPosition settingsCursor = GRID_HOME;
 
@@ -233,6 +241,7 @@ struct AppState {
 
     ScreenType midiReturnScreen = ScreenType::PROJECT;   // the same for MIDI…
     ScreenType midiMapReturnScreen = ScreenType::MIDI;   // …and the mapping list
+    ScreenType feelReturnScreen = ScreenType::PROJECT;   // …and MIDI FEEL
 
     // ── MIDI ─────────────────────────────────────────────────────────────────────────────────────
     // The output port; null with no backend, and every use is guarded.

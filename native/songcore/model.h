@@ -679,6 +679,43 @@ inline bool operator==(const BusSlot& a, const BusSlot& b) {
 }
 inline bool operator!=(const BusSlot& a, const BusSlot& b) { return !(a == b); }
 
+// ─── MIDI FEEL: the timing of a hardware MIDI rig (midi_feel.h, docs/MIDI-FEEL.md) ──────────────
+constexpr int FEEL_DEVICES      = 8;
+constexpr int FEEL_OUTPUTS      = 4;      // the sequencer's MIDI OUT sockets, A to D
+constexpr int FEEL_JITTER_MAX   = 200;    // tenths of a ms
+constexpr int FEEL_RESPONSE_MAX = 250;    // tenths of a ms
+constexpr int FEEL_THRU_MAX     = 2000;   // µs for each THRU hop
+
+// One patched box: it plays one instrument.
+struct FeelDevice {
+    int instrument = 0;
+    int output     = 0;    // which OUT socket its cable comes from
+    int response   = 30;   // MIDI in to sound out, tenths of a ms
+
+    bool operator==(const FeelDevice& o) const {
+        return instrument == o.instrument && output == o.output && response == o.response;
+    }
+    bool operator!=(const FeelDevice& o) const { return !(*this == o); }
+};
+
+struct MidiFeel {
+    bool on            = false;
+    bool runningStatus = true;
+    int  jitter        = 5;   // the most a note can be late at random, tenths of a ms
+    int  thru          = 3;   // µs for each THRU hop
+    int  seed          = 0;   // 00-FF
+    std::array<bool, FEEL_OUTPUTS> parallel{};   // false = a daisy chain, true = a THRU box
+    // At most FEEL_DEVICES, sorted by `output`. Within one output the order is the cable order and
+    // the order the notes of one tick are sent in.
+    std::vector<FeelDevice> devices;
+
+    bool operator==(const MidiFeel& o) const {
+        return on == o.on && runningStatus == o.runningStatus && jitter == o.jitter && thru == o.thru &&
+               seed == o.seed && parallel == o.parallel && devices == o.devices;
+    }
+    bool operator!=(const MidiFeel& o) const { return !(*this == o); }
+};
+
 struct Project {
     int version = 0;
     std::string name = "UNTITLED";
@@ -721,6 +758,8 @@ struct Project {
 
     // Which knob moves which parameter — song content; the knobs' channel is in settings.json.
     std::vector<MidiMapping> midiMappings;
+
+    MidiFeel midiFeel;
 };
 
 /** Is there a bus at this number? REV and DEL always. */

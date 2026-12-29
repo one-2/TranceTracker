@@ -10,6 +10,7 @@
 #include <cstring>
 #include <string>
 #include "event.h"
+#include "midi_feel.h"
 
 namespace songcore {
 
@@ -110,9 +111,28 @@ struct MidiRouter {
     // ── transport ──
     void t_play(const std::string& kind, const std::string& detail,
                 int64_t start_frame, int tempo, int sample_rate) {
+        feel_.start(start_frame);
+        holding_ = false;
         for (int i = 0; i < count_; ++i) consumers_[i]->on_play(kind, detail, start_frame, tempo, sample_rate);
     }
-    void t_stop() { for (int i = 0; i < count_; ++i) consumers_[i]->on_stop(); }
+    void t_stop() {
+        feel_.start(0);
+        holding_ = false;
+        for (int i = 0; i < count_; ++i) consumers_[i]->on_stop();
+    }
+
+    // ── MIDI FEEL (midi_feel.h) ──
+    // Before a fill: whether its events wait in the line. With FEEL off they go straight through.
+    void feel_fill(const Project& project, int sample_rate) {
+        if (!project.midiFeel.on) feel_release(FeelLine::ALL, project, sample_rate);
+        holding_ = project.midiFeel.on;
+    }
+    // After a fill: every track has passed `before`.
+    void feel_release(int64_t before, const Project& project, int sample_rate) {
+        if (!feel_.empty())
+            feel_.release(before, project, sample_rate, [this](const Event& ev) { forward(ev); });
+    }
+    FeelLine& feel() { return feel_; }
 
     // ── events (build the record, forward to the consumer) ──
 
@@ -250,7 +270,14 @@ struct MidiRouter {
         ev.type = type;
         return ev;
     }
-    void emit(const Event& ev) { for (int i = 0; i < count_; ++i) consumers_[i]->consume(ev); }
+    void forward(const Event& ev) { for (int i = 0; i < count_; ++i) consumers_[i]->consume(ev); }
+    void emit(const Event& ev) {
+        if (holding_) feel_.hold(ev);
+        else forward(ev);
+    }
+
+    FeelLine feel_;
+    bool     holding_ = false;
 
     IMidiConsumer* consumers_[MAX_CONSUMERS] = {nullptr, nullptr, nullptr, nullptr};
     int count_ = 0;

@@ -118,6 +118,8 @@ void ProjectModule::draw(Canvas& c, int x, int y, const ProjectState& s) const {
 
     param_row(ProjectRow::SYSTEM, "SYSTEM", c.cased("SETTINGS >"));
 
+    door_row(ProjectRow::FEEL, "MIDI FEEL >");
+
     // ── MIDI — the door to the MIDI screen ───────────────────────────────────────────────────────
     // Gated on the build, not the device: this row is the only way to the MIDI screen.
     if (hasMidi) door_row(ProjectRow::MIDI, "MIDI >");
@@ -180,6 +182,7 @@ CursorContext ProjectModule::cursor_context(const ProjectState& s) const {
         case ProjectRow::EXPORT:
         case ProjectRow::COMPACT:
         case ProjectRow::SYSTEM:
+        case ProjectRow::FEEL:
             return cc::read_only();
 
         // The conditional rows answer `none()` where this build does not draw them.

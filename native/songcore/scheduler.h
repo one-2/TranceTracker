@@ -378,6 +378,9 @@ class Sequencer {
 
     static int clamp_track(int trackId) { return (trackId >= 0 && trackId < 8) ? trackId : 0; }
 
+    // Every row starting before this frame has been walked (the MIDI FEEL line lets those events go).
+    int64_t walked_frame() const;
+
     // The take's first frame — `set_start_frame`'s, else the clock — where the grid starts too.
     int64_t take_start_frame();
 

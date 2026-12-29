@@ -27,6 +27,7 @@ enum class HelpTopic {
     SCREEN_SAMPLE_EDITOR,
     SCREEN_MIDI,
     SCREEN_MIDI_MAP,
+    SCREEN_MIDI_FEEL,
 
     // SONG
     SONG_CELL,
@@ -105,6 +106,7 @@ enum class HelpTopic {
     PROJECT_COMPACT_SEQ,
     PROJECT_COMPACT_INST,
     PROJECT_SYSTEM,
+    PROJECT_FEEL,
     PROJECT_MIDI,
     PROJECT_EXIT,
 
@@ -195,6 +197,18 @@ enum class HelpTopic {
     MAP_DEST,
     MAP_SCOPE,
     MAP_ADD,
+
+    // MIDI FEEL — the settings, a socket, and the three cells of a patched box
+    FEEL_ON,
+    FEEL_RUNNING,
+    FEEL_SEED,
+    FEEL_JITTER,
+    FEEL_THRU,
+    FEEL_OUTPUT,
+    FEEL_CABLE,
+    FEEL_INSTRUMENT,
+    FEEL_RESPONSE,
+    FEEL_ADD,
 
     // ── The two in-place overlays (not a `ScreenType`, so their screen topics sit here) ──────────
     SCREEN_EQ,
