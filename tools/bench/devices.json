@@ -1,0 +1,29 @@
+{
+  "note": "time_factor turns a block time on the CI VM into a block time on the device: vm_score / device_score. basis is 'assumed' until a run on the real phone replaces it (tools/bench/README.md).",
+  "vm": {
+    "runner": "ubuntu-24.04-arm (Azure Cobalt 100)",
+    "geekbench6_single": 1609,
+    "source": "https://browser.geekbench.com/v6/cpu/9013247 (one run on an Azure Cobalt 100 VM, not on a GitHub runner; read from a search summary, page not opened)"
+  },
+  "budget": { "load": "standard", "mean_pct": 25.0, "p99_pct": 50.0 },
+  "devices": [
+    {
+      "id": "pixel8pro",
+      "name": "Google Pixel 8 Pro",
+      "gate": true,
+      "geekbench6_single": 1755,
+      "time_factor": 0.917,
+      "basis": "assumed",
+      "source": "https://browser.geekbench.com/android_devices/google-pixel-8-pro (scores of about 1750-1765, prime core; read from a search summary, page not opened)"
+    },
+    {
+      "id": "average",
+      "name": "Average smartphone: Samsung Galaxy A16 5G (Dimensity 6300)",
+      "gate": false,
+      "geekbench6_single": 744,
+      "time_factor": 2.163,
+      "basis": "assumed",
+      "source": "Best-selling Android phone of 2025: https://counterpointresearch.com/en/insights/iphone-16-worlds-best-selling-smartphone-in-2025-apple-takes-7-spots-in-top-10-models . Score of the slower chip variant: https://nanoreview.net/en/phone-compare/samsung-galaxy-a16-5g-vs-samsung-galaxy-a06-5g (both read from search summaries, pages not opened)"
+    }
+  ]
+}
