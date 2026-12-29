@@ -1,0 +1,272 @@
+{
+ "version": 2,
+ "tempo": 120,
+ "reverbWet": 144,
+ "delayWet": 128,
+ "delayTime": 3,
+ "delaySync": true,
+ "phrases": [
+  {
+   "id": 0,
+   "steps": [
+    {
+     "note": {
+      "pitch": 0,
+      "octave": 4
+     },
+     "instrument": 0
+    },
+    {},
+    {
+     "note": {
+      "pitch": 4,
+      "octave": 4
+     },
+     "instrument": 0,
+     "volume": 64
+    },
+    {
+     "note": {
+      "pitch": 7,
+      "octave": 4
+     },
+     "instrument": 0,
+     "fx1Type": 64,
+     "fx1Value": 0
+    },
+    {
+     "note": {
+      "pitch": 9,
+      "octave": 4
+     },
+     "instrument": 0,
+     "fx1Type": 25,
+     "fx1Value": 8
+    },
+    {
+     "fx1Type": 27,
+     "fx1Value": 70
+    },
+    {
+     "note": {
+      "pitch": 2,
+      "octave": 4
+     },
+     "instrument": 0,
+     "fx1Type": 26,
+     "fx1Value": 16
+    },
+    {
+     "note": {
+      "pitch": -2,
+      "octave": 0
+     }
+    },
+    {
+     "note": {
+      "pitch": 5,
+      "octave": 4
+     },
+     "instrument": 0,
+     "fx1Type": 51,
+     "fx1Value": 112
+    },
+    {
+     "fx1Type": 11,
+     "fx1Value": 3
+    },
+    {
+     "note": {
+      "pitch": 11,
+      "octave": 3
+     },
+     "instrument": 0,
+     "volume": 127
+    },
+    {
+     "note": {
+      "pitch": 0,
+      "octave": 5
+     },
+     "instrument": 0,
+     "volume": 32
+    },
+    {},
+    {
+     "note": {
+      "pitch": 3,
+      "octave": 4
+     },
+     "instrument": 0,
+     "fx1Type": 3,
+     "fx1Value": 4
+    },
+    {
+     "note": {
+      "pitch": -2,
+      "octave": 0
+     }
+    },
+    {}
+   ]
+  },
+  {
+   "id": 1,
+   "steps": [
+    {
+     "note": {
+      "pitch": 0,
+      "octave": 3
+     },
+     "instrument": 1
+    },
+    {},
+    {
+     "note": {
+      "pitch": 4,
+      "octave": 4
+     },
+     "instrument": 1,
+     "volume": 64
+    },
+    {
+     "note": {
+      "pitch": 7,
+      "octave": 4
+     },
+     "instrument": 1,
+     "fx1Type": 64,
+     "fx1Value": 0
+    },
+    {
+     "note": {
+      "pitch": 9,
+      "octave": 4
+     },
+     "instrument": 1,
+     "fx1Type": 25,
+     "fx1Value": 8
+    },
+    {
+     "fx1Type": 27,
+     "fx1Value": 70
+    },
+    {
+     "note": {
+      "pitch": 2,
+      "octave": 4
+     },
+     "instrument": 1,
+     "fx1Type": 26,
+     "fx1Value": 16
+    },
+    {
+     "note": {
+      "pitch": -2,
+      "octave": 0
+     }
+    },
+    {
+     "note": {
+      "pitch": 5,
+      "octave": 4
+     },
+     "instrument": 1,
+     "fx1Type": 51,
+     "fx1Value": 112
+    },
+    {
+     "fx1Type": 11,
+     "fx1Value": 3
+    },
+    {
+     "note": {
+      "pitch": 11,
+      "octave": 3
+     },
+     "instrument": 1,
+     "volume": 127
+    },
+    {
+     "note": {
+      "pitch": 0,
+      "octave": 5
+     },
+     "instrument": 1,
+     "volume": 32
+    },
+    {},
+    {
+     "note": {
+      "pitch": 3,
+      "octave": 4
+     },
+     "instrument": 1,
+     "fx1Type": 3,
+     "fx1Value": 4
+    },
+    {
+     "note": {
+      "pitch": -2,
+      "octave": 0
+     }
+    },
+    {}
+   ]
+  }
+ ],
+ "chains": [
+  {
+   "id": 0,
+   "phraseRefs": [
+    0,
+    0
+   ]
+  },
+  {
+   "id": 1,
+   "phraseRefs": [
+    1,
+    1
+   ]
+  }
+ ],
+ "tracks": [
+  {
+   "id": 0,
+   "chainRefs": [
+    0
+   ]
+  },
+  {
+   "id": 1,
+   "chainRefs": [
+    1
+   ]
+  }
+ ],
+ "instruments": [
+  {
+   "id": 0,
+   "instrumentType": "POLY",
+   "reverbSend": 96,
+   "delaySend": 64
+  },
+  {
+   "id": 1,
+   "instrumentType": "HOOVER",
+   "reverbSend": 96,
+   "delaySend": 64,
+   "modSlots": [
+    {
+     "type": "ADSR",
+     "dest": "VOLUME",
+     "attackValue": 8,
+     "decayValue": 48,
+     "sustainValue": 160,
+     "releaseValue": 32
+    }
+   ]
+  }
+ ]
+}
