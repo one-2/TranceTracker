@@ -7,6 +7,14 @@ namespace pt::ui {
 
 // CPU units for the optional send buses (songcore::bus_cost).
 // ⚠️ ASSUMED, not measured on any device.
+//
+// From bench numbers to a budget (1 unit = 0.25 % of a Pixel 8 Pro block deadline):
+//   fixed  = the standard load's mean on Pixel 8 Pro, in %, minus the COMP and CHORUS shares
+//   slow   = the platform's time per block / the Pixel 8 Pro's time per block
+//   budget = floor((50 - fixed x slow) / (0.25 x slow)), not below 0
+// 50 = the largest mean block time the guard aims for, in % of the deadline (a choice).
+// Android takes `slow` of the average phone: 2.163 / 0.917 = 2.36 (devices.json, assumed).
+// The bench has no factor for Miyoo, PortMaster, NextUI or desktop: their `slow` is assumed.
 constexpr int platform_bus_budget() {
 #if defined(__ANDROID__)
     return 96;    // Android: four reverbs

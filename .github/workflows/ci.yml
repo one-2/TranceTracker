@@ -95,11 +95,21 @@ jobs:
           lscpu
           chmod +x bench-bin/pt-bench-arm64
           mkdir -p out
-          ./bench-bin/pt-bench-arm64 --json out/vm.json
+          ./bench-bin/pt-bench-arm64 --load standard --json out/vm.json
+      # Report only: the heavy load and the parts cannot fail the run.
+      - name: Measure the heavy load and the parts
+        id: parts
+        continue-on-error: true
+        timeout-minutes: 20
+        run: ./bench-bin/pt-bench-arm64 --load report --json out/report.json
+      - name: Warn if a part was not measured
+        if: steps.parts.outcome != 'success'
+        run: echo "::warning title=Pixel 8 Pro::heavy load or parts not measured or invalid (this does not fail the run)"
       - name: Check the budget
         run: |
           set -o pipefail
-          python3 tools/bench/evaluate.py check out/vm.json --out out/bench.json | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 tools/bench/evaluate.py check out/vm.json --report out/report.json --out out/bench.json \
+            | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

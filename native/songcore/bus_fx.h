@@ -107,6 +107,13 @@ inline int bus_fx_clamp(const BusFxParam& p, int v) {
 // ─── CPU cost ────────────────────────────────────────────────────────────────────────────────────
 // ⚠️ ASSUMED, not measured: rough units of audio-thread time per bus, to hold against a platform's
 // budget (ui/platform_caps.h). A reverb is priced for its dearest algorithm.
+//
+// From bench numbers to units (tools/bench, the "Parts" table of a CI run):
+//   share  = (block mean of the part - block mean of base-source) on the VM, in us,
+//            x time_factor of the Pixel 8 Pro (tools/bench/devices.json) / 5333 us x 100
+//   cost   = max(1, ceil(share / 0.25))        1 unit = 0.25 % of a Pixel 8 Pro block deadline
+// Take the largest share of a type's rows: REVERB (5 algorithms), FILTER (LP, HP), MVERB (3 units).
+// ⚠️ The unit of 0.25 % is a choice. A VM number scaled by an assumed factor stays an estimate.
 inline constexpr int bus_cost(int type) {
     switch (type) {
         case BUS_REVERB:  return 24;
