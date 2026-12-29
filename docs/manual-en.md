@@ -714,7 +714,7 @@ table, `X` is loud, `x` softer, `o` softest, `-` holds the note, `.` is silent.
 | 1 | `X---X---X---X---` | Quarter notes | [Novation Summit User Guide](https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/downloads/Summit%20User%20Guide%201.1%20EN.pdf): its pattern 1 is quarter notes |
 | 2 | `X-X-X-X-X-X-X-X-` | 8ths. With OCTAVES 2 and one note: the octave bass | [The Producer School, bass patterns](https://theproducerschool.com/blogs/featured-blogs/5-essential-bass-patterns-that-define-hard-house-and-trance-music) |
 | 3 | `XXXXXXXXXXXXXXXX` | Rolling 16ths | The Producer School, as above |
-| 7 | `X-XXXXX-XXXXXXXX` | 14 short notes, 2 long: on beat 1 and after beat 2 | [Myloops, programming trance arpeggios](https://www.myloops.net/programming-trance-arpeggios-and-rhythmic-sequences) |
+| 7 | `X-XXXXX-XXXXXXXX` | 12 short notes, 2 long: the long ones on beat 1 and after beat 2 | [Myloops, programming trance arpeggios](https://www.myloops.net/programming-trance-arpeggios-and-rhythmic-sequences) |
 | 8 | `.XXX.XXX.XXX.XXX` | Rolling bass between the kicks | [Myloops, uplifting trance bassline](https://www.myloops.net/how-to-make-an-uplifting-trance-bassline) |
 | 9 | `..XX..XX..XX..XX` | Double off beat | The Producer School, as above |
 | 12 | `..X-..X-..X-..X-` | Off beat | The Producer School, as above |
@@ -728,7 +728,8 @@ All the other numbers are **our own** patterns, the 3-3-2 rhythms (13 and 19) am
 SHUFFLE, a step holds two notes. They are written with `ARC` and `ARP`, or `RPT` for the same note
 twice. Such a step needs full-length notes (DURATION 100 or GATE 127), one volume, and notes at most
 15 semitones apart. Where a setting cannot be written, the line beside WRITE says why and nothing is
-written. `=6T` is an exact length in ticks; `NEAR 4T` is rounded.
+written. `=6T` is an exact length in ticks; `NEAR 4T` is rounded. SHUFFLE shows `=0T` where the RATE
+puts no note on the beat it moves.
 
 - `CHD` plays only its own sixteen chords. A three-note chord gets its lowest note again an octave up.
 - CHORD2 keeps CHANCE at 100: a `CHD` cell cannot drop one note.

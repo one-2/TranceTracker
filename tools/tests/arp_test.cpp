@@ -173,7 +173,7 @@ void defaults() {
         CHECK(plays_as_meant(r));
     }
 
-    // The rhythms the manual takes from a source, by their number on screen.
+    // The rhythms the manual takes from a source, by their number on screen, and the 3-3-2 pair, ours.
     const std::pair<int, const char*> taught[] = {
         {1, "X---X---X---X---"},  {2, "X-X-X-X-X-X-X-X-"},  {3, "XXXXXXXXXXXXXXXX"},
         {7, "X-XXXXX-XXXXXXXX"},  {8, ".XXX.XXX.XXX.XXX"},  {9, "..XX..XX..XX..XX"},
@@ -306,6 +306,29 @@ void crossing() {
     s.smRate = 3;
     for (const PhraseStep& step : arp_generate(ArpModel::SUMMIT, s).steps)
         for (const FxSlot& f : step.fx) CHECK(f.type == FX_NONE);
+}
+
+// SHUFFLE shows the tics a note moves by: 0 where the RATE puts no note on the beat it moves.
+void shuffle_shown() {
+    ArpSettings s = plain_of({60, 64, 67});
+    int idle = 0;
+    for (const int rate : ARP_JD_RATES)
+        for (const int eighth : {0, 1}) {
+            s.jdRate       = rate;
+            s.jdShuffle8th = eighth;
+            s.jdShuffle    = 0;
+            const ArpResult straight = arp_generate(ArpModel::JD08, s);
+            s.jdShuffle = 50;
+            const ArpResult shuffled = arp_generate(ArpModel::JD08, s);
+            if (straight.error || shuffled.error) continue;   // too fast to write
+            bool moved = false;
+            for (size_t i = 0; i < straight.notes.size(); ++i)
+                moved |= straight.notes[i].tic != shuffled.notes[i].tic ||
+                         straight.notes[i].length != shuffled.notes[i].length;
+            CHECK((shuffled.shiftTics != 0) == moved);
+            idle += !moved;
+        }
+    CHECK(idle >= 5);
 }
 
 // ─── What the settings mean ──────────────────────────────────────────────────────────────────────
@@ -787,6 +810,7 @@ int main(int argc, char** argv) {
     patterns();
     chords_and_limits();
     crossing();
+    shuffle_shown();
     sweep(ArpModel::JD08);
     sweep(ArpModel::SUMMIT);
     screen(argc > 1 ? argv[1] : "");

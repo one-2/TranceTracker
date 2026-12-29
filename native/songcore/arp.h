@@ -44,8 +44,8 @@ inline constexpr int ARP_JD_UP = 0, ARP_JD_DOWN = 1, ARP_JD_UPDOWN = 2, ARP_JD_R
 inline constexpr int ARP_SM_UP = 0, ARP_SM_DOWN = 1, ARP_SM_UPDOWN1 = 2, ARP_SM_UPDOWN2 = 3,
                      ARP_SM_PLAYED = 4, ARP_SM_RANDOM = 5, ARP_SM_CHORD1 = 6, ARP_SM_CHORD2 = 7;
 
-// The 33 rhythms. Not Novation's, for which no list was found. 1-3, 7-9, 12-14, 16 and 19 follow
-// what trance lessons teach (docs/manual-en.md names them); the others are ours. One character per
+// The 33 rhythms. Not Novation's, for which no list was found. 1-3, 7-9, 12, 14 and 16 follow a
+// source (docs/manual-en.md names them); the others, 13 and 19 too, are ours. One character per
 // clock step: X x o start a note (volume 7F, 60, 40), - holds it, . is silent.
 // ⚠️ Every group of four has a note, so no phrase of a rhythm comes out empty.
 inline constexpr int ARP_RHYTHM_COUNT = 33;
@@ -371,6 +371,10 @@ inline ArpResult arp_generate(ArpModel model, const ArpSettings& s) {
     const int unit = jd ? (s.jdShuffle8th ? 2 * TICS_PER_STEP : TICS_PER_STEP) : tics;
     out.shiftTics  = jd ? ratio(s.jdShuffle * unit, 200, &out.shiftExact)
                         : ratio(s.smSwing * 2 * tics, 100, &out.shiftExact) - tics;
+    // No note or note's end on the beat that moves (JD-08 at RATE 4, 8...): no shift, and it says 0.
+    bool onBeat = false;
+    for (int t = 0; t < ARP_PHRASE_TICS; t += tics) onBeat |= t % (2 * unit) == unit;
+    if (!onBeat) { out.shiftTics = 0; out.shiftExact = true; }
     const auto warp = [&](int t) { return t % (2 * unit) == unit ? t + out.shiftTics : t; };
 
     // The gate as a fraction of the note: DURATION %, or GATE where 127 is all of it and 63 half.
