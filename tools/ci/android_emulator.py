@@ -61,6 +61,8 @@ def main():
     details, stage = [], "install"
     try:
         adb("logcat", "-G", "16M")
+        # Android's "Viewing full screen" notice covers the app and takes the taps.
+        adb("shell", "settings", "put", "secure", "immersive_mode_confirmations", "confirmed")
         adb("install", "-t", "-g", apk)   # -t: a debug build is test-only
 
         stage = "first start"
