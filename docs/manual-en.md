@@ -992,6 +992,70 @@ in a `.pti` file.
 - An OFF, or letting go of a MIDI key, releases the engine's envelope and the ADSR on VOL. The note
   ends when the engine is silent or the VOL envelopes finish.
 
+#### The synth drawings
+
+These tables say which control of each drawing shows which parameter. A name such as `SWITCH` is a
+parameter row. A two-digit value has a first digit (left) and a second digit (right). Sliders and knobs
+go left to right. A knob has 13 positions and a slider has 4 to 16, so a small change can leave the
+picture as it is. A lamp is a small square. The keys show notes, not parameters. The lever on SUCKER
+and the wheel on MONO show nothing.
+
+| ACID control | Shows |
+|---|---|
+| switch at the top: left saw, right square | `WAVE` |
+| knobs, row 1 | `CUTOFF`, `RESO` |
+| knobs, row 2 | `ENVMOD`, `DECAY` |
+| knobs, row 3 | `ACCENT`, `SLIDE` |
+| knobs, row 4 | `TUNE`, `DIST` |
+
+| POLY control | Shows |
+|---|---|
+| top slider | `SWITCH` first digit: HPF, 0 to 3 |
+| top lamp 1 | `SWITCH` second digit: pulse wave on |
+| top lamp 2 | `SWITCH` second digit: saw wave on |
+| top lamp 3 | `SWITCH` second digit: the LFO moves the pulse width |
+| top lamp 4 | `SWITCH` second digit: the envelope moves the pulse width |
+| top lamp 5 | `SWITCH` second digit: VCA is GATE (8 or more) |
+| sliders, row 1 | `PWM`, `SUB`, `NOISE`, `CUTOFF`, `RESO` |
+| sliders, row 2 | `ENV`, `LFOVCF`, `KYBD`, `ATK`, `DEC` |
+| sliders, row 3 | `SUS`, `REL`, `RATE`, `DELAY`, `LFODCO` |
+
+| MONO control | Shows |
+|---|---|
+| sliders, row 1 | `OSC` first digit (saw), `OSC` second digit (pulse), `PW`, `SUB`, `NOISE` |
+| sliders, row 2 | `CUTOFF`, `RESO`, `ENV`, `KYBD`, `MOD` |
+| sliders, row 3 | `LFO`, `ATTACK`, `DECAY`, `SUSTN`, `RELSE` |
+| four lamps, bottom left | `SW` first digit: LFO wave TRI, SQR, RND, NSE |
+| three lamps, bottom middle | `SW` second digit: TRIG G+T, GATE, LFO |
+| one lamp, bottom right | `SW` second digit 3 to 5: VCA is GATE |
+| knob on the grip | `PORTA` |
+
+The MONO `PW` and `SUB` sliders show the whole byte. So the `PW` slider also moves when you change what
+moves the pulse width, and the `SUB` slider also moves when you change the SUB TYPE.
+
+| SUCKER control | Shows |
+|---|---|
+| display | the envelope: `T1`, `L1`, `T2`, `L2`, `T3`, `L3`, the held level, `T4` |
+| lamp 1, under the display | `WAVE` first digit 4 to 7: pitch envelope is INV |
+| lamp 2, under the display | `SUB` first digit 6 to B: VCA is GATE |
+| sliders, row 1 | `WAVE` first digit (PULSE), `WAVE` second digit (SAW), `SUB` first digit (which wave), `SUB` second digit (level), `HPF.NS` first digit (noise), `HPF.NS` second digit (HPF) |
+| sliders, row 2 | `PW`, `PWM`, `RESO`, `DEPTH` first digit (filter), `DEPTH` second digit (pitch), `LFO` first digit (speed), `LFO` second digit (pitch) |
+| big dial | `CUTOFF` |
+
+**Drawing cost.** This is the time of one call of the draw function, not of a whole frame. Before, the
+drawing had moving poses on a clock. Since the drawings follow the parameters (commit `bb608d09`), the
+size and the picture differ too.
+
+| Engine | Before (`a1c81ec3`), median (range) | Now, median (range) |
+|---|---|---|
+| ACID | 4.6 µs (4.5 to 4.7) | 4.4 µs (4.4 to 4.5) |
+| POLY | 8.2 µs (8.0 to 8.6) | 5.6 µs (5.5 to 5.6) |
+| MONO | 7.8 µs (7.6 to 8.1) | 5.4 µs (5.3 to 5.4) |
+| SUCKER | 8.0 µs (7.8 to 8.2) | 6.4 µs (6.3 to 6.5) |
+
+Measured: n = 30 batches of 20,000 draws for each cell, old and new in turn, `g++ -O3`, one core of an
+AMD Threadripper PRO 9975WX (load average about 14 on 64 threads). No phone or handheld was measured.
+
 #### ACID
 
 A bass synth after the TB-303. The filters and envelopes are from Open303.
@@ -2064,7 +2128,7 @@ All value rows are edited with **A + D-pad**. A single **A** press is reserved f
 | TOP PANEL | OCTA / OCTA.F / SPCT.P / EMPTY / HINTS | What the strip across the top shows: a visualizer, nothing, or hints (see §3 for descriptions). |
 | FONT | 5X5 / UNSCII / SLIM, then UPPER / lower / Title | The font every screen is drawn in, and how the app's own words are written: all capitals, all small letters, or a capital at the start of each word. Names you typed, numbers and notes are shown as they are. |
 | THEME | theme name > | Shows the current theme name. Press A to open the THEME EDITOR. |
-| SYNTH ART | ON / OFF | ON (the default): on the INSTRUMENT screen, ACID, POLY, MONO and SUCKER show an upright drawing of the synth they copy, in the theme's colours, beside the parameters. Its knobs, sliders and switches show the values, roughly in the list's order from the top (SUCKER: the display shows the envelope, the dial CUTOFF). Its keys light with the notes that sound, the release included; a note off the keyboard (C-3 to B-5) shows an octave up or down. ACID's buttons are one octave |
+| SYNTH ART | ON / OFF | ON (the default): on the INSTRUMENT screen, ACID, POLY, MONO and SUCKER show an upright drawing of the synth they copy, in the theme's colours, beside the parameters. Its knobs, sliders and switches show the values: see **The synth drawings** in section 10. Its keys light with the notes that sound, the release included; a note off the keyboard (C-3 to B-5) shows an octave up or down. ACID's buttons are one octave |
 | TEMPLATE | SAVE / CLEAR | SAVE stores the current project as a template for new projects. CLEAR removes the saved template. |
 | ABXY | AUTO / XBOX / NINTENDO | Which face button your controller has **printed** A. Appears only while a controller is attached. **AUTO** trusts the controller and is right for a handheld's built-in pad and for a real Switch pad. Use **NINTENDO** if A is the right-hand button but the app reads it as B - common with 8BitDo pads in XInput mode, which report themselves as Xbox controllers. **XBOX** = A is the bottom button. Keyboard keys are never affected. |
 | RESUME | ASK / AUTO | What happens to unsaved work after the app is killed in the background. **ASK** shows a "RECOVER WORK?" prompt on the next launch; **AUTO** silently restores the autosave (use on ROMs that kill the app when backgrounded, e.g. Miyoo Flip / Ayaneo). |
