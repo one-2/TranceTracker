@@ -44,17 +44,18 @@ inline constexpr int ARP_JD_UP = 0, ARP_JD_DOWN = 1, ARP_JD_UPDOWN = 2, ARP_JD_R
 inline constexpr int ARP_SM_UP = 0, ARP_SM_DOWN = 1, ARP_SM_UPDOWN1 = 2, ARP_SM_UPDOWN2 = 3,
                      ARP_SM_PLAYED = 4, ARP_SM_RANDOM = 5, ARP_SM_CHORD1 = 6, ARP_SM_CHORD2 = 7;
 
-// The 33 rhythms. Ours, not Novation's, which are not published. One character per clock step:
-// X x o start a note (volume 7F, 60, 40), - holds it, . is silent.
+// The 33 rhythms. Not Novation's, for which no list was found. 1-3, 7-9, 12-14, 16 and 19 follow
+// what trance lessons teach (docs/manual-en.md names them); the others are ours. One character per
+// clock step: X x o start a note (volume 7F, 60, 40), - holds it, . is silent.
 // ⚠️ Every group of four has a note, so no phrase of a rhythm comes out empty.
 inline constexpr int ARP_RHYTHM_COUNT = 33;
 inline constexpr int ARP_RHYTHM_STEPS = 16;
 inline constexpr const char* ARP_RHYTHMS[ARP_RHYTHM_COUNT] = {
     "X---X---X---X---", "X-X-X-X-X-X-X-X-", "XXXXXXXXXXXXXXXX", "X---X---X-X-X---",
-    "X-X-X---X-X-X---", "X---X-X-X---X-X-", "X-XXX-XXX-XXX-XX", "XXX-XXX-XXX-XXX-",
-    "X--XX--XX--XX--X", "X-XXX---X-XXX---", "X.X.X.X.X.X.X.X.", "..X-..X-..X-..X-",
-    "X--X--X-X--X--X-", "X--X--X--X--X-X-", "XX-XX-XX-XX-XX-X", "XoxoXoxoXoxoXoxo",
-    "X-o-X-o-X-o-X-o-", "o-X-o-X-o-X-o-X-", "XooXooXooXooXoXo", "X--oX--oX--oX-oo",
+    "X-X-X---X-X-X---", "X---X-X-X---X-X-", "X-XXXXX-XXXXXXXX", ".XXX.XXX.XXX.XXX",
+    "..XX..XX..XX..XX", "X-XXX---X-XXX---", "X.X.X.X.X.X.X.X.", "..X-..X-..X-..X-",
+    "X--X--X-X--X--X-", "X--X--X--X--X--X", "XX-XX-XX-XX-XX-X", "XxXxXxXxXxXxXxXx",
+    "X-o-X-o-X-o-X-o-", "o-X-o-X-o-X-o-X-", "XooXooXoXooXooXo", "X--oX--oX--oX-oo",
     "X.xx.x.X.xx.X.x.", "X..X..X...X.X...", "X.X..X.X..X.X..X", "XX.XX.XX.XX.XX.X",
     "X--.X--.X--.X-X.", ".X.X.X.X.X.X.X.X", "X..xX..xX..xX.xx", "XxX.XxX.XxX.XxXx",
     "X-----X---X---X-", "o.o.X.o.o.o.X.o.", "X-xx..Xx-.xX.x.x", "XoXxoXoXxoXoXxoX",
@@ -69,21 +70,22 @@ struct ArpSettings {
     int seed       = 1;   // 00-FF: what RND, RANDOM and CHANCE draw from
     int start      = 0;   // the note of the pattern the phrase begins on; may be negative
 
+    // The defaults are a trance arpeggio: UP, 16ths, two octaves, half-length notes.
     // JD-08
     int jdRate       = ARP_RATE_16TH;
     int jdMode       = ARP_JD_UP;
     int jdShuffle    = 0;     // -100..100 %
     int jdShuffle8th = 0;     // 0 = 16th, 1 = 8th
-    int jdOct        = 0;     // -3..3
+    int jdOct        = 1;     // -3..3
     int jdTranspose  = 0;     // -36..36
-    int jdDuration   = 100;   // 0..100 %
+    int jdDuration   = 50;    // 0..100 %
     int jdVelocity   = 0;     // 0 = REAL, else 1..127
 
     // Summit
     int smType    = ARP_SM_UP;
-    int smRhythm  = 1;     // 1..33
-    int smOctaves = 1;     // 1..6
-    int smGate    = 127;   // 0..127
+    int smRhythm  = 16;    // 1..33
+    int smOctaves = 2;     // 1..6
+    int smGate    = 63;    // 0..127
     int smSwing   = 50;    // 20..80
     int smRate    = ARP_RATE_16TH;
     int smPlayed  = 0;     // VEL MODE: 0 = RHYTHM, 1 = PLAYED
