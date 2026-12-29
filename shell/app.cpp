@@ -87,6 +87,8 @@ int SDLCALL on_app_event(void* userdata, SDL_Event* e) {
     const bool keep = c->host->is_playing() && bp && bp->serviceStarted && bp->serviceStarted();
     if (keep) {
         c->playingInBackground = true;
+        // Before the next sleep: it can be much longer than the usual lookahead.
+        if (bp->aheadMs > 0) c->host->keep_walking(bp->aheadMs);
         if (c->console) std::printf("lifecycle: backgrounded - still playing, under the service\n");
     } else {
         if (bp && bp->end) bp->end();   // a service onPause started for a song that has since stopped
@@ -1057,6 +1059,7 @@ void FrameLoop::pump_midi_and_sequencer(Uint64 now) {
     // The lookahead refill; returns at once while the buffer is deep enough. MIDI in is drained by
     // the audio thread — this publishes what it routes against and takes back what it handled.
     host.poll();
+    if (bg.playingInBackground && cfg.background.aheadMs > 0) host.keep_walking(cfg.background.aheadMs);
 
     // A MIDI message keeps the fast poll rate, as a button press does.
     if (const uint64_t seen = host.midi_in_messages(); seen != midiSeen) {
