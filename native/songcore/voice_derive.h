@@ -41,6 +41,8 @@ inline Program make_program(const Instrument& ins, float sampleRateRatio, int sf
                       : (ins.instrumentType == InstrumentType::FM)       ? PROGRAM_FM
                       : (ins.instrumentType == InstrumentType::MACRO)    ? PROGRAM_MACRO
                                                                          : PROGRAM_SAMPLER;
+    const int va = va_engine_index(ins.instrumentType);
+    if (va >= 0) p.type = static_cast<int8_t>(PROGRAM_ACID + va);
     p.hasSample       = ins.sampleFilePath.has_value();
     p.hasSoundfont    = ins.soundfontPath.has_value();
     p.sampleId        = ins.id;
@@ -54,7 +56,7 @@ inline Program make_program(const Instrument& ins, float sampleRateRatio, int sf
     p.slicingMode     = ins.slicingMode;
     p.sliceMarkers    = ins.sliceMarkers.empty() ? nullptr : ins.sliceMarkers.data();
     p.sliceCount      = static_cast<int32_t>(ins.sliceMarkers.size());
-    if (p.type == PROGRAM_MACRO) {
+    if (p.type == PROGRAM_MACRO || program_va_engine(p.type) >= 0) {
         // No file behind it, so nothing of one: a slot kept from its days as a sampler may still
         // carry slices.
         p.hasSample       = false;
@@ -168,6 +170,14 @@ inline SynthParams derive_synth_params(const Instrument& ins) {
     s.fm         = ins.fm.patch;
     s.fmBright   = clampi(ins.fm.bright, 0, 255);
     s.fmEnv      = clampi(ins.fm.env, 0, 255);
+    const int va = va_engine_index(ins.instrumentType);
+    if (va >= 0) {
+        const synth::va::Engine& e = synth::va::engine(va);
+        static_assert(sizeof(s.va) == synth::va::PARAMS, "a byte per parameter");
+        s.vaEngine = static_cast<int8_t>(va);
+        for (int i = 0; i < e.paramCount && i < synth::va::PARAMS; ++i)
+            s.va[i] = static_cast<uint8_t>(va_value(ins, e, i));
+    }
     return s;
 }
 

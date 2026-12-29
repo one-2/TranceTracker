@@ -212,7 +212,11 @@ void AudioEngine::triggerSoundfontNote(const ScheduledNote& note, int frame, int
 // goes on — playhead, envelopes, table and chain untouched. False when there is none. A slice is
 // another sound, never a legato.
 bool AudioEngine::legatoSamplerNote(const ScheduledNote& note) {
-    if (note.legatoFrames < 0.0f || note.endPointOverride >= 0 || note.baseFrequency <= 0.0f) return false;
+    // On a virtual-analog instrument a PSL note is a slide too: the envelopes go on.
+    const bool va = note.isSynth && songcore::program_va_engine(note.synthType) >= 0;
+    const bool psl = va && note.pslDuration > 0.0f;
+    if ((note.legatoFrames < 0.0f && !psl) || note.endPointOverride >= 0 || note.baseFrequency <= 0.0f)
+        return false;
     for (int i = 0; i < MAX_VOICES; i++) {
         Voice& v = voices[i];
         if (v.trackId != note.trackId || !v.holdsNote() || v.instrId != note.sampleId ||
@@ -235,6 +239,13 @@ bool AudioEngine::legatoSamplerNote(const ScheduledNote& note) {
         v.notePitch  = std::max(0, std::min(note.notePitch, 11));
         v.noteKeytrack = (float)((v.noteOctave + 1) * 12 + v.notePitch - 60) / 12.0f;
         v.modSourceValues[MOD_SRC_KEYTRACK] = v.noteKeytrack;
+        if (psl) startNotePitchFx(v, note);
+        if (v.va) {
+            const float unit = std::sqrt(std::max(note.volume, 0.0f));
+            v.vaVelocity = std::clamp((int)std::lround(unit * 127.0f), 1, 127);
+            v.vaNote     = 60.0f + 12.0f * log2f(fmaxf(rate, 1.0e-6f)) + v.pitchOffset;
+            v.va->noteOn(v.vaNote, v.vaVelocity, true);
+        }
         return true;
     }
     return false;
@@ -318,7 +329,9 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
             }
             float rate = note.frequency / note.baseFrequency;
             const songcore::NoteOnPayload& on = note.noteOn;
-            const int chordCount = std::min<int>(on.chordCount, 1 + Voice::CHORD_EXTRA);
+            const bool vaNote = note.isSynth && songcore::program_va_engine(note.synthType) >= 0;
+            // A virtual-analog engine is one note: it plays the row's own, without the chord.
+            const int chordCount = vaNote ? 0 : std::min<int>(on.chordCount, 1 + Voice::CHORD_EXTRA);
             int chordSemis[1 + Voice::CHORD_EXTRA] = {};
             int strumWait[1 + Voice::CHORD_EXTRA] = {};
             for (int k = 0; k < chordCount; ++k) {
@@ -340,8 +353,8 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
             // Velocity goes INTO the instrument. An FM patch that answers it itself (a DX7's operator
             // sensitivities) takes it there and plays at full level; everything else answers with
             // loudness. Instrument VOL is apart from it either way (phraseVolume).
-            const bool patchVelocity = synthNote && note.synthType == songcore::PROGRAM_FM &&
-                                       songcore::fm_takes_velocity(instrumentParams[note.sampleId].synth.fm);
+            const bool patchVelocity = vaNote || (synthNote && note.synthType == songcore::PROGRAM_FM &&
+                                       songcore::fm_takes_velocity(instrumentParams[note.sampleId].synth.fm));
             // `volume` is the velocity squared.
             const float unit = std::sqrt(std::max(note.volume, 0.0f));
             voices[v].trigger(synthNote ? nullptr : samples[note.sampleId].load(),
@@ -376,6 +389,7 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
             initVoiceModSlots(voices[v], note.sampleId, currentFrame, sampleRate);
             applyTableCarry(voices[v], note.carry, sampleRate);
             if (isMacro && carry.from >= 0) carryMacroVoice(v, carry, frame, rate);
+            if (vaNote) startVaVoice(v, note);
 
             LOGT("🎵 Triggered note at frame %lld: sample=%d, track=%d, rate=%.3f, vol=%.4f, pan=%.2f, startOverride=%d, table=%d, tic=%d, oct=%d, pitch=%d, startRow=%d",
                  (long long)currentFrame, note.sampleId, note.trackId, rate, note.volume, note.pan, note.startPointOverride,
@@ -1071,6 +1085,46 @@ void AudioEngine::renderSynthSource(Voice& voice, int from, int to, float rate, 
         return;
     }
     if (voice.synthType == songcore::PROGRAM_MACRO) renderMacroSource(voice, out, n, rate, chord, sr);
+    if (songcore::program_va_engine(voice.synthType) >= 0) renderVaSource(voice, out, n, rate, sp);
+}
+
+// A virtual-analog note on voice `v`, after its trigger() and pitch effects: the slot's instance of the
+// engine, from silence, at the instrument's parameters.
+void AudioEngine::startVaVoice(int v, const ScheduledNote& note) {
+    Voice& voice = voices[v];
+    const int index = songcore::program_va_engine(note.synthType);
+    if (index < 0 || !vaReady[index].load(std::memory_order_acquire)) return;   // renders silence, and ends
+    const synth::va::Engine&     e  = synth::va::engine(index);
+    const songcore::SynthParams& sp = instrumentParams[note.sampleId].synth;
+    voice.va = vaVoices[index][v].get();
+    voice.va->reset();
+    for (int i = 0; i < e.paramCount && i < synth::va::PARAMS; ++i) {
+        voice.vaParams[i] = sp.vaEngine == index ? sp.va[i] : e.params[i].def;
+        voice.va->set(i, voice.vaParams[i]);
+    }
+    const float unit = std::sqrt(std::max(note.volume, 0.0f));
+    voice.vaVelocity = std::clamp((int)std::lround(unit * 127.0f), 1, 127);
+    voice.vaNote     = 60.0f + 12.0f * log2f(fmaxf(voice.playbackRate, 1.0e-6f)) + voice.pitchOffset;
+    voice.va->noteOn(voice.vaNote, voice.vaVelocity, false);
+}
+
+void AudioEngine::renderVaSource(Voice& voice, float* out, int n, float rate, const songcore::SynthParams& sp) {
+    const int index = songcore::program_va_engine(voice.synthType);
+    if (!voice.va) {
+        std::fill(out, out + n, 0.0f);
+        voice.synthDone = true;
+        return;
+    }
+    // An edit reaches the sounding note; an instrument that is no longer this engine's leaves it alone.
+    if (sp.vaEngine == index)
+        for (int i = 0; i < synth::va::engine(index).paramCount && i < synth::va::PARAMS; ++i)
+            if (sp.va[i] != voice.vaParams[i]) {
+                voice.vaParams[i] = sp.va[i];
+                voice.va->set(i, sp.va[i]);
+            }
+    voice.vaNote = 60.0f + 12.0f * log2f(fmaxf(rate, 1.0e-6f));
+    voice.va->render(out, n, voice.vaNote);
+    if (voice.va->finished()) voice.synthDone = true;
 }
 
 // FM's notes: each begins when its strum lets it, so its envelopes start with its sound. The voice is

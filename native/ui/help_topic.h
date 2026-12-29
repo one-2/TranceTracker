@@ -326,6 +326,10 @@ enum class HelpTopic {
     FX_BUS_SEND,
     FX_BUS_INST_SEND,
     FX_BUS_REMOVE,
+
+    // The virtual-analog engines: appended.
+    INST_VA_PRESET,
+    INST_VA_PARAM,
     COUNT
 };
 

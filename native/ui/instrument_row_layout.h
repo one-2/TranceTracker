@@ -39,12 +39,14 @@ enum class InstrumentCell {
     FM_MODE, FM_ALGO, FM_PATCH, FM_BRIGHT, FM_ENV,
     // MACRO
     MACRO_MODEL, MACRO_TIMBRE, MACRO_COLOR,
+    // the virtual-analog engines: the preset, and one parameter (`ccSlot` = its number)
+    VA_PRESET, VA_PARAM,
 };
 
 struct InstrumentRow {
     InstrumentRowKind kind;
     InstrumentCell    cells[3];   // in the order of the kind's columns (`instrument_row_columns`)
-    int               ccSlot;     // CC rows: which of the instrument's CC slots; −1 elsewhere
+    int               ccSlot;     // CC rows: the CC slot; an engine's rows: the parameter; −1 elsewhere
 
     constexpr InstrumentRow(InstrumentRowKind k, InstrumentCell a = InstrumentCell::NONE,
                             InstrumentCell b = InstrumentCell::NONE,
@@ -155,14 +157,47 @@ inline constexpr InstrumentRow MACRO[] = {
     {K::SPACER},                                         // 14
     {K::TRIPLE, C::REV, C::DEL, C::EQ},                  // 15
 };
+// A virtual-analog engine's: VA_HEAD, a row per parameter it has, then VA_TAIL. Longer than the screen,
+// so the editor scrolls it.
+inline constexpr InstrumentRow VA_HEAD[] = {
+    {K::NAME, C::TYPE},                                  //  0
+    {K::SINGLE, C::NAME},                                //  1
+    {K::TRIPLE, C::ROOT, C::DETUNE, C::TIC},             //  2
+    {K::TRIPLE, C::VOL, C::PAN, C::TSP},                 //  3
+    {K::SPACER},                                         //  4
+    {K::SOURCE, C::PRESET_SAVE, C::PRESET_LOAD},         //  5
+    {K::SPACER},                                         //  6
+    {K::SINGLE, C::VA_PRESET},                           //  7
+};
+inline constexpr InstrumentRow VA_TAIL[] = {
+    {K::SPACER},
+    {K::DUAL, C::DRIVE, C::FILTER},
+    {K::DUAL, C::CRUSH, C::FREQ},
+    {K::DUAL, C::DOWNSAMPLE, C::RES},
+    {K::SPACER},
+    {K::TRIPLE, C::REV, C::DEL, C::EQ},
+};
+
+inline int va_params(int engine) {
+    const int n = synth::va::engine(engine).paramCount;
+    return n < 0 ? 0 : (n > synth::va::PARAMS ? synth::va::PARAMS : n);
+}
 }  // namespace instrument_rows
 
 inline int instrument_row_count(songcore::InstrumentType type) {
+    const int va = songcore::va_engine_index(type);
+    if (va >= 0)
+        return static_cast<int>(std::size(instrument_rows::VA_HEAD)) + instrument_rows::va_params(va) +
+               static_cast<int>(std::size(instrument_rows::VA_TAIL));
     switch (type) {
         case songcore::InstrumentType::SOUNDFONT: return static_cast<int>(std::size(instrument_rows::SOUNDFONT));
         case songcore::InstrumentType::EXTERNAL:  return static_cast<int>(std::size(instrument_rows::EXTERNAL));
         case songcore::InstrumentType::FM:        return static_cast<int>(std::size(instrument_rows::FM));
         case songcore::InstrumentType::MACRO:     return static_cast<int>(std::size(instrument_rows::MACRO));
+        case songcore::InstrumentType::ACID:
+        case songcore::InstrumentType::POLY:
+        case songcore::InstrumentType::MONO:
+        case songcore::InstrumentType::HOOVER:
         case songcore::InstrumentType::SAMPLER:   break;
     }
     return static_cast<int>(std::size(instrument_rows::SAMPLER));
@@ -172,11 +207,24 @@ inline int instrument_row_count(songcore::InstrumentType type) {
 inline InstrumentRow instrument_row(songcore::InstrumentType type, int row) {
     if (row < 0 || row >= instrument_row_count(type)) return InstrumentRow{InstrumentRowKind::SINGLE};
     const size_t r = static_cast<size_t>(row);
+    const int va = songcore::va_engine_index(type);
+    if (va >= 0) {
+        const size_t head = std::size(instrument_rows::VA_HEAD);
+        const size_t params = static_cast<size_t>(instrument_rows::va_params(va));
+        if (r < head) return instrument_rows::VA_HEAD[r];
+        if (r >= head + params) return instrument_rows::VA_TAIL[r - head - params];
+        return InstrumentRow{InstrumentRowKind::SINGLE, InstrumentCell::VA_PARAM, InstrumentCell::NONE,
+                             InstrumentCell::NONE, static_cast<int>(r - head)};
+    }
     switch (type) {
         case songcore::InstrumentType::SOUNDFONT: return instrument_rows::SOUNDFONT[r];
         case songcore::InstrumentType::EXTERNAL:  return instrument_rows::EXTERNAL[r];
         case songcore::InstrumentType::FM:        return instrument_rows::FM[r];
         case songcore::InstrumentType::MACRO:     return instrument_rows::MACRO[r];
+        case songcore::InstrumentType::ACID:
+        case songcore::InstrumentType::POLY:
+        case songcore::InstrumentType::MONO:
+        case songcore::InstrumentType::HOOVER:
         case songcore::InstrumentType::SAMPLER:   break;
     }
     return instrument_rows::SAMPLER[r];

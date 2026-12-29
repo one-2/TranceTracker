@@ -228,6 +228,14 @@ bool InputDispatcher::instrument_is_untouched() const {
         x.fm        = {};
         x.fm.bright = bright;
         x.fm.env    = env;
+        // An engine's preset as picked is browsing too; a changed parameter is a setting.
+        const int va = songcore::va_engine_index(x.instrumentType);
+        if (va >= 0) {
+            const synth::va::Engine& e = synth::va::engine(va);
+            Instrument picked;
+            songcore::va_apply_preset(picked, e, songcore::va_preset(x, e));
+            if (x.va == picked.va) x.va.clear();
+        }
         songcore::InstrumentPreset p;
         p.instrument = std::move(x);
         return songcore::serialize_instrument_preset(p);
@@ -249,6 +257,12 @@ void InputDispatcher::toggle_instrument_type(int delta, bool keepSettings) {
     host_.set_instrument_type(id, next, keepSettings);
     // A fresh FM instrument plays the first patch of 6OP rather than a bare sine.
     if (next == songcore::InstrumentType::FM && ins.fm.patchFile.empty()) fm_select_first_patch();
+    // An engine this instrument has no settings for yet starts on its first preset.
+    const int va = songcore::va_engine_index(next);
+    if (va >= 0 && ins.va.count(synth::va::engine(va).name) == 0) {
+        songcore::va_apply_preset(ins, synth::va::engine(va), 1);
+        host_.push_instrument(id);
+    }
     name.settle(ins);
 
     // Row 0's TYPE cell exists in every layout: nothing to clamp.
@@ -320,10 +334,12 @@ bool InputDispatcher::instrument_edit(const InputAction& action) {
     Instrument& ins = p.instruments[static_cast<size_t>(s_.currentInstrument)];
     const bool  onModel = instrument_cell_at(ins.instrumentType, s_.instrumentCursor.row,
                                              s_.instrumentCursor.column) == InstrumentCell::MACRO_MODEL;
+    const bool  onPreset = instrument_cell_at(ins.instrumentType, s_.instrumentCursor.row,
+                                              s_.instrumentCursor.column) == InstrumentCell::VA_PRESET;
     const NameFollow name = name_follows(ins);
     const InstrumentInputResult r =
         instrument_.handle_input(ins, s_.instrumentCursor.row, s_.instrumentCursor.column, action);
-    if (onModel && r.modified) name.settle(ins);
+    if ((onModel || onPreset) && r.modified) name.settle(ins);
 
     // The PRESET row: only the engine knows the SF2's list, so the index is resolved here.
     if (r.presetIndexChanged) host_.set_sf_preset_by_index(s_.currentInstrument, r.presetIndex);

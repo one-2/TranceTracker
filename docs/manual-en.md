@@ -44,7 +44,7 @@ PocketTracker is a sample-based music tracker for Android handhelds and budget A
 
 **New to trackers?** A tracker is a music sequencer where notes are arranged in a grid, with time flowing downward. Each row is a step, each column carries a parameter (note, instrument, volume, effect). Songs are built by chaining together short patterns called **phrases**, grouped into **chains**, arranged in a **song**. Think of it as building music from small, reusable blocks.
 
-PocketTracker stores everything in a single project file (`.ptp`). Sounds come from standard `.wav` files or **SoundFont (SF2 / SF3)** files that you load yourself (there are no bundled samples), or from two built-in synths that need no file: **FM**, which plays DX7 and chip patches, and **MACRO** with its 47 models.
+PocketTracker stores everything in a single project file (`.ptp`). Sounds come from standard `.wav` files or **SoundFont (SF2 / SF3)** files that you load yourself (there are no bundled samples), or from built-in synths that need no file: **FM**, which plays DX7 and chip patches, **MACRO** with its 47 models, and the synth engines of section 10.
 
 ### Minimum requirements
 
@@ -672,7 +672,7 @@ works stays lit even when its two halves are in different phrases of the same ch
 
 ## 10. INSTRUMENT Screen
 
-The INSTRUMENT screen configures how a sample or SF2 preset is played, which patch or model an FM or MACRO instrument plays, or what an outside MIDI device is sent.
+The INSTRUMENT screen configures how a sample or SF2 preset is played, which patch or model an FM or MACRO instrument plays, the settings of a synth engine, or what an outside MIDI device is sent.
 
 Navigate here with **R+RIGHT** from PHRASE. Use **B+LEFT/RIGHT** to switch between instruments without leaving the screen, and **B+UP/DOWN** to jump 16 at a time.
 
@@ -853,6 +853,28 @@ after a MIDI key is let go. See [How a note ends](#how-a-note-ends).
 > [!TIP]
 > The models differ a lot in level: a plain wave such as `SQR3` is far louder than `BELL` or `PLUK`. Balance them with VOL.
 
+### Synth engine instruments (ACID, POLY, MONO, HOOVER)
+
+Each engine is a synth with no file to load. TYPE names the engine. A build offers only the engines it
+contains. A project that uses an engine this build does not contain stays silent on that instrument and
+keeps its settings when you save.
+
+| Parameter | Range | Description |
+|---|---|---|
+| PRESET | 1 – the engine's count | A ready-made sound. It sets every parameter below. A new instrument of an engine starts on preset 1. A + LEFT/RIGHT steps one preset. |
+| Parameters | 00–FF | Up to 16 rows, named by the engine. The screen scrolls to keep the cursor visible. A + B goes back to the parameter's default. A change is heard on the note that is sounding. |
+
+ROOT, DETUNE, TIC, VOL, TSP, PAN, DRIVE, FILTER, CRUSH, FREQ, DWNSMPL, RES, REV, DEL, EQ, tables, the
+modulation slots and the pitch commands work as on the other synths. **INST PRESET** saves the settings
+in a `.pti` file.
+
+- A track plays one note of the engine at a time. A chord command plays the note of the row only.
+- A note that slides in with `LEG` or `PSL`, while a note of the same instrument sounds, does not
+  restart the envelopes.
+- The note's volume goes to the engine as velocity. The engine decides what velocity does.
+- An OFF, or letting go of a MIDI key, releases the engine's envelope and the ADSR on VOL. The note
+  ends when the engine is silent or the VOL envelopes finish.
+
 ### Volume chain
 
 Volume is applied in this order:
@@ -917,7 +939,9 @@ instrument:
 | Nothing at all | Ends at the sample's END | Ends when every AHD or ADSR on VOL has finished (an ADSR only after its release). With none, never | Ends when the SoundFont's sound does | Ends after LEN ticks; LEN `00` never |
 | Stopping playback | A short fade | A short fade | A short fade | A note-off |
 
-An FM note is the exception: its patch has envelopes of its own. An OFF, or letting go of a MIDI key, lets
+A synth engine note (ACID, POLY, MONO, HOOVER) follows its engine's envelopes; see its section above.
+
+An FM note is also an exception: its patch has envelopes of its own. An OFF, or letting go of a MIDI key, lets
 them release, and the note ends when they have faded out.
 
 A short fade takes a few milliseconds, just enough not to click.

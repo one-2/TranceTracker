@@ -137,6 +137,25 @@ const char* macro_note(Cell cell, const Instrument& ins) {
 // Where a MACRO cell's note starts: past the widest value there, a model's four letters.
 constexpr int MACRO_NOTE_X = 5 * CHAR_W;
 
+// The engine an ACID / POLY / MONO / HOOVER instrument plays. Only asked of one.
+const synth::va::Engine& va_engine_of(const Instrument& ins) {
+    return synth::va::engine(songcore::va_engine_index(ins.instrumentType));
+}
+
+// The parameter on an engine's row `index`; null outside the engine's.
+const synth::va::Param* va_param(const Instrument& ins, int index) {
+    if (songcore::va_engine_index(ins.instrumentType) < 0) return nullptr;
+    const synth::va::Engine& e = va_engine_of(ins);
+    return index >= 0 && index < e.paramCount && index < synth::va::PARAMS ? &e.params[index] : nullptr;
+}
+
+// The first row drawn: 0 unless the layout is longer than the screen, then the cursor's row is kept
+// near the middle.
+int first_visible_row(int rows, int cursor_row) {
+    constexpr int VISIBLE = (InstrumentEditorModule::HEIGHT - HEADER_Y) / ROW_HEIGHT;
+    return std::max(0, std::min(cursor_row - VISIBLE / 2, rows - VISIBLE));
+}
+
 const char* cell_label(Cell cell, int cc_slot_index) {
     static const char* const CC_LABELS[] = {"CC A", "CC B", "CC C", "CC D"};
     if (const FieldCell* f = field_cell(cell)) return f->label;
@@ -160,6 +179,7 @@ const char* cell_label(Cell cell, int cc_slot_index) {
         case Cell::FM_BRIGHT:    return "BRIGHT";
         case Cell::FM_ENV:       return "ENV";
         case Cell::MACRO_MODEL:  return "MODEL";
+        case Cell::VA_PRESET:    return "PRESET";
         default:                 return "";   // the table's, or drawn by their own rows
     }
 }
@@ -220,6 +240,18 @@ std::string cell_text(const Canvas& c, Cell cell, int cc_slot_index, const Instr
             return num + " " + ins.fm.patchName;
         }
         case Cell::MACRO_MODEL: return songcore::macro_model_name(ins.macroModel);
+        case Cell::VA_PRESET: {
+            // "3/16 SQUELCH"; "--" for none, or for a preset this build does not have.
+            const synth::va::Engine& e = va_engine_of(ins);
+            if (e.paramCount <= 0) return "NOT IN THIS BUILD";
+            const int n = songcore::va_preset(ins, e);
+            if (n <= 0 || n > e.presetCount) return "--";
+            return std::to_string(n) + "/" + std::to_string(e.presetCount) + " " + e.presets[n - 1].name;
+        }
+        case Cell::VA_PARAM:
+            return va_param(ins, cc_slot_index)
+                       ? hex2(songcore::va_value(ins, va_engine_of(ins), cc_slot_index))
+                       : "";
         // EQ has its own painter; the rest are the table's or drawn by their own rows.
         default:
             return "";
@@ -244,8 +276,9 @@ void InstrumentEditorModule::draw(Canvas& c, int x, int y, const InstrumentEdito
 
     // Row tops, level with the side panel's.
     int rowY = y + HEADER_Y;
-    const int rows = instrument_row_count(type);
-    for (int row = 0; row < rows; ++row, rowY += ROW_HEIGHT) {
+    const int rows  = instrument_row_count(type);
+    const int first = first_visible_row(rows, s.cursorRow);
+    for (int row = first; row < rows && rowY + ROW_HEIGHT <= y + HEIGHT; ++row, rowY += ROW_HEIGHT) {
         const InstrumentRow r     = instrument_row(type, row);
         const int           textY = rowY + TEXT_PADDING;
         const auto on = [&](int i) {
@@ -256,7 +289,7 @@ void InstrumentEditorModule::draw(Canvas& c, int x, int y, const InstrumentEdito
         };
 
         // A CC row past the slots the instrument carries stays blank.
-        if (r.ccSlot >= static_cast<int>(ins.midiCC.size())) continue;
+        if (r.cells[0] == Cell::CC_NUMBER && r.ccSlot >= static_cast<int>(ins.midiCC.size())) continue;
 
         switch (r.kind) {
             case InstrumentRowKind::NAME:
@@ -306,7 +339,8 @@ void InstrumentEditorModule::draw_cell(Canvas& c, int label_x, int value_x, int 
                                        int cc_slot_index, bool is_cursor,
                                        const InstrumentEditorState& s) const {
     const Theme& t = s.theme;
-    draw_cell_label(c, cell_label(cell, cc_slot_index), label_x, text_y, is_cursor, t);
+    const synth::va::Param* param = cell == Cell::VA_PARAM ? va_param(s.instrument, cc_slot_index) : nullptr;
+    draw_cell_label(c, param ? param->name : cell_label(cell, cc_slot_index), label_x, text_y, is_cursor, t);
     // The shared EQ-cell painter: "--" when unassigned, ">" for "opens the editor".
     if (cell == Cell::EQ) {
         draw_eq_cell(c, value_x, text_y, s.instrument.eqSlot, is_cursor, t);
@@ -337,6 +371,10 @@ void InstrumentEditorModule::draw_type_load_row(Canvas& c, int x, int y, int nam
         case InstrumentType::EXTERNAL:  typeText = "EXTERNAL";  break;
         case InstrumentType::FM:        typeText = "FM";        break;
         case InstrumentType::MACRO:     typeText = "MACRO";     break;
+        case InstrumentType::ACID:
+        case InstrumentType::POLY:
+        case InstrumentType::MONO:
+        case InstrumentType::HOOVER:    typeText = va_engine_of(ins).name; break;
         case InstrumentType::SAMPLER:   break;
     }
 
@@ -461,6 +499,18 @@ CursorContext InstrumentEditorModule::cursor_context(const InstrumentEditorState
             return s.fmPatchCount > 0 ? cc::hex_byte(s.fmPatchIndex < 0 ? 0 : s.fmPatchIndex, 0, s.fmPatchCount - 1)
                                       : cc::read_only();
 
+        case Cell::VA_PRESET: {
+            const synth::va::Engine& e = va_engine_of(ins);
+            if (e.paramCount <= 0 || e.presetCount <= 0) return cc::read_only();
+            return cc::hex_byte(clamp(songcore::va_preset(ins, e), 0, e.presetCount), 0, e.presetCount, -1,
+                                false, false, false, /*def=*/1);
+        }
+        case Cell::VA_PARAM: {
+            const synth::va::Param* p = va_param(ins, r.ccSlot);
+            return p ? cc::plain_byte(songcore::va_value(ins, va_engine_of(ins), r.ccSlot), p->def)
+                     : cc::none();
+        }
+
         // Steps through the models and stops at either end; A+B goes back to the first.
         case Cell::MACRO_MODEL: {
             const int last = songcore::MACRO_MODEL_COUNT - 1;
@@ -555,6 +605,13 @@ InstrumentInputResult InstrumentEditorModule::handle_input(Instrument& ins, int 
         case Cell::FM_ALGO: break;
         case Cell::FM_BRIGHT: b255(ins.fm.bright); break;
         case Cell::FM_ENV:    b255(ins.fm.env);    break;
+
+        case Cell::VA_PRESET:
+            if (isSet) songcore::va_apply_preset(ins, va_engine_of(ins), v);
+            break;
+        case Cell::VA_PARAM:
+            if (isSet && va_param(ins, ccSlot)) songcore::va_set(ins, va_engine_of(ins), ccSlot, v);
+            break;
 
         case Cell::MACRO_MODEL:
             if (isSet) ins.macroModel = clamp(v, 0, songcore::MACRO_MODEL_COUNT - 1);

@@ -415,7 +415,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "A+START play table"}},
 
     // ── INSTRUMENT, on every type ────────────────────────────────────────────────────────────────
-    /* INST_TYPE */    {"INSTRUMENT TYPE", "SAMPLER plays a file, FM and", "MACRO make their own sound.",
+    /* INST_TYPE */    {"INSTRUMENT TYPE", "SAMPLER plays a file, FM, MACRO", "and synths make their own sound.",
      {"*SAMPLER* plays an audio file.",
       HELP_NEW_ROW,
       "*SOUNDFONT* plays one sound from a",
@@ -424,7 +424,8 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "*FM* plays a DX7 or chip patch.",
       HELP_NEW_ROW,
       "*MACRO* is a synth with 47 models.",
-      HELP_NEW_ROW,
+      "*ACID POLY MONO HOOVER* are",
+      "analog-style synths.",
       "*EXTERNAL* sends the notes to a",
       "MIDI device.",
       "",
@@ -2176,6 +2177,29 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
      {"The other buses keep their",
       "numbers."},
      {"A remove, then A yes or B no"}},
+
+    // ── INSTRUMENT, ACID POLY MONO HOOVER only ───────────────────────────────────────────────────
+    /* INST_VA_PRESET */    {"PRESET: a ready-made sound", "Sets every parameter below.", "",
+     {"Each synth engine has its own",
+      "presets. A preset sets every",
+      "parameter below it. Change them",
+      "after, the instrument keeps your",
+      "values."},
+     {"A+←/→ by 1, A+↑/↓ by 16",
+      "A+B reset to the first",
+      "A+START play instrument"}},
+    /* INST_VA_PARAM */    {"SYNTH PARAMETER: 00 to FF", "One control of this synth engine.", "",
+     {"One control of the synth engine",
+      "that TYPE names. A change is",
+      "heard on the note that is",
+      "sounding.",
+      "",
+      "A note that slides in with LEG",
+      "or PSL does not restart the",
+      "envelopes."},
+     {"A+←/→ by 1, A+↑/↓ by 16",
+      "A+B reset to default",
+      "A+START play instrument"}},
 };
 
 // ─── The guide's own lines (ui/guide.h) ──────────────────────────────────────────────────────────

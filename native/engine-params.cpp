@@ -73,6 +73,18 @@ void AudioEngine::setProgram(int instrumentId, const songcore::Program& program,
     row.program.sliceCount   = n;
     row.program.sliceMarkers = nullptr;   // programView points it at the audio thread's copy
     programs.publish(instrumentId);
+    const int va = songcore::program_va_engine(program.type);
+    if (va >= 0) prepareVaEngine(va);
+}
+
+void AudioEngine::prepareVaEngine(int engine) {
+    if (vaReady[engine].load(std::memory_order_relaxed)) return;
+    const float sr = (float)getSampleRate();
+    for (auto& v : vaVoices[engine]) {
+        v = synth::va::engine(engine).make();
+        v->prepare(sr);
+    }
+    vaReady[engine].store(true, std::memory_order_release);
 }
 
 // Authored hex → Hz/dB/Q, for a preset and a table morph alike, so a morph lands exactly on its ends.

@@ -118,6 +118,8 @@ HelpTopic instrument_topic(songcore::InstrumentType type, int row, int column) {
         case Cell::MACRO_MODEL:  return HelpTopic::INST_MACRO_MODEL;
         case Cell::MACRO_TIMBRE: return HelpTopic::INST_MACRO_TIMBRE;
         case Cell::MACRO_COLOR:  return HelpTopic::INST_MACRO_COLOR;
+        case Cell::VA_PRESET:    return HelpTopic::INST_VA_PRESET;
+        case Cell::VA_PARAM:     return HelpTopic::INST_VA_PARAM;
     }
     return HelpTopic::NONE;
 }

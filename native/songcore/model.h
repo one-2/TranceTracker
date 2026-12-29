@@ -6,10 +6,12 @@
 // initializer is omitted on save and a missing one loads as it. No floating point, so a .ptp
 // round-trips exactly.
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
+#include <map>
 #include <string>
 #include <vector>
 #include <optional>
@@ -20,6 +22,7 @@
 #include "program.h"   // PROGRAM_SLOTS — the engine's program table is one row per instrument
 #include "send_cells.h"
 #include "bus_graph.h"
+#include "../synths/va/va-voice.h"
 
 namespace songcore {
 
@@ -62,7 +65,7 @@ inline std::string default_table_name(int id)      { return "TBL"  + hex2(id); }
 // the vendored macro-oscillator (vendor/braids), one of MACRO_MODEL_NAMES.
 // ⚠️ Append only. The TYPE cell steps in `INSTRUMENT_TYPE_CYCLE` order, not this one; a build without MIDI
 // skips EXTERNAL there (`instrument_type_offered`).
-enum class InstrumentType { SAMPLER, SOUNDFONT, EXTERNAL, MACRO, FM };
+enum class InstrumentType { SAMPLER, SOUNDFONT, EXTERNAL, MACRO, FM, ACID, POLY, MONO, HOOVER };
 
 // Each enum's names, in enum order: index 0 also answers for an out-of-range value.
 inline constexpr const char* MOD_TYPE_NAMES[] = {"NONE", "AHD", "ADSR", "LFO", "DRUM", "TRIG",
@@ -74,7 +77,8 @@ inline constexpr const char* MOD_DEST_NAMES[] = {"NONE", "VOLUME", "PAN", "PITCH
                                                  "MOD2_AMT", "MOD2_RATE", "MOD2_BOTH",
                                                  "MOD3_AMT", "MOD3_RATE", "MOD3_BOTH",
                                                  "MOD4_AMT", "MOD4_RATE", "MOD4_BOTH"};
-inline constexpr const char* INSTRUMENT_TYPE_NAMES[] = {"SAMPLER", "SOUNDFONT", "EXTERNAL", "MACRO", "FM"};
+inline constexpr const char* INSTRUMENT_TYPE_NAMES[] = {"SAMPLER", "SOUNDFONT", "EXTERNAL", "MACRO", "FM",
+                                                       "ACID", "POLY", "MONO", "HOOVER"};
 
 // A MACRO instrument's models. A file stores the name; the index is the oscillator's own shape number
 // (braids/settings.h, MacroOscillatorShape), so the order is upstream's.
@@ -128,6 +132,14 @@ inline bool macro_model_from_name(const std::string& s, int& out) {
     return enum_from_name(s, MACRO_MODEL_NAMES, out);
 }
 
+// The virtual-analog engine (synth::va::engine) an instrument type plays, or -1.
+inline int va_engine_index(InstrumentType t) {
+    const int i = static_cast<int>(t) - static_cast<int>(InstrumentType::ACID);
+    return i >= 0 && i < synth::va::ENGINES ? i : -1;
+}
+static_assert(static_cast<int>(InstrumentType::HOOVER) - static_cast<int>(InstrumentType::ACID) + 1 == synth::va::ENGINES,
+              "a type per engine");
+
 // What the TYPE and DEST cells cycle over, and how many models a MACRO instrument has.
 inline constexpr int INSTRUMENT_TYPE_COUNT = static_cast<int>(std::size(INSTRUMENT_TYPE_NAMES));
 inline constexpr int MACRO_MODEL_COUNT     = static_cast<int>(std::size(MACRO_MODEL_NAMES));
@@ -167,6 +179,15 @@ struct FmSettings {
 };
 inline int fm_mode_ops(const std::string& mode) { return mode == "2OP" ? 2 : mode == "4OP" ? 4 : 6; }
 inline const char* fm_mode_name(int ops) { return ops == 2 ? "2OP" : ops == 4 ? "4OP" : "6OP"; }
+
+// One virtual-analog engine's settings. Parameters are keyed by name and hold only what differs from
+// the engine's default, so a build whose engine has other parameters, or none, keeps what it cannot use.
+struct VaPatch {
+    int preset = 0;                      // 1.. = the preset last picked; 0 = none
+    std::map<std::string, int> params;   // 00-FF
+    bool operator==(const VaPatch& o) const { return preset == o.preset && params == o.params; }
+    bool operator!=(const VaPatch& o) const { return !(*this == o); }
+};
 
 // A Note always serialises BOTH pitch and octave (no field defaults). The default ctor is EMPTY.
 struct Note {
@@ -483,6 +504,7 @@ struct Instrument {
     bool transposeEnabled = true;
 
     FmSettings fm{};   // FM only
+    std::map<std::string, VaPatch> va{};   // ACID, POLY, MONO, HOOVER, by engine name
 
     // ── EXTERNAL only; `volume` scales velocity and `pan` becomes CC 10 ──
     int midiChannel = 0;    // 0-15, shown 1-16
@@ -524,11 +546,15 @@ inline void keep_instrument_place(Instrument& to, const Instrument& from) {
 /** The order the TYPE cell steps through — not the enum's, which only grows at its end. */
 inline constexpr InstrumentType INSTRUMENT_TYPE_CYCLE[] = {
     InstrumentType::SAMPLER, InstrumentType::SOUNDFONT, InstrumentType::FM, InstrumentType::MACRO,
+    InstrumentType::ACID,    InstrumentType::POLY,      InstrumentType::MONO, InstrumentType::HOOVER,
     InstrumentType::EXTERNAL};
 static_assert(std::size(INSTRUMENT_TYPE_CYCLE) == std::size(INSTRUMENT_TYPE_NAMES), "every type in the cycle");
 
-/** What the TYPE cell offers: everything, but EXTERNAL only where there is MIDI. */
+/** What the TYPE cell offers: everything, but EXTERNAL only where there is MIDI and an engine only
+ *  once it is built. */
 inline bool instrument_type_offered(InstrumentType t, bool midi) {
+    const int va = va_engine_index(t);
+    if (va >= 0 && synth::va::engine(va).paramCount <= 0) return false;
     return midi || t != InstrumentType::EXTERNAL;
 }
 
@@ -571,7 +597,44 @@ inline bool instrument_routes_external(const Instrument& ins) {
 
 /** A synth makes its own sound: it plays with no file behind it. */
 inline bool instrument_is_synth(const Instrument& ins) {
-    return ins.instrumentType == InstrumentType::FM || ins.instrumentType == InstrumentType::MACRO;
+    return ins.instrumentType == InstrumentType::FM || ins.instrumentType == InstrumentType::MACRO ||
+           va_engine_index(ins.instrumentType) >= 0;
+}
+
+// ─── The virtual-analog engines' settings ───────────────────────────────────────────────────────
+
+// Parameter `i` of `e` as this instrument has it.
+inline int va_value(const Instrument& ins, const synth::va::Engine& e, int i) {
+    const auto patch = ins.va.find(e.name);
+    if (patch != ins.va.end()) {
+        const auto v = patch->second.params.find(e.params[i].name);
+        if (v != patch->second.params.end()) return std::clamp(v->second, 0, 255);
+    }
+    return e.params[i].def;
+}
+
+inline int va_preset(const Instrument& ins, const synth::va::Engine& e) {
+    const auto patch = ins.va.find(e.name);
+    return patch != ins.va.end() ? patch->second.preset : 0;
+}
+
+inline void va_set(Instrument& ins, const synth::va::Engine& e, int i, int value) {
+    VaPatch& patch = ins.va[e.name];
+    value = std::clamp(value, 0, 255);
+    if (value == e.params[i].def) patch.params.erase(e.params[i].name);
+    else patch.params[e.params[i].name] = value;
+    if (patch == VaPatch{}) ins.va.erase(e.name);
+}
+
+// Preset `n` (1..presetCount) over every parameter; 0 = the parameters' defaults.
+inline void va_apply_preset(Instrument& ins, const synth::va::Engine& e, int n) {
+    n = std::clamp(n, 0, e.presetCount);
+    VaPatch patch;
+    patch.preset = n;
+    for (int i = 0; n > 0 && i < e.paramCount; ++i)
+        if (e.presets[n - 1].value[i] != e.params[i].def) patch.params[e.params[i].name] = e.presets[n - 1].value[i];
+    if (patch == VaPatch{}) ins.va.erase(e.name);
+    else ins.va[e.name] = std::move(patch);
 }
 
 // The controller a bus CC names for this instrument: 0-127 passes, a slot id becomes its `cc`; −1 = none.

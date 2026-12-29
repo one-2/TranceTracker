@@ -9,6 +9,7 @@
 #include "instrument-params.h"
 #include "synths/fm.h"
 #include "synths/pitch.h"
+#include "synths/va/va-voice.h"
 
 // START and END are two free 0-255 cells, so an inverted pair is typeable. It means "from START to
 // the end of the sample". ⚠️ Derived in ONE place: the window is computed at note-on and again every
@@ -278,9 +279,17 @@ struct Voice : public IAudioVoice {
     // A MACRO note's DC blocker: its last input and output sample.
     float macroDcIn = 0.0f, macroDcOut = 0.0f;
 
+    // A virtual-analog note: the engine instance this slot plays (the AudioEngine's), null for any other
+    // note; the pitch and velocity it last had; the parameters it was last given.
+    synth::va::Voice* va = nullptr;
+    float   vaNote = 60.0f;
+    int     vaVelocity = 127;
+    bool    vaReleased = false;
+    uint8_t vaParams[synth::va::PARAMS] = {};
+
     // Still holding its note — not fading, not released: what a LEG note can take over.
     bool holdsNote() const {
-        if (!isActive || isFadingOut || loopReleasing) return false;
+        if (!isActive || isFadingOut || loopReleasing || vaReleased) return false;
         for (const VoiceModSlot& m : voiceMods)
             if (m.dest == ModDest::VOLUME && env_releasing(m)) return false;
         return true;
@@ -312,6 +321,8 @@ struct Voice : public IAudioVoice {
         sampleLength = length;
         macroModel = -1;
         macroDcIn = macroDcOut = 0.0f;
+        va = nullptr;
+        vaReleased = false;
         trackId = track;
         playbackRate = rate;
         basePlaybackRate = rate;
@@ -641,10 +652,17 @@ struct Voice : public IAudioVoice {
         return false;
     }
 
-    // An FM note lets its own envelopes go, and its VOL envelopes too; it ends when they have.
+    // An FM or virtual-analog note lets its own envelopes go, and its VOL envelopes too; it ends when
+    // they have.
     bool releasesItself() {
-        if (!(isSynth && synthType == songcore::PROGRAM_FM)) return false;
-        fm.key_up();
+        if (va) {
+            va->noteOff();
+            vaReleased = true;
+        } else if (isSynth && synthType == songcore::PROGRAM_FM) {
+            fm.key_up();
+        } else {
+            return false;
+        }
         releaseVolMods();
         return true;
     }
@@ -672,6 +690,10 @@ struct Voice : public IAudioVoice {
     void retrigger(int startPoint) override {
         if (isActive && isSynth) {   // no place to go back to: the note starts over
             fm.start();
+            if (va) {
+                va->noteOn(vaNote, vaVelocity, false);
+                vaReleased = false;
+            }
             synthDone = false;
             fadeIn.start(0.0f, 1.0f, DECLICK_SAMPLES);
             return;

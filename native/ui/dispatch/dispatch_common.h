@@ -50,7 +50,7 @@ inline std::string free_wav_stem(FileSystem& fs, const std::string& dir, const s
 /** The 20 characters a slot's name is cut to when it is taken from a file. One writer, two readers. */
 inline std::string adopted_name(const std::string& stem) { return stem.substr(0, 20); }
 
-// The name a slot takes from what it plays: FM's patch, MACRO's model, the sample's or the SoundFont's
+// The name a slot takes from what it plays: FM's patch, MACRO's model, an engine's preset, the sample's or the SoundFont's
 // file; "" when it plays nothing that has one.
 inline std::string instrument_auto_name(const Instrument& ins) {
     switch (ins.instrumentType) {
@@ -62,6 +62,14 @@ inline std::string instrument_auto_name(const Instrument& ins) {
             return ins.sampleFilePath ? adopted_name(path_stem(*ins.sampleFilePath)) : std::string{};
         case songcore::InstrumentType::MACRO:
             return songcore::macro_model_name(ins.macroModel);
+        case songcore::InstrumentType::ACID:
+        case songcore::InstrumentType::POLY:
+        case songcore::InstrumentType::MONO:
+        case songcore::InstrumentType::HOOVER: {
+            const synth::va::Engine& e = synth::va::engine(songcore::va_engine_index(ins.instrumentType));
+            const int n = songcore::va_preset(ins, e);
+            return n > 0 && n <= e.presetCount ? std::string(e.presets[n - 1].name) : std::string{};
+        }
         case songcore::InstrumentType::EXTERNAL:
             break;
     }

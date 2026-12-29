@@ -391,6 +391,19 @@ inline Instrument parse_instrument(const json& j, int index, int tempo) {
                                  MIDI_BEND_RANGE_MIN, MIDI_BEND_RANGE_MAX);
     { auto it = j.find("fm");
       if (it != j.end() && it->is_object()) read_fm(*it, i.fm); }
+    // An engine or parameter this build does not know is kept, and written back.
+    if (auto it = j.find("va"); it != j.end() && it->is_object())
+        for (const auto& item : it->items()) {
+            const json& e = item.value();
+            if (!e.is_object()) continue;
+            VaPatch patch;
+            patch.preset = std::clamp(get_int(e, "preset", 0), 0, 0xFF);
+            if (auto ps = e.find("params"); ps != e.end() && ps->is_object())
+                for (const auto& param : ps->items())
+                    if (param.value().is_number())
+                        patch.params[param.key()] = std::clamp(param.value().get<int>(), 0, 0xFF);
+            i.va[item.key()] = std::move(patch);
+        }
     { auto it = j.find("midiCC");
       if (it != j.end() && it->is_array()) {
           // Re-sized, never appended: the slot count is a UI constant, and a newer build's file must
@@ -1021,6 +1034,24 @@ inline void emit_instrument(JsonWriter& w, const Instrument& i, int tempo) {
             w.end_array();
         }
         w.end_array();
+        w.end_object();
+    }
+    // The virtual-analog engines: only what differs from the default.
+    if (!i.va.empty()) {
+        w.key("va");
+        w.begin_object();
+        for (const auto& [engine, patch] : i.va) {
+            w.key(engine.c_str());
+            w.begin_object();
+            if (patch.preset != 0) w.field_int("preset", patch.preset);
+            if (!patch.params.empty()) {
+                w.key("params");
+                w.begin_object();
+                for (const auto& [name, v] : patch.params) w.field_int(name.c_str(), v);
+                w.end_object();
+            }
+            w.end_object();
+        }
         w.end_object();
     }
     // EXTERNAL: every field default-guarded; `midiCC` whole-or-nothing, so others grow no "{}".

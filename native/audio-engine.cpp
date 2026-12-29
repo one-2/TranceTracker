@@ -47,6 +47,14 @@ void AudioEngine::setDeviceSampleRate(int sr) {
     if (sr == effectsSampleRate) return;
     effectsSampleRate = sr;
     resetEffectState();     // reads the rate just stored; the buses are at factory defaults now
+    // The virtual-analog instances are built for one rate. ⚠️ A voice holds a pointer to its own.
+    for (Voice& v : voices)
+        if (v.va) {
+            v.stop();
+            v.va = nullptr;
+        }
+    for (int e = 0; e < synth::va::ENGINES; ++e)
+        if (vaReady[e].exchange(false)) prepareVaEngine(e);
     prepareReverb();
     for (auto& bus : fxOwned_) {
         FxBus::Params p;
