@@ -13,6 +13,8 @@ constexpr int NAME_X = 0, LEVEL_X = 42, KNOB_X = 82, KNOB_W = 40, STEP_X = 164;
 constexpr int STEP_W = 20, BEAT_GAP = 4;
 constexpr int step_x(int step) { return STEP_X + step * STEP_W + step / 4 * BEAT_GAP; }
 static_assert(INSET + step_x(15) + CHAR_W <= DrumPanelModule::WIDTH, "sixteen steps fit");
+constexpr int FOOT_Y = ROWS_Y + DRUM_ROWS * ROW_HEIGHT + SECTION_GAP;
+static_assert(FOOT_Y + 3 * ROW_HEIGHT <= DrumPanelModule::HEIGHT, "three lines under the rows fit");
 
 // What the cell under the cursor is, in words.
 std::string about(const Canvas& c, const DrumPanelState& s) {
@@ -99,11 +101,10 @@ void DrumPanelModule::draw(Canvas& c, int x, int y, const DrumPanelState& s) con
         }
     }
 
-    const int fy = y + ROWS_Y + DRUM_ROWS * ROW_HEIGHT + SECTION_GAP + TEXT_PADDING;
+    const int fy = y + FOOT_Y + TEXT_PADDING;
     c.text(about(c, s), gx, fy, t.textValue);
-    c.label("A: HIT, ON A NAME: MUTE", gx, fy + ROW_HEIGHT, t.textParam);
-    c.label("A+ARROWS: TURN A KNOB", gx, fy + 2 * ROW_HEIGHT, t.textParam);
-    c.label("B+L/R: PHRASE  B: BACK", gx, fy + 3 * ROW_HEIGHT, t.textParam);
+    c.label("A: HIT/MUTE  A+ARROWS: KNOB", gx, fy + ROW_HEIGHT, t.textParam);
+    c.label("B+L/R: PHRASE  B: BACK", gx, fy + 2 * ROW_HEIGHT, t.textParam);
 }
 
 }  // namespace pt::ui
