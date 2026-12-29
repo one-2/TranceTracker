@@ -1,0 +1,123 @@
+// Every built engine under synths/va, on its own: it sounds, repeats exactly, stops, stays finite at the
+// ends of every parameter, and allocates nothing after prepare().
+#include "../../native/synths/va/va-voice.h"
+
+#include <atomic>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <new>
+#include <vector>
+
+static std::atomic<bool> g_counting{false};
+static std::atomic<long> g_allocations{0};
+
+void* operator new(std::size_t n) {
+    if (g_counting.load()) g_allocations.fetch_add(1);
+    if (void* p = std::malloc(n ? n : 1)) return p;
+    throw std::bad_alloc();
+}
+void* operator new[](std::size_t n) { return operator new(n); }
+void operator delete(void* p) noexcept { std::free(p); }
+void operator delete[](void* p) noexcept { std::free(p); }
+void operator delete(void* p, std::size_t) noexcept { std::free(p); }
+void operator delete[](void* p, std::size_t) noexcept { std::free(p); }
+
+using namespace synth::va;
+
+static int g_failures = 0;
+#define CHECK(c, what) \
+    do { if (!(c)) { std::printf("FAIL %s: %s (line %d)\n", what, #c, __LINE__); ++g_failures; } } while (0)
+
+constexpr int RATE = 48000, BLOCK = 128;
+
+// One second held, then released until finished (at most 30 s). Appends to `out`.
+static bool play(Voice& v, float note, int velocity, std::vector<float>& out) {
+    float block[BLOCK];
+    v.noteOn(note, velocity, false);
+    for (int i = 0; i < RATE / BLOCK; ++i) {
+        v.render(block, BLOCK, note);
+        out.insert(out.end(), block, block + BLOCK);
+    }
+    v.noteOff();
+    for (int i = 0; i < 30 * RATE / BLOCK && !v.finished(); ++i) {
+        v.render(block, BLOCK, note);
+        out.insert(out.end(), block, block + BLOCK);
+    }
+    return v.finished();
+}
+
+static float peak(const std::vector<float>& s) {
+    float p = 0.0f;
+    for (float x : s) {
+        if (!std::isfinite(x)) return INFINITY;
+        if (std::fabs(x) > p) p = std::fabs(x);
+    }
+    return p;
+}
+
+static void test_engine(const Engine& e) {
+    CHECK(e.paramCount > 0 && e.paramCount <= PARAMS, e.name);
+    CHECK(e.presetCount > 0, e.name);
+    for (int i = 0; i < e.paramCount; ++i) CHECK(std::strlen(e.params[i].name) <= 6, e.name);
+
+    auto v = e.make();
+    v->prepare(RATE);
+    std::vector<float> first, second;
+    first.reserve(32 * RATE);
+    second.reserve(32 * RATE);
+
+    for (int preset = 0; preset < e.presetCount; ++preset) {
+        CHECK(std::strlen(e.presets[preset].name) <= 12, e.name);
+        first.clear();
+        second.clear();
+        g_counting = true;
+        v->reset();
+        for (int i = 0; i < e.paramCount; ++i) v->set(i, e.presets[preset].value[i]);
+        const bool stopped = play(*v, 48.0f, 100, first);
+        v->reset();
+        for (int i = 0; i < e.paramCount; ++i) v->set(i, e.presets[preset].value[i]);
+        play(*v, 48.0f, 100, second);
+        g_counting = false;
+        CHECK(stopped, e.name);
+        CHECK(peak(first) > 0.01f && peak(first) <= 2.0f, e.name);
+        CHECK(first == second, e.name);
+    }
+
+    // Each parameter at each end, and all of them together.
+    for (int which = -1; which < e.paramCount; ++which) {
+        for (int value : {0, 255}) {
+            first.clear();
+            g_counting = true;
+            v->reset();
+            for (int i = 0; i < e.paramCount; ++i)
+                v->set(i, static_cast<uint8_t>(which < 0 || which == i ? value : e.params[i].def));
+            for (float note : {12.0f, 108.0f}) {
+                float block[BLOCK];
+                v->noteOn(note, 127, false);
+                for (int i = 0; i < RATE / 4 / BLOCK; ++i) {
+                    v->render(block, BLOCK, note);
+                    first.insert(first.end(), block, block + BLOCK);
+                }
+                v->noteOn(note - 7.0f, 1, true);
+                v->render(block, 1, note - 7.0f);
+                first.push_back(block[0]);
+                v->noteOff();
+            }
+            g_counting = false;
+            CHECK(peak(first) <= 8.0f, e.name);
+        }
+    }
+    CHECK(g_allocations.load() == 0, e.name);
+    std::printf("%s checked: %d params, %d presets\n", e.name, e.paramCount, e.presetCount);
+}
+
+int main() {
+    for (int i = 0; i < ENGINES; ++i) {
+        const Engine& e = engine(i);
+        if (e.paramCount == 0) std::printf("%s not built\n", e.name);
+        else test_engine(e);
+    }
+    return g_failures == 0 ? 0 : 1;
+}

@@ -2,7 +2,7 @@ name: Engine tests
 
 on:
   push:
-    branches: [preview, feat/buses]
+    branches: [preview, 'feat/**']
   pull_request:
 
 permissions:
@@ -54,10 +54,14 @@ jobs:
           head/bus_tests ../tools/tests/fixtures/v2_basic.ptp
           head/alloc_test ../tools/tests/fixtures/v2_basic.ptp
 
+      - name: Synth engine tests
+        run: build/head/va_tests
+
       - name: Bus tests under AddressSanitizer
         run: |
           cmake -S tools/tests -B build/asan -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_C_FLAGS=-fsanitize=address -DCMAKE_CXX_FLAGS=-fsanitize=address \
             -DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address
-          cmake --build build/asan -j "$(nproc)" --target bus_tests
+          cmake --build build/asan -j "$(nproc)" --target bus_tests va_tests
+          build/asan/va_tests
           cd build && ASAN_OPTIONS=detect_leaks=0 asan/bus_tests ../tools/tests/fixtures/v2_basic.ptp

@@ -148,6 +148,8 @@ endif()
 # ─── Engine sources ────────────────────────────────────────────────────────────────────────────
 # The portable engine: no <oboe/*>, <android/*> or <jni.h> (logging goes through audio-defs.h).
 # TSF_IMPLEMENTATION is defined in soundfont-voice.cpp only.
+file(GLOB_RECURSE VA_SOURCES CONFIGURE_DEPENDS
+        ${CMAKE_CURRENT_SOURCE_DIR}/synths/va/*.cpp ${CMAKE_CURRENT_SOURCE_DIR}/synths/va/*.cc)
 set(ENGINE_CORE_SOURCES
         songcore/schema-check.cpp
         # The file-open hook, the RAM probe and the load progress: .cpps so a process holds one copy of
@@ -178,6 +180,8 @@ set(ENGINE_CORE_SOURCES
         synths/msfa/lfo.cc
         synths/msfa/pitchenv.cc
         synths/msfa/sin.cc
+        # The virtual-analog engines (synths/va/va-voice.h), one folder each.
+        ${VA_SOURCES}
         # The MACRO instrument's oscillators: the one file that includes the vendored Braids headers.
         macro-source.cpp
         transient-detector.cpp
