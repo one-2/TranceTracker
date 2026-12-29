@@ -90,6 +90,8 @@ install -m 755 "$BIN" "$STAGE/PocketTracker"
 install -m 755 "$SRC/shell/linux/install-desktop.sh" "$STAGE/install-desktop.sh"
 cp "$SRC/docs/images/logo-app.png"                 "$STAGE/pockettracker.png"
 
+cp -r "$SRC/sounds" "$STAGE/factory-sounds"
+
 mkdir -p "$STAGE/licenses"
 copy_licences "$STAGE/licenses"
 check_notices "$STAGE/licenses/THIRD-PARTY-NOTICES.md"
@@ -114,6 +116,7 @@ Your files live in \$XDG_DATA_HOME/PocketTracker (usually ~/.local/share/PocketT
     Samples/      WAV, MP3, FLAC, OGG, Opus, M4A
     Soundfonts/   .sf2
 
+The first start copies the factory sounds (factory-sounds/) into Samples/ and Soundfonts/.
 Set POCKETTRACKER_HOME to put them somewhere else.
 
 Controls, the manual and the full feature list:
@@ -136,7 +139,7 @@ tar tzf "$TARBALL"
 # included — an empty member extracts cleanly too.
 echo
 echo "read back out of the tarball:"
-for NEEDED in PocketTracker README.txt install-desktop.sh pockettracker.png $(licence_names | sed 's:^:licenses/:'); do
+for NEEDED in PocketTracker README.txt install-desktop.sh pockettracker.png factory-sounds/SOURCES.tsv factory-sounds/Soundfonts/Factory.sf2 $(licence_names | sed 's:^:licenses/:'); do
     # ⚠️ `|| BYTES=0`: a missing member makes tar exit 2, and pipefail would end the script before the
     # FAIL line names it.
     BYTES=$(tar xzOf "$TARBALL" "PocketTracker-$VERSION/$NEEDED" 2>/dev/null | wc -c) || BYTES=0

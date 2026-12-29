@@ -101,6 +101,7 @@ int main(int, char**) {
     cfg.audioOpen  = audioOpen;
     cfg.appRoot    = kAppRoot;
     cfg.filesystem = &filesystem;
+    cfg.factorySoundsDir = "/factory-sounds";   // preloaded by web.cmake
 
     // The demo song: installed when new, then opened from the user's copy.
     const std::string demo = filesystem.projects_directory() + "/DEMO.ptp";

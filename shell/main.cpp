@@ -235,6 +235,10 @@ int main(int argc, char** argv) {
     cfg.audioOpen   = audioOpen;
     cfg.appRoot     = appRoot;
     cfg.filesystem  = &filesystem;
+    if (char* exe = SDL_GetBasePath()) {
+        cfg.factorySoundsDir = std::string(exe) + "factory-sounds";
+        SDL_free(exe);
+    }
     cfg.projectBlob = blob;
     cfg.projectPath = projectPath;
 

@@ -195,6 +195,26 @@ val stageDemoAsset = tasks.register<StageDemoAsset>("stageDemoAsset") {
     outputDir.set(layout.buildDirectory.dir("generated/demoAsset"))
 }
 
+// The factory sounds (shell/factory-sounds.h), in every build.
+abstract class StageSoundAssets : DefaultTask() {
+    @get:InputDirectory abstract val sounds: DirectoryProperty
+
+    // Becomes `assets/` in the APK.
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun stage() {
+        val dir = outputDir.get().asFile.resolve("factory-sounds")
+        dir.deleteRecursively()
+        sounds.get().asFile.copyRecursively(dir)
+    }
+}
+
+val stageSoundAssets = tasks.register<StageSoundAssets>("stageSoundAssets") {
+    sounds.set(rootProject.layout.projectDirectory.dir("sounds"))
+    outputDir.set(layout.buildDirectory.dir("generated/soundAssets"))
+}
+
 androidComponents {
     // Phone test builds (mobile-test.yml): a new number for each build, so that an updater sees it.
     // The literal versionCode above stays; `-PptTestBuild=N` overrides it in the debug build.
@@ -209,6 +229,7 @@ androidComponents {
         variant.sources.assets?.addGeneratedSourceDirectory(stageDemoAsset, StageDemoAsset::outputDir)
     }
     onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(stageSoundAssets, StageSoundAssets::outputDir)
         variant.sources.assets?.addGeneratedSourceDirectory(
             stageLicenseAssets, StageLicenseAssets::outputDir
         )

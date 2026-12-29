@@ -175,6 +175,7 @@ cp "$NEON_SO"                        "$GAMEDIR/libs/"
 
 # The statically linked components' notices ship with the binary (THIRD-PARTY-NOTICES.md; check 8).
 copy_licences "$GAMEDIR/licenses"
+cp -r "$SRC/sounds" "$GAMEDIR/factory-sounds"
 
 # ⚠️ Only this package ships SDL2, so only it carries SDL's zlib text and the fork's GPL-3.0 text,
 # from the fork's own tree.

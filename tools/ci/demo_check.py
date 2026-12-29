@@ -3,11 +3,15 @@
 
 resaved.json and render.wav come from tools/tests/demo_test.cpp. Exit status 1 on a failure.
 Levels are over 0.5 s windows, both channels, in dB below full scale.
+It also checks the owner's rule, no chiptune, as far as a file check can: sampled drums, no FM or MACRO
+instrument, only saws on the synths, and each POLY tone filtered and with an effect. It does not judge the
+notes. A file check does not hear: listen before you call the song good.
 """
 import array
 import json
 import math
 import operator
+import pathlib
 import sys
 import wave
 
@@ -18,6 +22,8 @@ CLIP_LEVEL = 32700      # of 32767
 MAX_CLIPPED = 0.001     # the share of samples at CLIP_LEVEL or above
 MAX_RMS_DB = -6.0       # the whole song: louder than this is a limiter held down
 MIN_SECTION_DB = -36.0  # every 8-bar song row
+DRUMS = ("KICK", "HAT", "SNARE", "OPEN HAT", "CLAP", "CRASH")   # each a factory sample
+SOUND_LIST = pathlib.Path(__file__).resolve().parents[2] / "sounds" / "SOURCES.tsv"
 
 failures = []
 
@@ -48,6 +54,30 @@ def missing(want, got, where):
     elif want != got:
         return f"{where}: {want!r} became {got!r}"
     return None
+
+
+def check_instruments(song):
+    """No chiptune, and every sound the song names ships with the app."""
+    shipped = {line.split("\t")[0] for line in SOUND_LIST.read_text(encoding="utf-8").splitlines()
+               if line and not line.startswith("#")}
+    for i in song["instruments"]:
+        name, kind = i["name"], i.get("instrumentType", "SAMPLER")
+        check(kind not in ("MACRO", "FM"), f"{name}: a {kind} instrument")
+        for key in ("sampleFilePath", "soundfontPath"):
+            check(key not in i or i[key] in shipped, f"{name}: {i.get(key)} is not a factory sound")
+        params = i.get("va", {}).get(kind, {}).get("params", {})
+        if kind == "POLY":   # SWITCH's low digit is the waveform; 0 (and 8) is the saw
+            check(params.get("SWITCH", 0x12) & 7 == 0, f"{name}: not a saw")
+            filtered = params.get("CUTOFF", 0xA0) < 0xC0
+            wet = i.get("reverbSend", 0) or i.get("delaySend", 0) or any(i.get("fxSends", []))
+            check(filtered and wet, f"{name}: a dry or open synth tone")
+        if kind == "ACID":
+            check(params.get("WAVE", 0) == 0, f"{name}: not a saw")
+        if kind == "MONO":   # OSC: saw level, pulse level
+            check(params.get("OSC", 0xF0) & 0x0F == 0, f"{name}: has a pulse wave")
+        if name in DRUMS:
+            check("sampleFilePath" in i, f"{name}: not a sample")
+    check(set(DRUMS) <= {i["name"] for i in song["instruments"]}, "a drum is missing")
 
 
 def check_song(song):
@@ -94,6 +124,7 @@ def check_audio(path, song_seconds, rows):
         frames = w.getnframes()
         window = int(rate * WINDOW_S)
         levels, squares, clipped, total = [], 0, 0, 0
+        peaks = []   # per window: (highest sample, samples at full scale)
         while True:
             samples = array.array("h", w.readframes(window))
             if not samples:
@@ -104,8 +135,11 @@ def check_audio(path, song_seconds, rows):
             levels.append((s, len(samples)))
             squares += s
             total += len(samples)
-            if max(samples) >= CLIP_LEVEL or min(samples) <= -CLIP_LEVEL:
-                clipped += sum(1 for v in samples if v >= CLIP_LEVEL or v <= -CLIP_LEVEL)
+            top, full = max(max(samples), -min(samples)), 0
+            if top >= CLIP_LEVEL:
+                full = sum(1 for v in samples if v >= CLIP_LEVEL or v <= -CLIP_LEVEL)
+                clipped += full
+            peaks.append((top, full))
 
     seconds = frames / rate
     check(300 <= song_seconds <= 420, f"the song is {song_seconds:.0f} s, not 5 to 7 minutes")
@@ -134,6 +168,11 @@ def check_audio(path, song_seconds, rows):
     print(f"{seconds:.1f} s, {channels} channels at {rate} Hz, level {rms:.1f} dB, "
           f"at full scale {share:.4%}, longest silence {longest * WINDOW_S:.1f} s")
     print("level of each song row, dB: " + " ".join(f"{v:.1f}" for v in sections))
+    print("row  level dB  peak dB  samples at full scale")
+    for row, level in enumerate(sections):
+        part = peaks[int(row * per_row):int((row + 1) * per_row)]
+        peak = 20 * math.log10(max(t for t, _ in part) / 32768 or 1e-6)
+        print(f"{row:02X}  {level:8.1f}  {peak:7.1f}  {sum(f for _, f in part):6}")
 
 
 def main():
@@ -143,6 +182,7 @@ def main():
     with open(resaved, encoding="utf-8") as f:
         lost = missing(song, json.load(f), "demo")
     check(lost is None, f"the loader did not keep {lost}")
+    check_instruments(song)
     bars, rows = check_song(song)
     check_audio(render, bars * 4 * 60 / song["tempo"], rows)
     for what in failures[:30]:
