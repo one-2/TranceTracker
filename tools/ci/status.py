@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Write status.json from the jobs' outputs (env NEEDS = toJSON(needs)) and the bench rows."""
+"""Write status.json: the jobs' outputs (env NEEDS = toJSON(needs)), the bench rows and the checks.
+
+  status.py <bench.json> <dir of check.py records>
+"""
 import datetime
 import json
 import os
@@ -18,11 +21,30 @@ PLATFORMS = [
     ("TrimUI Brick / Smart Pro (NextUI)", "portmaster", "nextui", "tests",
      "same binary as PortMaster"),
     ("Miyoo Mini / Mini+ (armhf)", "miyoo", "build", "tests",
-     "tests = engine smoke run under qemu; 128 MB limit not tested; toolchain not verified against a "
-     "publisher checksum; the SDL2 fork upstream is gone (404), so the package build can fail"),
+     "tests = engine smoke run under qemu; toolchain not verified against a publisher checksum; the SDL2 "
+     "fork XK9274/sdl2_miyoo is gone (404) and no replacement is in use, so the package build fails"),
     ("Linux desktop x86-64", "linux-x64", "build", "tests", "tests = engine smoke run"),
     ("Windows x86-64", "windows-x64", "build", "tests", "tests = engine smoke run"),
 ]
+
+# id (check.py), platform. A check with no record shows as 'not run'.
+CHECKS = [
+    ("android-emulator-start", "Android x86_64"),
+    ("android-emulator-audio", "Android x86_64"),
+    ("linux-x64-maxload", "Linux desktop x86-64"),
+    ("portmaster-qemu-128mb", "Linux handheld PortMaster aarch64"),
+    ("miyoo-qemu-128mb", "Miyoo Mini / Mini+ (armhf)"),
+]
+
+
+def read_checks(directory):
+    checks = []
+    for ident, platform in CHECKS:
+        record = pathlib.Path(directory) / f"{ident}.json"
+        found = (json.loads(record.read_text(encoding="utf-8")) if record.is_file()
+                 else {"result": "not run", "detail": "no record: the job or step did not finish"})
+        checks.append({"id": ident, "platform": platform, "result": found["result"], "detail": found["detail"]})
+    return checks
 
 
 def main():
@@ -39,13 +61,17 @@ def main():
                  for name, job, build, tests, note in PLATFORMS]
     bench_file = pathlib.Path(sys.argv[1])
     bench = json.loads(bench_file.read_text(encoding="utf-8")) if bench_file.is_file() else []
+    checks = read_checks(sys.argv[2])
     status = {"updated": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-              "platforms": platforms, "bench": bench}
+              "platforms": platforms, "checks": checks, "bench": bench}
     pathlib.Path("status.json").write_text(json.dumps(status, indent=2) + "\n", encoding="utf-8")
 
     table = ["| platform | build | tests | device | note |", "|---|---|---|---|---|"]
     table += [f"| {p['name']} | {p['build']} | {p['tests']} | {p['device']} | {p['note']} |" for p in platforms]
     print("\n".join(table))
+    print("\n| check | result | detail |\n|---|---|---|")
+    for c in checks:
+        print(f"| {c['id']} | {c['result']} | {c['detail'].replace('|', '/').replace(chr(10), ' ')} |")
 
     doc = (ROOT / "PLATFORMS.md").read_text(encoding="utf-8")
     missing = [p["name"] for p in platforms if f"| {p['name']} |" not in doc]
