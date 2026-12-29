@@ -28,7 +28,8 @@ which fits its circuit to these recordings.
 | CC0 1.0 (`LICENSE`, `"license": "cc0"`) | the TidalCycles repository that packages the set |
 
 No CC0 statement from Fischer was found. If this is not enough, delete `sounds/Samples/Factory/BOOM` and its rows
-in `sounds/SOURCES.tsv`. BOOM is then silent.
+in `sounds/SOURCES.tsv`. BOOM is then silent. `AGENTS.md` says to ship only files whose licence clearly allows
+redistribution, so the owner decides this before the merge.
 
 ## What BOOM does not do
 
@@ -41,14 +42,14 @@ in `sounds/SOURCES.tsv`. BOOM is then silent.
 
 Measured with the real engine at 48 kHz, 256 frames a block (5.33 ms). n = 5 runs of 3750 blocks. The value is
 the median run. The range is the lowest and highest run. PC: AMD Ryzen Threadripper PRO 9975WX, one thread,
-Release build, load average 13 to 17 on 64 threads.
+Release build, load average about 16 on 64 threads.
 
 | Load | Mean, % of a block | p99, % of a block |
 |---|---|---|
-| empty phrase | 0.08 (0.08 to 0.08) | 0.08 (0.08 to 0.17) |
-| 1 track, a simple beat | 0.15 (0.15 to 0.17) | 0.29 (0.22 to 0.32) |
-| 1 track, 11 drums ring | 0.28 (0.28 to 0.31) | 0.49 (0.48 to 0.63) |
-| 8 tracks, 11 drums ring | 1.52 (1.52 to 1.53) | 1.82 (1.82 to 1.83) |
+| empty phrase | 0.08 (0.08 to 0.08) | 0.09 (0.09 to 0.16) |
+| 1 track, a simple beat | 0.16 (0.16 to 0.16) | 0.24 (0.24 to 0.24) |
+| 1 track, 11 drums ring | 0.29 (0.29 to 0.29) | 0.50 (0.49 to 0.50) |
+| 8 tracks, 11 drums ring | 1.56 (1.55 to 1.57) | 1.86 (1.83 to 1.87) |
 
 The Pixel 8 Pro is **not measured**. Assumption: its core is up to 5 times slower than this PC core. Then the
 worst row is about 8 % mean. The budget for the whole app is 25 % mean. `pt-bench` on the phone settles this.
