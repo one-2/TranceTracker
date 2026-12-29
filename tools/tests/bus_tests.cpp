@@ -7,6 +7,7 @@
 #include "common.h"
 #include "songcore/effect_codes.h"
 #include "songcore/render.h"
+#include "ui/mixer_cell_layout.h"
 #include "ui/platform_caps.h"
 
 using namespace songcore;
@@ -89,6 +90,26 @@ static void test_round_trip(const Project& base) {
     CHECK(p.fxSlots[2] == BusSlot{});
     CHECK(p.fxSlots[5].type == BUS_DELAY && p.fxSlots[5].send[2] == 0);
     CHECK(p.instruments[0].fxSends[0] == 0 && p.instruments[0].fxSends[3] == 0x40);
+}
+
+// A type from a newer build: it keeps its slot, its sends and its own keys, and `+` passes it by.
+static void test_unknown_type(const Project& base) {
+    Project p = base;
+    p.fxSlots[2].type          = 99;
+    p.fxSlots[2].send[BUS_DEL] = 0x40;
+    std::string saved = serialize_project(p);
+    const size_t at = saved.find("\"type\":99");
+    CHECK(at != std::string::npos);
+    saved.insert(at, "\"futureKnob\":7,");
+    Rig rig;
+    CHECK(rig.host.push_project(saved));
+    const Project& back = rig.host.project();
+    CHECK(!bus_exists(back, 2));
+    CHECK(pt::ui::mixer_add_column(back) == 3);
+    CHECK(back.fxSlots[2].send[BUS_DEL] == 0x40);
+    const std::string again = serialize_project(back);
+    CHECK(again.find("\"type\":99") != std::string::npos);
+    CHECK(again.find("\"futureKnob\":7") != std::string::npos);
 }
 
 // A hand-edited file: 3 ↔ 4 is a loop, 3 → DEL is not part of it.
@@ -490,6 +511,8 @@ int main(int argc, char** argv) {
     std::puts("round trip ok");
     test_load_loop(base);
     std::puts("load loop ok");
+    test_unknown_type(base);
+    std::puts("unknown type ok");
     test_output(base);
     std::puts("output ok");
     test_note_send(base);

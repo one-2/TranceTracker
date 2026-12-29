@@ -662,11 +662,13 @@ struct BusSlot {
     std::string preset;             // the preset row's label
     std::array<int, BUS_COUNT> send{};   // level to each bus, 00-FF
     BusFxCells  fx{};               // the types after DELAY (bus_fx.h)
+    // A newer build's number keys on a type this one does not know: saved as they were loaded.
+    std::vector<std::pair<std::string, int>> unknown;
 };
 inline bool operator==(const BusSlot& a, const BusSlot& b) {
     return a.type == b.type && a.reverb == b.reverb && a.delay == b.delay && a.wet == b.wet &&
            a.inputEq == b.inputEq && a.mute == b.mute && a.preset == b.preset && a.send == b.send &&
-           a.fx == b.fx;
+           a.fx == b.fx && a.unknown == b.unknown;
 }
 inline bool operator!=(const BusSlot& a, const BusSlot& b) { return !(a == b); }
 

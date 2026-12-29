@@ -38,10 +38,11 @@ inline MixerCell mixer_cell_at(int row, int column) {
     }
 }
 
-// The column `+` stands on: the lowest free bus, or −1 when all eight exist.
+// The column `+` stands on: the lowest free bus, or −1 when none is. A slot with a type this build
+// does not know is not free: adding a bus there would erase it.
 inline int mixer_add_column(const songcore::Project& p) {
     for (int bus = songcore::BUS_EXTRA_FIRST; bus < songcore::BUS_COUNT; ++bus)
-        if (!songcore::bus_exists(p, bus)) return bus;
+        if (p.fxSlots[static_cast<size_t>(bus)].type == songcore::BUS_EMPTY) return bus;
     return -1;
 }
 
