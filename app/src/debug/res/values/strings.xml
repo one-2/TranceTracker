@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The debug and phone-test builds, so that they do not look like the original app. -->
+    <string name="app_name">TranceTracker</string>
+</resources>
