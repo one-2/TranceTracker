@@ -14,6 +14,13 @@ struct Param {
     uint8_t     def;         // 00..FF
 };
 
+// What a track keeps of an engine's last note for its next one, which plays on another instance or on a
+// reset one. Each engine packs its own bytes.
+struct Carry {
+    bool valid = false;
+    alignas(8) unsigned char bytes[160] = {};
+};
+
 struct Preset {
     const char* name;        // upper case, at most 12 characters
     uint8_t     value[PARAMS];
@@ -39,6 +46,12 @@ public:
     // the song's slides and vibrato included.
     virtual void render(float* out, int frames, float midiNote) = 0;
     virtual bool finished() const = 0;   // silent, and stays so
+
+    // After a render(): what the track's next note takes over.
+    virtual void save(Carry&) const {}
+    // After reset() and set(), before noteOn(). `sounding`: the track's last note of this engine still
+    // sounds.
+    virtual void load(const Carry&, bool /*sounding*/) {}
 };
 
 struct Engine {

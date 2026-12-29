@@ -29,6 +29,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <iterator>
 #include <utility>
 #include <vector>
@@ -216,6 +217,7 @@ public:
         for (int i = 0; i < COUNT; ++i) value_[i] = ACID_PARAMS[i].def;
         for (int i = 0; i < COUNT; ++i) apply(i);
         phase_     = 0.0;
+        sweep_     = 0.0;
         sliding_   = false;
         held_      = false;
         finished_  = true;
@@ -271,8 +273,8 @@ public:
             const double mainOut = core_.mainEnv.getSample();
             const double slow    = core_.rc1.getSample(mainOut);
             const double accent  = accented_ ? accent_ : 0.0;
-            const double sweep   = core_.rc2.getSample(accent > 0.0 ? mainOut : 0.0);
-            const double octaves = envScaler_ * (slow - envOffset_) + accent * sweep;
+            sweep_               = core_.rc2.getSample(accent > 0.0 ? mainOut : 0.0);
+            const double octaves = envScaler_ * (slow - envOffset_) + accent * sweep_;
             core_.filter.setCutoff(cutoffHz_ * std::pow(2.0, octaves));
 
             double amp = core_.ampEnv.getSample();
@@ -306,6 +308,19 @@ public:
     }
 
     bool finished() const override { return finished_; }
+
+    // The accent sweep's charge. On the 303 it is one capacitor for every note, so an accent that comes
+    // before the last one has drained starts from what is left.
+    void save(Carry& c) const override {
+        std::memcpy(c.bytes, &sweep_, sizeof sweep_);
+        c.valid = true;
+    }
+
+    void load(const Carry& c, bool sounding) override {
+        if (!c.valid || !sounding) return;   // nothing sounds: 15 ms have drained it
+        std::memcpy(&sweep_, c.bytes, sizeof sweep_);
+        core_.rc2.setState(sweep_);
+    }
 
 private:
     double frequency(float midiNote) const {
@@ -350,7 +365,7 @@ private:
     Core         core_{44100.0};
     uint8_t      value_[COUNT] = {};
     double       phase_ = 0.0, cutoffHz_ = 1000.0, envScaler_ = 0.0, envOffset_ = 0.0;
-    double       decayMs_ = 500.0, accent_ = 0.0, tune_ = 0.0, drive_ = 0.0;
+    double       decayMs_ = 500.0, accent_ = 0.0, tune_ = 0.0, drive_ = 0.0, sweep_ = 0.0;
     bool         accented_ = false, sliding_ = false, held_ = false, finished_ = true;
 };
 

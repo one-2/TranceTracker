@@ -113,7 +113,34 @@ static void test_engine(const Engine& e) {
     std::printf("%s checked: %d params, %d presets\n", e.name, e.paramCount, e.presetCount);
 }
 
+// The first 100 ms of an accented note on `v`, fresh from reset() and `carry`.
+static std::vector<float> accent_after(Voice& v, const Engine& e, const Carry& carry, bool sounding) {
+    std::vector<float> out(RATE / 10);
+    v.reset();
+    for (int i = 0; i < e.paramCount; ++i) v.set(i, e.presets[0].value[i]);
+    v.load(carry, sounding);
+    v.noteOn(36.0f, 127, false);
+    v.render(out.data(), static_cast<int>(out.size()), 36.0f);
+    return out;
+}
+
+// ACID's accent charge goes on into the next note, while the last one sounds.
+static void test_acid_carry() {
+    const Engine& e = acid_engine();
+    auto first = e.make(), next = e.make();
+    first->prepare(RATE);
+    next->prepare(RATE);
+    accent_after(*first, e, Carry{}, false);
+    Carry carry;
+    first->save(carry);
+    CHECK(carry.valid, "ACID carry");
+    const std::vector<float> alone = accent_after(*next, e, Carry{}, false);
+    CHECK(accent_after(*next, e, carry, true) != alone, "ACID carry");
+    CHECK(accent_after(*next, e, carry, false) == alone, "ACID carry");
+}
+
 int main() {
+    test_acid_carry();
     for (int i = 0; i < ENGINES; ++i) {
         const Engine& e = engine(i);
         if (e.paramCount == 0) std::printf("%s not built\n", e.name);

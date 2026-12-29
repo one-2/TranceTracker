@@ -690,6 +690,8 @@ void AudioEngine::resetEffectState() {
     const float sr = (float)getSampleRate();
     reverbSend.reset(sr);   // also reseeds the reverb's LCG
     MacroBank::reseed();    // and the MACRO models' noise, so a render repeats
+    for (auto& engine : vaCarry)
+        for (synth::va::Carry& carry : engine) carry = synth::va::Carry{};
     delaySend.reset(sr);
     for (auto& bus : fxOwned_)
         if (bus) bus->reset(sr);

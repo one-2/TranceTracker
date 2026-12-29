@@ -2,6 +2,9 @@
 // the song's render makes sound.
 #include "common.h"
 
+#include <cstdint>
+#include <cstring>
+
 using namespace songcore;
 
 int main() {
@@ -58,6 +61,28 @@ int main() {
     va_set(ins, acid, 4, 0xFF);
     Rig longDecay;
     CHECK(longDecay.render(p) != dry);
+
+    // The engine hands the charge on: the second note differs with the accent of the first, long after
+    // the first note's fade.
+    Project two = make_default_project();
+    two.instruments[0].instrumentType = InstrumentType::ACID;
+    two.tracks[0].chainRefs = {0};
+    two.chains[0].phraseRefs[0] = 0;
+    two.phrases[0].steps[0].note = Note{0, 3};
+    two.phrases[0].steps[1].note = Note{0, 3};
+    const auto second_note = [&two](int firstVolume) {
+        two.phrases[0].steps[0].volume = firstVolume;
+        Rig r;
+        const std::string wav = r.render(two);
+        // From 20 ms into row 1, 50 ms of it. The WAV's byte rate is at offset 28.
+        uint32_t byteRate = 0;
+        std::memcpy(&byteRate, wav.data() + 28, sizeof byteRate);
+        const size_t step = 15.0 / two.tempo * byteRate;
+        const size_t from = 44 + ((step + byteRate / 50) & ~size_t{7});
+        CHECK(wav.size() > from + byteRate / 20);
+        return wav.substr(from, byteRate / 20);
+    };
+    CHECK(second_note(0x7F) != second_note(0x60));
 
     std::puts("va tracker ok");
     return 0;
