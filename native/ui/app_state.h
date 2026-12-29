@@ -16,6 +16,7 @@
 #include "ui/map_picker.h"
 #include "ui/modules/confirm_dialog.h"
 #include "ui/modules/drum_panel.h"
+#include "tabletop/state.h"
 #include "ui/modules/effects_editor.h"
 #include "ui/modules/eq_editor.h"
 #include "ui/modules/file_browser.h"
@@ -288,6 +289,8 @@ struct AppState {
     // waveform's min/max pairs. The audio itself is in the engine.
     SampleEditorState sampleEditor{};
     DrumPanelCursor   drumCursor{};
+
+    pt::tabletop::State tabletop{};   // the TABLETOP popup (native/tabletop/)
 
     // One state for every confirm (ui/modules/confirm_dialog.h).
     ConfirmDialogState confirm{};

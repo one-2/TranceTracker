@@ -367,6 +367,13 @@ void add_buses(Rig& r) {
     r.host.push_params();
 }
 
+// TABLETOP, opened from PROJECT.
+void open_tabletop(Rig& r) {
+    r.s.currentScreen = ScreenType::PROJECT;
+    r.s.projectCursor = {static_cast<int>(ProjectRow::TABLETOP), 1};
+    r.a();
+}
+
 // Every cursor position the tests know, in order; the first that reads as a topic is its place.
 std::vector<Setup> candidates() {
     std::vector<Setup> out;
@@ -435,6 +442,33 @@ std::vector<Setup> candidates() {
                 r.s.currentScreen = ScreenType::BOOM;
                 r.s.drumCursor    = {row, col};
             });
+    for (const pt::tabletop::Row row : {pt::tabletop::Row::PADS, pt::tabletop::Row::STEPS})
+        out.push_back([=](Rig& r) {
+            open_tabletop(r);
+            r.s.tabletop.cursor().row = row;
+        });
+    for (const int slot : {0, pt::tabletop::SLOT_LENGTH})
+        out.push_back([=](Rig& r) {
+            open_tabletop(r);
+            r.s.tabletop.cursor().row  = pt::tabletop::Row::PATTERN;
+            r.s.tabletop.cursor().slot = slot;
+        });
+    // The desk.
+    for (const pt::tabletop::DeskRow row : {pt::tabletop::DeskRow::REV, pt::tabletop::DeskRow::MUTE,
+                                            pt::tabletop::DeskRow::FADER})
+        out.push_back([=](Rig& r) {
+            open_tabletop(r);
+            r.s.tabletop.desk    = true;
+            r.s.tabletop.deskRow = row;
+        });
+    // ACID's panel.
+    for (const pt::tabletop::Row row : {pt::tabletop::Row::KNOBS, pt::tabletop::Row::STEPS,
+                                        pt::tabletop::Row::ACCENT, pt::tabletop::Row::SLIDE})
+        out.push_back([=](Rig& r) {
+            open_tabletop(r);
+            r.s.tabletop.device       = 1;
+            r.s.tabletop.cursor().row = row;
+        });
     for (int col = 0; col < 5; ++col)
         out.push_back([=](Rig& r) { r.s.currentScreen = ScreenType::INST_POOL; r.s.poolCursorColumn = col; });
     for (int type = 0; type < 8; ++type)
@@ -589,6 +623,15 @@ bool screen_place(HelpTopic t, Setup& out) {
                 r.s.currentScreen = ScreenType::SETTINGS;
                 r.s.settingsCursor = {static_cast<int>(SettingsRow::ARP), 1};
             };
+            return true;
+        case HelpTopic::SCREEN_TT_DRUM:
+            out = [](Rig& r) { open_tabletop(r); };
+            return true;
+        case HelpTopic::SCREEN_TT_DESK:
+            out = [](Rig& r) { open_tabletop(r); r.s.tabletop.desk = true; };
+            return true;
+        case HelpTopic::SCREEN_TT_SYNTH:
+            out = [](Rig& r) { open_tabletop(r); r.s.tabletop.device = 1; };
             return true;
         case HelpTopic::SCREEN_SONG:       screen = ScreenType::SONG; break;
         case HelpTopic::SCREEN_CHAIN:      screen = ScreenType::CHAIN; break;
@@ -1851,7 +1894,509 @@ void check_boom(const Line& line) {
     }
 }
 
+// ─── TABLETOP ────────────────────────────────────────────────────────────────────────────────────
+
+namespace tt = pt::tabletop;
+
+// The drums on step `i` of the pattern on the panel, on any of the machine's tracks.
+int tt_drums(Rig& r, int i) {
+    const tt::Device& d = r.s.tabletop.rig.device[0];
+    int mask = 0;
+    for (int t = 0; t < d.trackCount; ++t)
+        if (const songcore::PhraseStep* st = tt::find_step(r.p(), d.tracks[t], r.s.tabletop.cursor().pattern, i))
+            mask |= songcore::drum_step_mask(*st, d.instrument);
+    return mask;
+}
+
+int muted_tracks(Rig& r) {
+    int mask = 0;
+    for (int t = 0; t < 8; ++t)
+        if (r.p().tracks[static_cast<size_t>(t)].mute) mask |= 1 << t;
+    return mask;
+}
+
+// The desk's help lines.
+void check_desk(const Line& line) {
+    const std::string& t  = line.text;
+    const HelpTopic    tp = line.topic;
+    auto               r  = at(tp);
+    tt::State&         d  = r->s.tabletop;
+    const auto ins = [&]() -> songcore::Instrument& {
+        return r->p().instruments[static_cast<size_t>(tt::strip_instrument(r->p(), d.rig, d.strip))];
+    };
+    if (t == "\u2190/\u2192 pick a track") {
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(d.strip == 1);
+        r->tap(Button::DPAD_LEFT);
+        r->tap(Button::DPAD_LEFT);
+        EXPECT(d.strip == tt::STRIP_MIX);
+    } else if (t == "\u2191/\u2193 pick a row") {
+        const tt::DeskRow row = d.deskRow;
+        const bool        top = row == tt::DeskRow::REV;
+        r->tap(top ? Button::DPAD_DOWN : Button::DPAD_UP);
+        EXPECT(d.deskRow != row);
+        r->tap(top ? Button::DPAD_UP : Button::DPAD_DOWN);
+        EXPECT(d.deskRow == row);
+    } else if (t == "A+\u2190/\u2192 by 1, A+\u2191/\u2193 by 16" || t == "A+B reset to default") {
+        // Track 1 plays the song's ACID: a send and the fader.
+        for (const tt::DeskRow row : {tt::DeskRow::REV, tt::DeskRow::FADER}) {
+            d.strip   = 0;
+            d.deskRow = row;
+            int&      value = row == tt::DeskRow::REV ? ins().reverbSend : r->p().tracks[0].volume;
+            const int def   = row == tt::DeskRow::REV ? 0 : 0xFF;
+            const int way   = row == tt::DeskRow::REV ? 1 : -1;
+            value = def;
+            r->chord(Button::A, way > 0 ? Button::DPAD_RIGHT : Button::DPAD_LEFT);
+            EXPECT(value == def + way);
+            if (t == "A+B reset to default") {
+                r->aB();
+                EXPECT(value == def && d.open && d.desk);
+            } else {
+                r->chord(Button::A, way > 0 ? Button::DPAD_UP : Button::DPAD_DOWN);
+                EXPECT(value == def + 17 * way);
+            }
+        }
+    } else if (t == "A mute on or off") {
+        d.strip   = 0;
+        d.deskRow = tt::DeskRow::MUTE;
+        r->a();
+        EXPECT(muted_tracks(*r) == 1);
+        r->a();
+        EXPECT(muted_tracks(*r) == 0);
+    } else if (t == "R+B mute, R+A solo track") {
+        d.strip = 1;
+        r->latch(Button::B);
+        EXPECT(muted_tracks(*r) == 2);
+        r->latch(Button::B);
+        r->latch(Button::A);
+        EXPECT(muted_tracks(*r) == (0xFF & ~2) && d.open && d.desk);
+    } else if (t == "L+R unmute all") {
+        r->latch(Button::A);
+        EXPECT(muted_tracks(*r) != 0);
+        r->chord(Button::L_SHIFT, Button::R_SHIFT);
+        EXPECT(muted_tracks(*r) == 0);
+    } else if (t == "START play, again stop") {
+        r->start(); r->run(30);
+        EXPECT(r->host.playing_song() && d.open && d.desk);
+        r->start(); r->run(30);
+        EXPECT(!r->host.is_playing());
+    } else if (t == "L+START all tracks play it") {
+        r->chord(Button::L_SHIFT, Button::START);
+        r->run(30);
+        EXPECT(r->host.playing_song() && r->host.live_mode() && d.desk);
+    } else if (t == "R+\u2191 back to the device") {
+        r->chord(Button::R_SHIFT, Button::DPAD_UP);
+        EXPECT(!d.desk && d.open);
+    } else if (t == "B back to the device") {
+        r->b();
+        EXPECT(!d.desk && d.open);
+    } else {
+        std::printf("NO CHECK topic %d \"%s\"\n", static_cast<int>(tp), t.c_str());
+        ++g_failures;
+    }
+}
+
+bool check_tabletop(const Line& line) {
+    const std::string& t  = line.text;
+    const HelpTopic    tp = line.topic;
+    using T = HelpTopic;
+    if (tp != T::PROJECT_TABLETOP && (tp < T::SCREEN_TT_DRUM || tp > T::TT_DESK_FADER)) return false;
+
+    if (t == "A open TABLETOP") {
+        auto r = at(tp);
+        r->a();
+        EXPECT(r->s.tabletop.open);
+        return true;
+    }
+    if (t == "B there: come back") return false;   // checked with PROJECT's other doors
+
+    const auto view = [](Rig& r) -> tt::DeviceView& { return r.s.tabletop.cursor(); };
+    const auto step = [&](Rig& r, int i) { view(r).row = tt::Row::STEPS; view(r).step = i; };
+    constexpr int BD = 1 << synth::drums::BD;
+    // The step of ACID or MONO under the cursor, with a note put on it through the buttons.
+    const auto here = [&](Rig& r) -> const songcore::PhraseStep* {
+        return tt::find_step(r.p(), r.s.tabletop.rig.device[r.s.tabletop.device].tracks[0], view(r).pattern,
+                             view(r).at());
+    };
+    const auto noted = [&](Rig& r) {
+        const tt::Row row = view(r).row;
+        step(r, 4);
+        r.a();
+        view(r).row = row;
+        r.quiet();
+    };
+    const auto midi = [&](Rig& r) { return songcore::note_to_midi(here(r)->note); };
+
+    if (tp >= T::SCREEN_TT_DESK && tp <= T::TT_DESK_FADER) {
+        check_desk(line);
+        return true;
+    }
+
+    if (t == "A on a drum: play it" || t == "A play drum") {
+        auto r = at(tp);
+        view(*r).row = tt::Row::PADS;
+        r->a();   // the first press may make the instrument
+        const std::string before = songcore::serialize_project(r->p());
+        r->quiet();
+        r->a();
+        EXPECT(r->run(200) > 0.001f);
+        EXPECT(songcore::serialize_project(r->p()) == before);
+    } else if (t == "A on a step: hit on or off" || t == "A hit on or off") {
+        auto r = at(tp);
+        step(*r, 4);
+        r->a();
+        EXPECT(tt_drums(*r, 4) == BD);
+        r->a();
+        EXPECT(tt_drums(*r, 4) == 0);
+    } else if (t == "A+B take the hit off") {
+        auto r = at(tp);
+        step(*r, 4);
+        const std::string before = songcore::serialize_project(r->p());
+        r->aB();   // nothing there: nothing happens
+        EXPECT(songcore::serialize_project(r->p()) == before);
+        r->a();
+        r->aB();
+        EXPECT(tt_drums(*r, 4) == 0);
+    } else if (t == "A+START play drum") {
+        auto r = at(tp);
+        step(*r, 0);
+        r->a();
+        for (const tt::Row row : {tt::Row::PADS, tt::Row::STEPS}) {
+            view(*r).row = row;
+            const std::string before = songcore::serialize_project(r->p());
+            EXPECT(sounds_on_a_start(*r));
+            EXPECT(songcore::serialize_project(r->p()) == before);
+        }
+    } else if (t == "START play, again stop") {
+        for (const bool live : {false, true}) {
+            auto r = at(tp);
+            r->b();
+            r->host.set_live_mode(live);
+            open_tabletop(*r);
+            step(*r, 0);
+            r->a();
+            r->quiet();
+            r->start(); r->run(30);
+            EXPECT(r->host.is_playing() && r->host.playing_song() && r->host.live_mode());
+            EXPECT(r->s.tabletop.open);
+            r->start(); r->run(30);
+            EXPECT(!r->host.is_playing() && r->host.live_mode() == live);
+        }
+    } else if (t == "R+B mute, R+A solo track") {
+        auto r = at(tp);
+        view(*r).pad = 1;   // the snare: the second track of the drum machine
+        const tt::Device& d     = r->s.tabletop.rig.device[r->s.tabletop.device];
+        const int         track = d.tracks[d.kind == tt::DeviceKind::DRUM ? 1 : 0];
+        r->latch(Button::B);
+        EXPECT(muted_tracks(*r) == 1 << track);
+        r->latch(Button::B);
+        EXPECT(muted_tracks(*r) == 0);
+        r->latch(Button::A);
+        EXPECT(muted_tracks(*r) == (0xFF & ~(1 << track)));
+        r->latch(Button::A);
+        EXPECT(muted_tracks(*r) == 0);
+        r->chord(Button::R_SHIFT, Button::B);   // B let go first: as it was
+        EXPECT(muted_tracks(*r) == 0 && r->s.tabletop.open);
+        // B down a moment before R is the same chord, not B back.
+        r->down(Button::B); r->down(Button::R_SHIFT); r->up(Button::R_SHIFT); r->up(Button::B);
+        EXPECT(muted_tracks(*r) == 1 << track && r->s.tabletop.open);
+    } else if (t == "L+R unmute all") {
+        auto r = at(tp);
+        r->latch(Button::A);
+        EXPECT(muted_tracks(*r) != 0);
+        r->chord(Button::L_SHIFT, Button::R_SHIFT);
+        EXPECT(muted_tracks(*r) == 0);
+    } else if (t == "B back to PROJECT") {
+        auto r = at(tp);
+        r->b();
+        EXPECT(!r->s.tabletop.open && r->s.currentScreen == ScreenType::PROJECT);
+    } else if (t == "\u2191/\u2193 drums or steps" || t == "\u2191 pick another drum" ||
+               t == "\u2193 go to its steps") {
+        auto r = at(tp);
+        view(*r).row = tt::Row::STEPS;
+        r->tap(Button::DPAD_UP);
+        EXPECT(view(*r).row == tt::Row::PADS);
+        r->tap(Button::DPAD_DOWN);
+        EXPECT(view(*r).row == tt::Row::STEPS);
+    } else if (t == "\u2190/\u2192 pick a drum") {
+        auto r = at(tp);
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(view(*r).pad == 1);
+        r->tap(Button::DPAD_LEFT);
+        r->tap(Button::DPAD_LEFT);
+        EXPECT(view(*r).pad == tt::PADS - 1);
+    } else if (t == "\u2191 go to the patterns") {
+        auto r = at(tp);
+        r->tap(Button::DPAD_UP);
+        EXPECT(view(*r).row == tt::Row::PATTERN);
+    } else if (t == "\u2193 go to the drums") {
+        auto r = at(tp);
+        r->tap(Button::DPAD_DOWN);
+        EXPECT(view(*r).row == tt::Row::PADS);
+    } else if (t == "\u2190/\u2192 pick a pattern") {
+        auto r = at(tp);
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(view(*r).slot == 1);
+        r->tap(Button::DPAD_LEFT);
+        r->tap(Button::DPAD_LEFT);
+        EXPECT(view(*r).slot == tt::SLOT_LENGTH);
+    } else if (t == "\u2190/\u2192 go to the patterns") {
+        auto r = at(tp);
+        r->tap(Button::DPAD_LEFT);
+        EXPECT(view(*r).slot == tt::PATTERNS - 1);
+        r->tap(Button::DPAD_RIGHT);
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(view(*r).slot == 0);
+    } else if (t == "B+\u2191/\u2193 next or last pattern") {
+        auto r = at(tp);
+        r->chord(Button::B, Button::DPAD_UP);
+        EXPECT(view(*r).pattern == 1 && r->s.tabletop.open);
+        r->chord(Button::B, Button::DPAD_DOWN);
+        EXPECT(view(*r).pattern == 0 && r->s.tabletop.open);
+    } else if (t == "B+\u2190/\u2192 next or last 16 steps") {
+        auto r = at(tp);
+        r->chord(Button::B, Button::DPAD_RIGHT);
+        EXPECT(view(*r).page == 0);   // 16 steps are one page
+        const tt::Row row = view(*r).row;
+        const int     slot = view(*r).slot;
+        view(*r).row  = tt::Row::PATTERN;
+        view(*r).slot = tt::SLOT_LENGTH;
+        r->chord(Button::A, Button::DPAD_UP);
+        view(*r).row  = row;
+        view(*r).slot = slot;
+        r->chord(Button::B, Button::DPAD_RIGHT);
+        EXPECT(view(*r).page == 1 && r->s.tabletop.open);
+        r->chord(Button::B, Button::DPAD_LEFT);
+        EXPECT(view(*r).page == 0 && r->s.tabletop.open);
+    } else if (t == "L+START all tracks play it") {
+        auto r = at(tp);
+        r->chord(Button::B, Button::DPAD_UP);
+        const tt::Row row = view(*r).row;
+        view(*r).row  = tt::Row::STEPS;
+        view(*r).step = 0;
+        r->a();   // a kick in pattern 2
+        view(*r).row = row;
+        r->quiet();
+        r->chord(Button::L_SHIFT, Button::START);
+        r->run(30);
+        const int kick = r->s.tabletop.rig.device[r->s.tabletop.device].tracks[0];
+        EXPECT(r->host.playing_song() && r->host.live_mode() && r->s.tabletop.open);
+        EXPECT(r->host.playheads(kick).songRow == 1);
+        r->chord(Button::B, Button::DPAD_DOWN);   // queues the drum machine back to pattern 1
+        r->chord(Button::L_SHIFT, Button::START);
+        // The whole row: track 1 has a chain on it, and the tracks without one are queued to stop.
+        EXPECT(r->host.live_queue(0).targetRow == 0);
+        for (int track = 1; track < 8; ++track) {
+            const songcore::LiveSlot q = r->host.live_queue(track);
+            EXPECT(q.stop || q.targetRow == 0);
+        }
+    } else if (t == "A show it, playing: queue it" || t == "A again: start it next bar") {
+        auto r = at(tp);
+        view(*r).row  = tt::Row::STEPS;
+        view(*r).step = 0;
+        r->a();   // a hit, so pattern 1 sounds
+        view(*r).row  = tt::Row::PATTERN;
+        view(*r).slot = 1;
+        r->a();
+        EXPECT(view(*r).pattern == 1 && !r->host.is_playing());
+        view(*r).slot = 0;
+        r->a();
+        r->start(); r->run(30);
+        view(*r).slot = 2;
+        r->a();
+        const tt::Device& d = r->s.tabletop.rig.device[0];
+        for (int i = 0; i < d.trackCount; ++i) {
+            const songcore::LiveSlot q = r->host.live_queue(d.tracks[i]);
+            EXPECT(view(*r).pattern == 2 && q.targetRow == 2 && !q.immediate);
+        }
+        if (t == "A again: start it next bar") {
+            r->a();
+            for (int i = 0; i < d.trackCount; ++i) {
+                const songcore::LiveSlot q = r->host.live_queue(d.tracks[i]);
+                EXPECT(q.targetRow == 2 && q.immediate);
+            }
+        }
+    } else if (t == "A+\u2190/\u2192 1 step less or more") {
+        auto r = at(tp);
+        const auto length = [&] { return tt::pattern_length(r->p(), r->s.tabletop.rig.device[0], 0); };
+        r->chord(Button::A, Button::DPAD_LEFT);
+        EXPECT(length() == 15);
+        r->chord(Button::A, Button::DPAD_RIGHT);
+        EXPECT(length() == 16);
+    } else if (t == "A+\u2191/\u2193 16 steps more or less") {
+        auto r = at(tp);
+        const auto length = [&] { return tt::pattern_length(r->p(), r->s.tabletop.rig.device[0], 0); };
+        r->chord(Button::A, Button::DPAD_UP);
+        EXPECT(length() == 32);
+        r->chord(Button::A, Button::DPAD_DOWN);
+        EXPECT(length() == 16);
+    } else if (t == "A+B back to 16 steps") {
+        auto r = at(tp);
+        const auto length = [&] { return tt::pattern_length(r->p(), r->s.tabletop.rig.device[0], 0); };
+        r->chord(Button::A, Button::DPAD_LEFT);
+        r->aB();
+        EXPECT(length() == 16 && r->s.tabletop.open);
+    } else if (t == "R+\u2190/\u2192 device, R+\u2193 mixer") {
+        auto r = at(tp);
+        const int was = r->s.tabletop.device;
+        r->chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+        EXPECT(r->s.tabletop.device == (was + 1) % tt::DEVICES && r->s.tabletop.open);
+        r->chord(Button::R_SHIFT, Button::DPAD_LEFT);
+        EXPECT(r->s.tabletop.device == was && r->s.tabletop.open);
+        r->chord(Button::R_SHIFT, Button::DPAD_DOWN);
+        EXPECT(r->s.tabletop.desk && r->s.tabletop.open);
+    } else if (t == "A on a step: note on or off" || t == "A note on or off") {
+        auto r = at(tp);
+        step(*r, 4);
+        r->a();
+        const int id = r->s.tabletop.rig.device[1].instrument;
+        EXPECT(here(*r) && songcore::step_has_note(*here(*r)) && here(*r)->instrument == id);
+        r->a();
+        EXPECT(here(*r) && !songcore::step_has_note(*here(*r)));
+    } else if (t == "A+\u2190/\u2192 note down or up" || t == "A+\u2190/\u2192 1 semitone") {
+        auto r = at(tp);
+        noted(*r);
+        step(*r, 4);
+        const int was = midi(*r);
+        r->chord(Button::A, Button::DPAD_RIGHT);
+        EXPECT(midi(*r) == was + 1);
+        r->chord(Button::A, Button::DPAD_LEFT);
+        EXPECT(midi(*r) == was);
+    } else if (t == "A+\u2191/\u2193 1 octave") {
+        auto r = at(tp);
+        noted(*r);
+        step(*r, 4);
+        const int was = midi(*r);
+        r->chord(Button::A, Button::DPAD_UP);
+        EXPECT(midi(*r) == was + 12);
+        r->chord(Button::A, Button::DPAD_DOWN);
+        EXPECT(midi(*r) == was);
+    } else if (t == "A+B delete, empty: note OFF") {
+        auto r = at(tp);
+        step(*r, 4);
+        r->aB();
+        EXPECT(here(*r) && songcore::note_is_off(here(*r)->note));
+        r->aB();
+        EXPECT(here(*r) && here(*r)->note == songcore::Note::EMPTY());
+        r->a();
+        r->aB();
+        EXPECT(here(*r) && here(*r)->note == songcore::Note::EMPTY());
+    } else if (t == "A accent on or off") {
+        auto r = at(tp);
+        noted(*r);
+        r->a();
+        EXPECT(here(*r)->volume == 0x7F);
+        r->a();
+        EXPECT(here(*r)->volume == 0x60);
+    } else if (t == "A slide on or off") {
+        auto r = at(tp);
+        noted(*r);
+        r->a();
+        EXPECT(here(*r)->fx[0].type == songcore::FX_LEG && here(*r)->fx[0].value == 0);
+        r->a();
+        EXPECT(here(*r)->fx[0].type == songcore::FX_NONE);
+    } else if (t == "\u2190/\u2192 pick a step") {
+        auto r = at(tp);
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(view(*r).step == 1);
+        r->tap(Button::DPAD_LEFT);
+        r->tap(Button::DPAD_LEFT);
+        EXPECT(view(*r).step == 15);
+    } else if (t == "\u2191/\u2193 pick a row") {
+        auto r = at(tp);
+        const tt::Row row   = view(*r).row;
+        const bool    top   = row == tt::Row::PATTERN;
+        r->tap(top ? Button::DPAD_DOWN : Button::DPAD_UP);
+        EXPECT(view(*r).row != row);
+        r->tap(top ? Button::DPAD_UP : Button::DPAD_DOWN);
+        EXPECT(view(*r).row == row);
+    } else if (t == "\u2190/\u2192 pick a knob") {
+        auto r = at(tp);
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(view(*r).knob == 1);
+        r->tap(Button::DPAD_LEFT);
+        r->tap(Button::DPAD_LEFT);
+        EXPECT(view(*r).knob == synth::va::acid_engine().paramCount - 1);
+    } else if (t == "A+\u2190/\u2192 by 1, A+\u2191/\u2193 by 16" || t == "A+B reset to default") {
+        auto r = at(tp);
+        view(*r).knob = 1;   // CUTOFF
+        const synth::va::Engine& e     = synth::va::acid_engine();
+        const auto               value = [&] {
+            return songcore::va_value(r->p().instruments[static_cast<size_t>(
+                                          r->s.tabletop.rig.device[1].instrument)], e, 1);
+        };
+        r->chord(Button::A, Button::DPAD_RIGHT);
+        EXPECT(value() == e.params[1].def + 1);
+        if (t == "A+B reset to default") {
+            r->aB();
+            EXPECT(value() == e.params[1].def && r->s.tabletop.open);
+        } else {
+            r->chord(Button::A, Button::DPAD_UP);
+            EXPECT(value() == e.params[1].def + 17);
+            r->chord(Button::A, Button::DPAD_DOWN);
+            r->chord(Button::A, Button::DPAD_LEFT);
+            EXPECT(value() == e.params[1].def);
+        }
+    } else if (t == "A+START play instrument") {
+        auto r = at(tp);
+        const std::string before = songcore::serialize_project(r->p());
+        EXPECT(sounds_on_a_start(*r));
+        EXPECT(songcore::serialize_project(r->p()) == before);
+    } else {
+        std::printf("NO CHECK topic %d \"%s\"\n", static_cast<int>(tp), t.c_str());
+        ++g_failures;
+    }
+    return true;
+}
+
+// A button held over TABLETOP names itself in the two lines at the bottom, which the popup draws from
+// the guide's words.
+void check_tabletop_held() {
+    const Line line{HelpTopic::NONE, "tabletop held names"};
+    Canvas canvas;
+    const auto hints = [&canvas](Rig& r) {
+        const GuideLines g = guide_lines(canvas, r.s);
+        return g.line[1].text + "\n" + g.line[2].text;
+    };
+    const std::pair<Button, const char*> held[] = {
+        {Button::A, "A+B take the hit off"},          {Button::B, "B+\u2190/\u2192 next or last 16 steps"},
+        {Button::L_SHIFT, "L+R unmute all"},     {Button::R_SHIFT, "R+B mute, R+A solo track"},
+        {Button::START, "START play, again stop"}};
+    for (const auto& h : held) {
+        auto r = at(HelpTopic::TT_DRUM_STEP);
+        r->s.statusMessage.clear();
+        r->down(h.first);
+        // A and B wait for their release, so the popup is still up.
+        EXPECT(r->s.tabletop.open);
+        if (hints(*r).find(h.second) == std::string::npos)
+            std::printf("held over TABLETOP: \"%s\" not in \"%s\"\n", h.second, hints(*r).c_str());
+        EXPECT(hints(*r).find(h.second) != std::string::npos);
+        r->up(h.first);
+    }
+    const std::pair<HelpTopic, std::pair<Button, const char*>> rows[] = {
+        {HelpTopic::TT_PATTERN, {Button::L_SHIFT, "L+START all tracks play it"}},
+        {HelpTopic::TT_PATTERN, {Button::B, "B+\u2191/\u2193 next or last pattern"}},
+        {HelpTopic::TT_LENGTH, {Button::A, "A+\u2190/\u2192 1 step less or more"}},
+        {HelpTopic::TT_LENGTH, {Button::B, "B+\u2191/\u2193 next or last pattern"}},
+        {HelpTopic::TT_NOTE_STEP, {Button::A, "A+\u2190/\u2192 1 semitone"}},
+        {HelpTopic::TT_NOTE_STEP, {Button::R_SHIFT, "R+\u2190/\u2192 device, R+\u2193 mixer"}},
+        {HelpTopic::TT_KNOB, {Button::A, "A+B reset to default"}},
+        {HelpTopic::TT_DESK_KNOB, {Button::R_SHIFT, "R+\u2191 back to the device"}},
+        {HelpTopic::TT_DESK_FADER, {Button::A, "A+B reset to default"}},
+        {HelpTopic::TT_DESK_MUTE, {Button::B, "B back to the device"}}};
+    for (const auto& row : rows) {
+        auto r = at(row.first);
+        r->s.statusMessage.clear();
+        r->down(row.second.first);
+        if (hints(*r).find(row.second.second) == std::string::npos)
+            std::printf("held over TABLETOP: \"%s\" not in \"%s\"\n", row.second.second, hints(*r).c_str());
+        EXPECT(hints(*r).find(row.second.second) != std::string::npos);
+        r->up(row.second.first);
+    }
+}
+
 bool check_line(const Line& line) {
+    if (check_tabletop(line)) return true;
     const std::string& t  = line.text;
     const HelpTopic    tp = line.topic;
     using T = HelpTopic;
@@ -2481,8 +3026,8 @@ bool check_line(const Line& line) {
     if (t == "B there: come back") {
         auto r = at(tp);
         const ScreenType from = r->s.currentScreen;
-        r->a(); EXPECT(r->s.currentScreen != from || theme_editor_up(r->s));
-        r->b(); EXPECT(r->s.currentScreen == from && !theme_editor_up(r->s));
+        r->a(); EXPECT(r->s.currentScreen != from || theme_editor_up(r->s) || r->s.tabletop.open);
+        r->b(); EXPECT(r->s.currentScreen == from && !theme_editor_up(r->s) && !r->s.tabletop.open);
         return true;
     }
     if (t == "Nothing: it only shows a value") {
@@ -2784,6 +3329,7 @@ int main(int argc, char** argv) {
     }
     check_guide();
     check_held_names();
+    check_tabletop_held();
     check_audition();
 
     fsys::remove_all(g_dir);

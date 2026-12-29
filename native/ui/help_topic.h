@@ -403,6 +403,22 @@ enum class HelpTopic {
     BOOM_ACCENT,
     BOOM_ACCENT_STEP,
     INST_BOOM_PANEL,
+    // TABLETOP (native/tabletop/): PROJECT's row, the drum machine's screen and its rows. Appended.
+    PROJECT_TABLETOP,
+    SCREEN_TT_DRUM,
+    TT_DRUM_PAD,
+    TT_DRUM_STEP,
+    TT_PATTERN,
+    TT_LENGTH,
+    SCREEN_TT_SYNTH,
+    TT_NOTE_STEP,
+    TT_ACCENT,
+    TT_SLIDE,
+    TT_KNOB,
+    SCREEN_TT_DESK,
+    TT_DESK_KNOB,
+    TT_DESK_MUTE,
+    TT_DESK_FADER,
     COUNT
 };
 

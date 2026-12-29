@@ -1041,6 +1041,33 @@ class InputDispatcher {
     // INSTRUMENT's EDIT button. Samplers only.
     void open_sample_editor();
 
+    // ── TABLETOP (ui/dispatch/layers/tabletop.cpp) ───────────────────────────────────────────────
+    void          open_tabletop();    // PROJECT's TABLETOP button
+    void          close_tabletop();
+    GestureResult tabletop_layer(Gesture g);
+    int           tabletop_track() const;    // the track under the cursor, or -1
+    int           tabletop_instrument();     // the device's, made on first use
+    void          tabletop_hear();           // the drum under the cursor
+    void          tabletop_toggle(bool remove);
+    songcore::PhraseStep* tabletop_step(int track, int length);   // the step under the cursor, to write
+    bool          tabletop_step_fits(int track, int length);      // false says why on the status line
+    void          tabletop_note();                 // A on ACID's or MONO's step
+    void          tabletop_erase();                // A+B on it
+    void          tabletop_pitch(int semitones);
+    void          tabletop_accent();
+    void          tabletop_slide();
+    void          tabletop_knob(int by, bool reset);
+    songcore::PhraseStep* tabletop_own_note();     // the cursor's step when it has the device's note
+    void          tabletop_device(int by);
+    void          tabletop_desk_turn(int by, bool reset);   // the knob or fader under the cursor
+    void          tabletop_desk_gesture(Gesture g);
+    void          tabletop_start();
+    void          tabletop_clamp_page(int device);
+    bool          tabletop_length_fits(int track, int length);   // false says why on the status line
+    void          tabletop_set_length(int length);
+    void          tabletop_pattern(int pattern);   // show it, and queue it while the song plays
+    void          tabletop_queue_row();            // L+START
+
     // ── BOOM's panel (ui/dispatch/screens/drums.cpp) ─────────────────────────────────────────────
     void          open_drum_panel();   // INSTRUMENT's PANEL button
     GestureResult drum_screen(Gesture g);

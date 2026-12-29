@@ -6,6 +6,8 @@
 #include <string>
 
 #include "songcore/scales.h"
+#include "songcore/timing.h"
+#include "tabletop/draw.h"
 #include "ui/buttons.h"
 #include "ui/clipboard.h"
 #include "ui/fx_columns.h"
@@ -444,6 +446,12 @@ void TrackerLayout::draw_overlays(Canvas& c, const AppState& s) {
                 draw_render_dialog(c, s.renderDialog, *s.project, s.isRendering, s.renderProgress, t);
                 break;
             case Overlay::CONFIRM: draw_confirm_dialog(c, s.confirm, t); break;
+            case Overlay::TABLETOP:
+                tabletop::draw(c, {*s.project, s.tabletop, t, s.playheads, s.isPlaying,
+                                   songcore::tempo_in_force(*s.project),
+                                   status_text(c, s.statusMessage, s.statusNameAt), guide_lines(c, s), s.liveQueue, s.blinkPhaseMs,
+                              s.trackPeaks, s.masterPeaks});
+                break;
             default: break;
         }
     }
@@ -459,6 +467,13 @@ bool TrackerLayout::has_falling_meters(const AppState& s) const {
     // at 60 Hz.
     if (s.currentScreen == ScreenType::MIXER && !overlay_in_editor(s) && !mixer_.peaks_at_rest())
         return true;
+
+    // TABLETOP's desk, until its meters have fallen.
+    if (s.tabletop.open && s.tabletop.desk) {
+        for (const float peak : s.trackPeaks)
+            if (peak > 0.01f) return true;
+        if (s.masterPeaks[0] > 0.01f || s.masterPeaks[1] > 0.01f) return true;
+    }
 
     // The SPECTRUM bars, likewise only while drawn.
     if (guide_up(s)) return false;

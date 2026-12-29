@@ -273,22 +273,6 @@ void disc(Canvas& c, int cx, int cy, int r, Argb color) {
     }
 }
 
-// `turn` 0..1, over 270 degrees from the lower left.
-void draw_knob(Canvas& c, int cx, int cy, int r, double turn, bool centre_mark, const Theme& t) {
-    constexpr double PI = 3.14159265358979323846;
-    disc(c, cx, cy, r, t.textParam);
-    disc(c, cx, cy, r - PX, t.textValue);
-    const auto dot = [&](double at, int radius, Argb color) {
-        const double a = (-135.0 + 270.0 * at) * PI / 180.0;
-        c.fill_rect(cx + static_cast<int>(std::lround(std::sin(a) * radius)) - 1,
-                    cy - static_cast<int>(std::lround(std::cos(a) * radius)) - 1, PX, PX, color);
-    };
-    for (int d = r / 4; d < r - 1; d += 2) dot(turn, d, t.background);
-    dot(0.0, r + 2 * PX, t.textEmpty);
-    dot(1.0, r + 2 * PX, t.textEmpty);
-    if (centre_mark) dot(0.5, r + 2 * PX, t.textEmpty);
-}
-
 // A slot `h` high with its cap; `pos` 0..1 from the bottom.
 void draw_slider(Canvas& c, int cx, int y, int h, double pos, const Theme& t) {
     constexpr int CAP_H = 9;
@@ -380,6 +364,22 @@ void draw_ears(Canvas& c, const Theme& t) {
 }
 
 }  // namespace
+
+// `turn` 0..1, over 270 degrees from the lower left.
+void draw_knob(Canvas& c, int cx, int cy, int r, double turn, bool centre_mark, const Theme& t) {
+    constexpr double PI = 3.14159265358979323846;
+    disc(c, cx, cy, r, t.textParam);
+    disc(c, cx, cy, r - PX, t.textValue);
+    const auto dot = [&](double at, int radius, Argb color) {
+        const double a = (-135.0 + 270.0 * at) * PI / 180.0;
+        c.fill_rect(cx + static_cast<int>(std::lround(std::sin(a) * radius)) - 1,
+                    cy - static_cast<int>(std::lround(std::cos(a) * radius)) - 1, PX, PX, color);
+    };
+    for (int d = r / 4; d < r - 1; d += 2) dot(turn, d, t.background);
+    dot(0.0, r + 2 * PX, t.textEmpty);
+    dot(1.0, r + 2 * PX, t.textEmpty);
+    if (centre_mark) dot(0.5, r + 2 * PX, t.textEmpty);
+}
 
 const RackPanel& rack_panel(int engine) {
     static const RackPanel PANELS[] = {panel("BASS LINE", ACID, ACID_SECTIONS),

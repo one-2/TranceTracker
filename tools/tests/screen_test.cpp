@@ -62,6 +62,15 @@ const struct { const char* name; void (*open)(ui::AppState&); } POPUPS[] = {
     {"instrument-picker", [](ui::AppState& s) { s.instrumentPicker.isOpen = true; }},
     {"sf-preset-picker", [](ui::AppState& s) { s.sfPresetPicker.isOpen = true; }},
     {"macro-model-picker", [](ui::AppState& s) { s.macroModelPicker.isOpen = true; }},
+    {"tabletop", [](ui::AppState& s) {
+         s.currentScreen = ui::ScreenType::PROJECT;
+         s.tabletop.open = true;
+     }},
+    {"tabletop-desk", [](ui::AppState& s) {
+         s.currentScreen = ui::ScreenType::PROJECT;
+         s.tabletop.open = true;
+         s.tabletop.desk = true;
+     }},
 };
 
 const struct { const char* name; bool ui::AppState::* held; } HELD[] = {
@@ -152,7 +161,9 @@ void test_popups(songcore::Project& project) {
                 s.*h.held = true;
                 const std::vector<uint32_t> held = frame.draw(s);
                 const bool named = ui::guide_held(s);
-                if (!named) CHECK(!differs_outside_panel(idle, held, true));
+                // TABLETOP covers the top panel: it names a held button in its two lines at the bottom.
+                if (s.tabletop.open) CHECK(std::equal(idle.begin(), idle.begin() + 640 * 428, held.begin()));
+                else if (!named) CHECK(!differs_outside_panel(idle, held, true));
                 if (theme.name == "BLUE" && std::strcmp(h.name, "l") == 0)
                     shot(std::string("popup-") + popup.name + "-held-l", held);
                 s.*h.held = false;

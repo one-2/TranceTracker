@@ -198,6 +198,7 @@ HelpTopic project_cell_topic(int row, int column) {
             return column == 1 ? HelpTopic::PROJECT_COMPACT_SEQ : HelpTopic::PROJECT_COMPACT_INST;
         case ProjectRow::SYSTEM:    return HelpTopic::PROJECT_SYSTEM;
         case ProjectRow::FEEL:      return HelpTopic::PROJECT_FEEL;
+        case ProjectRow::TABLETOP:  return HelpTopic::PROJECT_TABLETOP;
         case ProjectRow::HUMANISE:  return HelpTopic::PROJECT_HUMANISE;
         case ProjectRow::MIDI:      return HelpTopic::PROJECT_MIDI;
         case ProjectRow::EXIT:      return HelpTopic::PROJECT_EXIT;
@@ -453,6 +454,31 @@ HelpTopic theme_cell_topic(int row, int channel) {
 }
 
 
+// TABLETOP: the drum machine's pads and steps.
+HelpTopic tabletop_topic(const pt::tabletop::State& t) {
+    namespace tt = pt::tabletop;
+    if (t.desk) {
+        if (t.desk_row() == tt::DeskRow::MUTE) return HelpTopic::TT_DESK_MUTE;
+        return t.desk_row() == tt::DeskRow::FADER ? HelpTopic::TT_DESK_FADER : HelpTopic::TT_DESK_KNOB;
+    }
+    switch (t.cursor().row) {
+        case tt::Row::PATTERN:
+            return t.cursor().slot == tt::SLOT_LENGTH ? HelpTopic::TT_LENGTH : HelpTopic::TT_PATTERN;
+        case tt::Row::PADS:   return HelpTopic::TT_DRUM_PAD;
+        case tt::Row::KNOBS:  return HelpTopic::TT_KNOB;
+        case tt::Row::ACCENT: return HelpTopic::TT_ACCENT;
+        case tt::Row::SLIDE:  return HelpTopic::TT_SLIDE;
+        case tt::Row::STEPS:  break;
+    }
+    return tt::KINDS[t.device].kind == tt::DeviceKind::DRUM ? HelpTopic::TT_DRUM_STEP : HelpTopic::TT_NOTE_STEP;
+}
+
+HelpTopic tabletop_screen(const pt::tabletop::State& t) {
+    if (t.desk) return HelpTopic::SCREEN_TT_DESK;
+    return pt::tabletop::KINDS[t.device].kind == pt::tabletop::DeviceKind::DRUM ? HelpTopic::SCREEN_TT_DRUM
+                                                                                : HelpTopic::SCREEN_TT_SYNTH;
+}
+
 // The sample editor. SLICE's second cell is SENS or BY by slice method; FILE's CHOP exists only with
 // slices.
 HelpTopic sample_editor_cell_topic(SampleRow row, int column, int slice_method) {
@@ -517,6 +543,9 @@ HelpTopic stretch_cell_topic(StretchCell cell) {
 
 // The arms read the same cursor fields each module's `cursor_context()` does.
 HelpTopic help_topic(const AppState& s) {
+    // TABLETOP covers the screen, and has rows of its own.
+    if (s.tabletop.open) return tabletop_topic(s.tabletop);
+
     // ⚠️ The overlays first: neither changes `currentScreen`, and the screen under them is not on the
     // canvas. The EQ editor first of those — it can be up over the sample editor.
     if (s.eq.isOpen) {
@@ -643,6 +672,7 @@ HelpTopic help_topic(const AppState& s) {
 }
 
 HelpTopic help_screen(const AppState& s) {
+    if (s.tabletop.open)       return tabletop_screen(s.tabletop);
     if (s.eq.isOpen)           return HelpTopic::SCREEN_EQ;
     if (theme_editor_up(s))    return HelpTopic::SCREEN_THEME;
     if (send_editor_up(s))     return HelpTopic::SCREEN_EFFECTS;

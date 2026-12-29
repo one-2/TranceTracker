@@ -175,8 +175,9 @@ GuideLines guide_lines(const Canvas& c, const AppState& s) {
         const std::string moves = screen_moves(s);
         // Where no screen is next door, R+D-PAD does something else (folder up, zoom): say that. Under
         // a popup it does nothing.
+        // TABLETOP's own R+arrows move between its panels, so they count there too.
         const Lines chord = chord_lines(cell, screen, "R+", moves.empty() ? 2 : 1,
-                                        moves.empty() && top_overlay(s) == nullptr);
+                                        moves.empty() && (top_overlay(s) == nullptr || s.tabletop.open));
         if (!moves.empty()) {
             title = GUIDE_R_TITLE;
             keys  = {moves, live ? GUIDE_LIVE_R : chord[0]};
