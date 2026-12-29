@@ -1,3 +1,4 @@
+// Changed for TranceTracker, 2026-12-29 (AGPL-3.0, see README.md): isFinite() in place of std::isfinite.
 // The IR3109 VCF and its resonance loop, solved implicitly per sample (docs/model-filter.md 2).
 #include "vcf_ir3109.h"
 
@@ -334,7 +335,7 @@ bool Ir3109Vcf::solve(double iAbc, double a, double vm, double gmix, double line
 		const double ma = j44 + j40 * beta[0], mb = j45, mp = b[4] - j40 * alpha[0];
 		const double mc = j54 + j53 * beta[3], md = j55, mq = b[5] - j53 * alpha[3];
 		const double det = ma * md - mb * mc;
-		if (!(std::abs(det) > 1e-300) || !std::isfinite(det))
+		if (!(std::abs(det) > 1e-300) || !isFinite(det))
 			break;
 		dx[4] = (mp * md - mb * mq) / det;
 		dx[5] = (ma * mq - mc * mp) / det;
@@ -521,7 +522,7 @@ double Ir3109Vcf::tick(double iAbc, double res, double mixVolts, double mixOhms)
 	const double aEff = a * rin26 / (rin26 + rth);
 	solveSample(std::max(iAbc, 0.0), aEff, mixVolts, gmix);
 	for (double x : m_x)
-		if (!std::isfinite(x)) {
+		if (!isFinite(x)) {
 			reset();
 			return 0;
 		}

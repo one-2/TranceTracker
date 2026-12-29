@@ -1,3 +1,4 @@
+// Changed for TranceTracker, 2026-12-29 (AGPL-3.0, see README.md): reset() clears all state (portamento, noise generator, PWM, VCO).
 // The oscillator section's circuit blocks. Values and topology: docs/circuit-osc.md; the model as
 // built and its validation: docs/model-osc.md.
 #include "osc_circuit.h"
@@ -43,6 +44,7 @@ void Portamento::reset(double volts)
 	m_v = volts;
 	m_vc11 = 0;
 	m_vx = 0;
+	m_tr5 = m_lastGate = m_lastPortaOff = false;
 	m_busy = int(0.01 / m_dt);
 }
 
@@ -297,6 +299,12 @@ double PwmNetwork::trimVr4(double vHalf)
 	return std::clamp(x - kR94, 0.0, 50e3);
 }
 
+void PwmNetwork::reset()
+{
+	m_vbe = 0.55;
+	m_slider = -1; // no cached result
+}
+
 double PwmNetwork::tau() const
 {
 	const double x = kR94 + vr4;
@@ -344,6 +352,8 @@ void Noise::prepare(double rate)
 
 void Noise::reset()
 {
+	m_s[0] = 0x9e3779b97f4a7c15ull;
+	m_s[1] = 0xbf58476d1ce4e5b9ull;
 	m_lp = m_sh = m_x1 = 0;
 	m_haveSpare = false;
 }
@@ -476,6 +486,7 @@ void Vco::reset()
 	m_pulse = false;
 	m_q1 = m_q2 = false;
 	m_nEdges = 0;
+	m_wrapFrac = 0;
 }
 
 void Vco::tick(double hz, double pwPhase)

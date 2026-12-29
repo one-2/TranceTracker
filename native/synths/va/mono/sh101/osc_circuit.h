@@ -1,3 +1,4 @@
+// Changed for TranceTracker, 2026-12-29 (AGPL-3.0, see README.md): PwmNetwork::reset() added.
 #pragma once
 
 // The oscillator section's circuit blocks, each from the schematic (docs/circuit-osc.md). OscSection
@@ -157,6 +158,7 @@ struct PwmNetwork {
 	// The VR4 setting that gives pin 5 = vHalf at PULSE WIDTH 0 (the service notes' 1:1 trim).
 	static double trimVr4(double vHalf);
 	double tau() const; // C37 with what drives it
+	void reset();
 
 private:
 	double m_vbe = 0.55;

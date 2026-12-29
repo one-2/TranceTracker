@@ -1,3 +1,4 @@
+// Changed for TranceTracker, 2026-12-29 (AGPL-3.0, see README.md): kcv is a double; trigKcv added.
 #pragma once
 
 #include <cstdint>
@@ -7,7 +8,8 @@ namespace sh101 {
 // What the CPU board hands the synth board (docs/firmware.md, I/O map). The three DAC
 // sample-and-holds are kept as 6-bit codes; one code is 1/12 V once VR1-VR3 are trimmed.
 struct CpuLines {
-	int kcv = 0;           // S/H channel 0 (Y0): KCV, also the CV OUT jack
+	double kcv = 0;        // S/H channel 0 (Y0): KCV, also the CV OUT jack. Not quantised: slides, vibrato
+	double trigKcv = 0;    // what the ENV's TRIG detector sees: the played key, without slides and vibrato
 	int range = 0;         // S/H channel 1 (Y1): VCO RANGE plus key transpose
 	int random = 0;        // S/H channel 2 (Y2): the RANDOM modulator wave (doubled by IC11a)
 	bool gate = false;     // P27 inverted by TR9

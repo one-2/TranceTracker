@@ -1,3 +1,4 @@
+// Changed for TranceTracker, 2026-12-29 (AGPL-3.0, see README.md): reset() clears all state.
 // The oscillator section: the synth and bender boards from the S/H outputs to the source mixer
 // (docs/circuit-osc.md, docs/model-osc.md). The blocks are in osc_circuit.*; this joins them.
 #include "osc.h"
@@ -183,6 +184,9 @@ void OscSection::reset()
 	m->ic12b.reset();
 	m->noise.reset();
 	m->vco.reset();
+	m->pwm.reset();
+	m->pin5 = 2.5;
+	m->hz = m->cv = 0;
 	m->lastIdeal = 0;
 	m->subState = 0;
 	m->sawBlep.reset(kVref + m->gSaw * (0 - kVref));

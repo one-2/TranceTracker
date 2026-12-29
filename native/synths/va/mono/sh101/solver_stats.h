@@ -1,6 +1,18 @@
+// Changed for TranceTracker, 2026-12-29 (AGPL-3.0, see README.md): isFinite() added.
 #pragma once
 
+#include <cstdint>
+#include <cstring>
+
 namespace sh101 {
+
+// A test on the bits: it holds under -ffast-math, where std::isfinite may be compiled away.
+inline bool isFinite(double x)
+{
+	uint64_t u;
+	std::memcpy(&u, &x, sizeof u);
+	return (u & 0x7ff0000000000000ull) != 0x7ff0000000000000ull;
+}
 
 // What the implicit solvers did, counted since prepare() (the VCF's Newton, the jack board's, the
 // VCA's control current). A solve that doesn't converge in its iterations is retried in smaller

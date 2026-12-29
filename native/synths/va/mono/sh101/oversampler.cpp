@@ -1,5 +1,7 @@
+// Changed for TranceTracker, 2026-12-29 (AGPL-3.0, see README.md): <algorithm> included.
 #include "oversampler.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace sh101 {

@@ -1,3 +1,4 @@
+// Changed for TranceTracker, 2026-12-29 (AGPL-3.0, see README.md): a shadowed local renamed; reset() clears the gate load.
 // The SH-101's ENV GEN (docs/model-filter.md 4).
 #include "env_gen.h"
 
@@ -55,6 +56,7 @@ void EnvGen::reset()
 	m_latch = m_attack = false;
 	m_reset = true;
 	m_i = 0;
+	m_gateLoad = 0;
 	m_trigHp = m_trigAmp = 0;
 	m_kcvInit = false;
 }
@@ -93,13 +95,13 @@ void EnvGen::setControls(double attack, double decay, double sustain, double rel
 	// R165 or the junction, leaves by TR35's emitter into TR36 (the T node).
 	{
 		const double tNode0 = m_vs - m_vbe37, vo16 = m_p.v14 - kVo16Drop;
-		double vbe = 0.56, ib = 0;
+		double vbe35 = 0.56, ib = 0;
 		for (int k = 0; k < 4; ++k) {
-			ib = (vo16 - vbe - tNode0) / kR159 - vbe / kR165;
-			vbe = kVt * std::log(std::max(ib, 1e-9) / (kIs * (1.0 / kBeta + 1.0 / (1 + kBetaR))));
+			ib = (vo16 - vbe35 - tNode0) / kR159 - vbe35 / kR165;
+			vbe35 = kVt * std::log(std::max(ib, 1e-9) / (kIs * (1.0 / kBeta + 1.0 / (1 + kBetaR))));
 		}
 		m_ib35 = std::max(ib, 0.0);
-		m_i159 = std::max((vo16 - vbe - tNode0) / kR159, 0.0);
+		m_i159 = std::max((vo16 - vbe35 - tNode0) / kR159, 0.0);
 	}
 	m_r57On = kR142 * kR41 / (kR142 + kR41) + kRsat;
 	m_v57On = ((m_p.v14 - m_p.vceSat) / kR142 + m_p.vRef / kR41) * m_r57On;

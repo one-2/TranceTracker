@@ -1,3 +1,4 @@
+// Changed for TranceTracker, 2026-12-29 (AGPL-3.0, see README.md): the TRIG detector reads trigKcv; isFinite() in place of std::isfinite; reset() clears v9.
 // The SH-101's filter section: the cutoff CV summer and expo, the IR3109 VCF, the ENV
 // generator and the BA662 VCA with the output stage (docs/model-filter.md).
 #include "filter.h"
@@ -264,7 +265,7 @@ void FilterSection::reset()
 	m->vcf.reset();
 	m->env.reset();
 	m->vca.reset();
-	m->v9Lp = 0;
+	m->v9 = m->v9Lp = 0;
 	m->iAbcVcf = m->iVca = 0;
 	m->envV = kVref;
 	m->vEb42 = 0.62;
@@ -290,7 +291,7 @@ void FilterSection::setSupply(double v9) { m->vca.setSupply(v9); }
 
 double FilterSection::tickEnv(const ModFrame &mod)
 {
-	m->envV = m->env.tick(m->lines.gate, m->lines.kcv / 12.0, mod.square);
+	m->envV = m->env.tick(m->lines.gate, m->lines.trigKcv / 12.0, mod.square);
 	return m->envV;
 }
 
@@ -325,7 +326,7 @@ double FilterSection::tick(const OscFrame &osc)
 	}
 	const double iAbc = s.iVca * 300.0 / 301.0; // TR28's alpha
 	const double out = s.vca.tick(vin, iAbc);
-	return std::isfinite(out) ? out : 0.0;
+	return isFinite(out) ? out : 0.0;
 }
 
 // The stages' pole frequency at rest for the present I_ABC (Ir3109Vcf::poleHz).

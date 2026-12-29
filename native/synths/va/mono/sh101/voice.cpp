@@ -1,3 +1,4 @@
+// Changed for TranceTracker, 2026-12-29 (AGPL-3.0, see README.md): 2x oversampling below 60 kHz, not 4x; reset() settles the jack board.
 // The synth board: the oscillator section into the filter section, oversampled.
 #include "voice.h"
 
@@ -24,9 +25,9 @@ Voice::~Voice() = default;
 void Voice::prepare(double hostRate)
 {
 	m->hostRate = hostRate;
-	// 4x below 50 kHz host rates, 2x up to 100 kHz, then none: the internal rate stays at
-	// 176-192 kHz.
-	m->dec.setStages(hostRate < 50e3 ? 2 : hostRate < 100e3 ? 1 : 0);
+	// 2x below 60 kHz host rates, then none: the internal rate is 88-96 kHz. Upstream runs at twice
+	// that; a phone plays several voices.
+	m->dec.setStages(hostRate < 60e3 ? 1 : 0);
 	m->work.assign(size_t(m->dec.factor()), 0.0f);
 	m->osc.prepare(internalRate());
 	m->filter.prepare(internalRate());
@@ -40,6 +41,7 @@ void Voice::reset()
 	m->osc.reset();
 	m->filter.reset();
 	m->dec.reset();
+	m->jack.settle();
 	m->env = 0;
 }
 
