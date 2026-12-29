@@ -263,6 +263,26 @@ static void test_wake() {
     }
 }
 
+// MAN FF and DPTH FF reach 40 ms at every rate. A ramp in seconds goes in, so a sample out says how
+// long ago it went in. RATE FF is 10 Hz: the sweep's top is at 50 ms.
+static void test_flanger_reach() {
+    for (const float sampleRate : {48000.0f, 192000.0f}) {
+        BusFxCells cells = bus_fx_defaults(BUS_FLANGER);
+        cells[0] = 0xFF; cells[1] = 0xFF; cells[2] = 0x80; cells[3] = 0xFF;
+        auto bus = std::make_unique<FxBus>(BUS_FLANGER, sampleRate);
+        bus->fx->setParams(cells);
+        const int top = static_cast<int>(sampleRate) / 20 - 1;
+        float out = -1.0f;
+        for (int block = 0; block * FxBus::BLOCK <= top; ++block) {
+            for (int i = 0; i < FxBus::BLOCK; ++i)
+                bus->inL[i] = bus->inR[i] = static_cast<float>(block * FxBus::BLOCK + i) / sampleRate;
+            bus->process(FxBus::BLOCK);
+            if (top / FxBus::BLOCK == block) out = bus->wetL[top % FxBus::BLOCK];
+        }
+        CHECK(std::fabs(static_cast<float>(top) / sampleRate - out - 0.040f) < 0.001f);
+    }
+}
+
 // MVERB: every program of every unit sounds (DEFEAT alone does not), and some through the bus.
 static void test_mverb() {
     MverbMachine machine;
@@ -472,6 +492,8 @@ int main(int argc, char** argv) {
     std::puts("fx cells ok");
     test_wake();
     std::puts("wake ok");
+    test_flanger_reach();
+    std::puts("flanger reach ok");
     test_mverb();
     std::puts("mverb ok");
     test_fx_types(base);
