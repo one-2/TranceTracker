@@ -649,7 +649,7 @@ class InputDispatcher {
 
     void open_send_editor(EffectsSection section);
     void open_bus_editor(int section);      // any section, an optional bus's among them
-    void ask_add_bus(int bus);              // `+`: REVERB or DELAY
+    void ask_add_bus(int bus);              // `+`: the list of bus effects
     void add_bus(int bus, int type);
     void remove_bus(int bus);
     void close_send_editor() { s_.sendEditor = SendEditorState{}; }
