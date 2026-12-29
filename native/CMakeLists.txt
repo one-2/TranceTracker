@@ -467,6 +467,7 @@ add_library(pt-ui STATIC
         ui/modules/sample_editor.cpp
         ui/modules/settings_editor.cpp
         ui/modules/song_editor.cpp
+        ui/modules/synth_art.cpp
         ui/modules/table_editor.cpp
         ui/modules/theme_editor.cpp
         ui/factory_files.cpp

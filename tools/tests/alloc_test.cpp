@@ -90,6 +90,33 @@ int main(int argc, char** argv) {
         CHECK(c.frees == without.frees);
     }
 
+    // A strummed chord on POLY and HOOVER, against one note on each.
+    Project notes = make_default_project();
+    notes.instruments[0].instrumentType = InstrumentType::POLY;
+    notes.instruments[1].instrumentType = InstrumentType::HOOVER;
+    for (int t = 0; t < 2; ++t) {
+        notes.tracks[static_cast<size_t>(t)].chainRefs = {t};
+        notes.chains[static_cast<size_t>(t)].phraseRefs[0] = t;
+        for (int row : {0, 4, 8}) {
+            PhraseStep& step = notes.phrases[static_cast<size_t>(t)].steps[static_cast<size_t>(row)];
+            step.note       = Note{0, 4};
+            step.instrument = t;
+        }
+    }
+    Project chords = notes;
+    for (int t = 0; t < 2; ++t)
+        for (int row : {0, 4, 8}) {
+            PhraseStep& step = chords.phrases[static_cast<size_t>(t)].steps[static_cast<size_t>(row)];
+            fx_slot_ref(step, 1) = FxSlot{FX_CHD, 0x60};
+            fx_slot_ref(step, 2) = FxSlot{FX_ARC, 0x03};
+        }
+    const Count single = measure(notes);
+    const Count chord  = measure(chords);
+    std::printf("synth chords: %ld new, %ld delete (one note: %ld, %ld)\n", chord.allocations, chord.frees,
+                single.allocations, single.frees);
+    CHECK(chord.allocations == single.allocations);
+    CHECK(chord.frees == single.frees);
+
     // A new UNIT or PROG while the bus runs.
     auto bus = std::make_unique<FxBus>(BUS_MVERB, 48000.0f);
     BusFxCells cells = bus_fx_defaults(BUS_MVERB);

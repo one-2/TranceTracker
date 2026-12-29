@@ -8,6 +8,9 @@ How to change the song:
   Each part (kick, bass, ...) is a function that returns one bar: a dict {step: cell}, step 0..15.
   SECTIONS at the bottom says which parts play in each block of 8 bars.
 The script packs equal bars into one phrase and equal 8-bar blocks into one chain.
+The song uses the factory sounds (sounds/): the app copies them into Samples/ and Soundfonts/.
+⚠️ No chiptune (owner's rule): sampled drums, no raw pulse or square tones, no fast arpeggios; synth tones
+are saws, filtered and with chorus, delay or reverb.
 The format is native/songcore/model.h. A key at its default value is left out, as the app writes it.
 """
 import json
@@ -22,7 +25,10 @@ TRACKS = 8
 HOP, KIL, VOL, RPT, REV, DEL, AUS, AUF, LPF, HPF, LEG = 0x08, 0x0B, 0x16, 0x12, 0x20, 0x21, 0x2D, 0x2E, 0x33, 0x34, 0x40
 
 # ── instruments ───────────────────────────────────────────────────────────────────────────────
-ACID, BASS, PUMP, STAB, KICK, HAT, SNARE, OPEN, CLAP, PAD, LEAD, RISER, CRASH = range(13)
+(ACID, BASS, PUMP, STAB, KICK, HAT, SNARE, OPEN, CLAP, STRINGS, LEAD, RISER, CRASH, PIANO, HARP,
+ BOOM) = range(16)
+
+SOUNDFONT = "Soundfonts/Factory.sf2"
 
 
 def va(name, iid, engine, params, **more):
@@ -30,39 +36,44 @@ def va(name, iid, engine, params, **more):
             **({"va": {engine: {"params": params}}} if params else {}), **more}
 
 
-def drum(name, iid, model, timbre, color, hold, decay, **more):
-    env = {"type": "AHD", "dest": "VOLUME", "decayValue": decay, "curve": 2}
-    if hold:
-        env["holdValue"] = hold
-    d = {"id": iid, "name": name, "instrumentType": "MACRO", "macroModel": model, "modSlots": [env], **more}
-    for key, value in (("macroTimbre", timbre), ("macroColor", color)):
-        if value != 0x80:
-            d[key] = value
-    return d
+def sample(name, iid, file, **more):
+    return {"id": iid, "name": name, "sampleFilePath": f"Samples/Factory/{file}", **more}
 
 
-PAD_PARAMS = {"SWITCH": 0x14, "PWM": 0xA0, "SUB": 0x40, "CUTOFF": 0x88, "RESO": 0x28, "ENV": 0x98,
-              "ATK": 0x48, "DEC": 0x40, "SUS": 0xD0, "REL": 0x2C, "RATE": 0x24}
+def soundfont(name, iid, preset, **more):
+    return {"id": iid, "name": name, "instrumentType": "SOUNDFONT", "soundfontPath": SOUNDFONT,
+            **({"sfPreset": preset} if preset else {}), **more}
+
+
+# POLY's SWITCH 10 is a saw, the filter's low cut off.
+PAD_PARAMS = {"SWITCH": 0x10, "SUB": 0x20, "CUTOFF": 0x78, "RESO": 0x20, "ENV": 0x90,
+              "ATK": 0x48, "DEC": 0x40, "SUS": 0xD0, "REL": 0x30}
 
 # fxSends: buses 3..8. Bus 3 is a chorus, bus 4 is a flanger.
 INSTRUMENTS = [
-    va("ACID 303", ACID, "ACID", {"CUTOFF": 0x48, "RESO": 0xD8, "ENVMOD": 0x90, "DECAY": 0x60,
-                                  "ACCENT": 0xC0, "DIST": 0x30}, delaySend=0x38, reverbSend=0x18),
-    va("MONO BASS", BASS, "MONO", {"CUTOFF": 0x44, "RESO": 0x38, "ENV": 0x58, "DECAY": 0x48}),
-    va("PUMP PAD", PUMP, "POLY", PAD_PARAMS, reverbSend=0x50, fxSends=[0xB0, 0, 0, 0, 0, 0]),
-    va("HOOVER STAB", STAB, "HOOVER", {}, delaySend=0x40, reverbSend=0x40),
-    drum("KICK", KICK, "KICK", 0x80, 0x50, 0x18, 0x28),
-    drum("HAT", HAT, "CYMB", 0xC0, 0xC0, 0, 0x1C, fxSends=[0, 0x60, 0, 0, 0, 0]),
-    drum("SNARE", SNARE, "SNAR", 0x80, 0xA0, 0x08, 0x22, reverbSend=0x40),
-    drum("OPEN HAT", OPEN, "CYMB", 0xB0, 0xC0, 0, 0x26, fxSends=[0, 0x40, 0, 0, 0, 0]),
-    drum("CLAP", CLAP, "SNAR", 0xB0, 0xE0, 0x04, 0x20, reverbSend=0x58),
-    va("WIDE PAD", PAD, "POLY", PAD_PARAMS, reverbSend=0x90, fxSends=[0xC0, 0, 0, 0, 0, 0]),
-    va("LEAD", LEAD, "POLY", {"SWITCH": 0x12, "PWM": 0x50, "SUB": 0x30, "CUTOFF": 0x90, "RESO": 0x38,
-                              "ENV": 0x98, "DEC": 0x40, "SUS": 0x90, "REL": 0x28},
-       delaySend=0x68, reverbSend=0x48),
-    {"id": RISER, "name": "RISER", "instrumentType": "MACRO", "macroModel": "NOIS", "macroTimbre": 0x30,
-     "reverbSend": 0x60},
-    drum("CRASH", CRASH, "CYMB", 0xA0, 0xE0, 0x08, 0x68, reverbSend=0x60),
+    va("ACID 303", ACID, "ACID", {"CUTOFF": 0x40, "RESO": 0xA8, "ENVMOD": 0x78, "DECAY": 0x60,
+                                  "ACCENT": 0xA0}, delaySend=0x50, reverbSend=0x38),
+    va("MONO BASS", BASS, "MONO", {"SUB": 0x20, "CUTOFF": 0x44, "RESO": 0x30, "ENV": 0x50, "DECAY": 0x48}),
+    va("PUMP PAD", PUMP, "POLY", PAD_PARAMS, reverbSend=0x58, fxSends=[0xC0, 0, 0, 0, 0, 0]),
+    va("SAW STAB", STAB, "POLY", {"SWITCH": 0x10, "SUB": 0x20, "CUTOFF": 0x68, "RESO": 0x30, "ENV": 0xB0,
+                                  "DEC": 0x34, "SUS": 0x40, "REL": 0x28},
+       delaySend=0x58, reverbSend=0x50, fxSends=[0x90, 0, 0, 0, 0, 0]),
+    sample("KICK", KICK, "Kicks/bd_klub.flac"),
+    sample("HAT", HAT, "Hats/hat_zild.flac", reverbSend=0x10),
+    sample("SNARE", SNARE, "Snares/drum_snare_hard.flac", reverbSend=0x40),
+    sample("OPEN HAT", OPEN, "Hats/drum_cymbal_open.flac", reverbSend=0x10),
+    sample("CLAP", CLAP, "Claps/clap_group.wav", reverbSend=0x48),
+    soundfont("STRINGS", STRINGS, 48, reverbSend=0x80, fxSends=[0x60, 0, 0, 0, 0, 0]),
+    va("LEAD", LEAD, "POLY", {"SWITCH": 0x10, "CUTOFF": 0x88, "RESO": 0x30, "ENV": 0x98,
+                              "ATK": 0x10, "DEC": 0x40, "SUS": 0x90, "REL": 0x34},
+       delaySend=0x68, reverbSend=0x50, fxSends=[0x90, 0, 0, 0, 0, 0]),
+    # A loop inside an open cymbal: an even wash for the build-ups.
+    sample("RISER", RISER, "Hats/drum_cymbal_open.flac", loopMode="png", loopStart=0x30, loopEnd=0x60,
+           reverbSend=0x60, fxSends=[0, 0x50, 0, 0, 0, 0]),
+    sample("CRASH", CRASH, "Cymbals/drum_splash_hard.flac", reverbSend=0x60),
+    soundfont("PIANO", PIANO, 0, delaySend=0x38, reverbSend=0x70),
+    soundfont("HARP", HARP, 46, delaySend=0x48, reverbSend=0x60),
+    sample("BOOM", BOOM, "FX/misc_cineboom.flac", reverbSend=0x30),
 ]
 
 # PUMP PAD's table: the volume ducks on each beat. 8 rows of half a step, then HOP back to row 0.
@@ -158,29 +169,32 @@ ANSWER = [  # over DROP, higher
 
 
 # ── parts: each returns {step: cell} for one bar ──────────────────────────────────────────────
+HIT = midi("C4")   # a sample instrument plays its file as recorded on this note
+
+
 def kick(volume=127, steps=(0, 4, 8, 12)):
-    return {s: note(midi("C2"), KICK, volume) for s in steps}
+    return {s: note(HIT, KICK, volume) for s in steps}
 
 
 def hats(style):
     """Track 8: hats and claps."""
     bar = {}
     if style == "sparse":
-        bar = {s: note(midi("C5"), HAT, 64) for s in (2, 6, 10, 14)}
+        bar = {s: note(HIT, HAT, 104) for s in (2, 6, 10, 14)}
     elif style == "open":
-        bar = {s: note(midi("C5"), OPEN, 92) for s in (2, 6, 10, 14)}
+        bar = {s: note(HIT, OPEN, 96) for s in (2, 6, 10, 14)}
     else:
         for s in range(16):
             if s % 4 == 2:
-                bar[s] = note(midi("C5"), OPEN, 96)
+                bar[s] = note(HIT, OPEN, 100)
             elif s % 4:
-                bar[s] = note(midi("C5"), HAT, 72 if s % 2 else 56)
+                bar[s] = note(HIT, HAT, 108 if s % 2 else 88)
         if style in ("clap", "fill"):
-            bar[4] = note(midi("D3"), CLAP, 100)
-            bar[12] = note(midi("D3"), CLAP, 100)
+            bar[4] = note(HIT, CLAP, 127)
+            bar[12] = note(HIT, CLAP, 127)
     if style == "fill":
         for i, s in enumerate((10, 12, 13, 14, 15)):
-            bar[s] = note(midi("D3"), SNARE, 72 + 12 * i)
+            bar[s] = note(HIT, SNARE, 72 + 12 * i)
     return bar
 
 
@@ -236,13 +250,13 @@ def pad(chord, voice, instrument, volume, sweep=None):
     return {0: cell, 15: {"fx2Type": AUF, "fx2Value": sweep[1]}}   # AUF sits in the column of its AUS
 
 
-def melody(notes, volume=LOUD, sparse=False):
-    """The lead. sparse: only the notes on beats 1 and 3, held."""
+def melody(notes, volume=LOUD, sparse=False, instrument=LEAD):
+    """A melody on the lead or the piano. sparse: only the notes on beats 1 and 3, held."""
     if sparse:
         notes = [(s, n, 8) for s, n, _ in notes if s in (0, 8)] or [(0, notes[0][1], 16)]
     bar = {}
     for s, name, length in notes:
-        bar[s] = note(midi(name), LEAD, volume)
+        bar[s] = note(midi(name), instrument, volume)
         if s + length < 16:
             bar.setdefault(s + length, off())
     return bar
@@ -258,11 +272,11 @@ def stabs(chord, busy=False):
 
 
 def riser(i, n):
-    """Bar i of n: noise; the high-pass and the level go up."""
+    """Bar i of n: the cymbal wash; the high-pass and the level go up."""
     at = lambda s: (i * 16 + s) / (n * 16 - 1)
-    bar = {0: note(midi("C4"), RISER, 100, (VOL, round(0x18 + 0x90 * at(0))), (HPF, round(0x20 + 0xB0 * at(0))))}
+    bar = {0: note(HIT, RISER, 100, (VOL, round(0x40 + 0xB0 * at(0))), (HPF, round(0x20 + 0xA0 * at(0))))}
     for s in (4, 8, 12):
-        bar[s] = add_fx({}, (VOL, round(0x18 + 0x90 * at(s))), (HPF, round(0x20 + 0xB0 * at(s))))
+        bar[s] = add_fx({}, (VOL, round(0x40 + 0xB0 * at(s))), (HPF, round(0x20 + 0xA0 * at(s))))
     return bar
 
 
@@ -270,7 +284,7 @@ def roll(i, n):
     """Snare roll, bar i of n: quarters, then 8ths, then 16ths, then 32nds."""
     stage = i * 8 // n   # 0..7
     every = 4 if stage < 3 else 2 if stage < 5 else 1
-    bar = {s: note(midi("D3"), SNARE, round(48 + 76 * (i * 16 + s) / (n * 16))) for s in range(0, 16, every)}
+    bar = {s: note(HIT, SNARE, round(48 + 76 * (i * 16 + s) / (n * 16))) for s in range(0, 16, every)}
     if stage == 7:
         for cell in bar.values():
             add_fx(cell, (RPT, 0x60))
@@ -278,11 +292,23 @@ def roll(i, n):
 
 
 def crash():
-    return {0: note(midi("C5"), CRASH, 104)}
+    return {0: note(HIT, CRASH, 127)}
+
+
+def boom():
+    return {0: note(HIT, BOOM, 96)}
+
+
+def harp(chord):
+    """Broken chord in 8ths, over two octaves: up, then down."""
+    root, third = midi(CHORDS[chord][0]) + 24, CHORDS[chord][1]
+    steps = (0, 7, 12, 12 + third, 19, 12 + third, 12, 7)
+    return {2 * i: note(root + up, HARP, 96 if i == 0 else 72) for i, up in enumerate(steps)}
 
 
 # ── the arrangement ───────────────────────────────────────────────────────────────────────────
-# Tracks (0-based): 0 ACID, 1 MONO bass, 2+3 pad, 4 lead, 5 hoover/riser/crash, 6 kick/roll, 7 hats/claps.
+# Tracks (0-based): 0 ACID/harp, 1 MONO bass, 2+3 pad/strings, 4 lead/piano, 5 stab/riser/crash,
+# 6 kick/roll/boom, 7 hats/claps.
 T_ACID, T_BASS, T_PAD1, T_PAD2, T_LEAD, T_FX, T_KICK, T_HATS = range(TRACKS)
 
 SECTIONS = []   # (name, function(bar 0..7) -> {track: {step: cell}})
@@ -367,40 +393,42 @@ def drop1_e(b):
     return bar
 
 
-@section("breakdown: pads")
+@section("breakdown: strings")
 def break_a(b):
-    return {T_FX: crash() if b == 0 else {}, **pads(BREAK1[b], PAD, 90, (0x60 + 8 * pair(b), 0x70 + 8 * pair(b)))}
+    return {T_FX: crash() if b == 0 else {}, T_KICK: boom() if b == 0 else {},
+            **pads(BREAK1[b], STRINGS, 100)}
 
 
-@section("breakdown: theme, sparse")
+@section("breakdown: piano, sparse")
 def break_b(b):
-    return {T_LEAD: melody(THEME[b], SOFT, sparse=True), **pads(BREAK2[b], PAD, 90, (0x80 + 4 * pair(b), 0x90 + 4 * pair(b)))}
+    return {T_LEAD: melody(THEME[b], LOUD, sparse=True, instrument=PIANO), **pads(BREAK2[b], STRINGS, 100)}
 
 
-@section("breakdown: full theme")
+@section("breakdown: piano theme and harp")
 def break_c(b):
-    return {T_LEAD: melody(THEME[b], SOFT), **pads(DROP[b], PAD, 90, (0x90 + 8 * pair(b), 0xA0 + 8 * pair(b)))}
+    return {T_LEAD: melody(THEME[b], LOUD, instrument=PIANO), T_ACID: harp(DROP[b]),
+            **pads(DROP[b], STRINGS, 90)}
 
 
-@section("breakdown: bass returns")
+@section("breakdown: lead and bass return")
 def break_d(b):
     held = note(midi(CHORDS[TURN[b]][0]), BASS, 72, (LPF, ramp(0x40, 0x90, 8, pair(b))))
-    return {T_LEAD: melody(ANSWER[b], SOFT), T_BASS: {0: held}, T_HATS: hats("sparse") if b >= 4 else {},
-            **pads(TURN[b], PAD, 90, (0xC0, 0xF0))}
+    return {T_LEAD: melody(ANSWER[b], SOFT), T_BASS: {0: held}, T_ACID: harp(TURN[b]),
+            T_HATS: hats("sparse") if b >= 4 else {}, **pads(TURN[b], STRINGS, 90)}
 
 
 @section("riser: snare roll")
 def rise_a(b):
     return {T_KICK: roll(b, 16), T_FX: riser(b, 16), T_LEAD: melody(THEME[b % 4], SOFT),
             T_ACID: acid(BREAK1[b], ACID_A, (ramp(0x30, 0x70, 8, pair(b)), ramp(0x38, 0x78, 8, pair(b)))),
-            **pads(BREAK1[b], PAD, 90)}
+            **pads(BREAK1[b], STRINGS, 90)}
 
 
 @section("riser: peak, then one beat of silence")
 def rise_b(b):
     bar = {T_KICK: roll(b + 8, 16), T_FX: riser(b + 8, 16), T_LEAD: melody(THEME[b % 4 + 4], SOFT),
            T_ACID: acid(BREAK2[b], ACID_B, (ramp(0x70, 0xF0, 8, pair(b)), ramp(0x80, 0xF8, 8, pair(b)))),
-           **pads(BREAK2[b], PAD, 90)}
+           **pads(BREAK2[b], STRINGS, 90)}
     if b == 7:   # the intended break: every track stops on beat 4
         for track, cells in bar.items():
             bar[track] = {s: cell for s, cell in cells.items() if s < 12}
@@ -505,7 +533,7 @@ def bars():
 
 def build():
     phrases, chains, seen_phrases, seen_chains, tracks = [], [], {}, {}, []
-    volumes = [0xB0, 0xC0, 0x68, 0x68, 0x90, 0x78, 0xE0, 0x80]
+    volumes = [0xB0, 0xE0, 0x78, 0x78, 0x98, 0x98, 0xC0, 0xF0]
     for t, track_bars in enumerate(bars()):
         refs = []
         for start in range(0, len(track_bars), BLOCK):

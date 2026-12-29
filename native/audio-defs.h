@@ -42,8 +42,10 @@ inline const bool debug_enabled = [] {
 #  define LOGT(...)
 #endif
 
-// One voice per track. Nine lanes (8 = preview) but eight voices: a preview steals a fading one.
-const int MAX_VOICES = 8;
+// Sampler and synth voices: one for each of the 8 tracks, and one that only the audition lane (8) uses.
+// Without it A+START is silent while all 8 tracks hold a note, as synth notes do.
+const int TRACK_VOICES = 8;
+const int MAX_VOICES   = TRACK_VOICES + 1;
 
 // The most a random roll may push a table command to — songcore's effect_value_max, pinned in
 // engine_consumer.h.

@@ -26,10 +26,30 @@ if(EXISTS "${PT_NATIVE_DIR}/synths/va/va-voice.h")
     pt_test_exe(va_tracker_test)
     pt_test_exe(demo_test)           # the browser preview's song
     pt_test_exe(va_tests)
+    # The factory sounds in the user's folders: the shell's installer and the UI's file browser.
+    pt_test_exe(sounds_test)
+    target_link_libraries(sounds_test PRIVATE pt-ui)
+    target_include_directories(sounds_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../shell)
     file(GLOB_RECURSE VA_TEST_SOURCES CONFIGURE_DEPENDS ${PT_NATIVE_DIR}/synths/va/*.cpp ${PT_NATIVE_DIR}/synths/va/*.cc)
     target_sources(va_tests PRIVATE ${VA_TEST_SOURCES})
 endif()
 if(EXISTS "${PT_NATIVE_DIR}/songcore/arp.h")
     pt_test_exe(arp_test)            # the arpeggio generator, and its screen
     target_link_libraries(arp_test PRIVATE pt-ui)
+endif()
+# The help screens' control lines, pressed on the button mapper.
+if(TARGET pt-ui AND EXISTS "${PT_NATIVE_DIR}/synths/va/va-voice.h")
+    pt_test_exe(keys_test)
+    target_link_libraries(keys_test PRIVATE pt-ui)
+endif()
+if(EXISTS "${PT_NATIVE_DIR}/ui/modules/synth_art.h")
+    # The PHOSPHOR theme, the OLED button skin and INSTRUMENT's synth drawing: the UI and the skin's PNGs.
+    set(PT_SHELL_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../shell")
+    pt_test_exe(look_tests)
+    target_sources(look_tests PRIVATE "${PT_SHELL_DIR}/skin/image.cpp")
+    # device_skin.h includes SDL.h for one enum: the headers only, nothing of SDL is linked.
+    target_include_directories(look_tests PRIVATE "${PT_SHELL_DIR}" "${PT_NATIVE_DIR}"
+                                                  "${PT_NATIVE_DIR}/vendor/SDL2/include")
+    target_link_libraries(look_tests PRIVATE pt-ui)
+    target_compile_definitions(look_tests PRIVATE "PT_REPO_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/../..\"")
 endif()

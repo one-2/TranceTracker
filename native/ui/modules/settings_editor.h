@@ -86,6 +86,7 @@ struct SettingsValues {
     bool insertBefore       = true;
     bool cursorRemember     = false;
     bool notePreviewEnabled = true;
+    bool synthArt           = true;   // the synth drawing on INSTRUMENT
     bool oneHanded          = false;
     // ONE HAND's MS: how long a button is held alone before letting go locks it. Any number loads;
     // the row steps through ONE_HAND_HOLD_STEPS.
