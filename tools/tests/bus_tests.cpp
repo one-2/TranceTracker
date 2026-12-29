@@ -164,14 +164,14 @@ static void test_note_send(const Project& base) {
 
 // Bursts of noise through one bus effect on its own; every sample out must be finite. Returns what
 // came out, so two settings can be compared.
-static std::vector<float> run_fx(int type, const BusFxCells& cells, float sampleRate) {
+static std::vector<float> run_fx(int type, const BusFxCells& cells, float sampleRate, int blocks = 200) {
     auto bus = std::make_unique<FxBus>(type, sampleRate);
     CHECK(bus->fx != nullptr);
     bus->fx->setParams(cells);
     std::vector<float> out;
-    out.reserve(200 * FxBus::BLOCK * 2);
+    out.reserve(static_cast<size_t>(blocks) * FxBus::BLOCK * 2);
     uint32_t noise = 1;
-    for (int block = 0; block < 200; ++block) {
+    for (int block = 0; block < blocks; ++block) {
         const bool loud = (block / 25) % 2 == 0;
         for (int i = 0; i < FxBus::BLOCK; ++i) {
             noise = noise * 1664525u + 1013904223u;
@@ -247,12 +247,18 @@ static void test_mverb() {
                 BusFxCells cells = bus_fx_defaults(BUS_MVERB);
                 cells[0] = unit;
                 cells[1] = index;
-                const std::vector<float> out = run_fx(BUS_MVERB, cells, sampleRate);
+                // 1.5 s: longer than the programs' 0.7 s of memory, at every rate.
+                const int blocks = static_cast<int>(sampleRate * 1.5f) / FxBus::BLOCK;
+                const std::vector<float> out = run_fx(BUS_MVERB, cells, sampleRate, blocks);
                 bool heard = false;
                 for (const float v : out) heard = heard || v != 0.0f;
                 const std::string name = bus_mverb_name(unit, index);
-                CHECK(heard || name == "DEFEAT" || name == "Defeat");
-                CHECK(run_fx(BUS_MVERB, cells, sampleRate) == out);   // a render repeats
+                if (!heard && name != "DEFEAT" && name != "Defeat") {
+                    std::fprintf(stderr, "MVERB unit %d program %d (%s) is silent at %.0f Hz\n", unit, index,
+                                 name.c_str(), static_cast<double>(sampleRate));
+                    CHECK(false);
+                }
+                CHECK(run_fx(BUS_MVERB, cells, sampleRate, blocks) == out);   // a render repeats
             }
         }
     }
