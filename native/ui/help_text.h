@@ -3598,6 +3598,9 @@ constexpr bool help_entry_ok(const HelpEntry& e) {
 template <size_t I>
 inline constexpr bool help_entry_ok_at = help_entry_ok(HELP_ENTRIES[I]);
 
+// ⚠️ GCC 9 gets neither these nor the static_assert below. help_table_ok is not a template, so its body
+// alone makes every topic's constant, and GCC 9 then needs GBs in each file that includes this one.
+#if !defined(__GNUC__) || defined(__clang__) || __GNUC__ >= 10
 template <size_t... I>
 constexpr bool help_entries_ok(std::index_sequence<I...>) {
     const bool ok[] = {help_entry_ok_at<I>...};
@@ -3617,6 +3620,7 @@ constexpr bool help_table_ok() {
         if (!help_line_ok(pair[0]) || !help_line_ok(pair[1])) return false;
     return help_line_ok(GUIDE_R_TITLE) && help_line_ok(GUIDE_LIVE_TITLE) && help_line_ok(GUIDE_LIVE_R);
 }
+#endif
 
 }  // namespace detail
 
