@@ -35,6 +35,7 @@ cp "$SRC/pak.json"                "$PAK/"
 cp "$BIN"                         "$PAK/"
 chmod +x "$PAK/launch.sh" "$PAK/pockettracker.aarch64"
 copy_licences "$PAK/licenses"
+cp -r "$SRC/sounds" "$PAK/factory-sounds"
 
 ( cd "$PAK" && zip -r "$OUT/PocketTracker.pak.zip" . -x '.*' )
 mkdir -p "$OUT/card/Tools/tg5040"

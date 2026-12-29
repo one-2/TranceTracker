@@ -1,5 +1,6 @@
-// demo_test <demo.ptp> <out.wav> <resaved.json> — the bundled demo loads, names only synth parameters that
-// exist, and renders as a whole song. tools/ci/demo_check.py then reads the two files it writes.
+// demo_test <demo.ptp> <out.wav> <resaved.json> <sounds dir> — the bundled demo loads with every factory
+// sound it names, names only synth parameters that exist, and renders as a whole song. tools/ci/demo_check.py
+// then reads the two files it writes.
 #include "common.h"
 
 #include <cstring>
@@ -7,9 +8,12 @@
 using namespace songcore;
 
 int main(int argc, char** argv) {
-    CHECK(argc == 4);
+    CHECK(argc == 5);
     Rig rig;
+    rig.host.set_app_root(argv[4]);   // the song's Samples/ and Soundfonts/ paths
     const Project p = rig.open(argv[1]);
+    CHECK(rig.host.last_media_load().failed == 0);
+    CHECK(rig.host.last_media_load().loaded > 0);
 
     // A value the loader did not understand is dropped or changed here; demo_check.py compares.
     std::ofstream resaved(argv[3], std::ios::binary);

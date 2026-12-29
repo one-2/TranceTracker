@@ -78,6 +78,7 @@ aarch64-linux-gnu-strip "$BIN"
 # The statically linked components' notices ship with the binary that contains them.
 # ⚠️ THIRD-PARTY-NOTICES.md carries the text inline where upstream ships no file (KissFFT, opusfile).
 copy_licences "$STAGE/pockettracker/licenses"
+cp -r "$SRC/sounds" "$STAGE/pockettracker/factory-sounds"
 ls -1 "$STAGE/pockettracker/licenses/"
 
 echo

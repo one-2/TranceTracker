@@ -619,6 +619,19 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ---
 
+## Factory sounds — CC0-1.0
+
+The files in `factory-sounds/` (`assets/factory-sounds/` in the APK) are in the public domain under CC0 1.0
+(`factory-sounds-CC0-1.0.txt`). No credit is required. We give it:
+
+- [Sonic Pi samples](https://github.com/sonic-pi-net/sonic-pi/tree/main/etc/samples), from Freesound users,
+  Arovane and The Black Dog
+- [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE), Versilian Studios; the upright piano by
+  Simon Dalzell (Ivy Audio)
+- [VCSL](https://github.com/sgossner/VCSL), Versilian Studios
+
+`factory-sounds/SOURCES.tsv` and `SOUNDFONT-SOURCES.tsv` give the commit and SHA-256 of each file.
+
 ## SDL2 — zlib licence (**shipped on Windows and in the APK**, linked-not-shipped on the handhelds)
 
 ⚠️ **The answer differs per artifact**, so "does PocketTracker ship an SDL2 binary?" has no single

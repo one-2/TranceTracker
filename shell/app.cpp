@@ -889,6 +889,9 @@ void FrameLoop::handle_input(Uint64 now) {
     if (browserRefreshOwed) {
         browserRefreshOwed = false;
         dispatch.refresh_browser_on_foreground();
+        // Android: the folder may have just been chosen.
+        if (install_factory_sounds(*cfg.filesystem, sdl_sound_reader(cfg.factorySoundsDir)) > 0)
+            dispatch.refresh_browser_on_foreground();
     }
 
     dispatch.set_now(static_cast<long long>(now));
@@ -1237,6 +1240,18 @@ void FrameLoop::pace_tick() {
 
 }  // namespace
 
+SoundReader sdl_sound_reader(const std::string& dir) {
+    return [dir](const std::string& path, std::string& bytes) {
+        if (dir.empty()) return false;
+        size_t size = 0;
+        void*  data = SDL_LoadFile((dir + "/" + path).c_str(), &size);
+        if (!data) return false;
+        bytes.assign(static_cast<const char*>(data), size);
+        SDL_free(data);
+        return true;
+    };
+}
+
 int run(const AppConfig& cfg) {
     // The version in the log on every platform — a bug report usually arrives as a log file.
     std::printf("PocketTracker %s\n", PT_VERSION_STRING);
@@ -1286,6 +1301,9 @@ int run(const AppConfig& cfg) {
     } else {
         senderOn = midiSender.start();
     }
+
+    // Before the project: its instruments may use them.
+    install_factory_sounds(filesystem, sdl_sound_reader(cfg.factorySoundsDir));
 
     if (!open_boot_project(cfg, host)) return 1;
 
