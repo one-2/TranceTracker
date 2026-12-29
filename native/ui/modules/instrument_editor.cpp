@@ -345,8 +345,8 @@ void InstrumentEditorModule::draw(Canvas& c, int x, int y, const InstrumentEdito
                 values[i] = static_cast<uint8_t>(songcore::va_value(ins, e, i));
             draw_synth_art(c, x + box.x, y + box.y, songcore::va_engine_index(type), values,
                            s.synthArtKeys, t);
-            // Three pixels wide: the padding of the rows above and below, so it crosses no text.
-            if (on) c.stroke_rect(x + box.x - 3, y + box.y - 3, box.w + 6, box.h + 6, t.rowCursor, 3);
+            // Two pixels, inside the three of padding above: it crosses no text and does not touch it.
+            if (on) c.stroke_rect(x + box.x - 2, y + box.y - 2, box.w + 4, box.h + 4, t.rowCursor, 2);
         } else {
             draw_cursor_cell(c, c.cased("RACK >"), x + box.x, y + box.y + TEXT_PADDING, on, t.textValue, t);
         }

@@ -125,7 +125,7 @@ void test_covers_nothing() {
                             const bool onWord = x >= left - ui::CHAR_SPACING && x < left + word.w &&
                                                 y >= ui::EDITOR_Y + word.y && y < ui::EDITOR_Y + word.y + word.h;
                             CHECK(onWord || bare[i] == theme.background);
-                            CHECK(x >= left - 3 && x < left + ui::SYNTH_ART_W + 3 && x < ui::EDITOR_CLIP_RIGHT);
+                            CHECK(x >= left - 2 && x < left + ui::SYNTH_ART_W + 2 && x < ui::EDITOR_CLIP_RIGHT);
                         }
                     }
                 }
