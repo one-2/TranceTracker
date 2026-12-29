@@ -32,6 +32,8 @@ bool InputDispatcher::defer_a_to_release() const {
     if (on_slice_tap_cell()) return true;
 
     switch (s_.currentScreen) {
+        // BOOM's panel: A toggles, so it waits for the release and A+START or A+D-PAD toggle nothing.
+        case ScreenType::BOOM: return true;
         case ScreenType::INSTRUMENT:
             if (self.instrument_open_at_cursor(/*peek=*/true)) return true;
             break;
@@ -53,6 +55,8 @@ bool InputDispatcher::defer_a_to_release() const {
 bool InputDispatcher::defer_b_to_release() const {
     // The EQ editor: B is both CLOSE and the slot-cycle modifier, and only the release says which.
     if (eq_open()) return true;
+    // BOOM's panel: B closes it and B+L/R changes the phrase, so only the release says which.
+    if (s_.currentScreen == ScreenType::BOOM) return true;
 
     // ⚠️ And wherever R+B is a chord: a B landing a frame before its R would copy and close the
     // selection, and the chord would act on one cell or channel instead of all of them.

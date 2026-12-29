@@ -1005,6 +1005,15 @@ class InputDispatcher {
     // INSTRUMENT's EDIT button. Samplers only.
     void open_sample_editor();
 
+    // ── BOOM's panel (ui/dispatch/screens/drums.cpp) ─────────────────────────────────────────────
+    void          open_drum_panel();   // INSTRUMENT's PANEL button
+    GestureResult drum_screen(Gesture g);
+    CursorContext drum_context() const;
+    bool          drum_edit(const InputAction& action);
+    void          drum_panel_press();
+    void          play_drum(int v);   // hear one drum of the current BOOM instrument
+    void          drum_panel_turn(int by, bool large, bool to_default);
+
     // SLICE_AT's POSITION cell: A+DPAD drags the boundary under the cursor. Col 0 keeps choosing the marker.
     bool on_sample_slice_marker_row() const {
         return on_sample_editor() && s_.sampleEditor.cursorRow == SampleRow::SLICE_AT &&

@@ -416,6 +416,7 @@ add_library(pt-ui STATIC
         ui/dispatch/preset_rows.cpp
         ui/dispatch/project.cpp
         ui/dispatch/screens/file_browser.cpp
+        ui/dispatch/screens/drums.cpp
         ui/dispatch/screens/instrument.cpp
         ui/dispatch/screens/midi.cpp
         ui/dispatch/screens/mixer.cpp
@@ -438,6 +439,7 @@ add_library(pt-ui STATIC
         ui/project_actions.cpp
         ui/modules/chain_editor.cpp
         ui/modules/confirm_dialog.cpp
+        ui/modules/drum_panel.cpp
         ui/modules/effects_editor.cpp
         ui/modules/eq_editor.cpp
         ui/modules/file_browser.cpp

@@ -391,6 +391,19 @@ inline Instrument parse_instrument(const json& j, int index, int tempo) {
                                  MIDI_BEND_RANGE_MIN, MIDI_BEND_RANGE_MAX);
     { auto it = j.find("fm");
       if (it != j.end() && it->is_object()) read_fm(*it, i.fm); }
+    if (auto it = j.find("drum"); it != j.end() && it->is_object()) {
+        synth::drums::Patch& d = i.drum;
+        d.accent = static_cast<uint8_t>(std::clamp(get_int(*it, "accent", d.accent), 0, 0xFF));
+        d.other  = static_cast<uint16_t>(get_int(*it, "other", 0) & 0x7FF);
+        d.mute   = static_cast<uint16_t>(get_int(*it, "mute", 0) & 0x7FF);
+        for (int v = 0; v < synth::drums::VOICES; ++v) {
+            const std::vector<int> a = parse_int_array(*it, synth::drums::DEFS[v].name, {});
+            if (a.size() != 3) continue;
+            d.level[v] = static_cast<uint8_t>(std::clamp(a[0], 0, 0xFF));
+            for (int k = 0; k < 2; ++k)
+                d.knob[v][k] = static_cast<uint8_t>(std::clamp(a[1 + k], 0, synth::drums::STEPS - 1));
+        }
+    }
     // An engine or parameter this build does not know is kept, and written back.
     if (auto it = j.find("va"); it != j.end() && it->is_object())
         for (const auto& item : it->items()) {
@@ -1082,6 +1095,25 @@ inline void emit_instrument(JsonWriter& w, const Instrument& i, int tempo) {
                 w.end_object();
             }
             w.end_object();
+        }
+        w.end_object();
+    }
+    // BOOM: the machine's knobs, a voice as [LEVEL, first knob, second knob]; nothing while untouched.
+    if (i.drum != synth::drums::Patch{}) {
+        w.key("drum");
+        w.begin_object();
+        w.field_int("accent", i.drum.accent);
+        w.field_int("other", i.drum.other);
+        w.field_int("mute", i.drum.mute);
+        for (int v = 0; v < synth::drums::VOICES; ++v) {
+            w.key(synth::drums::DEFS[v].name);
+            w.begin_array();
+            for (int value : {static_cast<int>(i.drum.level[v]), static_cast<int>(i.drum.knob[v][0]),
+                              static_cast<int>(i.drum.knob[v][1])}) {
+                w.element();
+                w.value_int(value);
+            }
+            w.end_array();
         }
         w.end_object();
     }

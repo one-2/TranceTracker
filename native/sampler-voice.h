@@ -9,6 +9,7 @@
 #include "instrument-params.h"
 #include "synths/fm.h"
 #include "synths/pitch.h"
+#include "synths/drums/drum-kit.h"
 #include "synths/va/va-voice.h"
 
 // START and END are two free 0-255 cells, so an inverted pair is typeable. It means "from START to
@@ -287,6 +288,9 @@ struct Voice : public IAudioVoice {
     bool    vaReleased = false;
     uint8_t vaParams[synth::va::PARAMS] = {};
 
+    // A BOOM note: the drums that ring on this voice.
+    synth::drums::State drum;
+
     // Still holding its note — not fading, not released: what a LEG note can take over.
     bool holdsNote() const {
         if (!isActive || isFadingOut || loopReleasing || vaReleased) return false;
@@ -323,6 +327,7 @@ struct Voice : public IAudioVoice {
         macroDcIn = macroDcOut = 0.0f;
         va = nullptr;
         vaReleased = false;
+        drum.reset();
         trackId = track;
         playbackRate = rate;
         basePlaybackRate = rate;

@@ -224,6 +224,7 @@ void SongcoreHost::push_params() {
 void SongcoreHost::push_instrument(int id, bool refreshSounding) {
     if (!engine_) return;
     if (id < 0 || id >= static_cast<int>(project_.instruments.size())) return;
+    if (project_.instruments[id].instrumentType == InstrumentType::BOOM) ensure_drum_bank(*engine_, mediaRoots_);
     push_instrument_params(*engine_, project_.instruments[id], routing_, sampleRate_);
     // ⚠️ Only for an EDIT: the refresh wipes what a table row or phrase command set on the voice.
     if (refreshSounding) engine_->refreshSoundingInstrument(id);
@@ -456,7 +457,9 @@ void SongcoreHost::preview_note(int instrumentId, const Note& note, int64_t dura
     n.note        = static_cast<uint8_t>(note_to_midi(note));
     // ⚠️ The sampler takes VOL as `velGain`; the cable and the SoundFont would square-root it, so
     // they get full velocity and VOL where a played note has it.
-    const bool fullVelocity = external || ins.instrumentType == InstrumentType::SOUNDFONT;
+    // BOOM reads velocity as the accent, so an audition plays accented, at the instrument's VOL.
+    const bool fullVelocity = external || ins.instrumentType == InstrumentType::SOUNDFONT ||
+                              ins.instrumentType == InstrumentType::BOOM;
     n.velocity    = fullVelocity ? 127 : -1;
     n.velGainBits = f32_bits(fullVelocity ? 1.0f : hex_to_float(ins.volume));   // seam arg `volume`
     n.volGainBits = f32_bits(fullVelocity ? hex_to_float(ins.volume) : 1.0f);   // seam arg `phraseVol`

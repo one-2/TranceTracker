@@ -53,6 +53,10 @@ public:
 
     // False when the buffers could not be allocated; the slot then still holds what it held.
     bool loadSample(int id, const float* data, int length);
+    // The drum machine's recordings from `folder` (synths/drums), read once. False, and BOOM stays
+    // silent, if any is missing. UI thread.
+    bool loadDrumBank(const std::string& folder);
+    bool hasDrumBank() const { return drumBankPtr.load(std::memory_order_acquire) != nullptr; }
 
     // Why the last media load failed; every load path sets it, a success clears it.
     // ⚠️ Append only. CANCELLED is the user's own stop and must not be drawn as an error.
@@ -578,6 +582,8 @@ private:
                         float sr);
     void startVaVoice(int v, const ScheduledNote& note, bool sounding);
     void renderVaSource(Voice& voice, float* out, int n, float rate, const songcore::SynthParams& sp);
+    void startDrumVoice(int v, const ScheduledNote& note, const synth::drums::State* carried, int frame);
+    void renderDrumSource(Voice& voice, float* out, int n, const songcore::SynthParams& sp);
     // The instances of engine `engine`, one a voice, made on first use. Control thread only.
     void prepareVaEngine(int engine);
     void startMacroVoice(int v, const ScheduledNote& note, bool fresh = true);
@@ -756,6 +762,8 @@ private:
     std::atomic<bool> vaReady[synth::va::ENGINES]{};
     // What each track's last note of each engine leaves for the next one. Audio thread only.
     synth::va::Carry vaCarry[synth::va::ENGINES][SF_VOICE_COUNT];
+    std::unique_ptr<synth::drums::Bank>  drumBank_;               // written once, by loadDrumBank
+    std::atomic<const synth::drums::Bank*> drumBankPtr{nullptr};  // what the audio thread reads
     // The MACRO oscillators, four to a voice of `voices`, by its index. Made once, here.
     std::unique_ptr<MacroBank> macroBank = std::make_unique<MacroBank>(MAX_VOICES);
 

@@ -217,6 +217,7 @@ bool AudioEngine::legatoSamplerNote(const ScheduledNote& note) {
     const bool psl = va && note.pslDuration > 0.0f;
     if ((note.legatoFrames < 0.0f && !psl) || note.endPointOverride >= 0 || note.baseFrequency <= 0.0f)
         return false;
+    if (note.isSynth && note.synthType == songcore::PROGRAM_BOOM) return false;   // a drum hit is new
     for (int i = 0; i < MAX_VOICES; i++) {
         Voice& v = voices[i];
         if (v.trackId != note.trackId || !v.holdsNote() || v.instrId != note.sampleId ||
@@ -290,6 +291,21 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
             vaSounding = true;
     }
 
+    // A drum note takes over what the track's last one of the same machine still rings: read before the
+    // fade-out below, and copied, as the new note may land on the same slot.
+    const bool drumNote = note.isSynth && note.synthType == songcore::PROGRAM_BOOM;
+    synth::drums::State drumCarry;
+    bool drumCarried = false;
+    for (int v = 0; drumNote && v < MAX_VOICES; v++) {
+        const Voice& old = voices[v];
+        if (old.trackId == note.trackId && old.isActive && !old.isFadingOut && old.isSynth &&
+            old.synthType == note.synthType && old.instrId == note.sampleId) {
+            drumCarry = old.drum;
+            drumCarried = true;
+            break;
+        }
+    }
+
     // Mono per track: whatever is playing here fades from the new note's own frame.
     for (int v = 0; haveSample && v < MAX_VOICES; v++) {
         if (voices[v].trackId == note.trackId && voices[v].isActive && !voices[v].isFadingOut) {
@@ -343,7 +359,7 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
             const songcore::NoteOnPayload& on = note.noteOn;
             const bool vaNote = note.isSynth && songcore::program_va_engine(note.synthType) >= 0;
             // A virtual-analog engine is one note: it plays the row's own, without the chord.
-            const int chordCount = vaNote ? 0 : std::min<int>(on.chordCount, 1 + Voice::CHORD_EXTRA);
+            const int chordCount = vaNote || drumNote ? 0 : std::min<int>(on.chordCount, 1 + Voice::CHORD_EXTRA);
             int chordSemis[1 + Voice::CHORD_EXTRA] = {};
             int strumWait[1 + Voice::CHORD_EXTRA] = {};
             for (int k = 0; k < chordCount; ++k) {
@@ -365,7 +381,7 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
             // Velocity goes INTO the instrument. An FM patch that answers it itself (a DX7's operator
             // sensitivities) takes it there and plays at full level; everything else answers with
             // loudness. Instrument VOL is apart from it either way (phraseVolume).
-            const bool patchVelocity = vaNote || (synthNote && note.synthType == songcore::PROGRAM_FM &&
+            const bool patchVelocity = vaNote || drumNote || (synthNote && note.synthType == songcore::PROGRAM_FM &&
                                        songcore::fm_takes_velocity(instrumentParams[note.sampleId].synth.fm));
             // `volume` is the velocity squared.
             const float unit = std::sqrt(std::max(note.volume, 0.0f));
@@ -402,6 +418,7 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
             applyTableCarry(voices[v], note.carry, sampleRate);
             if (isMacro && carry.from >= 0) carryMacroVoice(v, carry, frame, rate);
             if (vaNote) startVaVoice(v, note, vaSounding);
+            if (drumNote) startDrumVoice(v, note, drumCarried ? &drumCarry : nullptr, frame);
 
             LOGT("🎵 Triggered note at frame %lld: sample=%d, track=%d, rate=%.3f, vol=%.4f, pan=%.2f, startOverride=%d, table=%d, tic=%d, oct=%d, pitch=%d, startRow=%d",
                  (long long)currentFrame, note.sampleId, note.trackId, rate, note.volume, note.pan, note.startPointOverride,
@@ -1098,6 +1115,40 @@ void AudioEngine::renderSynthSource(Voice& voice, int from, int to, float rate, 
     }
     if (voice.synthType == songcore::PROGRAM_MACRO) renderMacroSource(voice, out, n, rate, chord, sr);
     if (songcore::program_va_engine(voice.synthType) >= 0) renderVaSource(voice, out, n, rate, sp);
+    if (voice.synthType == songcore::PROGRAM_BOOM) renderDrumSource(voice, out, n, sp);
+}
+
+// A BOOM note on voice `v`, after its trigger(): what still rings from the track's last one, then this
+// step's drums, each at the step's accent.
+void AudioEngine::startDrumVoice(int v, const ScheduledNote& note, const synth::drums::State* carried,
+                                 int frame) {
+    Voice& voice = voices[v];
+    const synth::drums::Bank* bank = drumBankPtr.load(std::memory_order_acquire);
+    if (!bank) return;   // renders silence, and ends
+    const synth::drums::Patch& patch = instrumentParams[note.sampleId].synth.drum;
+    if (carried) {
+        voice.drum = *carried;
+        // The old voice has not mixed this block: it plays up to `frame`, and fades from there.
+        voice.drum.skip(*bank, frame, static_cast<double>(bank->rate) / getSampleRate());
+        voice.drum.fade_in(KILL_FADE_SAMPLES);
+    }
+    int mask = note.noteOn.hits;
+    if (note.notePitch >= 0 && note.notePitch < synth::drums::VOICES) mask |= 1 << note.notePitch;
+    const float gain = synth::drums::accent_gain(patch, note.volume);
+    // The closed hat last: it stops the open one.
+    for (int drum = 0; drum < synth::drums::VOICES; ++drum)
+        if (mask >> drum & 1) voice.drum.trigger(patch, drum, gain);
+}
+
+void AudioEngine::renderDrumSource(Voice& voice, float* out, int n, const songcore::SynthParams& sp) {
+    const synth::drums::Bank* bank = drumBankPtr.load(std::memory_order_acquire);
+    if (!bank) {
+        std::fill(out, out + n, 0.0f);
+        voice.synthDone = true;
+        return;
+    }
+    voice.drum.render(*bank, sp.drum, out, n, static_cast<double>(bank->rate) / getSampleRate());
+    if (voice.drum.finished()) voice.synthDone = true;
 }
 
 // A virtual-analog note on voice `v`, after its trigger() and pitch effects: the slot's instance of the

@@ -14,6 +14,7 @@
 #include "ui/instrument_picker.h"
 #include "ui/map_picker.h"
 #include "ui/modules/confirm_dialog.h"
+#include "ui/modules/drum_panel.h"
 #include "ui/modules/effects_editor.h"
 #include "ui/modules/eq_editor.h"
 #include "ui/modules/file_browser.h"
@@ -270,6 +271,7 @@ struct AppState {
     // The sample editor's session, from open to close: selection, transients, pending pitch, the
     // waveform's min/max pairs. The audio itself is in the engine.
     SampleEditorState sampleEditor{};
+    DrumPanelCursor   drumCursor{};
 
     // One state for every confirm (ui/modules/confirm_dialog.h).
     ConfirmDialogState confirm{};

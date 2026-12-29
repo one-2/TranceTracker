@@ -281,6 +281,16 @@ int load_sample_file(Engine& engine, int instrumentId, const std::string& path) 
     return 0;   // unknown or unsupported (raw .aac ADTS, video-only container, …)
 }
 
+// The drum machine's recordings come with the factory sounds. Read once, when a BOOM instrument first
+// needs them.
+template <typename Engine>
+void ensure_drum_bank(Engine& engine, const MediaRoots& roots) {
+    if (engine.hasDrumBank()) return;
+    // Resolved by one of its files: a folder does not open everywhere.
+    std::string one = resolve_media_path("Samples/Factory/BOOM/CH.WAV", roots);
+    if (path_exists(one)) engine.loadDrumBank(one.substr(0, one.find_last_of("/\\")));
+}
+
 // Load every instrument's media and fill the Routing: each sample's rate ratio and SoundFont slot.
 // ⚠️ A WAV's `cue ` chunk REPLACES the .ptp's slice markers (hence the non-const `project`).
 template <typename Engine>
@@ -293,6 +303,12 @@ MediaLoadResult load_project_media(Engine& engine, Project& project, const Media
 
     MediaLoadResult result;
     const float deviceRate = static_cast<float>(engine.getSampleRate());
+
+    for (const Instrument& ins : project.instruments)
+        if (ins.instrumentType == InstrumentType::BOOM) {
+            ensure_drum_bank(engine, roots);
+            break;
+        }
 
     // One progress bar: each instrument with a source gets an equal slice of 0..1.
     int sources = 0;
@@ -508,6 +524,9 @@ void set_instrument_type(Engine* engine, Project& project, int id, InstrumentTyp
         fresh.soundfontPath  = ins.soundfontPath;
         ins = std::move(fresh);
     }
+    // A drum machine's note picks its voice: no transpose or scale may move it.
+    if (newType == InstrumentType::BOOM) ins.transposeEnabled = false;
+    else if (ins.instrumentType == InstrumentType::BOOM) ins.transposeEnabled = true;
     ins.instrumentType = newType;
 
     // ⚠️ Two independent tests, not an if/else: EXTERNAL owns neither source and must free both.

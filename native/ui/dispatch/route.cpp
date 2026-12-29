@@ -34,6 +34,7 @@ using D = InputDispatcher;
 const D::ScreenHandler D::SCREENS[] = {
     {ScreenType::SAMPLE_EDITOR, &D::sample_editor_screen, &D::sample_editor_context, &D::sample_editor_edit, nullptr},
     {ScreenType::FILE_BROWSER,  &D::file_browser_screen,  nullptr,                   nullptr,                nullptr},
+    {ScreenType::BOOM,          &D::drum_screen,          &D::drum_context,          &D::drum_edit,          nullptr},
     {ScreenType::INSTRUMENT,    &D::instrument_screen,    &D::instrument_context,    &D::instrument_edit,    &D::instrument_knob},
     {ScreenType::INST_POOL,     &D::pool_screen,          &D::pool_context,          &D::pool_edit,          nullptr},
     {ScreenType::MODS,          &D::mods_screen,          &D::mods_context,          &D::mods_edit,          nullptr},

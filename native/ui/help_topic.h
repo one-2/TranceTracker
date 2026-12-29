@@ -336,6 +336,17 @@ enum class HelpTopic {
     FX_BUS_FLANGER,
     FX_BUS_PREAMP,
     FX_BUS_MVERB,
+
+    // BOOM, the drum machine: appended.
+    SCREEN_BOOM,
+    BOOM_NAME,
+    BOOM_LEVEL,
+    BOOM_KNOB,
+    BOOM_SWITCH,
+    BOOM_STEP,
+    BOOM_ACCENT,
+    BOOM_ACCENT_STEP,
+    INST_BOOM_PANEL,
     COUNT
 };
 

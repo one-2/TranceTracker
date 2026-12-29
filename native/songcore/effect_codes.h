@@ -153,6 +153,10 @@ constexpr int FX_SN6      = 0x46;
 constexpr int FX_SN7      = 0x47;
 constexpr int FX_SN8      = 0x48;
 
+// HIT xy: a BOOM instrument's note sounds with voices x and y as well. A digit is the voice's number
+// from 1 (1 BD, 2 SD, … B CH: synths/drums order, and the note's semitone + 1); 0 is none. Phrase only.
+constexpr int FX_HIT      = 0x49;
+
 }  // namespace songcore
 
 #endif

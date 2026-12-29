@@ -70,6 +70,7 @@ inline constexpr EffectDef EFFECTS[] = {
     {FX_TMB, "TMB", 0xFF}, {FX_CLR, "CLR", 0xFF},
     {FX_SN3, "SN3", 0xFF}, {FX_SN4, "SN4", 0xFF}, {FX_SN5, "SN5", 0xFF},
     {FX_SN6, "SN6", 0xFF}, {FX_SN7, "SN7", 0xFF}, {FX_SN8, "SN8", 0xFF},
+    {FX_HIT, "HIT", 0xFF},
     {FX_LPO, "LPO", 0xFF},
     {FX_MPG, "MPG", 0x7F}, {FX_MPB, "MPB", 0xFF},
     {FX_CCA, "CCA", 0xFF}, {FX_CCB, "CCB", 0xFF}, {FX_CCC, "CCC", 0xFF}, {FX_CCD, "CCD", 0xFF},
@@ -192,6 +193,7 @@ struct ResolvedStepParams {
     std::optional<int> tsxMultiplier;     // TSX — already decoded to a signed multiplier
     std::optional<int> chordValue;        // CHD — the authored byte (chords.h)
     std::optional<int> legatoTicks;       // LEG — how long the slide takes, 0 = at once
+    int drumHits = 0;                     // HIT — BOOM voices, bit v; the three columns add up
     std::optional<int> eqnSlot;
     std::optional<int> eqmSlot;
     // SCA / SCG: the authored byte, split where it is applied so the key clamp lives in one place.
@@ -216,6 +218,14 @@ inline int chord_legato_inert_slot(const PhraseStep& step) {
     }
     if (chord == 0 || legato == 0) return 0;
     return chord < legato ? legato : chord;
+}
+
+// HIT's byte as a voice mask: each digit a voice number from 1.
+inline int drum_hit_mask(int value) {
+    int mask = 0;
+    for (int digit : {(value >> 4) & 0x0F, value & 0x0F})
+        if (digit >= 1 && digit <= synth::drums::VOICES) mask |= 1 << (digit - 1);
+    return mask;
 }
 
 // Fold a step's three FX slots into the bundle. `default_volume` (the instrument volume) seeds
@@ -255,6 +265,7 @@ inline ResolvedStepParams resolve_step_params(const PhraseStep& step,
             case FX_TSX:    p.tsxMultiplier = (value < 0x80) ? value : value - 256; break;
             case FX_CHD:    p.chordValue = value & 0xFF; arcStrums = true; break;
             case FX_LEG:    p.legatoTicks = value & 0xFF; break;
+            case FX_HIT:    p.drumHits |= drum_hit_mask(value); break;
             case FX_EQN:    p.eqnSlot = value; break;
             case FX_EQM:    p.eqmSlot = value; break;
             case FX_SCA:    p.scaleTrackByte = value; break;

@@ -111,6 +111,15 @@ const songcore::Instrument& current_instrument(const AppState& s) {
     return s.project->instruments[static_cast<size_t>(s.currentInstrument)];
 }
 
+DrumPanelState drum_state(const AppState& s) {
+    DrumPanelState ds{s.project->phrases[static_cast<size_t>(s.currentPhrase)], current_instrument(s).drum};
+    ds.instrument = s.currentInstrument;
+    ds.cursor     = s.drumCursor;
+    std::copy(std::begin(s.playheads), std::end(s.playheads), std::begin(ds.playheads));
+    ds.theme      = s.theme;
+    return ds;
+}
+
 PhraseEditorState phrase_state(const AppState& s) {
     const songcore::Project& p = *s.project;
     PhraseEditorState ps{p.phrases[static_cast<size_t>(s.currentPhrase)]};
@@ -362,6 +371,7 @@ void TrackerLayout::draw_editor(Canvas& c, const AppState& s) {
         case ScreenType::GROOVE:     grooveModule_.draw(c, x, y, groove_state(s)); break;
         case ScreenType::SCALE:      scaleModule_.draw(c, x, y, scale_state(s)); break;
         case ScreenType::INSTRUMENT: instrumentEditor_.draw(c, x, y, instrument_state(s)); break;
+        case ScreenType::BOOM:       drumPanel_.draw(c, x, y, drum_state(s)); break;
         case ScreenType::INST_POOL:  instrumentPool_.draw(c, x, y, pool_state(s)); break;
         case ScreenType::MODS:       modulation_.draw(c, x, y, mods_state(s)); break;
         case ScreenType::MIXER:      mixer_.draw(c, x, y, mixer_state(s)); break;
@@ -517,7 +527,8 @@ void TrackerLayout::draw_right_bar(Canvas& c, const AppState& s) const {
     }
 
     NavigationMapState ns;
-    ns.currentScreen      = s.currentScreen;
+    // BOOM's panel is off the grid: the map shows INSTRUMENT, where it was opened.
+    ns.currentScreen      = s.currentScreen == ScreenType::BOOM ? ScreenType::INSTRUMENT : s.currentScreen;
     ns.sourceColumn       = s.previousColumn;
     ns.instrumentFromPool = s.instrumentFromPool;
     ns.rHeld              = s.rHeld;

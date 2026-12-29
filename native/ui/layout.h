@@ -17,6 +17,7 @@
 #include "ui/modules/groove_editor.h"
 #include "ui/modules/help_overlay.h"
 #include "ui/modules/help_panel.h"
+#include "ui/modules/drum_panel.h"
 #include "ui/modules/instrument_editor.h"
 #include "ui/modules/instrument_pool.h"
 #include "ui/modules/loading_strip.h"
@@ -97,6 +98,7 @@ private:
     GrooveModule          grooveModule_;
     ScaleModule           scaleModule_;
     InstrumentEditorModule instrumentEditor_;
+    DrumPanelModule        drumPanel_;
     InstrumentPoolModule  instrumentPool_;
     ModulationModule      modulation_;
     MixerModule           mixer_;

@@ -371,6 +371,7 @@ void InstrumentEditorModule::draw_type_load_row(Canvas& c, int x, int y, int nam
         case InstrumentType::EXTERNAL:  typeText = "EXTERNAL";  break;
         case InstrumentType::FM:        typeText = "FM";        break;
         case InstrumentType::MACRO:     typeText = "MACRO";     break;
+        case InstrumentType::BOOM:      typeText = "BOOM";      break;
         case InstrumentType::ACID:
         case InstrumentType::POLY:
         case InstrumentType::MONO:
@@ -385,6 +386,9 @@ void InstrumentEditorModule::draw_type_load_row(Canvas& c, int x, int y, int nam
     // Drawn only where the type has them, which is also where the cursor stops.
     if (instrument_cell_at(type, this_row, 2) == Cell::SOURCE_LOAD) {
         draw_cursor_cell(c, c.cased("LOAD"), x + BTN_COL2, textY, c2, t.textValue, t);
+    }
+    if (instrument_cell_at(type, this_row, 2) == Cell::SOURCE_EDIT) {   // BOOM
+        draw_cursor_cell(c, c.cased("PANEL>"), x + BTN_COL2, textY, c2, t.textValue, t);
     }
     if (instrument_cell_at(type, this_row, 3) == Cell::SOURCE_EDIT) {
         draw_cursor_cell(c, c.cased("EDIT>"), x + BTN_COL3, textY, c3, t.textValue, t);

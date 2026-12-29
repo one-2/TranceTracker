@@ -96,6 +96,7 @@ struct NoteCarry {
     ExtEqMorphPayload eqMorph{};
     int     reverse  = -1;                  // BCK: -1 untouched, else the `reverse` flag it sent
     int     chord    = -1;                  // CHD byte from the note's own row, or -1
+    int     hits     = 0;                   // HIT's voices from the note's own row
     int     strum    = -1;                  // ARC's mode on that row: the chord is strummed (NoteArgs)
     int64_t strumFrames = 0;
 
