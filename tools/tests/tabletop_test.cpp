@@ -1692,6 +1692,28 @@ void synth_shots() {
     shot(a, "13-mono-knob-help");
 }
 
+// The SOUNDFONT device's instrument starts with the factory SoundFont, when the file is there.
+void test_factory_soundfont() {
+    const std::string folder = StdFileSystem{g_dir}.soundfonts_directory();
+    const std::string file   = folder + "/Factory.sf2";
+    for (const bool there : {true, false}) {
+        if (there) std::filesystem::copy_file(g_sounds + "/Soundfonts/Factory.sf2", file);
+        else std::filesystem::remove(file);
+        App a;
+        a.open_table();
+        CHECK(a.place(tt::DeviceKind::SOUNDFONT));
+        a.a();   // its panel
+        on(a, tt::Row::STEPS, 0);
+        a.a();
+        const int slot = a.s.tabletop.rig.device[a.s.tabletop.device].instrument;
+        CHECK(slot >= 0);
+        const songcore::Instrument& ins = a.p().instruments[static_cast<size_t>(slot)];
+        CHECK(ins.instrumentType == InstrumentType::SOUNDFONT && ins.name == "SOUNDFONT");
+        CHECK(ins.soundfontPath.has_value() == there);
+        if (there) CHECK(*ins.soundfontPath == file);
+    }
+}
+
 // A full table, the shelf, and the new kinds' panels.
 void table_shots() {
     App a;
@@ -1850,6 +1872,7 @@ int main(int argc, char** argv) {
     test_desk();
     test_table();
     test_every_kind();
+    test_factory_soundfont();
     test_layout();
     test_sequencers();
     test_minikey();

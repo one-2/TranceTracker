@@ -15,7 +15,7 @@ repository that packages it. Fischer's own text says "ABSOLUTELY FREE" and names
 `tools/sounds/make_sounds.py` builds the folder.
 
 A slot that you change to SOUNDFONT on the INSTRUMENT screen starts with `Factory.sf2`, when the file is in
-`Soundfonts/`. A saved song does not change.
+`Soundfonts/`. So does the instrument of TABLETOP's SOUNDFONT device. A saved song does not change.
 
 A sound that you delete stays deleted, after an app update too. To bring them back, delete `factory-sounds.txt`
 (beside `Samples/`) and start the app again.

@@ -275,15 +275,19 @@ void InputDispatcher::toggle_instrument_type(int delta, bool keepSettings) {
         songcore::va_apply_preset(ins, synth::va::engine(va), 1);
         host_.push_instrument(id);
     }
-    // A new SOUNDFONT instrument sounds at once. Without the file it stays empty.
-    if (next == songcore::InstrumentType::SOUNDFONT && !ins.soundfontPath.has_value()) {
-        const std::string path = factory_soundfont(fs_);
-        if (fs_.file_exists(path)) host_.load_soundfont(id, path);
-    }
+    give_factory_soundfont(id);
     name.settle(ins);
 
     // Row 0's TYPE cell exists in every layout: nothing to clamp.
     set_status(s_, std::string("TYPE: ") + songcore::instrument_type_label(next), true);
+}
+
+// A new SOUNDFONT instrument sounds at once. Without the file it stays empty.
+void InputDispatcher::give_factory_soundfont(int id) {
+    const Instrument& ins = host_.project().instruments[static_cast<size_t>(id)];
+    if (ins.instrumentType != songcore::InstrumentType::SOUNDFONT || ins.soundfontPath.has_value()) return;
+    const std::string path = factory_soundfont(fs_);
+    if (fs_.file_exists(path)) host_.load_soundfont(id, path);
 }
 
 // ─── FM's patches ────────────────────────────────────────────────────────────────────────────────

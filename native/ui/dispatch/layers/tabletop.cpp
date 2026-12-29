@@ -182,6 +182,7 @@ int InputDispatcher::tabletop_instrument() {
     }
     const tt::KindDef& kind = tt::kind_def(d.kind);
     host_.set_instrument_type(slot, kind.type, /*keepSettings=*/true);
+    give_factory_soundfont(slot);
     host_.edit_project().instruments[static_cast<size_t>(slot)].name = kind.name;
     host_.push_instrument(slot);
     d.instrument = slot;
