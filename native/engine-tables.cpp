@@ -736,7 +736,7 @@ void AudioEngine::publishVoiceView() {
         if (src.isActive && src.va) {
             static_assert(Voice::CHORD_EXTRA == 3, "VoiceView::Sampler::vaNotes holds four notes");
             for (int k = 0; k <= src.chordExtra; ++k) {
-                if (k > 0 && src.chordWait[k] > 0) continue;   // a strum has not struck it yet
+                if (src.chordExtra > 0 && src.chordWait[k] > 0) continue;   // a strum has not struck it yet
                 const float note = k == 0 ? src.vaNote : src.vaNote + 12.0f * log2f(src.chordRatioNow(k - 1));
                 d.vaNotes[k] = static_cast<int8_t>(std::clamp(note + 0.5f, 0.0f, 127.0f));
             }
