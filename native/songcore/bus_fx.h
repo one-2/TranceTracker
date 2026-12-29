@@ -81,7 +81,7 @@ inline constexpr int bus_cost(int type) {
         case BUS_DELAY:   return 8;
         case BUS_FILTER:  return 6;
         case BUS_COMP:    return 6;
-        case BUS_CHORUS:  return 6;
+        case BUS_CHORUS:  return 8;
         case BUS_FLANGER: return 6;
         case BUS_PREAMP:  return 12;
         default:          return 0;

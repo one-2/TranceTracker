@@ -1573,7 +1573,7 @@ A bus sends back only the processed signal. The dry signal is the track itself. 
 | DELAY | `D` | As the delay (bus 2) |
 | FILTER | `F` | **MODE** LP or HP, **CUT** cutoff, **RES** resonance, **DRIV** drive. An MS-20 style (Korg 35) filter. |
 | COMP | `C` | **THR** threshold (-48 to 0 dB), **RAT** ratio (1:1 to ∞:1), **ATK** attack (0.1 to 200 ms), **REL** release (20 ms to 2 s), **GAIN** make-up (0 to +24 dB). Feed-forward, RMS detector, soft knee. |
-| CHORUS | `H` | **MODE** I (0.45 Hz), II (0.67 Hz) or I+II (8 Hz, shallow). A Juno style BBD chorus in stereo. |
+| CHORUS | `H` | **MODE** I (0.51 Hz), II (0.84 Hz) or I+II (7.85 Hz, shallow). The KR-106 Juno chorus: mono in, stereo out. |
 | FLANGER | `L` | **RATE** (0.02 to 10 Hz), **DPTH** depth (up to ±2 octaves of delay), **FDBK** feedback (`80` none; above positive, below negative), **MAN** middle delay (0.1 to 10 ms). |
 | PREAMP | `P` | **DRIV** drive (0 to +36 dB), **TONE** low-pass (800 Hz to 20 kHz), **LVL** level (`80` unity). Asymmetric waveshaper, 4x oversampling. |
 
@@ -1588,7 +1588,7 @@ and budgets are estimates, not measurements.
 
 | Effect | REVERB | DELAY | FILTER | COMP | CHORUS | FLANGER | PREAMP |
 |---|---|---|---|---|---|---|---|
-| Cost | 24 | 8 | 6 | 6 | 6 | 6 | 12 |
+| Cost | 24 | 8 | 6 | 6 | 8 | 6 | 12 |
 
 | Device | Desktop, browser | Android | PortMaster, NextUI | Miyoo Mini |
 |---|---|---|---|---|
