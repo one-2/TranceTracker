@@ -79,6 +79,9 @@ jobs:
           build/head/va_tests
           cd build && head/va_tracker_test
 
+      - name: Every help line does what it says
+        run: build/head/keys_test
+
       - name: Theme, button skin and synth drawing tests
         run: cd build && head/look_tests
 

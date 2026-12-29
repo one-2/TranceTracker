@@ -49,7 +49,7 @@ std::string instrument_label(const Canvas& c, const songcore::Instrument& ins) {
     if ((ins.instrumentType == InstrumentType::SAMPLER && !ins.sampleFilePath) ||
         (ins.instrumentType == InstrumentType::SOUNDFONT && !ins.soundfontPath))
         return c.cased("EMPTY");
-    if (songcore::instrument_has_default_name(ins)) return c.cased(songcore::instrument_type_name(ins.instrumentType));
+    if (songcore::instrument_has_default_name(ins)) return c.cased(songcore::instrument_type_label(ins.instrumentType));
     return ins.name;
 }
 
@@ -133,7 +133,7 @@ ValueHint instrument_hint(const Canvas& c, int value, const AppState& s) {
     const auto& list = s.project->instruments;
     if (value < 0 || value >= static_cast<int>(list.size())) return {};
     const songcore::Instrument& ins  = list[static_cast<size_t>(value)];
-    const std::string           type = c.cased(songcore::instrument_type_name(ins.instrumentType));
+    const std::string           type = c.cased(songcore::instrument_type_label(ins.instrumentType));
     const std::string           name = instrument_label(c, ins);
     if (name != type) return {name, type};
     return {type + " " + songcore::hex2(value), ""};
