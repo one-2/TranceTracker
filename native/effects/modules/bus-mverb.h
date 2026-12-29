@@ -16,13 +16,13 @@ struct BusMverb final : BusFx {
     static constexpr int   POINTS = 256;   // table points per unit sample
     static constexpr float CUTOFF = 0.43f; // of the unit's rate
     static constexpr int   RING  = 2048;   // host input: covers 2 * HALF unit samples up to 768 kHz
-    static constexpr int   OUT   = 2 * HALF;   // unit output, a power of two
+    static constexpr int   WET_RING = 2 * HALF;   // unit output, a power of two; not OUT, a Windows macro
     static constexpr float FADE_SECONDS = 0.005f;
 
     MverbMachine machine;
     float kernel[2 * HALF * POINTS + 2];
     float in[RING] = {};
-    float wetRingL[OUT] = {}, wetRingR[OUT] = {};
+    float wetRingL[WET_RING] = {}, wetRingR[WET_RING] = {};
     int    inAt = 0, outAt = 0;
     double phase = 0.0;          // unit samples since the newest one
     int    curUnit = 1, program = 0;
@@ -91,7 +91,7 @@ private:
         const int16_t wide = static_cast<int16_t>(x * 32767.0f);
         int16_t l = 0, r = 0;
         machine.tick(static_cast<int16_t>(wide >> 3), l, r);
-        outAt = (outAt + 1) & (OUT - 1);
+        outAt = (outAt + 1) & (WET_RING - 1);
         wetRingL[outAt] = widen(l);
         wetRingR[outAt] = widen(r);
     }
@@ -116,10 +116,10 @@ private:
                 step(perHost);
             }
             float l = 0.0f, r = 0.0f;
-            for (int age = 0; age < OUT; ++age) {
+            for (int age = 0; age < WET_RING; ++age) {
                 const float k = at(age + phase - HALF);
-                l += wetRingL[(outAt - age) & (OUT - 1)] * k;
-                r += wetRingR[(outAt - age) & (OUT - 1)] * k;
+                l += wetRingL[(outAt - age) & (WET_RING - 1)] * k;
+                r += wetRingR[(outAt - age) & (WET_RING - 1)] * k;
             }
             outL[i] = l * gain;
             outR[i] = r * gain;
