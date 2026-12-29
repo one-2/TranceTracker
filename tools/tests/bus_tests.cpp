@@ -339,6 +339,33 @@ static void test_fx_types(const Project& base) {
     CHECK(rig.render(base) == dry);
 }
 
+// What a note into a synced delay on bus 3 sounds like, with a clock at `clockBpm` leading (0 = none).
+static std::vector<float> synced_echo(const Project& p, int clockBpm) {
+    Rig rig;
+    rig.load(p);
+    if (clockBpm > 0) rig.host.set_clock_tempo(clockBpm);
+    rig.host.preview_note(0, p.phrases[0].steps[0].note, 4800);
+    std::vector<float> out(3 * AudioEngine::SAMPLE_RATE * 2);
+    rig.engine->renderOffline(3 * AudioEngine::SAMPLE_RATE, out.data(), AudioEngine::SAMPLE_RATE);
+    return out;
+}
+
+// A leading clock's tempo moves the delays of buses 3..8, as it moves DEL.
+static void test_clock_tempo(const Project& base) {
+    Project p = base;
+    add_bus(p, 2, BUS_DELAY);
+    p.fxSlots[2].delay.sync = true;
+    p.fxSlots[2].delay.time = 4;
+    p.instruments[0].reverbSend = p.instruments[0].delaySend = 0;
+    p.instruments[0].fxSends[0] = 0xC0;
+    Project slow = p;
+    p.tempo    = 128;
+    slow.tempo = 60;
+    const std::vector<float> followed = synced_echo(p, 60);
+    CHECK(followed == synced_echo(slow, 0));
+    CHECK(followed != synced_echo(p, 0));
+}
+
 // The CPU budget: buses in number order while they fit; the project keeps the others.
 static void test_budget(const Project& base) {
     Project p = base;
@@ -449,6 +476,8 @@ int main(int argc, char** argv) {
     std::puts("mverb ok");
     test_fx_types(base);
     std::puts("fx types ok");
+    test_clock_tempo(base);
+    std::puts("clock tempo ok");
     test_budget(base);
     std::puts("budget ok");
     test_swap_while_running(base);

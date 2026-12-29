@@ -323,6 +323,7 @@ void SongcoreHost::set_clock_tempo(int bpm) {
     // A synced delay counts note lengths, so it moves with the tempo — unless a TIM holds it.
     if (project_.delay.sync && !held_by_song().delayTime)
         engine_->setDelayTime(project_.delay.time, true, static_cast<float>(now));
+    push_fx_buses(*engine_, project_);   // the delays on buses 3..8; no TIM reaches them
 }
 
 }  // namespace songcore
