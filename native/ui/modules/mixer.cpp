@@ -203,22 +203,20 @@ void MixerModule::draw(Canvas& c, int x, int y, const MixerState& s) {
             const int at = 22 + (bus - songcore::BUS_EXTRA_FIRST) * 2;
             peakHoldPx_[at] = peakHoldPx_[at + 1] = 0.0f;
             if (bus == addColumn) {
-                // `+` greys when not even the cheapest effect fits; over it, the engine's load.
+                // `+` greys when not even the cheapest effect fits.
                 const bool room = s.busBudget - songcore::bus_budget_used(p, s.busBudget) >=
                                   songcore::bus_cost(songcore::BUS_FILTER);
                 draw_cursor_cell(c, "+", cx - CHAR_W / 2, y + SEND_VALUE_Y, sel,
                                  room ? t.textParam : t.textEmpty, t);
-                const int w  = static_cast<int>(load.size()) * CHAR_W;
-                const int lx = std::min(cx - w / 2, x + MSTR_LABEL_X - w - 2);
-                c.text(load, lx, y + SEND_HEADER_Y, t.textParam);
             }
         }
     }
 
-    // Beside the title: the load when there is no `+` to carry it, and the buses left out.
-    std::string note = addColumn < 0 ? load + " " : std::string();
-    if (!off.empty()) note += "NO CPU FOR BUS " + off;
-    if (!note.empty()) c.text(c.cased(note), x + 10 + 7 * CHAR_W, y + TEXT_PADDING, t.textParam);
+    // Beside the title: the engine's load, and the buses left out. Among the returns the load would
+    // run into the bus names on either side.
+    std::string note = load;
+    if (!off.empty()) note += " NO CPU FOR BUS " + off;
+    c.text(c.cased(note), x + 10 + 7 * CHAR_W, y + TEXT_PADDING, t.textParam);
 
     // ── The master strip ─────────────────────────────────────────────────────────────────────────
     // Row 2 shows OTT or DUST (EFFECTS' TYPE picks); the label says which.

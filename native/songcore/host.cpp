@@ -154,6 +154,9 @@ void SongcoreHost::prepare_render(int startRow, int endRow) {
     router_.remove_consumer(&external_);
     // An export plays the song's own TEMPO; the next poll gives a leading clock's back.
     project_.clockTempo = 0;
+    // An export has no deadline, so it writes every bus, over the CPU budget or not.
+    if (renderBudget_ < 0) renderBudget_ = engine_->busBudget();
+    engine_->setBusBudget(BUS_BUDGET_NONE);
     songcore::prepare_render(*engine_, project_, routing_, startRow, endRow);
     consumer_.clear_track_mask();
     sync_clock();                   // the frame counter is back at 0 — re-read it
@@ -172,6 +175,11 @@ RenderStats SongcoreHost::render_to_wav(const std::string& path, int64_t songFra
 void SongcoreHost::finish_render() {
     if (!engine_) return;
     songcore::finish_render(*engine_, project_);
+    if (renderBudget_ >= 0) {
+        engine_->setBusBudget(renderBudget_);
+        renderBudget_ = -1;
+        push_fx_buses(*engine_, project_);   // the buses over the budget go again, before live audio
+    }
     consumer_.clear_track_mask();
     router_.add_consumer(&external_);   // the cable is live again (add_consumer is idempotent)
 }

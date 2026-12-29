@@ -1,12 +1,14 @@
 // bus_tests <old_project.ptp> — the send buses: loops, save and load, what reaches the output, and
 // buses built and freed while audio runs.
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <thread>
 
 #include "common.h"
 #include "songcore/effect_codes.h"
 #include "songcore/render.h"
+#include "ui/mixer_cell_layout.h"
 #include "ui/platform_caps.h"
 
 using namespace songcore;
@@ -89,6 +91,26 @@ static void test_round_trip(const Project& base) {
     CHECK(p.fxSlots[2] == BusSlot{});
     CHECK(p.fxSlots[5].type == BUS_DELAY && p.fxSlots[5].send[2] == 0);
     CHECK(p.instruments[0].fxSends[0] == 0 && p.instruments[0].fxSends[3] == 0x40);
+}
+
+// A type from a newer build: it keeps its slot, its sends and its own keys, and `+` passes it by.
+static void test_unknown_type(const Project& base) {
+    Project p = base;
+    p.fxSlots[2].type          = 99;
+    p.fxSlots[2].send[BUS_DEL] = 0x40;
+    std::string saved = serialize_project(p);
+    const size_t at = saved.find("\"type\":99");
+    CHECK(at != std::string::npos);
+    saved.insert(at, "\"futureKnob\":7,");
+    Rig rig;
+    CHECK(rig.host.push_project(saved));
+    const Project& back = rig.host.project();
+    CHECK(!bus_exists(back, 2));
+    CHECK(pt::ui::mixer_add_column(back) == 3);
+    CHECK(back.fxSlots[2].send[BUS_DEL] == 0x40);
+    const std::string again = serialize_project(back);
+    CHECK(again.find("\"type\":99") != std::string::npos);
+    CHECK(again.find("\"futureKnob\":7") != std::string::npos);
 }
 
 // A hand-edited file: 3 ↔ 4 is a loop, 3 → DEL is not part of it.
@@ -213,13 +235,102 @@ static void test_fx_cells() {
         }
         auto bus = std::make_unique<FxBus>(t.type, 48000.0f);
         bus->fx->setParams(bus_fx_defaults(t.type));
-        for (int block = 0; block < 200; ++block) bus->process(FxBus::BLOCK);
+        // Longer than the longest quiet span of a type.
+        for (int block = 0; block < 15 * 48000 / FxBus::BLOCK; ++block) bus->process(FxBus::BLOCK);
         CHECK(bus->fx->sleep.asleep);
         for (int i = 0; i < FxBus::BLOCK; ++i) CHECK(bus->wetL[i] == 0.0f && bus->wetR[i] == 0.0f);
     }
 }
 
-// MVERB: every program of every unit sounds (DEFEAT alone does not), and some through the bus.
+// A 300 Hz sine into a bus on its own, from phase 0; the left wet.
+static std::vector<float> run_sine(FxBus& bus, float sampleRate, int blocks, float level) {
+    std::vector<float> out;
+    out.reserve(static_cast<size_t>(blocks) * FxBus::BLOCK);
+    for (int block = 0; block < blocks; ++block) {
+        for (int i = 0; i < FxBus::BLOCK; ++i) {
+            const int n = block * FxBus::BLOCK + i;
+            bus.inL[i] = bus.inR[i] =
+                level * std::sin(BusFx::TWO_PI * 300.0f * static_cast<float>(n) / sampleRate);
+        }
+        bus.process(FxBus::BLOCK);
+        out.insert(out.end(), bus.wetL, bus.wetL + FxBus::BLOCK);
+    }
+    return out;
+}
+
+// A slept bus wakes on its input. COMP then plays a hit as a new bus does: no reduction is left over.
+static void test_wake() {
+    for (const BusFxType& t : BUS_FX_TYPES) {
+        auto bus = std::make_unique<FxBus>(t.type, 48000.0f);
+        bus->fx->setParams(bus_fx_defaults(t.type));
+        run_sine(*bus, 48000.0f, 15 * 48000 / FxBus::BLOCK, 0.0f);   // longer than the longest span
+        CHECK(bus->fx->sleep.asleep);
+        bool heard = false;
+        for (const float v : run_sine(*bus, 48000.0f, 200, 0.5f)) heard = heard || v != 0.0f;
+        CHECK(heard && !bus->fx->sleep.asleep);
+    }
+
+    for (const int release : {bus_fx_defaults(BUS_COMP)[3], 0xFF}) {
+        BusFxCells cells = bus_fx_defaults(BUS_COMP);
+        cells[3] = release;
+        auto used  = std::make_unique<FxBus>(BUS_COMP, 48000.0f);
+        auto fresh = std::make_unique<FxBus>(BUS_COMP, 48000.0f);
+        used->fx->setParams(cells);
+        fresh->fx->setParams(cells);
+        run_sine(*used, 48000.0f, 200, 0.5f);
+        run_sine(*used, 48000.0f, 15 * 48000 / FxBus::BLOCK, 0.0f);   // longer than the longest span
+        CHECK(used->fx->sleep.asleep);
+        const std::vector<float> again = run_sine(*used, 48000.0f, 50, 0.5f);
+        const std::vector<float> first = run_sine(*fresh, 48000.0f, 50, 0.5f);
+        for (size_t i = 0; i < first.size(); ++i) CHECK(std::fabs(again[i] - first[i]) < 0.01f);
+    }
+}
+
+// MAN FF and DPTH FF reach 40 ms at every rate. A ramp in seconds goes in, so a sample out says how
+// long ago it went in. RATE FF is 10 Hz: the sweep's top is at 50 ms.
+static void test_flanger_reach() {
+    for (const float sampleRate : {48000.0f, 192000.0f}) {
+        BusFxCells cells = bus_fx_defaults(BUS_FLANGER);
+        cells[0] = 0xFF; cells[1] = 0xFF; cells[2] = 0x80; cells[3] = 0xFF;
+        auto bus = std::make_unique<FxBus>(BUS_FLANGER, sampleRate);
+        bus->fx->setParams(cells);
+        const int top = static_cast<int>(sampleRate) / 20 - 1;
+        float out = -1.0f;
+        for (int block = 0; block * FxBus::BLOCK <= top; ++block) {
+            for (int i = 0; i < FxBus::BLOCK; ++i)
+                bus->inL[i] = bus->inR[i] = static_cast<float>(block * FxBus::BLOCK + i) / sampleRate;
+            bus->process(FxBus::BLOCK);
+            if (top / FxBus::BLOCK == block) out = bus->wetL[top % FxBus::BLOCK];
+        }
+        CHECK(std::fabs(static_cast<float>(top) / sampleRate - out - 0.040f) < 0.001f);
+    }
+}
+
+// The same 300 Hz sine sounds as loud from every effect at every rate, within 2 dB.
+static void test_rates_sound_alike() {
+    for (const BusFxType& t : BUS_FX_TYPES) {
+        double reference = 0.0;
+        for (const float sampleRate : {48000.0f, 44100.0f, 192000.0f}) {
+            auto bus = std::make_unique<FxBus>(t.type, sampleRate);
+            bus->fx->setParams(bus_fx_defaults(t.type));
+            const std::vector<float> out =
+                run_sine(*bus, sampleRate, static_cast<int>(2.0f * sampleRate) / FxBus::BLOCK, 0.25f);
+            double sum = 0.0;   // the second half, once it has settled
+            for (size_t i = out.size() / 2; i < out.size(); ++i) sum += static_cast<double>(out[i]) * out[i];
+            const double rms = std::sqrt(sum / static_cast<double>(out.size() - out.size() / 2));
+            CHECK(rms > 0.0);
+            if (reference == 0.0) reference = rms;
+            const double db = 20.0 * std::log10(rms / reference);
+            if (std::fabs(db) > 2.0) {
+                std::fprintf(stderr, "%s at %.0f Hz is %+.2f dB from 48000 Hz\n", t.name,
+                             static_cast<double>(sampleRate), db);
+                CHECK(false);
+            }
+        }
+    }
+}
+
+// MVERB: every program of every unit sounds (DEFEAT alone does not), on its own and through the bus.
 static void test_mverb() {
     MverbMachine machine;
     for (int unit = 0; unit < MverbMachine::UNITS; ++unit) {
@@ -240,7 +351,22 @@ static void test_mverb() {
                 CHECK(false);
             }
         }
-        // 20 runs on an LFO on II.
+        // Every program through the bus at 48 kHz.
+        for (int index = 0; index < bus_mverb_programs(unit); ++index) {
+            BusFxCells cells = bus_fx_defaults(BUS_MVERB);
+            cells[0] = unit;
+            cells[1] = index;
+            bool heard = false;
+            for (const float v : run_fx(BUS_MVERB, cells, 48000.0f, 48000 / FxBus::BLOCK))
+                heard = heard || v != 0.0f;
+            const std::string name = bus_mverb_name(unit, index);
+            if (!heard && name != "DEFEAT" && name != "Defeat") {
+                std::fprintf(stderr, "MVERB unit %d program %d (%s) is silent on the bus\n", unit, index,
+                             name.c_str());
+                CHECK(false);
+            }
+        }
+        // Some at the other rates too, and twice. 20 runs on an LFO on II.
         for (const int index : {0, 20, 49, 55, 63, 68, 99}) {
             if (index >= bus_mverb_programs(unit)) continue;
             for (const float sampleRate : {44100.0f, 48000.0f, 192000.0f}) {
@@ -295,6 +421,33 @@ static void test_fx_types(const Project& base) {
     CHECK(rig.render(base) == dry);
 }
 
+// What a note into a synced delay on bus 3 sounds like, with a clock at `clockBpm` leading (0 = none).
+static std::vector<float> synced_echo(const Project& p, int clockBpm) {
+    Rig rig;
+    rig.load(p);
+    if (clockBpm > 0) rig.host.set_clock_tempo(clockBpm);
+    rig.host.preview_note(0, p.phrases[0].steps[0].note, 4800);
+    std::vector<float> out(3 * AudioEngine::SAMPLE_RATE * 2);
+    rig.engine->renderOffline(3 * AudioEngine::SAMPLE_RATE, out.data(), AudioEngine::SAMPLE_RATE);
+    return out;
+}
+
+// A leading clock's tempo moves the delays of buses 3..8, as it moves DEL.
+static void test_clock_tempo(const Project& base) {
+    Project p = base;
+    add_bus(p, 2, BUS_DELAY);
+    p.fxSlots[2].delay.sync = true;
+    p.fxSlots[2].delay.time = 4;
+    p.instruments[0].reverbSend = p.instruments[0].delaySend = 0;
+    p.instruments[0].fxSends[0] = 0xC0;
+    Project slow = p;
+    p.tempo    = 128;
+    slow.tempo = 60;
+    const std::vector<float> followed = synced_echo(p, 60);
+    CHECK(followed == synced_echo(slow, 0));
+    CHECK(followed != synced_echo(p, 0));
+}
+
 // The CPU budget: buses in number order while they fit; the project keeps the others.
 static void test_budget(const Project& base) {
     Project p = base;
@@ -319,8 +472,14 @@ static void test_budget(const Project& base) {
     CHECK(all != without);
 
     rig.engine->setBusBudget(budget);
-    CHECK(rig.render(p) == without);                                       // bus 4 is left out
-    CHECK(serialize_project(rig.host.project()) == serialize_project(p));  // and nothing is lost
+    rig.load(p);
+    CHECK(rig.engine->hasFxBus(2) && !rig.engine->hasFxBus(3) && rig.engine->hasFxBus(4));   // bus 4 is left out
+    CHECK(serialize_project(rig.host.project()) == serialize_project(p));                   // and nothing is lost
+
+    // An export writes it all the same, and leaves the live engine as it was.
+    CHECK(rig.render(p) == all);
+    CHECK(audible(rig.render(p, 11 + 3 - BUS_EXTRA_FIRST)));
+    CHECK(rig.engine->busBudget() == budget && !rig.engine->hasFxBus(3));
 
     rig.host.set_bus_budget(BUS_BUDGET_NONE);
     CHECK(rig.engine->busBudget() == BUS_BUDGET_NONE);
@@ -380,6 +539,45 @@ static void test_swap_while_running(const Project& base) {
     for (const bool h : heard) CHECK(h);   // audio did go through every bus
 }
 
+// Holds the audio thread inside a block, after it has taken the block's bus pointers.
+struct BlockGate : AudioEngine::LiveInputSource {
+    std::atomic<bool> hold{true}, inside{false};
+    void drainLiveInput(int64_t, const AudioEngine::LiveClock&) override {
+        inside.store(true);
+        while (hold.load()) std::this_thread::yield();
+    }
+    void discardLiveInput() override {}
+};
+
+// Freeing a bus waits for the block that may hold it. No timing decides a correct run: the free cannot
+// end while the gate is shut.
+static void test_free_waits_for_block(const Project& base) {
+    Project p = base;
+    add_bus(p, 2, BUS_REVERB);
+    BlockGate gate;
+    Rig rig;
+    rig.load(p);
+    rig.engine->setLiveInput(&gate);
+    std::thread audio([&] {
+        float out[256 * 2];
+        rig.engine->processLiveBlock(out, 256, 2, 48000.0f);
+    });
+    while (!gate.inside.load()) std::this_thread::yield();
+
+    std::atomic<bool> freed{false};
+    std::thread control([&] {
+        rig.engine->setFxBus(2, BUS_EMPTY, BusCells{}, 120.0f);
+        freed.store(true);
+    });
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));   // ample for a free that does not wait
+    CHECK(!freed.load());
+    gate.hold.store(false);
+    control.join();
+    audio.join();
+    CHECK(freed.load() && !rig.engine->hasFxBus(2));
+    rig.engine->setLiveInput(nullptr);
+}
+
 int main(int argc, char** argv) {
     CHECK(argc == 2);
     Project base;
@@ -393,18 +591,30 @@ int main(int argc, char** argv) {
     std::puts("round trip ok");
     test_load_loop(base);
     std::puts("load loop ok");
+    test_unknown_type(base);
+    std::puts("unknown type ok");
     test_output(base);
     std::puts("output ok");
     test_note_send(base);
     std::puts("note send ok");
     test_fx_cells();
     std::puts("fx cells ok");
+    test_wake();
+    std::puts("wake ok");
+    test_flanger_reach();
+    std::puts("flanger reach ok");
+    test_rates_sound_alike();
+    std::puts("rates alike ok");
     test_mverb();
     std::puts("mverb ok");
     test_fx_types(base);
     std::puts("fx types ok");
+    test_clock_tempo(base);
+    std::puts("clock tempo ok");
     test_budget(base);
     std::puts("budget ok");
+    test_free_waits_for_block(base);
+    std::puts("free waits ok");
     test_swap_while_running(base);
     std::puts("swap ok");
     return 0;

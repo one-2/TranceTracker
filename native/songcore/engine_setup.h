@@ -100,6 +100,19 @@ struct MixerHeld {
     bool delayTime   = false;   // a TIM has taken the delay's echo time off the DELAY screen's
 };
 
+// Buses 3..8 as the project has them, at the tempo in force. A bus of an unchanged type is not
+// rebuilt: only its settings are published again.
+template <typename Engine>
+void push_fx_buses(Engine& engine, const Project& project) {
+    for (int bus = BUS_EXTRA_FIRST; bus < BUS_COUNT; ++bus) {
+        const BusSlot& s = project.fxSlots[static_cast<size_t>(bus)];
+        // A bus past the CPU budget is not built; the project keeps it.
+        const int type = bus_runs(project, bus, engine.busBudget()) ? s.type : BUS_EMPTY;
+        engine.setFxBus(bus, type, BusCells{s.reverb, s.delay, s.wet, s.inputEq, s.fx},
+                        static_cast<float>(tempo_in_force(project)));
+    }
+}
+
 // The EQ bank, the reverb and delay buses and the master EQ. Every slot is pushed, cleared ones too,
 // so a previous project's presets are overwritten.
 template <typename Engine>
@@ -128,13 +141,7 @@ void push_global_effects(Engine& engine, const Project& project, MixerHeld held 
     engine.setDelayCharacter(project.delay.pong, project.delay.tone, project.delay.wobble);
     engine.setDelayInputEq(project.delayInputEq);
     engine.setDelayReverbSend(project.delay.reverbSend);
-    for (int bus = BUS_EXTRA_FIRST; bus < BUS_COUNT; ++bus) {
-        const BusSlot& s = project.fxSlots[static_cast<size_t>(bus)];
-        // A bus past the CPU budget is not built; the project keeps it.
-        const int type = bus_runs(project, bus, engine.busBudget()) ? s.type : BUS_EMPTY;
-        engine.setFxBus(bus, type, BusCells{s.reverb, s.delay, s.wet, s.inputEq, s.fx},
-                        static_cast<float>(tempo_in_force(project)));
-    }
+    push_fx_buses(engine, project);
     engine.setBusRouting(bus_matrix(project));
     if (!held.masterEq) engine.setMasterEqSlot(project.masterEqSlot);   // -1 = bypass
 }

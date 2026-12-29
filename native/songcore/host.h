@@ -100,6 +100,9 @@ class SongcoreHost {
     // ⚠️ The song's TEMPO is never written: the tempo in force is `Project::clockTempo`, set here.
     void set_midi_sync_in(int mode) { syncIn_ = mode < SYNC_IN_OFF ? SYNC_IN_OFF : (mode > SYNC_IN_FULL ? SYNC_IN_FULL : mode); }
     int  midi_sync_in() const { return syncIn_; }
+    // The tempo in force (0 = the song's), and what follows from it at once. SYNC IN calls it; public
+    // for the tests, which have no clock to send.
+    void set_clock_tempo(int bpm);
     // The incoming clock's tempo, 0 while none arrives.
     double midi_clock_bpm() const;
     // The clock as the last poll read it, and whether the take's steps sit on it.
@@ -400,8 +403,6 @@ class SongcoreHost {
     void    apply_follow_step(int64_t aheadMs);
     // The step to walk before the clock's tempo is known: the last one walked, or the tempo in force.
     int64_t guess_step() const;
-    // The tempo in force (0 = the song's), and what follows from it at once.
-    void    set_clock_tempo(int bpm);
 
     // Every SoundFont instrument made to hold the sound it names, as the transport starts.
     // ⚠️ A PATCH moved while stopped may not have loaded yet, and the track would play the old one.
@@ -459,6 +460,7 @@ class SongcoreHost {
     Sequencer        seq_;
     EngineConsumer   consumer_;
     ExternalConsumer external_;
+    int              renderBudget_     = -1;      // the bus budget to give back after a render
     bool             midiPumpExternal_ = false;   // a sender thread owns the release, not poll()
 
     // MIDI in. The pipeline is shared with the audio thread (midi_in.h); the rest is this thread's.

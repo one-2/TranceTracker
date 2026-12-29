@@ -453,6 +453,14 @@ inline std::vector<T> parse_pool(const json& j, const char* k, F&& parse_elem) {
 
 }  // namespace detail
 
+// A key every bus type has; `emit_fx_bus` writes these itself.
+inline bool is_fx_bus_key(const std::string& key) {
+    for (const char* k : {"type", "algo", "size", "decay", "damp", "pre", "width", "mod", "pong", "sync",
+                          "time", "feedback", "tone", "wobble", "wet", "inputEq", "mute", "preset", "send"})
+        if (key == k) return true;
+    return false;
+}
+
 // Parse a decoded .ptp object into a Project (field defaults for anything missing). Pools are taken
 // verbatim; normalize_project() repairs their sizes.
 inline void parse_fx_buses(const json& j, Project& p) {
@@ -491,6 +499,11 @@ inline void parse_fx_buses(const json& j, Project& p) {
         s.preset  = get_str(e, "preset", s.preset);
         const std::vector<int> sends = parse_int_array(e, "send", {});
         for (size_t k = 0; k < sends.size() && k < s.send.size(); ++k) s.send[k] = sends[k];
+        if (s.type < BUS_EMPTY || s.type > BUS_TYPE_LAST) {
+            for (const auto& item : e.items())
+                if (item.value().is_number_integer() && !is_fx_bus_key(item.key()))
+                    s.unknown.emplace_back(item.key(), item.value().get<int>());
+        }
     }
 }
 
@@ -1119,6 +1132,7 @@ inline void emit_fx_bus(JsonWriter& w, const BusSlot& s) {
         for (int v : s.send) { w.element(); w.value_int(v); }
         w.end_array();
     }
+    for (const auto& key : s.unknown) w.field_int(key.first.c_str(), key.second);
     w.end_object();
 }
 

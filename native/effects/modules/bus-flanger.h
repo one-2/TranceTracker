@@ -6,7 +6,7 @@
 #include "bus-fx.h"
 
 struct BusFlanger final : BusFx {
-    static constexpr int SIZE = 4096;   // 20 ms at 192 kHz, a power of two
+    static constexpr int SIZE = 8192;   // MAN FF and DPTH FF: 40 ms at 192 kHz. A power of two
 
     float lineL[SIZE] = {}, lineR[SIZE] = {};
     int   at = 0;
