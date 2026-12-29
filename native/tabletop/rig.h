@@ -46,12 +46,26 @@ struct Seq {
     int  part[MAX_PARTS] = {-1, -1, -1, -1};   // the device each part's cable goes to; -1: none
 };
 
+// The mixers: DESK 8 has a strip a track, LIVE 4 four channels, each a group of tracks.
+enum class MixerKind { DESK, LIVE };
+inline constexpr int MIXERS = 2;
+inline constexpr const char* MIXER_NAMES[MIXERS] = {"DESK 8", "LIVE 4"};
+inline constexpr const char* MIXER_WORDS[MIXERS] = {"A STRIP FOR EACH TRACK", "4 GROUPS, FILTER, ECHO"};
+inline constexpr int CHANNELS = 4;
+inline constexpr int FILTER_MID = 0x80;   // LIVE 4's FILTER knob does nothing here
+
 // The devices in the order they stand on the table, the sequencers and the mixer's cables.
 struct Rig {
     Device device[MAX_DEVICES];
     int    count = 0;
     int    input[INPUTS] = {0, 1, 2, 3, 4, 5, 6, 7};   // the track on each input, every track once
     Seq    seq[SEQ_KINDS];                             // by SeqKind
+    MixerKind mixer = MixerKind::DESK;
+    // LIVE 4: the channel each track is cabled to, -1 by its sound; its FILTER knobs; and the filters
+    // the instruments had before a knob took them.
+    int channel[INPUTS]  = {-1, -1, -1, -1, -1, -1, -1, -1};
+    int filter[CHANNELS] = {FILTER_MID, FILTER_MID, FILTER_MID, FILTER_MID};
+    std::vector<songcore::TableFilter> kept;
 };
 
 // Plugs the cable of input `from` into input `to`; the one that was there goes to `from`.
@@ -340,6 +354,12 @@ inline songcore::TableLayout to_layout(const Rig& rig) {
         s.parts.assign(rig.seq[k].part, rig.seq[k].part + SEQS[k].parts);
         out.seqs.push_back(s);
     }
+    if (rig.mixer == MixerKind::LIVE) out.mixer = MIXER_NAMES[static_cast<int>(MixerKind::LIVE)];
+    for (const int c : rig.channel)
+        if (c >= 0) { out.channels.assign(rig.channel, rig.channel + INPUTS); break; }
+    for (const int f : rig.filter)
+        if (f != FILTER_MID) { out.filters.assign(rig.filter, rig.filter + CHANNELS); break; }
+    out.kept = rig.kept;
     return out;
 }
 
@@ -388,6 +408,13 @@ inline Rig layout_rig(const songcore::Project& p) {
         if (seen == (1u << INPUTS) - 1)
             for (int i = 0; i < INPUTS; ++i) rig.input[i] = p.tabletop.inputs[static_cast<size_t>(i)];
     }
+    if (p.tabletop.mixer == MIXER_NAMES[static_cast<int>(MixerKind::LIVE)]) rig.mixer = MixerKind::LIVE;
+    for (size_t i = 0; i < p.tabletop.channels.size() && i < INPUTS; ++i)
+        if (p.tabletop.channels[i] >= 0 && p.tabletop.channels[i] < CHANNELS) rig.channel[i] = p.tabletop.channels[i];
+    for (size_t i = 0; i < p.tabletop.filters.size() && i < CHANNELS; ++i)
+        rig.filter[i] = std::clamp(p.tabletop.filters[i], 0, 0xFF);
+    for (const songcore::TableFilter& f : p.tabletop.kept)
+        if (f.instrument >= 0 && f.instrument < static_cast<int>(p.instruments.size())) rig.kept.push_back(f);
     for (const songcore::TableSeq& t : p.tabletop.seqs) {
         int k = 0;
         while (k < SEQ_KINDS && t.type != SEQS[k].name) ++k;

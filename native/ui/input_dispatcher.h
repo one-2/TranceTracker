@@ -1072,6 +1072,10 @@ class InputDispatcher {
     void          tabletop_panel_gesture(Gesture g);
     void          tabletop_desk_turn(int by, bool reset);   // the knob or fader under the cursor
     void          tabletop_desk_gesture(Gesture g);
+    void          tabletop_place_mixer(tabletop::MixerKind kind);
+    void          tabletop_live_turn(int by, bool reset);   // LIVE 4's knob or fader under the cursor
+    void          tabletop_live_gesture(Gesture g);
+    void          tabletop_live_cable_gesture(Gesture g);
     void          tabletop_start();
     void          tabletop_clamp_page(int device);
     bool          tabletop_length_fits(int track, int length);   // false says why on the status line

@@ -467,6 +467,137 @@ void draw_desk(Canvas& c, const DrawState& s) {
     draw_fader(c, t, MIX_X, s.project.masterVolume, s.masterPeaks, 2, s.state.strip == STRIP_MIX);
 }
 
+// ─── LIVE 4 ──────────────────────────────────────────────────────────────────────────────────────
+
+constexpr int CH_X = 72, CH_STEP = 124, LIVE_MIX_X = 582, BIG_R = 34, FILTER_Y = 130;
+constexpr int REV_Y = 224, LIVE_FADER_TOP = 282, LIVE_FADER_H = 92, LIVE_MUTE_Y = 396;
+static_assert(CH_X + (CHANNELS - 1) * CH_STEP + 52 < LIVE_MIX_X - 40, "the channels sit left of MIX");
+
+// "T1-3", "T1 T2 T4", or "---".
+std::string track_words(unsigned tracks) {
+    std::string out;
+    for (int t = 0; t < INPUTS; ++t) {
+        if (!(tracks >> t & 1)) continue;
+        int end = t;
+        while (end + 1 < INPUTS && (tracks >> (end + 1) & 1)) ++end;
+        out += (out.empty() ? "T" : " T") + std::to_string(t + 1);
+        if (end > t + 1) {
+            out += "-" + std::to_string(end + 1);
+            t = end;
+        }
+    }
+    return out.empty() ? std::string("---") : out;
+}
+
+// A short fader; `level` 0..255.
+void draw_slide(Canvas& c, const Theme& t, int cx, int top, int h, int level) {
+    c.fill_rect(cx - 2, top, 4, h, t.textEmpty);
+    const int cap = top + (h - 10) * (255 - std::clamp(level, 0, 255)) / 255;
+    c.fill_rect(cx - 11, cap, 22, 10, t.textValue);
+    c.fill_rect(cx - 11, cap + 4, 22, 2, t.background);
+}
+
+// A button that is lit or not.
+void draw_button(Canvas& c, const Theme& t, int x, int y, int w, const std::string& word, bool lit, Argb on) {
+    c.fill_rect(x, y, w, 22, lit ? on : t.background);
+    c.stroke_rect(x, y, w, 22, t.textParam, 2);
+    centred(c, word, x + w / 2, y + 6, lit ? t.background : t.textParam, TextSize::SMALL);
+}
+
+void draw_live(Canvas& c, const DrawState& s) {
+    const Theme& t   = s.theme;
+    const Rig&   rig = s.state.rig;
+    for (int ch = 0; ch < CHANNELS; ++ch) {
+        const int      cx     = CH_X + ch * CH_STEP;
+        const bool     here   = ch == s.state.channel;
+        const LiveRow  row    = s.state.liveRow;
+        const unsigned tracks = channel_tracks(s.project, rig, ch);
+        const std::vector<int> ids = channel_instruments(s.project, rig, ch);
+        centred(c, c.cased(CHANNEL_NAMES[ch]), cx, 44, here ? t.textValue : t.textTitle);
+        centred(c, track_words(tracks), cx, 64, t.textParam, TextSize::SMALL);
+
+        const int knob = rig.filter[ch];
+        pt::ui::draw_knob(c, cx, FILTER_Y, BIG_R, knob / 255.0, true, t);
+        const std::string value = knob == FILTER_MID ? c.cased("OFF")
+                                                     : c.cased(knob < FILTER_MID ? "LOW " : "HIGH ") +
+                                                           songcore::hex2(filter_cut_of(knob));
+        centred(c, c.cased("FILTER"), cx, FILTER_Y + BIG_R + 8,
+                here && row == LiveRow::FILTER ? t.textValue : t.textParam, TextSize::SMALL);
+        centred(c, value, cx, FILTER_Y + BIG_R + 22, t.textValue, TextSize::SMALL);
+        if (here && row == LiveRow::FILTER)
+            c.stroke_rect(cx - 48, FILTER_Y - BIG_R - 6, 96, 2 * BIG_R + 42, t.rowCursor, 3);
+
+        const int send = ids.empty() ? -1 : s.project.instruments[static_cast<size_t>(ids[0])].reverbSend;
+        if (send < 0) centred(c, "---", cx - 16, REV_Y - 6, t.textEmpty, TextSize::SMALL);
+        else pt::ui::draw_knob(c, cx - 16, REV_Y, SEND_R, send / 255.0, false, t);
+        centred(c, c.cased("REV"), cx - 16, REV_Y + SEND_R + 6, t.textParam, TextSize::SMALL);
+        float peak = 0.0f;
+        for (int i = 0; s.trackPeaks && i < INPUTS; ++i)
+            if (tracks >> i & 1) peak = std::max({peak, s.trackPeaks[i * 2], s.trackPeaks[i * 2 + 1]});
+        c.stroke_rect(cx + 18, REV_Y - 18, 11, 48, t.textEmpty);
+        const int lit = pt::ui::level_to_height_px(peak, 46);
+        for (int dy = 0; dy < lit; dy += 5)
+            c.fill_rect(cx + 20, REV_Y + 26 - dy, 7, 3, pt::ui::segment_color(dy, 46, t));
+        if (here && row == LiveRow::REV) c.stroke_rect(cx - 41, REV_Y - 22, 50, 56, t.rowCursor, 3);
+
+        const int level = group_level(s.project, tracks);
+        draw_slide(c, t, cx, LIVE_FADER_TOP, LIVE_FADER_H, level);
+        centred(c, songcore::hex2(level), cx + 32, LIVE_FADER_TOP + LIVE_FADER_H - 12, t.textValue,
+                TextSize::SMALL);
+        if (here && row == LiveRow::FADER)
+            c.stroke_rect(cx - 17, LIVE_FADER_TOP - 6, 34, LIVE_FADER_H + 12, t.rowCursor, 3);
+
+        bool mute = tracks != 0;
+        for (int i = 0; i < INPUTS; ++i)
+            if (tracks >> i & 1) mute = mute && s.project.tracks[static_cast<size_t>(i)].mute;
+        draw_button(c, t, cx - 36, LIVE_MUTE_Y, 72, c.cased("MUTE"), mute, t.meterHigh);
+        if (here && row == LiveRow::MUTE) c.stroke_rect(cx - 39, LIVE_MUTE_Y - 3, 78, 28, t.rowCursor, 3);
+    }
+
+    const bool   here = s.state.channel == LIVE_MIX;
+    const MixRow row  = s.state.mixRow;
+    const int    x    = LIVE_MIX_X;
+    const bool   dust = s.project.masterBusFx != 0;
+    c.fill_rect(x - 50, PANEL_Y + 6, 2, PANEL_H - 12, t.textEmpty);
+    centred(c, c.cased("MIX"), x, 44, here ? t.textValue : t.textTitle);
+    draw_button(c, t, x - 32, 74, 64, c.cased("OTT"), !dust, t.rowSelection);
+    draw_button(c, t, x - 32, 100, 64, c.cased("DUST"), dust, t.rowSelection);
+    if (here && row == MixRow::TYPE) c.stroke_rect(x - 35, 71, 70, 54, t.rowCursor, 3);
+    const int depth = dust ? s.project.dustDepth : s.project.ottDepth;
+    const struct { const char* name; int value; int y; MixRow row; } knobs[] = {
+        {"DEPTH", depth, 158, MixRow::DEPTH}, {"ECHO", s.project.delay.feedback, 232, MixRow::ECHO}};
+    for (const auto& k : knobs) {
+        pt::ui::draw_knob(c, x, k.y, 18, std::clamp(k.value, 0, 255) / 255.0, false, t);
+        centred(c, c.cased(k.name) + " " + songcore::hex2(k.value), x, k.y + 24, t.textParam, TextSize::SMALL);
+        if (here && row == k.row) c.stroke_rect(x - 34, k.y - 22, 68, 58, t.rowCursor, 3);
+    }
+    draw_slide(c, t, x - 6, 286, 118, s.project.masterVolume);
+    for (int m = 0; m < 2 && s.masterPeaks; ++m) {
+        const int lit = pt::ui::level_to_height_px(s.masterPeaks[m], 116);
+        for (int dy = 0; dy < lit; dy += 5)
+            c.fill_rect(x + 12 + m * 9, 286 + 112 - dy, 6, 3, pt::ui::segment_color(dy, 116, t));
+    }
+    centred(c, songcore::hex2(s.project.masterVolume), x - 6, 410, t.textValue, TextSize::SMALL);
+    if (here && row == MixRow::FADER) c.stroke_rect(x - 24, 280, 36, 130, t.rowCursor, 3);
+}
+
+// LIVE 4's title: a message, or SHARED while the channel's sound is also in another one.
+void draw_live_title(Canvas& c, const DrawState& s) {
+    const Theme& t = s.theme;
+    c.text(c.cased("LIVE 4"), 10, 7, t.textTitle);
+    std::string note = s.status;
+    if (note.empty() && s.state.channel < CHANNELS) {
+        const std::vector<int> mine = channel_instruments(s.project, s.state.rig, s.state.channel);
+        for (int ch = 0; ch < CHANNELS; ++ch) {
+            if (ch == s.state.channel) continue;
+            for (const int id : channel_instruments(s.project, s.state.rig, ch))
+                if (std::find(mine.begin(), mine.end(), id) != mine.end()) note = c.cased("SHARED");
+        }
+    }
+    c.text(note, 140, 7, t.textTitle);
+    draw_tempo(c, s);
+}
+
 // The desk's title: a message, or SHARED while the knob under the cursor moves more than its strip.
 void draw_desk_title(Canvas& c, const DrawState& s) {
     const Theme& t = s.theme;
@@ -579,8 +710,17 @@ void draw_cell_device(Canvas& c, const DrawState& s, int index, int x, int y, bo
 
 void draw_cell_mixer(Canvas& c, const DrawState& s, int x, int y, bool cursor) {
     const Theme& t = s.theme;
-    c.text(c.cased("DESK 8"), x + 14, y + 10, cursor ? t.textValue : t.textTitle);
+    c.text(c.cased(MIXER_NAMES[static_cast<int>(s.state.rig.mixer)]), x + 14, y + 10,
+           cursor ? t.textValue : t.textTitle);
     c.text(c.cased("MIXER"), x + 14, y + 34, t.textParam, TextSize::SMALL);
+    if (s.state.live()) {   // a knob and a fader for each channel
+        for (int ch = 0; ch < CHANNELS; ++ch) {
+            const int fx = x + 24 + ch * 33;
+            pt::ui::draw_knob(c, fx + 4, y + 60, 9, s.state.rig.filter[ch] / 255.0, true, t);
+            draw_slide(c, t, fx + 4, y + 76, 36, group_level(s.project, channel_tracks(s.project, s.state.rig, ch)));
+        }
+        return;
+    }
     for (int i = 0; i < STRIPS; ++i) {
         const songcore::Track& track = s.project.tracks[static_cast<size_t>(s.state.rig.input[i])];
         const int fx = x + 16 + i * 16;
@@ -629,6 +769,14 @@ void draw_shelf(Canvas& c, const DrawState& s) {
         const int  y      = SHELF_Y + i * SHELF_ROW;
         const bool seqs   = s.state.tab == SHELF_SEQS;
         draw_face(c, t, 20, y, 600, SHELF_ROW - 6, cursor);
+        if (s.state.tab == SHELF_MIXERS) {
+            const bool on = static_cast<int>(s.state.rig.mixer) == i;
+            c.text(c.cased(MIXER_NAMES[i]), 38, y + 8, cursor ? t.textValue : t.textTitle);
+            c.text(c.cased(MIXER_WORDS[i]), 210, y + 11, t.textParam, TextSize::SMALL);
+            c.text(c.cased(on ? "ON TABLE" : "SWAP IN"), 500, y + 11, on ? t.textEmpty : t.textValue,
+                   TextSize::SMALL);
+            continue;
+        }
         c.text(c.cased(seqs ? SEQS[i].name : kind_def(list[i]).name), 38, y + 8, cursor ? t.textValue : t.textTitle);
         c.text(c.cased(seqs ? SEQS[i].words : kind_def(list[i]).words), 210, y + 11, t.textParam, TextSize::SMALL);
         // What it takes: tracks, or for a sequencer the cables of its parts.
@@ -709,11 +857,56 @@ void draw_midi_cables(Canvas& c, const DrawState& s) {
     }
 }
 
+// LIVE 4's audio cables: each track into one of its four channels.
+void draw_live_cables(Canvas& c, const DrawState& s) {
+    const Theme& t   = s.theme;
+    const Rig&   rig = s.state.rig;
+    c.text(c.cased("< > MIDI"), 280, 46, t.textParam, TextSize::SMALL);
+    c.text(c.cased("OUT"), OUT_X - 20, 46, t.textTitle, TextSize::SMALL);
+    c.text(c.cased("LIVE 4 IN"), IN_X - 8, 46, t.textTitle, TextSize::SMALL);
+
+    int       out[INPUTS];
+    const int n      = cable_outputs(s.project, rig, out);
+    const int cursor = std::min(s.state.jack, std::max(n - 1, 0));
+    const auto channel_y = [](int ch) { return JACK_Y + ch * 2 * JACK_ROW + JACK_ROW / 2; };
+    for (int ch = 0; ch < CHANNELS; ++ch) {
+        const int  y    = channel_y(ch);
+        const bool here = s.state.held >= 0 && s.state.target == ch;
+        draw_jack(c, t, IN_X, y, channel_tracks(s.project, rig, ch) != 0);
+        c.text(c.cased(CHANNEL_NAMES[ch]), IN_X + 16, y - 7, here ? t.textValue : t.textParam);
+        if (here) c.stroke_rect(IN_X - 14, y - 14, 130, 28, t.rowCursor, 3);
+    }
+    static const char* const GROUPS[MAX_DEVICE_TRACKS] = {" BD", " SD", " HH"};
+    for (int i = 0; i < n; ++i) {
+        const int   track = out[i], y = JACK_Y + i * JACK_ROW;
+        std::string name  = c.cased("TRACK ") + std::to_string(track + 1);
+        const int   k     = track_device(rig, track);
+        for (int g = 0; k >= 0 && g < rig.device[k].trackCount; ++g)
+            if (rig.device[k].tracks[g] == track)
+                name = c.cased(kind_def(rig.device[k].kind).name) +
+                       (rig.device[k].kind == DeviceKind::DRUM ? c.cased(GROUPS[g]) : std::string());
+        const bool here = i == cursor;
+        const bool held = track == s.state.held;
+        c.text(name, 30, y - 7, here ? t.textValue : t.textParam);
+        c.text("T" + std::to_string(track + 1), OUT_X - 44, y - 5, t.textParam, TextSize::SMALL);
+        if (here && s.state.held < 0) c.stroke_rect(20, y - 14, OUT_X - 6, 28, t.rowCursor, 3);
+        const int to = held ? s.state.target : channel_of(s.project, rig, track);
+        if (to >= 0)
+            draw_cable(c, OUT_X, y, held ? IN_X - 30 : IN_X, channel_y(to),
+                       held ? t.textValue : to % 2 ? t.textParam : t.textTitle);
+        draw_jack(c, t, OUT_X, y, to >= 0);
+    }
+}
+
 void draw_cables(Canvas& c, const DrawState& s) {
     const Theme& t = s.theme;
     const Rig&   rig = s.state.rig;
     if (s.state.cablePage == 1) {
         draw_midi_cables(c, s);
+        return;
+    }
+    if (s.state.live()) {
+        draw_live_cables(c, s);
         return;
     }
     c.text(c.cased("< > MIDI"), 280, 46, t.textParam, TextSize::SMALL);
@@ -1026,7 +1219,10 @@ void draw(Canvas& c, const DrawState& s) {
     switch (screen) {
         case Screen::TABLE:  draw_table_title(c, s, "TABLETOP"); break;
         case Screen::SHELF:  draw_table_title(c, s, "ADD DEVICE"); break;
-        case Screen::DESK:   draw_desk_title(c, s); break;
+        case Screen::DESK:
+            if (s.state.live()) draw_live_title(c, s);
+            else draw_desk_title(c, s);
+            break;
         case Screen::CABLES:
             draw_table_title(c, s, s.state.cablePage == 1 ? "CABLES, MIDI" : "CABLES, AUDIO");
             break;
@@ -1038,7 +1234,10 @@ void draw(Canvas& c, const DrawState& s) {
     switch (screen) {
         case Screen::TABLE: draw_table(c, s); break;
         case Screen::SHELF: draw_shelf(c, s); break;
-        case Screen::DESK:  draw_desk(c, s); break;
+        case Screen::DESK:
+            if (s.state.live()) draw_live(c, s);
+            else draw_desk(c, s);
+            break;
         case Screen::CABLES: draw_cables(c, s); break;
         case Screen::SEQ:    draw_seq(c, s); break;
         case Screen::DEVICE:

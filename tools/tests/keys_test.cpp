@@ -413,6 +413,34 @@ void open_no_cable(Rig& r, pt::tabletop::SeqKind kind) {
     if (kind == pt::tabletop::SeqKind::QUADKEY)
         for (int i = 0; i < 2; ++i) r.chord(Button::R_SHIFT, Button::DPAD_RIGHT);
 }
+// LIVE 4 from the shelf's fourth tab, after a kick and a note of ACID (BASS: tracks 4 and 5). The
+// cursor is left on the mixer's place.
+void place_live(Rig& r) {
+    for (const int device : {1, 0}) {
+        open_panel(r, device);
+        r.a();
+        r.b();
+        r.b();
+    }
+    open_shelf(r);
+    for (int i = 0; i < pt::tabletop::SHELF_MIXERS; ++i) r.tap(Button::DPAD_RIGHT);
+    r.tap(Button::DPAD_DOWN);
+    r.a();
+}
+void open_live(Rig& r) {
+    place_live(r);
+    r.a();
+}
+void open_live_row(Rig& r, pt::tabletop::LiveRow row) {
+    open_live(r);
+    r.s.tabletop.channel = 1;
+    r.s.tabletop.liveRow = row;
+}
+void open_live_mix(Rig& r, pt::tabletop::MixRow row) {
+    open_live(r);
+    r.s.tabletop.channel = pt::tabletop::LIVE_MIX;
+    r.s.tabletop.mixRow  = row;
+}
 void open_midi(Rig& r) {
     place_seq(r, pt::tabletop::SeqKind::QUADKEY);
     r.chord(Button::R_SHIFT, Button::DPAD_RIGHT);
@@ -736,6 +764,42 @@ bool screen_place(HelpTopic t, Setup& out) {
             return true;
         case HelpTopic::TT_CABLE_HELD:
             out = [](Rig& r) { open_cables(r); r.a(); };
+            return true;
+        case HelpTopic::TT_TABLE_LIVE:
+            out = [](Rig& r) { place_live(r); };
+            return true;
+        case HelpTopic::SCREEN_TT_LIVE:
+            out = [](Rig& r) { open_live(r); };
+            return true;
+        case HelpTopic::TT_LIVE_FILTER:
+            out = [](Rig& r) { open_live_row(r, pt::tabletop::LiveRow::FILTER); };
+            return true;
+        case HelpTopic::TT_LIVE_REV:
+            out = [](Rig& r) { open_live_row(r, pt::tabletop::LiveRow::REV); };
+            return true;
+        case HelpTopic::TT_LIVE_FADER:
+            out = [](Rig& r) { open_live_row(r, pt::tabletop::LiveRow::FADER); };
+            return true;
+        case HelpTopic::TT_LIVE_MUTE:
+            out = [](Rig& r) { open_live_row(r, pt::tabletop::LiveRow::MUTE); };
+            return true;
+        case HelpTopic::TT_LIVE_TYPE:
+            out = [](Rig& r) { open_live_mix(r, pt::tabletop::MixRow::TYPE); };
+            return true;
+        case HelpTopic::TT_LIVE_DEPTH:
+            out = [](Rig& r) { open_live_mix(r, pt::tabletop::MixRow::DEPTH); };
+            return true;
+        case HelpTopic::TT_LIVE_ECHO:
+            out = [](Rig& r) { open_live_mix(r, pt::tabletop::MixRow::ECHO); };
+            return true;
+        case HelpTopic::TT_LIVE_MASTER:
+            out = [](Rig& r) { open_live_mix(r, pt::tabletop::MixRow::FADER); };
+            return true;
+        case HelpTopic::SCREEN_TT_LIVE_CABLES:
+            out = [](Rig& r) { place_live(r); r.chord(Button::R_SHIFT, Button::DPAD_RIGHT); };
+            return true;
+        case HelpTopic::TT_LIVE_CABLE_HELD:
+            out = [](Rig& r) { place_live(r); r.chord(Button::R_SHIFT, Button::DPAD_RIGHT); r.a(); };
             return true;
         case HelpTopic::SCREEN_SONG:       screen = ScreenType::SONG; break;
         case HelpTopic::SCREEN_CHAIN:      screen = ScreenType::CHAIN; break;
@@ -2250,7 +2314,7 @@ void check_table(const Line& line) {
         r->tap(Button::DPAD_UP);
         r->tap(Button::DPAD_UP);
         EXPECT(d.item > 1);
-    } else if (t == "\u2190/\u2192 drums, synths, sequencers") {
+    } else if (t == "\u2190/\u2192 drums, synths, seq, mixers") {
         r->tap(Button::DPAD_RIGHT);
         EXPECT(d.tab == 1);
         r->tap(Button::DPAD_RIGHT);
@@ -2260,6 +2324,13 @@ void check_table(const Line& line) {
         d.cell = tt::table_count(d.rig) - 1;   // back on ADD
         r->a();
         EXPECT(d.screen == tt::Screen::SHELF);
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(d.tab == tt::SHELF_MIXERS);
+        r->tap(Button::DPAD_DOWN);
+        r->a();   // LIVE 4 takes the desk's place
+        EXPECT(d.live() && d.screen == tt::Screen::TABLE && r->p().tabletop.mixer == "LIVE 4");
+        d.cell = tt::table_count(d.rig) - 1;
+        r->a();
         r->tap(Button::DPAD_RIGHT);
         EXPECT(d.tab == 0);
     } else if (t == "\u2190/\u2192 MIDI cables") {
@@ -2642,11 +2713,150 @@ void check_seq(const Line& line) {
     }
 }
 
+// The help lines of LIVE 4.
+void check_live(const Line& line) {
+    const std::string& t  = line.text;
+    const HelpTopic    tp = line.topic;
+    auto               r  = at(tp);
+    tt::State&         d  = r->s.tabletop;
+    constexpr int BASS = 1, TRACKS = 0x18;   // ACID and MONO
+    const auto acid  = [&]() -> songcore::Instrument& {
+        return r->p().instruments[static_cast<size_t>(d.rig.device[1].instrument)];
+    };
+    const auto level = [&] { return tt::group_level(r->p(), tt::channel_tracks(r->p(), d.rig, BASS)); };
+    // The value under the cursor, and its default. The screen's lines and A+B on FILTER use BASS.
+    if (tp == HelpTopic::SCREEN_TT_LIVE) d.channel = BASS;
+    const auto value = [&]() -> int {
+        if (d.channel == tt::LIVE_MIX) {
+            if (d.mixRow == tt::MixRow::TYPE) return r->p().masterBusFx;
+            if (d.mixRow == tt::MixRow::DEPTH) return r->p().masterBusFx ? r->p().dustDepth : r->p().ottDepth;
+            return d.mixRow == tt::MixRow::ECHO ? r->p().delay.feedback : r->p().masterVolume;
+        }
+        if (d.liveRow == tt::LiveRow::FILTER) return d.rig.filter[BASS];
+        return d.liveRow == tt::LiveRow::REV ? acid().reverbSend : level();
+    };
+
+    if (tp == HelpTopic::TT_TABLE_LIVE) {
+        check_table(line);
+        return;
+    }
+    if (t == "A take up this cable") {
+        const std::string before = songcore::serialize_project(r->p());
+        r->a();
+        EXPECT(d.held == 0 && d.screen == tt::Screen::CABLES && songcore::serialize_project(r->p()) == before);
+    } else if (t == "A plug it in here") {
+        r->tap(Button::DPAD_DOWN);   // the kick's track, from DRUMS to BASS
+        r->a();
+        EXPECT(d.held == -1 && d.rig.channel[0] == BASS && r->p().tabletop.channels.size() == 8u);
+        EXPECT(tt::channel_tracks(r->p(), d.rig, BASS) == (TRACKS | 1u));
+    } else if (t == "A+B back to its own group") {
+        if (d.held < 0) r->a();
+        r->tap(Button::DPAD_DOWN);
+        r->a();
+        EXPECT(d.rig.channel[0] == BASS);
+        if (tp == HelpTopic::TT_LIVE_CABLE_HELD) r->a();
+        r->aB();
+        EXPECT(d.rig.channel[0] == -1 && d.held == -1 && d.screen == tt::Screen::CABLES);
+    } else if (t == "B put it back") {
+        r->tap(Button::DPAD_DOWN);
+        r->b();
+        EXPECT(d.held == -1 && d.screen == tt::Screen::CABLES && d.rig.channel[0] == -1);
+    } else if (t == "\u2191/\u2193 pick a track") {
+        r->tap(Button::DPAD_DOWN);
+        EXPECT(d.jack == 1);
+        r->tap(Button::DPAD_UP);
+        r->tap(Button::DPAD_UP);
+        EXPECT(d.jack == 4);   // the five tracks of the devices
+    } else if (t == "\u2191/\u2193 pick a group") {
+        const int was = d.target;
+        r->tap(Button::DPAD_DOWN);
+        EXPECT(d.target == (was + 1) % tt::CHANNELS);
+        r->tap(Button::DPAD_UP);
+        EXPECT(d.target == was);
+    } else if (t == "\u2190/\u2192 MIDI cables" || t == "B back to the table" || t == "R+\u2190 table, R+\u2193 mixer" ||
+               t == "START play, again stop" || t == "L+START all tracks play it") {
+        check_table(line);
+    } else if (t == "\u2190/\u2192 pick a group") {
+        const int was = d.channel;
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(d.channel == (was + 1) % (tt::CHANNELS + 1));
+        r->tap(Button::DPAD_LEFT);
+        r->tap(Button::DPAD_LEFT);
+        EXPECT(d.channel == (was + tt::CHANNELS) % (tt::CHANNELS + 1));
+    } else if (t == "\u2191/\u2193 pick a row") {
+        const bool mix = d.channel == tt::LIVE_MIX;
+        const auto row = [&] { return mix ? static_cast<int>(d.mixRow) : static_cast<int>(d.liveRow); };
+        const int  was = row();
+        const bool top = was == 0;
+        r->tap(top ? Button::DPAD_DOWN : Button::DPAD_UP);
+        EXPECT(row() != was);
+        r->tap(top ? Button::DPAD_UP : Button::DPAD_DOWN);
+        EXPECT(row() == was);
+    } else if (t == "A+\u2190/\u2192 by 1, A+\u2191/\u2193 by 16") {
+        const int  was  = value();
+        const bool down = was == 0xFF;   // the faders start at the top
+        const int  way  = down ? -1 : 1;
+        r->chord(Button::A, down ? Button::DPAD_LEFT : Button::DPAD_RIGHT);
+        EXPECT(value() == was + way);
+        r->chord(Button::A, down ? Button::DPAD_DOWN : Button::DPAD_UP);
+        EXPECT(value() == was + 17 * way);
+        if (d.channel == BASS && d.liveRow == tt::LiveRow::FILTER)
+            EXPECT(acid().filterType == "hp" && acid().filterCut == 34);
+    } else if (t == "A+B back to OFF" || t == "A+B reset to default" || t == "A+B all the way up" ||
+               t == "A+B back to 00" || t == "A+B back to OTT") {
+        const std::string own  = d.rig.device[1].instrument >= 0 ? acid().filterType : std::string();
+        const int         was  = value();
+        if (t == "A+B back to OTT") r->a();
+        else r->chord(Button::A, was == 0xFF ? Button::DPAD_DOWN : Button::DPAD_UP);
+        EXPECT(value() != was);
+        r->aB();
+        EXPECT(value() == was && d.open && d.desk());
+        if (t == "A+B back to OFF") EXPECT(acid().filterType == own && d.rig.kept.empty());
+    } else if (t == "A OTT or DUST") {
+        r->a();
+        EXPECT(r->p().masterBusFx == 1);
+        r->a();
+        EXPECT(r->p().masterBusFx == 0);
+    } else if (t == "A mute on or off") {
+        r->a();
+        EXPECT(muted_tracks(*r) == TRACKS);
+        r->a();
+        EXPECT(muted_tracks(*r) == 0);
+    } else if (t == "R+B mute, R+A solo group") {
+        d.channel = BASS;
+        r->latch(Button::B);
+        EXPECT(muted_tracks(*r) == TRACKS);
+        r->latch(Button::B);
+        EXPECT(muted_tracks(*r) == 0);
+        r->latch(Button::A);
+        EXPECT(muted_tracks(*r) == (0xFF & ~TRACKS) && d.open && d.desk());
+    } else if (t == "L+R unmute all") {
+        d.channel = BASS;
+        r->latch(Button::A);
+        EXPECT(muted_tracks(*r) != 0);
+        r->chord(Button::L_SHIFT, Button::R_SHIFT);
+        EXPECT(muted_tracks(*r) == 0);
+    } else if (t == "B or R+\u2191 go back") {
+        for (const bool byB : {true, false}) {
+            if (!d.desk()) r->chord(Button::R_SHIFT, Button::DPAD_DOWN);
+            if (byB) r->b();
+            else r->chord(Button::R_SHIFT, Button::DPAD_UP);
+            EXPECT(d.open && !d.desk() && d.screen == d.deskFrom);
+        }
+    } else if (t == "A open the mixer") {
+        r->a();
+        EXPECT(d.desk() && d.live() && d.open);
+    } else {
+        std::printf("NO CHECK topic %d \"%s\"\n", static_cast<int>(tp), t.c_str());
+        ++g_failures;
+    }
+}
+
 bool check_tabletop(const Line& line) {
     const std::string& t  = line.text;
     const HelpTopic    tp = line.topic;
     using T = HelpTopic;
-    if (tp != T::PROJECT_TABLETOP && (tp < T::SCREEN_TT_DRUM || tp > T::TT_MIDI_NONE)) return false;
+    if (tp != T::PROJECT_TABLETOP && (tp < T::SCREEN_TT_DRUM || tp > T::TT_LIVE_CABLE_HELD)) return false;
 
     if (t == "A open TABLETOP") {
         auto r = at(tp);
@@ -2673,6 +2883,10 @@ bool check_tabletop(const Line& line) {
     };
     const auto midi = [&](Rig& r) { return songcore::note_to_midi(here(r)->note); };
 
+    if (tp >= T::TT_TABLE_LIVE) {
+        check_live(line);
+        return true;
+    }
     if (tp >= T::SCREEN_TT_QUADKEY) {
         check_seq(line);
         return true;

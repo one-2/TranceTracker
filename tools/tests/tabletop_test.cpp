@@ -123,6 +123,26 @@ struct App {
         a();
         return s.tabletop.rig.count == count + 1;
     }
+    // A mixer from the shelf in the place of the one on the table.
+    void place_mixer(tt::MixerKind kind) {
+        while (s.tabletop.screen != tt::Screen::TABLE) tap(Button::B);
+        s.tabletop.cell = tt::table_count(s.tabletop.rig) - 1;
+        a();
+        while (s.tabletop.tab != tt::SHELF_MIXERS) tap(Button::DPAD_RIGHT);
+        while (s.tabletop.item != static_cast<int>(kind)) tap(Button::DPAD_DOWN);
+        a();
+        while (s.tabletop.screen != tt::Screen::TABLE) tap(Button::B);
+        CHECK(s.tabletop.rig.mixer == kind);
+    }
+    // LIVE 4's screen, its cursor on a channel's row.
+    void open_live(int channel, tt::LiveRow row) {
+        while (s.tabletop.screen != tt::Screen::TABLE) tap(Button::B);
+        s.tabletop.cell = s.tabletop.rig.count + tt::seq_count(s.tabletop.rig);
+        a();
+        CHECK(s.tabletop.desk() && s.tabletop.live());
+        s.tabletop.channel = channel;
+        s.tabletop.liveRow = row;
+    }
     // A sequencer from the shelf onto the table.
     bool place_seq(tt::SeqKind kind) {
         while (s.tabletop.screen != tt::Screen::TABLE) tap(Button::B);
@@ -168,10 +188,22 @@ struct App {
 
 bool fx_equal(const FxSlot& a, const FxSlot& b) { return a.type == b.type && a.value == b.value && a.off == b.off; }
 
+// Every instrument a note of the patterns names.
+std::set<int> named_instruments(const Project& p) {
+    std::set<int> out;
+    for (int t = 0; t < 8; ++t)
+        for (int pattern = 0; pattern < tt::PATTERNS; ++pattern)
+            for (int step = 0; step < tt::ALL_STEPS; ++step) {
+                const PhraseStep* s = tt::find_step(p, t, pattern, step);
+                if (s && songcore::step_has_note(*s)) out.insert(s->instrument);
+            }
+    return out;
+}
+
 // Copies into `expected` (the song as it was) every change TABLETOP may make, and says whether what is
-// left equals the song as it is.
+// left equals the song as it is. `live`: LIVE 4 was on the table.
 bool only_shown_changed(const Project& before, const Project& after, const tt::Rig& rig,
-                        const std::vector<tt::Device>& devices, bool sequencers = false) {
+                        const std::vector<tt::Device>& devices, bool sequencers = false, bool live = false) {
     Project expected = before;
     bool ok = true;
     const auto fail = [&](const char* why, int a, int b) {
@@ -200,6 +232,35 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
         expected.instruments[i].reverbSend = after.instruments[i].reverbSend;
         expected.instruments[i].delaySend  = after.instruments[i].delaySend;
         expected.instruments[i].pan        = after.instruments[i].pan;
+    }
+
+    // LIVE 4: MIX's effect, depth and echo; REV of the groups' sounds; and their filters, where the
+    // table keeps the old one.
+    if (live) {
+        expected.masterBusFx    = after.masterBusFx;
+        expected.ottDepth       = after.ottDepth;
+        expected.dustDepth      = after.dustDepth;
+        expected.delay.feedback = after.delay.feedback;
+        std::set<int> sounds = named_instruments(before);
+        for (const int id : named_instruments(after)) sounds.insert(id);
+        for (const tt::Device& d : devices) sounds.insert(d.instrument);
+        for (const int id : sounds) {
+            if (id < 0 || id >= static_cast<int>(after.instruments.size())) continue;
+            const size_t i = static_cast<size_t>(id);
+            expected.instruments[i].reverbSend = after.instruments[i].reverbSend;
+        }
+        // A device's own FILT and CUT knobs can move a filter before the group's knob takes it.
+        std::set<int> knobbed;
+        for (const tt::Device& d : devices)
+            if (tt::fields_of(d.kind).count > 0) knobbed.insert(d.instrument);
+        for (const songcore::TableFilter& f : after.tabletop.kept) {
+            const size_t i = static_cast<size_t>(f.instrument);
+            const songcore::Instrument& was = before.instruments[i];
+            if (!knobbed.count(f.instrument) && (f.type != was.filterType || f.cut != was.filterCut))
+                fail("a filter kept wrong", f.instrument, f.cut);
+            expected.instruments[i].filterType = after.instruments[i].filterType;
+            expected.instruments[i].filterCut  = after.instruments[i].filterCut;
+        }
     }
 
     // Which panels show each phrase. A phrase no chain had may be taken by any, written and, by a
@@ -364,7 +425,7 @@ void remember(const tt::Rig& rig, std::vector<tt::Device>& seen) {
 }
 
 // Every button the popup takes, pressed at random.
-bool mash(App& a, unsigned seed, int presses, std::vector<tt::Device>& seen) {
+bool mash(App& a, unsigned seed, int presses, std::vector<tt::Device>& seen, bool& live) {
     bool sequencers = false;   // one stood on the table
     std::mt19937 rng(seed);
     const Button way[] = {Button::DPAD_UP, Button::DPAD_DOWN, Button::DPAD_LEFT, Button::DPAD_RIGHT};
@@ -372,6 +433,7 @@ bool mash(App& a, unsigned seed, int presses, std::vector<tt::Device>& seen) {
         a.now += rng() % 400;
         remember(a.s.tabletop.rig, seen);
         sequencers = sequencers || tt::seq_count(a.s.tabletop.rig) > 0;
+        live       = live || a.s.tabletop.live();
         // The table's places are few: now and then, jump to a screen.
         if (rng() % 60 == 0) {
             while (a.s.tabletop.screen != tt::Screen::TABLE) a.tap(Button::B);
@@ -398,6 +460,7 @@ bool mash(App& a, unsigned seed, int presses, std::vector<tt::Device>& seen) {
         }
         CHECK(a.s.tabletop.open);
         remember(a.s.tabletop.rig, seen);
+        live = live || a.s.tabletop.live();
     }
     return sequencers || tt::seq_count(a.s.tabletop.rig) > 0;
 }
@@ -512,7 +575,8 @@ void test_only_shown(const std::vector<std::string>& songs) {
     for (const auto& song : all) {
         int changed = 0;
         size_t most = 0;
-        // Seeds 7 to 12 start with both sequencers on the table, 10 to 12 with a chord to arpeggiate.
+        // Seeds 7 to 12 start with both sequencers on the table, 10 to 12 with a chord to arpeggiate, and
+        // every third with LIVE 4 for a mixer.
         for (unsigned seed = 1; seed <= 12; ++seed) {
             App a(&song.second);
             const std::string start = a.blob();
@@ -529,11 +593,59 @@ void test_only_shown(const std::vector<std::string>& songs) {
                 a.s.tabletop.arp         = true;
                 a.s.tabletop.chord.notes = {48, 52, 55, -1, -1, -1, -1, -1};
             }
-            const bool sequencers = mash(a, seed, 2500, seen) || seed > 6;
-            CHECK(only_shown_changed(before, a.p(), a.s.tabletop.rig, seen, sequencers));
+            bool live = seed % 3 == 0;
+            if (live) a.place_mixer(tt::MixerKind::LIVE);
+            const bool sequencers = mash(a, seed, 2500, seen, live) || seed > 6;
+            CHECK(only_shown_changed(before, a.p(), a.s.tabletop.rig, seen, sequencers, live));
             changed += a.music() != music;
             most = std::max(most, seen.size());
         }
+        // Random turns and cables on LIVE 4 alone.
+        int filtered = 0;
+        for (unsigned seed = 1; seed <= 4; ++seed) {
+            App a(&song.second);
+            a.open_table();
+            const Project before = a.p();
+            std::vector<tt::Device> seen;
+            remember(a.s.tabletop.rig, seen);
+            a.place_mixer(tt::MixerKind::LIVE);
+            std::mt19937 rng(seed);
+            const Button way[] = {Button::DPAD_UP, Button::DPAD_DOWN, Button::DPAD_LEFT, Button::DPAD_RIGHT};
+            a.open_live(0, tt::LiveRow::FILTER);
+            for (int i = 0; i < 1500; ++i) {
+                switch (rng() % 8) {
+                    case 0: a.tap(way[rng() % 4]); break;
+                    case 1: a.tap(Button::A); break;
+                    case 2: case 3: case 4: a.chord(Button::A, way[rng() % 4]); break;
+                    case 5: a.chord(Button::A, Button::B); break;
+                    case 6: a.latch(rng() % 2 ? Button::A : Button::B); break;
+                    default:
+                        if (rng() % 6 == 0) {   // recable a track, and back to the mixer
+                            a.tap(Button::B);
+                            while (a.s.tabletop.screen != tt::Screen::TABLE) a.tap(Button::B);
+                            a.chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+                            for (unsigned n = rng() % 8; n > 0; --n) a.tap(Button::DPAD_DOWN);
+                            a.a();
+                            for (unsigned n = rng() % 4; n > 0; --n) a.tap(Button::DPAD_DOWN);
+                            a.a();
+                            a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
+                        }
+                        break;
+                }
+                if (!a.s.tabletop.desk()) a.open_live(static_cast<int>(rng() % 5), tt::LiveRow::FILTER);
+                filtered += !a.s.tabletop.rig.kept.empty();
+            }
+            CHECK(only_shown_changed(before, a.p(), a.s.tabletop.rig, seen, false, true));
+            // Every filter comes back with DESK 8.
+            a.place_mixer(tt::MixerKind::DESK);
+            CHECK(a.p().tabletop.kept.empty() && a.p().tabletop.filters.empty());
+            for (size_t i = 0; i < before.instruments.size(); ++i)
+                CHECK(a.p().instruments[i].filterType == before.instruments[i].filterType &&
+                      a.p().instruments[i].filterCut == before.instruments[i].filterCut);
+        }
+        if (song.first == "a new song" || song.first == "every track busy")
+            std::printf("    LIVE 4 held a filter after %d presses\n", filtered);
+
         std::printf("ok: %s: only what the panel shows changed (%d of 12 runs wrote, up to %zu devices)\n",
                     song.first.c_str(), changed, most);
 
@@ -1207,6 +1319,100 @@ void test_layout() {
     std::printf("ok: the cables set the desk, and the song keeps the table\n");
 }
 
+// LIVE 4: its filters come and go without a trace, its faders keep the balance, its cables group.
+void test_live() {
+    App a;
+    a.open();
+    for (int i = 0; i < 16; i += 4) a.hit(PAD_BD, i);
+    a.tap(Button::B);
+    a.s.tabletop.cell = 1;
+    a.a();
+    for (int i = 0; i < 16; i += 2) {
+        a.view().step = i;
+        a.a();
+    }
+    const Project     song  = a.p();
+    const std::string plain = a.r.render(song);
+    a.r.load(song);
+    CHECK(audible(plain));
+
+    a.tap(Button::B);
+    a.place_mixer(tt::MixerKind::LIVE);
+    CHECK(a.p().tabletop.mixer == "LIVE 4" && a.p().tabletop.filters.empty());
+    const int acid = a.s.tabletop.rig.device[1].instrument;
+    const size_t ai = static_cast<size_t>(acid);
+    a.open_live(1, tt::LiveRow::FILTER);   // BASS
+    const std::string own = a.p().instruments[ai].filterType;
+    const int         cut = a.p().instruments[ai].filterCut;
+    for (int i = 0; i < 5; ++i) a.chord(Button::A, Button::DPAD_DOWN);   // far to the left
+    CHECK(a.s.tabletop.rig.filter[1] == 0x80 - 80 && a.p().instruments[ai].filterType == "lp");
+    CHECK(a.p().tabletop.kept.size() == 1 && a.p().tabletop.kept[0].instrument == acid &&
+          a.p().tabletop.kept[0].type == own && a.p().tabletop.kept[0].cut == cut);
+    const Project filtered = a.p();
+    CHECK(a.r.render(filtered) != plain);
+    a.r.load(filtered);
+
+    // The file keeps the knob and the old filter.
+    const Project back = songcore::parse_project(nlohmann::json::parse(a.blob()));
+    CHECK(back.tabletop == a.p().tabletop);
+    {
+        App b(&back);
+        b.open_table();
+        CHECK(b.s.tabletop.live() && b.s.tabletop.rig.filter[1] == 0x80 - 80 && b.s.tabletop.rig.kept.size() == 1);
+        b.open_live(1, tt::LiveRow::FILTER);
+        b.chord(Button::A, Button::B);
+        CHECK(b.p().instruments[ai].filterType == own && b.p().instruments[ai].filterCut == cut);
+        CHECK(b.p().tabletop.kept.empty() && b.p().tabletop.filters.empty());
+    }
+
+    // Past the middle in one press: it stops there, and the song is as it was.
+    a.s.tabletop.rig.filter[1] = 0x88;
+    a.chord(Button::A, Button::DPAD_DOWN);
+    CHECK(a.s.tabletop.rig.filter[1] == 0x80 && a.p().instruments[ai].filterType == own);
+    Project now = a.p();
+    now.tabletop = {};
+    CHECK(a.r.render(now) == plain);
+    a.r.load(a.r.host.project());
+
+    // The group fader: DRUMS' three tracks keep their balance, down to silence and back.
+    a.s.tabletop.channel = 0;
+    a.s.tabletop.liveRow = tt::LiveRow::FADER;
+    a.p().tracks[1].volume = 0x80;
+    a.p().tracks[2].volume = 0x40;
+    for (int i = 0; i < 20; ++i) a.chord(Button::A, Button::DPAD_DOWN);
+    CHECK(a.p().tracks[0].volume == 0 && a.p().tracks[1].volume == 0 && a.p().tracks[2].volume == 0);
+    for (int i = 0; i < 20; ++i) a.chord(Button::A, Button::DPAD_UP);
+    CHECK(a.p().tracks[0].volume == 0xFF && a.p().tracks[1].volume == 0x80 && a.p().tracks[2].volume == 0x40);
+    CHECK(a.p().tracks[3].volume == 0xFF);
+
+    // A track's cable into another group: the group's filter follows it, and lets it go again.
+    a.s.tabletop.channel = 2;   // SYNTH: nobody
+    a.s.tabletop.liveRow = tt::LiveRow::FILTER;
+    a.chord(Button::A, Button::DPAD_UP);
+    CHECK(a.s.statusMessage == "NO SOUND HERE" && a.s.tabletop.rig.filter[2] == 0x80);
+    a.s.tabletop.channel = 1;
+    a.chord(Button::A, Button::DPAD_UP);
+    CHECK(a.p().instruments[ai].filterType == "hp");
+    a.tap(Button::B);
+    while (a.s.tabletop.screen != tt::Screen::TABLE) a.tap(Button::B);
+    a.chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+    for (int i = 0; i < 3; ++i) a.tap(Button::DPAD_DOWN);   // ACID's track, T4
+    a.a();
+    a.tap(Button::DPAD_DOWN);   // BASS to SYNTH
+    a.a();
+    CHECK(a.s.tabletop.rig.channel[3] == 2 && a.p().instruments[ai].filterType == own);
+    CHECK((tt::channel_tracks(a.p(), a.s.tabletop.rig, 2) == 1u << 3));
+    a.a();
+    a.chord(Button::A, Button::B);   // back to the group of its sound
+    CHECK(a.s.tabletop.rig.channel[3] == -1 && a.p().instruments[ai].filterType == "hp");
+    CHECK(a.p().tabletop.channels.empty());
+    a.tap(Button::B);
+    a.place_mixer(tt::MixerKind::DESK);
+    CHECK(a.p().instruments[ai].filterType == own && a.p().instruments[ai].filterCut == cut);
+    CHECK(a.p().tabletop.mixer.empty());
+    std::printf("ok: LIVE 4 filters and lets go, keeps the balance of a group, and follows its cables\n");
+}
+
 // The sequencers: what their knobs and keys write on the steps of the synth they are cabled to.
 void test_sequencers() {
     App a;
@@ -1510,7 +1716,9 @@ void test_sound_unchanged(const std::string& path) {
     const std::string plain = r.render(song);
     Project with = song;
     with.tabletop = tt::to_layout(tt::read_rig(song));
-    with.tabletop.inputs = {7, 6, 5, 4, 3, 2, 1, 0};
+    with.tabletop.inputs   = {7, 6, 5, 4, 3, 2, 1, 0};
+    with.tabletop.mixer    = "LIVE 4";
+    with.tabletop.channels = {0, 1, 2, 3, 0, 1, 2, 3};
     CHECK(songcore::serialize_project(with).find("\"tabletop\"") != std::string::npos);
     CHECK(audible(plain) && r.render(with) == plain);
     std::printf("ok: %s renders the same with a layout (%zu bytes)\n", path.c_str(), plain.size());
@@ -1746,6 +1954,61 @@ void table_shots() {
     shot(a, "26-desk-cabled");
 }
 
+void live_shots() {
+    App a;
+    a.open();
+    beat(a);
+    a.tap(Button::B);
+    a.s.tabletop.cell = 1;
+    a.a();
+    for (int i = 0; i < 16; i += 2) {
+        a.view().note = 33 + (i % 6);
+        on(a, tt::Row::STEPS, i);
+        a.a();
+    }
+    CHECK(a.place(tt::DeviceKind::POLY));
+    a.a();
+    on(a, tt::Row::STEPS, 0);
+    a.a();
+    a.tap(Button::B);
+    a.s.tabletop.cell = tt::table_count(a.s.tabletop.rig) - 1;
+    a.a();
+    while (a.s.tabletop.tab != tt::SHELF_MIXERS) a.tap(Button::DPAD_RIGHT);
+    a.tap(Button::DPAD_DOWN);
+    shot(a, "30-shelf-mixers");
+    a.a();
+    shot(a, "31-table-live4");
+    a.open_live(1, tt::LiveRow::FILTER);
+    for (int i = 0; i < 3; ++i) a.chord(Button::A, Button::DPAD_DOWN);
+    a.s.tabletop.channel = 0;
+    for (int i = 0; i < 2; ++i) a.chord(Button::A, Button::DPAD_UP);
+    a.s.tabletop.liveRow = tt::LiveRow::REV;
+    for (int i = 0; i < 4; ++i) a.chord(Button::A, Button::DPAD_UP);
+    a.s.tabletop.liveRow = tt::LiveRow::FILTER;
+    a.s.tabletop.channel = 1;
+    a.run(400);
+    a.tap(Button::START);
+    a.run(150);
+    shot(a, "32-live4");
+    a.latch(Button::B);
+    a.s.tabletop.channel = tt::LIVE_MIX;
+    a.s.tabletop.mixRow  = tt::MixRow::DEPTH;
+    for (int i = 0; i < 5; ++i) a.chord(Button::A, Button::DPAD_UP);
+    shot(a, "33-live4-mix-bass-muted");
+    a.tap(Button::START);
+    a.s.helpFull = true;
+    shot(a, "34-live4-help");
+    a.s.helpFull = false;
+    a.tap(Button::B);
+    while (a.s.tabletop.screen != tt::Screen::TABLE) a.tap(Button::B);
+    a.chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+    shot(a, "35-live4-cables");
+    for (int i = 0; i < 3; ++i) a.tap(Button::DPAD_DOWN);
+    a.a();
+    a.tap(Button::DPAD_DOWN);
+    shot(a, "36-live4-cable-in-hand");
+}
+
 void seq_shots() {
     App a;
     a.open();
@@ -1851,6 +2114,7 @@ int main(int argc, char** argv) {
     test_table();
     test_every_kind();
     test_layout();
+    test_live();
     test_sequencers();
     test_minikey();
     test_sequencer_sound();
@@ -1863,6 +2127,7 @@ int main(int argc, char** argv) {
         desk_shots();
         table_shots();
         seq_shots();
+        live_shots();
     }
     std::filesystem::remove_all(g_dir);
     return 0;

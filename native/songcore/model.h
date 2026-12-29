@@ -754,14 +754,30 @@ struct TableSeq {
     bool operator==(const TableSeq& o) const { return type == o.type && parts == o.parts; }
 };
 
+// An instrument's own filter, while the LIVE 4 mixer's FILTER knob has it.
+struct TableFilter {
+    int instrument = -1;
+    std::string type = "off";
+    int cut = 0;
+
+    bool operator==(const TableFilter& o) const {
+        return instrument == o.instrument && type == o.type && cut == o.cut;
+    }
+};
+
 struct TableLayout {
     bool present = false;          // false: the table is read from the song
     std::vector<TableDevice> devices;
     std::vector<int> inputs;       // the track on each mixer input; empty: input n takes track n
     std::vector<TableSeq> seqs;
+    std::string mixer;             // "LIVE 4"; empty: DESK 8
+    std::vector<int> channels;     // LIVE 4: the channel each track is cabled to, -1 by its sound
+    std::vector<int> filters;      // LIVE 4: its four FILTER knobs; empty: all in the middle
+    std::vector<TableFilter> kept; // and the filters its instruments had before
 
     bool operator==(const TableLayout& o) const {
-        return present == o.present && devices == o.devices && inputs == o.inputs && seqs == o.seqs;
+        return present == o.present && devices == o.devices && inputs == o.inputs && seqs == o.seqs &&
+               mixer == o.mixer && channels == o.channels && filters == o.filters && kept == o.kept;
     }
     bool operator!=(const TableLayout& o) const { return !(*this == o); }
 };

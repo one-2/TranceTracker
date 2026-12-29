@@ -3,6 +3,7 @@
 // Where the tabletop's cursor is. Nothing here is saved: the steps are in the song.
 
 #include "songcore/arp.h"
+#include "tabletop/live.h"
 #include "tabletop/rig.h"
 
 namespace pt::tabletop {
@@ -47,6 +48,11 @@ inline constexpr int PAD_VOICE[PADS] = {
 // The rows of the desk. Its ninth strip, MIX, has the fader only.
 enum class DeskRow { REV, DEL, PAN, MUTE, FADER };
 inline constexpr int STRIPS = 8, STRIP_MIX = STRIPS;
+
+// The rows of LIVE 4's channels, and of its MIX: top to bottom as they stand.
+enum class LiveRow { FILTER, REV, FADER, MUTE };
+enum class MixRow { TYPE, DEPTH, ECHO, FADER };
+inline constexpr int LIVE_ROWS = 4, LIVE_MIX = CHANNELS;   // the strip after the four channels
 
 struct DeviceView {
     int kind    = -1;   // the DeviceKind the view was made for
@@ -190,8 +196,8 @@ inline int midi_targets(const Rig& rig, int (&out)[MAX_DEVICES]) {
 
 // ─── The shelf ───────────────────────────────────────────────────────────────────────────────────
 
-inline constexpr int SHELF_KINDS = 3, SHELF_SEQS = 2;   // DRUMS, SYNTHS, SEQS
-inline constexpr const char* SHELF_NAMES[SHELF_KINDS] = {"DRUMS", "SYNTHS", "SEQS"};
+inline constexpr int SHELF_KINDS = 4, SHELF_SEQS = 2, SHELF_MIXERS = 3;   // DRUMS, SYNTHS, SEQS, MIXERS
+inline constexpr const char* SHELF_NAMES[SHELF_KINDS] = {"DRUMS", "SYNTHS", "SEQS", "MIXERS"};
 
 // The devices under one tab, in KINDS order. MIDI OUT is listed only where the build has MIDI.
 inline int shelf_list(int tab, bool midi, DeviceKind (&out)[KIND_COUNT]) {
@@ -204,10 +210,10 @@ inline int shelf_list(int tab, bool midi, DeviceKind (&out)[KIND_COUNT]) {
     return n;
 }
 
-// The rows under one tab: the devices, or the sequencers.
+// The rows under one tab: the devices, the sequencers, or the mixers.
 inline int shelf_count(int tab, bool midi) {
     DeviceKind list[KIND_COUNT];
-    return tab == SHELF_SEQS ? SEQ_KINDS : shelf_list(tab, midi, list);
+    return tab == SHELF_SEQS ? SEQ_KINDS : tab == SHELF_MIXERS ? MIXERS : shelf_list(tab, midi, list);
 }
 
 struct State {
@@ -215,7 +221,7 @@ struct State {
     Screen     screen = Screen::TABLE;
     Rig        rig;                // read when the popup opens
     int        cell   = 0;         // the table's cursor
-    int        tab    = 0;         // the shelf: DRUMS, SYNTHS or SEQS
+    int        tab    = 0;         // the shelf: DRUMS, SYNTHS, SEQS or MIXERS
     int        item   = 0;         // and the row under its cursor
     int        device = 0;         // the panel on screen, and the one START plays the pattern of
     DeviceView view[MAX_DEVICES];
@@ -235,12 +241,17 @@ struct State {
     DeskRow    deskRow  = DeskRow::FADER;
     Screen     deskFrom = Screen::TABLE;   // where B on the desk goes back to
     bool       liveBefore = false;         // SONG's LIVE mode as the popup found it
+    int        channel    = 0;             // LIVE 4's cursor: a channel, or LIVE_MIX
+    LiveRow    liveRow    = LiveRow::FILTER;
+    MixRow     mixRow     = MixRow::FADER;
+    GroupFader groupFader;
 
     DeviceView&       cursor() { return view[device]; }
     const DeviceView& cursor() const { return view[device]; }
     // MIX has one row, whatever row the tracks are left on.
     DeskRow desk_row() const { return strip == STRIP_MIX ? DeskRow::FADER : deskRow; }
-    bool    desk() const { return screen == Screen::DESK; }
+    bool    desk() const { return screen == Screen::DESK; }   // the mixer's screen, whichever mixer
+    bool    live() const { return rig.mixer == MixerKind::LIVE; }
     // A panel with a device behind it.
     bool    panel() const { return screen == Screen::DEVICE && device < rig.count; }
     // The track of the desk's strip under the cursor, or -1 on MIX.

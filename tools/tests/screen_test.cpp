@@ -85,6 +85,24 @@ const struct { const char* name; void (*open)(ui::AppState&); } POPUPS[] = {
          s.tabletop.open   = true;
          s.tabletop.screen = pt::tabletop::Screen::DESK;
      }},
+    {"tabletop-live4", [](ui::AppState& s) {
+         s.currentScreen = ui::ScreenType::PROJECT;
+         s.tabletop.open      = true;
+         s.tabletop.screen    = pt::tabletop::Screen::DESK;
+         s.tabletop.rig.mixer = pt::tabletop::MixerKind::LIVE;
+     }},
+    {"tabletop-live4-cables", [](ui::AppState& s) {
+         s.currentScreen = ui::ScreenType::PROJECT;
+         s.tabletop.open      = true;
+         s.tabletop.screen    = pt::tabletop::Screen::CABLES;
+         s.tabletop.rig.mixer = pt::tabletop::MixerKind::LIVE;
+     }},
+    {"tabletop-mixers", [](ui::AppState& s) {
+         s.currentScreen   = ui::ScreenType::PROJECT;
+         s.tabletop.open   = true;
+         s.tabletop.screen = pt::tabletop::Screen::SHELF;
+         s.tabletop.tab    = pt::tabletop::SHELF_MIXERS;
+     }},
     {"tabletop-shelf", [](ui::AppState& s) {
          s.currentScreen   = ui::ScreenType::PROJECT;
          s.tabletop.open   = true;

@@ -578,7 +578,21 @@ inline void parse_tabletop(const json& j, Project& p) {
             d.tracks     = parse_int_array(e, "tracks", {});
             t.devices.push_back(d);
         }
-    t.inputs = parse_int_array(*it, "inputs", {});
+    t.inputs   = parse_int_array(*it, "inputs", {});
+    t.mixer    = get_str(*it, "mixer", t.mixer);
+    t.channels = parse_int_array(*it, "channels", {});
+    t.filters  = parse_int_array(*it, "filters", {});
+    auto kept = it->find("kept");
+    if (kept != it->end() && kept->is_array())
+        for (const auto& e : *kept) {
+            if (static_cast<int>(t.kept.size()) >= POOL_INSTRUMENTS) break;
+            if (!e.is_object()) continue;
+            TableFilter f;
+            f.instrument = std::clamp(get_int(e, "instrument", f.instrument), -1, POOL_INSTRUMENTS - 1);
+            f.type       = get_str(e, "type", f.type);
+            f.cut        = std::clamp(get_int(e, "cut", f.cut), 0, 0xFF);
+            t.kept.push_back(f);
+        }
     auto seqs = it->find("seqs");
     if (seqs != it->end() && seqs->is_array())
         for (const auto& e : *seqs) {
@@ -1385,6 +1399,22 @@ inline std::string serialize_project(const Project& p) {
         }
         w.end_array();
         if (!t.inputs.empty()) ints("inputs", t.inputs);
+        if (!t.mixer.empty()) w.field_string("mixer", t.mixer);
+        if (!t.channels.empty()) ints("channels", t.channels);
+        if (!t.filters.empty()) ints("filters", t.filters);
+        if (!t.kept.empty()) {
+            w.key("kept");
+            w.begin_array();
+            for (const TableFilter& f : t.kept) {
+                w.element();
+                w.begin_object();
+                w.field_int("instrument", f.instrument);
+                w.field_string("type", f.type);
+                w.field_int("cut", f.cut);
+                w.end_object();
+            }
+            w.end_array();
+        }
         if (!t.seqs.empty()) {
             w.key("seqs");
             w.begin_array();

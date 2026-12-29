@@ -473,6 +473,8 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t) {
     if (const HelpTopic unwired = tabletop_unwired(t); unwired != HelpTopic::NONE) return unwired;
     if (t.screen == tt::Screen::CABLES && t.cablePage == 1)
         return t.midiHeld < 0 ? HelpTopic::SCREEN_TT_MIDI : HelpTopic::TT_MIDI_HELD;
+    if (t.screen == tt::Screen::CABLES && t.live())
+        return t.held < 0 ? HelpTopic::SCREEN_TT_LIVE_CABLES : HelpTopic::TT_LIVE_CABLE_HELD;
     if (t.screen == tt::Screen::CABLES) return t.held < 0 ? HelpTopic::SCREEN_TT_CABLES : HelpTopic::TT_CABLE_HELD;
     if (t.screen == tt::Screen::SEQ) {
         const tt::SeqView& sv     = t.seqView[t.seq];
@@ -496,10 +498,26 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t) {
         switch (tt::table_item(t.rig, t.cell)) {
             case tt::Item::DEVICE: return HelpTopic::TT_TABLE_DEVICE;
             case tt::Item::SEQ:    return HelpTopic::TT_TABLE_SEQ;
-            case tt::Item::MIXER:  return HelpTopic::TT_TABLE_MIXER;
+            case tt::Item::MIXER:  return t.live() ? HelpTopic::TT_TABLE_LIVE : HelpTopic::TT_TABLE_MIXER;
             case tt::Item::ADD:    break;
         }
         return HelpTopic::TT_TABLE_ADD;
+    }
+    if (t.desk() && t.live()) {
+        if (t.channel == tt::LIVE_MIX) {
+            switch (t.mixRow) {
+                case tt::MixRow::TYPE:  return HelpTopic::TT_LIVE_TYPE;
+                case tt::MixRow::DEPTH: return HelpTopic::TT_LIVE_DEPTH;
+                case tt::MixRow::ECHO:  return HelpTopic::TT_LIVE_ECHO;
+                case tt::MixRow::FADER: return HelpTopic::TT_LIVE_MASTER;
+            }
+        }
+        switch (t.liveRow) {
+            case tt::LiveRow::FILTER: return HelpTopic::TT_LIVE_FILTER;
+            case tt::LiveRow::REV:    return HelpTopic::TT_LIVE_REV;
+            case tt::LiveRow::FADER:  return HelpTopic::TT_LIVE_FADER;
+            case tt::LiveRow::MUTE:   return HelpTopic::TT_LIVE_MUTE;
+        }
     }
     if (t.desk()) {
         if (t.desk_row() == tt::DeskRow::MUTE) return HelpTopic::TT_DESK_MUTE;
@@ -522,11 +540,13 @@ HelpTopic tabletop_screen(const pt::tabletop::State& t) {
     if (t.screen == tt::Screen::SHELF) return HelpTopic::SCREEN_TT_SHELF;
     if (const HelpTopic unwired = tabletop_unwired(t); unwired != HelpTopic::NONE) return unwired;
     if (t.screen == tt::Screen::CABLES)
-        return t.cablePage == 1 ? HelpTopic::SCREEN_TT_MIDI : HelpTopic::SCREEN_TT_CABLES;
+        return t.cablePage == 1 ? HelpTopic::SCREEN_TT_MIDI
+               : t.live()       ? HelpTopic::SCREEN_TT_LIVE_CABLES
+                                : HelpTopic::SCREEN_TT_CABLES;
     if (t.screen == tt::Screen::SEQ)
         return t.seq == static_cast<int>(tt::SeqKind::MINIKEY) ? HelpTopic::SCREEN_TT_MINIKEY
                                                               : HelpTopic::SCREEN_TT_QUADKEY;
-    if (t.desk()) return HelpTopic::SCREEN_TT_DESK;
+    if (t.desk()) return t.live() ? HelpTopic::SCREEN_TT_LIVE : HelpTopic::SCREEN_TT_DESK;
     if (!t.panel()) return HelpTopic::SCREEN_TT_TABLE;
     return t.rig.device[t.device].kind == tt::DeviceKind::DRUM ? HelpTopic::SCREEN_TT_DRUM
                                                               : HelpTopic::SCREEN_TT_SYNTH;
