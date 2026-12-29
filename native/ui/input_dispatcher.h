@@ -139,6 +139,8 @@ class InputDispatcher {
     // B and L likewise, for the guide; R's is `on_r_held`.
     void on_b_held(bool down) { s_.bHeld = down; }
     void on_l_held(bool down) { s_.lHeld = down; }
+    void on_select_held(bool down) { s_.selectHeld = down; }
+    void on_start_held(bool down) { s_.startHeld = down; }
 
     // A+START: audition the instrument on the three instrument screens and TABLE.
     void on_a_start();

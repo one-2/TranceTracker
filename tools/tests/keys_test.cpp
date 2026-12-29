@@ -31,6 +31,7 @@
 #include "ui/input_dispatcher.h"
 #include "ui/fx_preset_io.h"
 #include "ui/groove_io.h"
+#include "ui/guide.h"
 #include "ui/instrument_row_layout.h"
 #include "ui/mixer_cell_layout.h"
 #include "ui/modules/eq_editor.h"
@@ -2095,6 +2096,93 @@ void check_guide() {
     }
 }
 
+// Whatever TOP PANEL says, a held button puts its names in the top panel, on every screen.
+void check_held_names() {
+    const Line line{HelpTopic::NONE, "held names"};
+    Canvas canvas;
+    const auto text = [&canvas](Rig& r) {
+        const GuideLines g = guide_lines(canvas, r.s);
+        return g.line[0].text + "\n" + g.line[1].text + "\n" + g.line[2].text;
+    };
+    const auto has = [](const std::string& s, const char* part) { return s.find(part) != std::string::npos; };
+    const Button buttons[] = {Button::A, Button::B, Button::L_SHIFT, Button::R_SHIFT, Button::SELECT,
+                              Button::START};
+    const HelpTopic screens[] = {
+        HelpTopic::SCREEN_SONG, HelpTopic::SCREEN_CHAIN, HelpTopic::SCREEN_PHRASE, HelpTopic::SCREEN_INSTRUMENT,
+        HelpTopic::SCREEN_TABLE, HelpTopic::SCREEN_PROJECT, HelpTopic::SCREEN_GROOVE, HelpTopic::SCREEN_SCALE,
+        HelpTopic::SCREEN_MODS, HelpTopic::SCREEN_INST_POOL, HelpTopic::SCREEN_MIXER, HelpTopic::SCREEN_EFFECTS,
+        HelpTopic::SCREEN_SETTINGS, HelpTopic::SCREEN_MIDI, HelpTopic::SCREEN_MIDI_MAP, HelpTopic::SCREEN_EQ,
+        HelpTopic::SCREEN_THEME, HelpTopic::SCREEN_SAMPLE_EDITOR, HelpTopic::SCREEN_FILE_BROWSER};
+    for (const HelpTopic t : screens) {
+        const bool browser = t == HelpTopic::SCREEN_FILE_BROWSER;
+        for (const Button b : buttons) {
+            auto r = at(t);
+            r->s.statusMessage.clear();
+            EXPECT(r->s.theme.visualizerType != VisualizerType::GUIDE && !guide_up(r->s));
+            const ScreenType before = r->s.currentScreen;
+            r->down(b);
+            // B leaves some screens on the press; what is held is then named on the screen it led to.
+            const bool same = r->s.currentScreen == before;
+            // The file browser's own top line names the SELECT keys, and A and B answer its questions.
+            const bool named = !(browser && same && b != Button::L_SHIFT && b != Button::R_SHIFT);
+            if (guide_up(r->s) != named)
+                std::printf("held: screen topic %d, button %d\n", static_cast<int>(t), static_cast<int>(b));
+            EXPECT(guide_up(r->s) == named);
+            if (named) {
+                const std::string s = text(*r);
+                EXPECT(s.size() > 2);
+                if (b == Button::L_SHIFT) EXPECT(has(s, "L+") || has(s, "L:"));
+                if (b == Button::R_SHIFT && t != HelpTopic::SCREEN_EQ && t != HelpTopic::SCREEN_THEME)
+                    EXPECT(has(s, "R+") || has(s, "\xE2\x86"));   // or an arrow: where R+D-PAD goes
+                if (b == Button::SELECT) EXPECT(has(s, "SELECT"));
+                if (b == Button::START) EXPECT(has(s, "START"));
+            }
+            r->up(b);
+            EXPECT(!guide_held(r->s));
+        }
+        // What the SELECT line says is true: a tap opens the help, from any editor.
+        if (!browser) {
+            auto r = at(t);
+            r->tap(Button::SELECT);
+            EXPECT(r->s.helpFull);
+        }
+    }
+    const struct { HelpTopic screen; Button button; const char* says; } named[] = {
+        {HelpTopic::SCREEN_SONG, Button::A, "A+B clear"},
+        {HelpTopic::SCREEN_SONG, Button::B, "B+\xE2\x86\x91/\xE2\x86\x93 jump 16 rows"},
+        {HelpTopic::SCREEN_SONG, Button::START, "START play from this row"},
+        {HelpTopic::SCREEN_MIXER, Button::L_SHIFT, "L+R unmute all"},
+        {HelpTopic::SCREEN_FILE_BROWSER, Button::L_SHIFT, "L+B mark files, B copy"},
+        {HelpTopic::SCREEN_FILE_BROWSER, Button::R_SHIFT, "R+\xE2\x86\x90 folder up"},
+        {HelpTopic::SCREEN_SAMPLE_EDITOR, Button::R_SHIFT, "zoom in, out"},
+    };
+    for (const auto& n : named) {
+        auto r = at(n.screen);
+        r->down(n.button);
+        EXPECT(has(text(*r), n.says));
+    }
+    {   // START on the name cell plays: it must not say what START does in the keyboard.
+        auto r = at(HelpTopic::INST_NAME);
+        r->down(Button::START);
+        EXPECT(!has(text(*r), "apply"));
+    }
+    {   // A popup prints its own buttons; the screen's do not work under it.
+        auto r = at(HelpTopic::SCREEN_SONG);
+        r->s.confirm.open(ConfirmDialogState::Kind::TOP_PANEL, ConfirmDialogState::TOP_PANEL_YES);
+        for (const Button b : {Button::L_SHIFT, Button::R_SHIFT}) {
+            r->down(b);
+            EXPECT(!guide_up(r->s));
+            r->up(b);
+        }
+    }
+    {   // The browser's question stays in sight.
+        auto r = at(HelpTopic::SCREEN_FILE_BROWSER);
+        r->s.fileBrowser.mode = BrowserMode::DELETE;
+        r->down(Button::L_SHIFT);
+        EXPECT(!guide_up(r->s));
+    }
+}
+
 // ─── A+START on every instrument type and every cell ─────────────────────────────────────────────
 
 void check_audition() {
@@ -2191,6 +2279,7 @@ int main(int argc, char** argv) {
         }
     }
     check_guide();
+    check_held_names();
     check_audition();
 
     fsys::remove_all(g_dir);

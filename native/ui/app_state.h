@@ -356,6 +356,9 @@ struct AppState {
     bool bHeld = false;
     bool lHeld = false;
     bool rHeld = false;
+    // SELECT and START, likewise.
+    bool selectHeld = false;
+    bool startHeld  = false;
 
     // The cell under the cursor, as its screen describes it to the edit handlers; none while a layer
     // is up. Set by the dispatcher, asked at draw time so it is never a frame behind. Empty = no hints.

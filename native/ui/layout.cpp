@@ -45,6 +45,8 @@ void TrackerLayout::draw_frame(Canvas& c, const AppState& s) {
 
     if (full_screen_module(s)) {
         draw_full_screen(c, s);
+        // Over its title rows, only while a button is held.
+        if (guide_held(s)) helpPanel_.draw(c, SIDE_SPACER, SCREEN_SPACER, guide_lines(c, s), s.theme);
     } else {
         draw_scope_strip(c, s);
         draw_editor(c, s);
@@ -420,6 +422,7 @@ bool TrackerLayout::has_falling_meters(const AppState& s) const {
         return true;
 
     // The SPECTRUM bars, likewise only while drawn.
+    if (guide_up(s)) return false;
     const VisualizerType vt = s.theme.visualizerType;
     if (vt != VisualizerType::SPECTRUM && vt != VisualizerType::SPECTRUM_PEAKS) return false;
     return !full_screen_module(s) && !oscilloscope_.bars_at_rest();
@@ -481,6 +484,7 @@ void TrackerLayout::draw_button_locks(Canvas& c, const AppState& s) const {
     const int  y    = !full ? EDITOR_Y + HEADER_Y + 10 * ROW_HEIGHT + 10
                     : s.currentScreen == ScreenType::SAMPLE_EDITOR
                         ? SampleEditorModule::row_y(SampleRow::SELECTION) + ROW_HEIGHT
+                    : guide_held(s) ? SCREEN_SPACER + HelpPanelModule::HEIGHT   // clear of the names
                         : SCREEN_SPACER + ROW_HEIGHT;
     for (int i = 0; i < 5; ++i) {
         const uint16_t bit = static_cast<uint16_t>(1u << static_cast<int>(SLOTS[i].button));
