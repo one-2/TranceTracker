@@ -1,5 +1,15 @@
 # Built-in synth instruments: research
 
+## Owner decision, 2026-12-29 (overrides the picks below)
+
+"If the 909 or any other instrument is expected to be unfaithful we should not include it and remove it and return to soundfonts or samples for those instead is fine"
+
+| Instrument | Decision |
+|---|---|
+| 303 (Open303), Juno-106 (KR-106) | Build |
+| SH-101, 909, M1, JD-800, Proteus | SoundFont or samples |
+| Alpha Juno, Oberheim | Removed |
+
 ## Answer
 
 | Instrument | Take | License | ROM or samples |
