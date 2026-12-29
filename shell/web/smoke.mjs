@@ -152,6 +152,10 @@ async function checkDemoLoaded() {
   check(!await evaluate(`window.ptLog.some((l) => l.includes('did not parse'))`), 'the demo project parses');
   check(await evaluate(`Module.FS.readFile('${DEMO_PATH}', { encoding: 'utf8' })`) === demo,
     'the open demo is the bundled one');
+  check(await evaluate(`window.ptLog.some((l) => l.startsWith('media:') && l.includes(' 0 failed'))`),
+    'every sound of the demo loads');
+  check(await evaluate(`Module.FS.analyzePath('/pt/PocketTracker/Soundfonts/Factory.sf2').exists`),
+    'the factory sounds are in the user folders');
 }
 
 // R held, one D-pad tap: one screen over.

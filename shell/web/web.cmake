@@ -13,7 +13,7 @@ set_property(TARGET pockettracker-sdl PROPERTY SOURCES
 set_target_properties(pockettracker-sdl PROPERTIES
         OUTPUT_NAME tracker
         SUFFIX ".js"
-        LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/web/pre.js;${CMAKE_CURRENT_SOURCE_DIR}/web/demo.ptp"
+        LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/web/pre.js;${CMAKE_CURRENT_SOURCE_DIR}/web/demo.ptp;${CMAKE_CURRENT_SOURCE_DIR}/../sounds/SOURCES.tsv"
 )
 
 # ASYNCIFY: app.cpp's frame loop, loads and renders block; each SDL_Delay returns to the browser.
@@ -31,4 +31,5 @@ target_link_options(pockettracker-sdl PRIVATE
         -lidbfs.js
         "SHELL:--pre-js ${CMAKE_CURRENT_SOURCE_DIR}/web/pre.js"
         "SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/web/demo.ptp@/demo.ptp"
+        "SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/../sounds@/factory-sounds"
 )

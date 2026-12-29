@@ -22,6 +22,7 @@
 #include "android/saf-filesystem.h"    // the ONLY ui::FileSystem here; Android-only by construction
 #ifndef NDEBUG
 #include "android/demo-install.h"       // debug builds only: the demo song at start
+#include "ui/std_filesystem.h"
 #endif
 #include "android/midi-in-android.h"    // the MIDI INPUT port;    compiles to nothing elsewhere
 #include "android/midi-out-android.h"   // the EXTERNAL MIDI port; compiles to nothing elsewhere
@@ -485,10 +486,19 @@ int main(int argc, char** argv) {
 
     // ⚠️ The tree the samples are in, or a portable project loads fine and plays silence.
     cfg.mediaBaseDir = mediaRoot;
+    cfg.factorySoundsDir = "factory-sounds";   // APK assets (app/build.gradle.kts)
 
 #ifndef NDEBUG
+    // No folder yet: the demo's sounds go to the app's own files, so that it plays in full.
+    if (mediaRoot == "pt://roots") {
+        pt::ui::StdFileSystem own(privateRoot);
+        ptshell::install_factory_sounds(own, ptshell::sdl_sound_reader(cfg.factorySoundsDir));
+        cfg.mediaBaseDir = privateRoot;
+    }
+
     // Sets nothing when unsaved work waits: the start is then the same as in a release build.
-    ptshell::boot_demo(filesystem, privateRoot, mediaRoot != "pt://roots", cfg.projectBlob, cfg.projectPath);
+    ptshell::boot_demo(filesystem, ptshell::sdl_sound_reader(cfg.factorySoundsDir), mediaRoot != "pt://roots",
+                       cfg.projectBlob, cfg.projectPath);
 #endif
 
     // `converged()`: the touch layouts, BTN SOUND/VIBRO and overlay rows, plus `sdl()`'s exit and
