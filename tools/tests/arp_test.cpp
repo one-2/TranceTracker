@@ -202,7 +202,7 @@ void sweep(ArpModel model) {
         s.jdRate = pick({0, 1, 2, 3, 4, 5});
         s.jdMode = pick({0, 1, 2, 3, 4});
         s.smType = pick({0, 1, 2, 3, 4, 5, 6, 7});
-        s.smRate = pick({0, 1, 2, 3, 4, 5, 6});
+        s.smRate = pick({0, 1, 2, 3, 4, 5, 6, 7, 8, 9});
         s.smRhythm = 1 + static_cast<int>(rng() % ARP_RHYTHM_COUNT);
         if (!plain) {
             s.jdShuffle    = static_cast<int>(rng() % 201) - 100;
@@ -306,6 +306,84 @@ void crossing() {
     s.smRate = 3;
     for (const PhraseStep& step : arp_generate(ArpModel::SUMMIT, s).steps)
         for (const FxSlot& f : step.fx) CHECK(f.type == FX_NONE);
+}
+
+// SYNC RATE 2T, 2 and 1: three, two and one rhythm step in a phrase.
+void long_rates() {
+    const std::vector<std::string> order = {"1", "2", "2T", "4", "4T", "8", "8T", "16", "16T", "32"};
+    CHECK(order.size() == std::size(ARP_SUMMIT_RATES));
+    for (size_t i = 0; i < order.size(); ++i) CHECK(order[i] == ARP_RATES[ARP_SUMMIT_RATES[i]].name);
+    for (const ArpRate& r : ARP_RATES) CHECK(ARP_PHRASE_TICS % r.tics == 0);
+
+    // Rhythm 3, every step: the phrases carry the pattern on.
+    const std::pair<int, int> per_phrase[] = {{7, 3}, {8, 2}, {9, 1}};
+    for (const auto& [rate, per] : per_phrase) {
+        ArpSettings s = plain_of({60, 64, 67});
+        s.smRhythm = 3;
+        s.smRate   = rate;
+        int heard = 0;
+        for (int phrase = 0; phrase < 4; ++phrase) {
+            const ArpResult r = arp_generate(ArpModel::SUMMIT, s);
+            CHECK(r.error == nullptr && r.used == per && r.usedBefore == per && plays_as_meant(r));
+            CHECK(static_cast<int>(r.notes.size()) == per);
+            for (size_t i = 0; i < r.notes.size(); ++i, ++heard) {
+                CHECK(r.notes[i].tic == static_cast<int>(i) * ARP_RATES[rate].tics);
+                CHECK(r.notes[i].length == ARP_RATES[rate].tics);
+                const int chord[] = {60, 64, 67};
+                CHECK(r.notes[i].midi == chord[heard % 3]);
+            }
+            s.start += r.used;
+        }
+        // Quarter notes: a phrase of them alone would be empty at these rates.
+        s.smRhythm = 1;
+        s.start    = 0;
+        const ArpResult none = arp_generate(ArpModel::SUMMIT, s);
+        CHECK(none.error != nullptr && std::strcmp(none.error, "RHYTHM: FASTER RATE") == 0);
+    }
+
+    // Every rhythm that is written plays each note to its own end, across the phrase ends: a whole turn
+    // of the rhythm as one chain, then round again.
+    int chains = 0;
+    for (const auto& [rate, per] : per_phrase)
+        for (int rhythm = 1; rhythm <= ARP_RHYTHM_COUNT; ++rhythm)
+            for (const int gate : {0, 63, 100, 127})
+                for (const int swing : {20, 50, 80}) {
+                    ArpSettings s = plain_of({60, 64, 67});
+                    s.smRate   = rate;
+                    s.smRhythm = rhythm;
+                    s.smGate   = gate;
+                    s.smSwing  = swing;
+                    if (arp_generate(ArpModel::SUMMIT, s).error) continue;
+                    const int turn = per == 2 ? 8 : 16;   // phrases until the rhythm is at its top again
+                    std::vector<ArpResult>           phrases;
+                    std::vector<std::pair<int, int>> meant;   // on, length, in tics of the chain
+                    for (int i = 0; i < turn; ++i) {
+                        phrases.push_back(arp_generate(ArpModel::SUMMIT, s));
+                        const ArpResult& r = phrases.back();
+                        CHECK(r.error == nullptr && !r.notes.empty() && r.used > 0 && !r.restHeld);
+                        for (const ArpNote& n : r.notes)
+                            meant.push_back({i * ARP_PHRASE_TICS + n.tic, n.length});
+                        s.start += r.used;
+                    }
+                    std::vector<std::pair<int, int>> want;
+                    for (size_t i = 0; i < meant.size(); ++i) {
+                        const int next = i + 1 < meant.size() ? meant[i + 1].first
+                                                              : turn * ARP_PHRASE_TICS + meant[0].first;
+                        want.push_back({meant[i].first, std::min(meant[i].first + meant[i].second, next)});
+                    }
+                    const std::vector<std::pair<int, int>> got = chain_notes(phrases);
+                    if (got != want) {
+                        std::fprintf(stderr, "rate %s rhythm %d gate %d swing %d\n", ARP_RATES[rate].name, rhythm, gate,
+                                     swing);
+                        for (size_t i = 0; i < std::max(got.size(), want.size()); ++i)
+                            std::fprintf(stderr, "  want %d-%d got %d-%d\n", i < want.size() ? want[i].first : -1,
+                                         i < want.size() ? want[i].second : -1, i < got.size() ? got[i].first : -1,
+                                         i < got.size() ? got[i].second : -1);
+                        CHECK(false);
+                    }
+                    ++chains;
+                }
+    std::printf("long rates: %d chains played as meant\n", chains);
 }
 
 // SHUFFLE shows the tics a note moves by: 0 where the RATE puts no note on the beat it moves.
@@ -773,6 +851,23 @@ void screen(const std::string& shots) {
     app.chord(B::A, B::DPAD_UP, 2);
     CHECK(s.settings.arp.smGate == 95);
     app.shot("arp-summit");
+    // SYNC RATE goes on past 4, to a whole bar.
+    app.go_to(ui::ArpRow::RATE);
+    app.chord(B::A, B::DPAD_LEFT, 7);
+    CHECK(s.settings.arp.smRate == 9);
+    app.shot("arp-summit-rate-1");
+    app.tap(B::SELECT);
+    app.shot("arp-help-sync");
+    app.tap(B::B);
+    CHECK(ui::save_settings(app.fs, s.settings, s.theme));
+    ui::SettingsValues slow;
+    ui::Theme          slowTheme = s.theme;
+    CHECK(ui::load_settings(app.fs, slow, slowTheme) && slow.arp.smRate == 9);
+    s.settings.arp.smRhythm = 1;
+    app.go_to(ui::ArpRow::WRITE);
+    app.shot("arp-summit-rate-refused");
+    s.settings.arp.smRhythm = 16;
+    s.settings.arp.smRate   = ARP_RATE_16TH;
     app.go_to(ui::ArpRow::TYPE);
     app.chord(B::A, B::DPAD_LEFT, 2);
     CHECK(s.settings.arp.smType == ARP_SM_CHORD1);
@@ -810,6 +905,7 @@ int main(int argc, char** argv) {
     patterns();
     chords_and_limits();
     crossing();
+    long_rates();
     shuffle_shown();
     sweep(ArpModel::JD08);
     sweep(ArpModel::SUMMIT);

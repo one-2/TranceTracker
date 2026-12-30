@@ -1,6 +1,7 @@
 #include "ui/settings_store.h"
 
 #include <algorithm>
+#include <iterator>
 #include <string>
 
 #include "ui/theme_io.h"
@@ -88,7 +89,7 @@ constexpr struct { const char* key; int songcore::ArpSettings::* field; int lo, 
     {"smOctaves", &songcore::ArpSettings::smOctaves, 1, 6},
     {"smGate", &songcore::ArpSettings::smGate, 0, 127},
     {"smSwing", &songcore::ArpSettings::smSwing, 20, 80},
-    {"smRate", &songcore::ArpSettings::smRate, 0, 6},
+    {"smRate", &songcore::ArpSettings::smRate, 0, static_cast<int>(std::size(songcore::ARP_RATES)) - 1},
     {"smPlayed", &songcore::ArpSettings::smPlayed, 0, 1},
     {"smChance", &songcore::ArpSettings::smChance, 0, 100},
 };
