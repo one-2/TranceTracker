@@ -1049,6 +1049,56 @@ void test_orbit() {
     std::printf("ok: ORBIT: rings on BOOM and CRATE, read back from the song, hand-made hits asked about\n");
 }
 
+// KNOB ROW: sixteen knobs on the notes of a synth.
+void test_knob_row() {
+    App a;
+    a.open_table();
+    CHECK(a.place_seq(tt::SeqKind::KNOB_ROW));
+    tt::Rig& rig = a.s.tabletop.rig;
+    const tt::Seq& seq = rig.seq[static_cast<int>(tt::SeqKind::KNOB_ROW)];
+    CHECK(seq.part[0] == 1 && rig.device[1].kind == tt::DeviceKind::ACID);   // a synth, no drum machine
+    a.open_seq(tt::SeqKind::KNOB_ROW);
+    CHECK(a.seq_view().row == tt::SeqRow::STEPS && help_topic(a.s) == HelpTopic::TT_KNOBROW_STEP);
+
+    const int def = tt::kind_def(tt::DeviceKind::ACID).note;
+    const auto midi = [&](int i) {
+        const PhraseStep* s = tt::find_step(a.p(), rig.device[seq.part[0]].tracks[0], a.view().pattern, i);
+        return s && songcore::step_has_note(*s) ? songcore::note_to_midi(s->note) : -1;
+    };
+    const Project before = a.p();
+    const std::string empty = a.music();
+    a.chord(Button::A, Button::DPAD_UP);   // off: the knob alone turns
+    CHECK(a.music() == empty);
+    a.a();
+    CHECK(midi(0) == def + 12);
+    a.tap(Button::DPAD_DOWN);
+    a.a();
+    CHECK(a.view().step == 8 && midi(8) == def);   // each knob has its own note
+    a.tap(Button::DPAD_RIGHT);
+    a.chord(Button::A, Button::DPAD_RIGHT);
+    a.a();
+    CHECK(midi(9) == def + 1);
+    a.chord(Button::A, Button::DPAD_RIGHT);
+    CHECK(midi(9) == def + 2);
+    a.a();
+    CHECK(midi(9) == -1);
+    a.a();
+    CHECK(midi(9) == def + 2);
+    a.chord(Button::A, Button::B);
+    CHECK(midi(9) == def);
+    CHECK(only_shown_changed(before, a.p(), rig, {rig.device[1]}, /*sequencers=*/true));
+    a.tap(Button::START);
+    CHECK(a.run(400) > 0.01f);
+    a.tap(Button::START);
+
+    // The table comes back with it, cabled as it was.
+    App b(&a.p());
+    b.open_table();
+    CHECK(b.s.tabletop.rig.seq[static_cast<int>(tt::SeqKind::KNOB_ROW)].placed &&
+          b.s.tabletop.rig.seq[static_cast<int>(tt::SeqKind::KNOB_ROW)].part[0] == 1);
+    std::printf("ok: KNOB ROW turns and switches the synth's notes\n");
+}
+
 // The sequencers' writes seen in random runs, so that the check of them is not empty.
 struct Written {
     int lat = 0, cha = 0, kil = 0, off = 0, arps = 0;
@@ -1175,6 +1225,7 @@ void test_only_shown(const std::vector<std::string>& songs) {
                 a.place_seq(tt::SeqKind::MINIKEY);
                 a.place_seq(tt::SeqKind::QUADKEY);
                 a.place_seq(tt::SeqKind::ORBIT);
+                a.place_seq(tt::SeqKind::KNOB_ROW);
             }
             if (seed > 9) {
                 a.s.tabletop.arp         = true;
@@ -1284,6 +1335,7 @@ void test_only_shown(const std::vector<std::string>& songs) {
             a.place_seq(tt::SeqKind::MINIKEY);
             a.place_seq(tt::SeqKind::QUADKEY);
             a.place_seq(tt::SeqKind::ORBIT);   // cabled to the drum machine, where the table has one
+            a.place_seq(tt::SeqKind::KNOB_ROW);
             // Every part onto a synth: the ones a new sequencer left out, too. A busy song can have none.
             int       targets[tt::MAX_DEVICES];
             int       synths = tt::midi_targets(a.s.tabletop.rig, targets);
@@ -2791,6 +2843,27 @@ void orbit_shots() {
     a.tap(Button::START);
 }
 
+void knob_row_shots() {
+    App a;
+    a.open_table();
+    a.place_seq(tt::SeqKind::KNOB_ROW);
+    a.open_seq(tt::SeqKind::KNOB_ROW);
+    const int up[tt::BLOCK] = {0, 12, 3, 0, 7, -2, 0, 5, 0, 12, 15, 0, 7, 10, 0, 5};
+    for (int i = 0; i < tt::BLOCK; ++i) {
+        a.view().step = i;
+        for (int n = 0; n < up[i]; ++n) a.chord(Button::A, Button::DPAD_RIGHT);
+        for (int n = 0; n > up[i]; --n) a.chord(Button::A, Button::DPAD_LEFT);
+        if (i % 5 != 3) a.a();
+    }
+    a.view().step = 2;
+    a.tap(Button::START);
+    a.run(150);
+    shot(a, "80-knobrow");
+    a.tap(Button::START);
+    while (a.s.tabletop.screen != tt::Screen::TABLE) a.tap(Button::B);
+    shot(a, "81-table-knobrow");
+}
+
 void box_shots() {
     App a;
     a.open();
@@ -2974,6 +3047,7 @@ int main(int argc, char** argv) {
     test_record_song();
     test_boxes();
     test_orbit();
+    test_knob_row();
     test_sequencers();
     test_minikey();
     test_sequencer_sound();
@@ -2991,6 +3065,7 @@ int main(int argc, char** argv) {
         record_shots();
         box_shots();
         orbit_shots();
+        knob_row_shots();
     }
     std::filesystem::remove_all(g_dir);
     return 0;

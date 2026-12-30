@@ -98,7 +98,8 @@ void InputDispatcher::tabletop_seq_sync() {
     tt::State& t      = s_.tabletop;
     tt::SeqRow& row   = t.seqView[t.seq].row;
     // ORBIT has no steps to stand on: its cursor starts on a ring.
-    if (!tt::seq_has_row(static_cast<tt::SeqKind>(t.seq), row)) row = tt::SeqRow::KNOBS;
+    if (!tt::seq_has_row(static_cast<tt::SeqKind>(t.seq), row))
+        row = t.seq == static_cast<int>(tt::SeqKind::ORBIT) ? tt::SeqRow::KNOBS : tt::SeqRow::STEPS;
     const int  device = t.rig.seq[t.seq].part[t.seqView[t.seq].part];
     if (device < 0) {
         // Nothing under the parts to stand on: QUADKEY's cursor goes to them.
@@ -1242,6 +1243,43 @@ void InputDispatcher::tabletop_midi_gesture(Gesture g) {
 
 // ─── The sequencers ──────────────────────────────────────────────────────────────────────────────
 
+// The note of KNOB ROW's knob on the step under the cursor, whether the step is on or off.
+int InputDispatcher::tabletop_knob_at() {
+    tt::State&           t = s_.tabletop;
+    const tt::Device&    d = t.rig.device[t.device];
+    const int            kept = t.knobNote[t.cursor().pattern][t.cursor().at()];
+    if (const songcore::PhraseStep* own = tabletop_own_note()) return songcore::note_to_midi(own->note);
+    return kept > 0 ? kept - 1 : tt::kind_def(d.kind).note;
+}
+
+// KNOB ROW's A: the step on with its knob's note, or off, and the knob keeps the note.
+void InputDispatcher::tabletop_knob_gate() {
+    tt::State& t    = s_.tabletop;
+    const int  note = tabletop_knob_at();
+    t.knobNote[t.cursor().pattern][t.cursor().at()] = note + 1;
+    t.cursor().note = note;
+    tabletop_seq_note();
+}
+
+// And its knob: `by` semitones, or back to the note a new step takes.
+void InputDispatcher::tabletop_knob_note(int by, bool reset) {
+    tt::State&   t    = s_.tabletop;
+    const int    was  = tabletop_knob_at();
+    const int    def  = tt::kind_def(t.rig.device[t.device].kind).note;
+    const int    now  = reset ? def : std::clamp(was + by, tt::LOW_NOTE, tt::HIGH_NOTE);
+    int&         kept = t.knobNote[t.cursor().pattern][t.cursor().at()];
+    if (tabletop_own_note()) {
+        tabletop_pitch(now - was);
+        kept = now + 1;
+        return;
+    }
+    // Off: only the knob turns, and the note is heard.
+    kept            = now + 1;
+    t.cursor().note = now;
+    // A device with no sound yet stays without one: turning a knob writes nothing.
+    if (now != was && !host_.is_playing() && t.rig.device[t.device].instrument >= 0) tabletop_hear();
+}
+
 // A: the step's note off, with its gate, shift and chance, else a note on it.
 void InputDispatcher::tabletop_seq_note() {
     songcore::PhraseStep* own = tabletop_own_note();
@@ -1514,8 +1552,9 @@ void InputDispatcher::tabletop_seq_gesture(Gesture g) {
         tabletop_orbit_gesture(g);
         return;
     }
-    const bool mini  = kind == tt::SeqKind::MINIKEY;
-    const bool wired = seq.part[sv.part] >= 0;
+    const bool mini    = kind == tt::SeqKind::MINIKEY;
+    const bool knobRow = kind == tt::SeqKind::KNOB_ROW;
+    const bool wired   = seq.part[sv.part] >= 0;
     tt::DeviceView& v = t.cursor();
 
     const auto row_by = [&](int by) {
@@ -1546,8 +1585,15 @@ void InputDispatcher::tabletop_seq_gesture(Gesture g) {
     switch (g) {
         case Gesture::DPAD_LEFT:  if (wired || sv.row == tt::SeqRow::PARTS) move(-1); return;
         case Gesture::DPAD_RIGHT: if (wired || sv.row == tt::SeqRow::PARTS) move(+1); return;
-        case Gesture::DPAD_UP:    if (wired) row_by(-1); return;
-        case Gesture::DPAD_DOWN:  if (wired) row_by(+1); return;
+        // KNOB ROW's steps stand in two rows of eight.
+        case Gesture::DPAD_UP:
+            if (knobRow && sv.row == tt::SeqRow::STEPS && v.step >= tt::BLOCK / 2) v.step -= tt::BLOCK / 2;
+            else if (wired) row_by(-1);
+            return;
+        case Gesture::DPAD_DOWN:
+            if (knobRow && sv.row == tt::SeqRow::STEPS && v.step < tt::BLOCK / 2) v.step += tt::BLOCK / 2;
+            else if (wired) row_by(+1);
+            return;
         case Gesture::R_UP:
         case Gesture::B:          tabletop_to_table(); return;
         case Gesture::R_DOWN:     tabletop_open_desk(); return;
@@ -1586,6 +1632,7 @@ void InputDispatcher::tabletop_seq_gesture(Gesture g) {
     // A with a direction: the value under the cursor.
     const auto turn = [&](int small, int big) {
         if (onLength) tabletop_set_length(length() + (big ? big * tt::BLOCK : small));
+        else if (sv.row == tt::SeqRow::STEPS && knobRow) tabletop_knob_note(big ? big * 12 : small, /*reset=*/false);
         else if (sv.row == tt::SeqRow::STEPS) tabletop_pitch(big ? big * 12 : small);
         else if (sv.row == tt::SeqRow::KEYS) t.octave = std::clamp(t.octave + big, 0, 8);
         else if (sv.row == tt::SeqRow::KNOBS && mini) tabletop_mini_knob(big ? big * 16 : small, /*reset=*/false);
@@ -1605,7 +1652,10 @@ void InputDispatcher::tabletop_seq_gesture(Gesture g) {
                     if (mini && sv.knob == static_cast<int>(tt::MiniKnob::TYPE)) tabletop_mini_knob(1, false);
                     break;
                 case tt::SeqRow::KEYS:  tabletop_mini_key(); break;
-                case tt::SeqRow::STEPS: tabletop_seq_note(); break;
+                case tt::SeqRow::STEPS:
+                    if (knobRow) tabletop_knob_gate();
+                    else tabletop_seq_note();
+                    break;
             }
             break;
         case Gesture::A_LEFT:  turn(-1, 0); break;
@@ -1613,7 +1663,9 @@ void InputDispatcher::tabletop_seq_gesture(Gesture g) {
         case Gesture::A_DOWN:  turn(0, -1); break;
         case Gesture::A_UP:    turn(0, +1); break;
         case Gesture::A_B:
-            if (sv.row == tt::SeqRow::STEPS) {
+            if (sv.row == tt::SeqRow::STEPS && knobRow) {
+                tabletop_knob_note(0, /*reset=*/true);
+            } else if (sv.row == tt::SeqRow::STEPS) {
                 if (tabletop_own_note()) tabletop_seq_note();
                 else tabletop_erase();
             } else if (sv.row == tt::SeqRow::KNOBS) {

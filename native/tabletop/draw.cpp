@@ -807,7 +807,9 @@ void draw_cell_steps(Canvas& c, const DrawState& s, int index, int x, int y) {
 void draw_cell_seq(Canvas& c, const DrawState& s, SeqKind kind, int x, int y, bool cursor) {
     const Theme& t   = s.theme;
     const Seq&   seq = s.state.rig.seq[static_cast<int>(kind)];
-    c.text(c.cased(seq_def(kind).name), x + 14, y + 10, cursor ? t.textValue : t.textTitle);
+    const std::string name = c.cased(seq_def(kind).name);
+    c.text(name, x + 14, y + 10, cursor ? t.textValue : t.textTitle,
+           c.text_width(name) > CELL_W - 24 ? TextSize::SMALL : TextSize::NORMAL);
     const int parts = seq_def(kind).parts;
     // MINIKEY has one cable and its keys; four cables take the keys' room.
     for (int part = 0; part < parts; ++part) {
@@ -816,6 +818,8 @@ void draw_cell_seq(Canvas& c, const DrawState& s, SeqKind kind, int x, int y, bo
         c.text(label, x + 14, y + 34 + part * 14, t.textParam, TextSize::SMALL);
     }
     if (kind == SeqKind::MINIKEY) draw_keys_icon(c, t, x + 26, y + 66);
+    if (kind == SeqKind::KNOB_ROW)
+        for (int i = 0; i < 8; ++i) disc(c, x + 23 + i % 4 * 34, y + 58 + i / 4 * 24, 8, t.textParam);
     if (kind == SeqKind::ORBIT)
         for (int i = 0; i < 12; ++i) {   // a ring of dots
             const double a = i * 6.283185307179586 / 12;
@@ -1216,14 +1220,15 @@ void draw_seq_title(Canvas& c, const DrawState& s) {
     const SeqKind     kind = static_cast<SeqKind>(s.state.seq);
     const int         part = s.state.seqView[s.state.seq].part;
     const int         device = s.state.rig.seq[s.state.seq].part[part];
-    c.text(c.cased(seq_def(kind).name), 10, 7, t.textTitle);
+    const std::string name = c.cased(seq_def(kind).name);
+    c.text(name, 10, 7, t.textTitle);
     std::string to = "> " + cable_name(c, s, device);
     if (device >= 0 && s.state.rig.device[device].trackCount > 0) {
         const int track = s.state.rig.device[device].tracks[0];
         const bool mute = s.project.tracks[static_cast<size_t>(track)].mute;
         to += " " + (mute ? c.cased("MUTE") : "T" + std::to_string(track + 1));
     }
-    c.text(to, 150, 7, t.textParam);
+    c.text(to, std::max(150, 10 + c.text_width(name) + 16), 7, t.textParam);
     draw_tempo(c, s);
 }
 
@@ -1459,6 +1464,49 @@ void draw_orbit(Canvas& c, const DrawState& s, const Device& d, int length) {
     c.text(info, 20, SEQ_INFO_Y - 4, s.status.empty() ? t.textParam : t.textTitle, TextSize::SMALL);
 }
 
+// KNOB ROW: sixteen knobs in two rows, each over its step.
+constexpr int KROW_X = 52, KROW_STEP = 76, KROW_Y = 108, KROW_H = 152, KROW_R = 22;
+static_assert(KROW_Y + 2 * KROW_H - 24 <= PANEL_Y + PANEL_H, "the knobs fit");
+
+void draw_knob_row(Canvas& c, const DrawState& s, const Device& d, int length) {
+    const Theme&      t     = s.theme;
+    const DeviceView& v     = s.state.view[s.state.device];
+    const SeqView&    sv    = s.state.seqView[s.state.seq];
+    const int         track = d.tracks[0];
+    const int         first = v.page * BLOCK;
+    const int         head  = playing_step(s, track, v.pattern);
+
+    std::string info = s.status;
+    if (info.empty()) info = c.cased("STEP ") + std::to_string(v.at() + 1);
+    c.text(info, 20, 76, s.status.empty() ? t.textValue : t.textTitle);
+    draw_uses(c, s, track, 76);
+
+    for (int i = 0; i < BLOCK; ++i) {
+        const int  step = first + i;
+        const int  cx   = KROW_X + (i % 8) * KROW_STEP, y = KROW_Y + (i / 8) * KROW_H;
+        const bool past = step >= length;
+        const songcore::PhraseStep* st = find_step(s.project, track, v.pattern, step);
+        const bool note = st && songcore::step_has_note(*st);
+        const bool own  = note && st->instrument == d.instrument;
+        const int  kept = s.state.knobNote[v.pattern][step];
+        const int  midi = own ? songcore::note_to_midi(st->note) : kept > 0 ? kept - 1 : kind_def(d.kind).note;
+
+        pt::ui::draw_knob(c, cx, y + KROW_R + 4, KROW_R,
+                          std::clamp((midi - LOW_NOTE) / static_cast<double>(HIGH_NOTE - LOW_NOTE), 0.0, 1.0),
+                          /*centre_mark=*/false, t);
+        // Another sound's note is its own, not the knob's.
+        const std::string name = note_words(note && !own ? st->note : songcore::note_from_midi(midi));
+        centred(c, name, cx, y + 58, past || !own ? t.textEmpty : t.textValue);
+        c.fill_rect(cx - 28, y + 80, 56, 30, own && !past ? t.rowSelection : t.background);
+        c.stroke_rect(cx - 28, y + 80, 56, 30, past ? t.textEmpty : t.textParam, 2);
+        centred(c, std::to_string(step + 1), cx, y + 87,
+                own && !past ? t.background : past || note ? t.textEmpty : t.textValue);
+        c.fill_rect(cx - 5, y + 116, 10, 10, head == step ? t.textPlayhead : t.textEmpty);
+        if (sv.row == SeqRow::STEPS && v.step == i) c.stroke_rect(cx - 34, y - 4, 68, 134, t.rowCursor, 3);
+        else if (v.step == i) c.fill_rect(cx - 28, y + 130, 56, 3, t.textValue);
+    }
+}
+
 void draw_seq(Canvas& c, const DrawState& s) {
     const Theme&   t      = s.theme;
     const SeqKind  kind   = static_cast<SeqKind>(s.state.seq);
@@ -1490,6 +1538,10 @@ void draw_seq(Canvas& c, const DrawState& s) {
     draw_patterns(c, s, length, sv.row == SeqRow::PATTERN ? v.slot : -1);
     if (kind == SeqKind::ORBIT) {
         draw_orbit(c, s, d, length);
+        return;
+    }
+    if (kind == SeqKind::KNOB_ROW) {
+        draw_knob_row(c, s, d, length);
         return;
     }
 

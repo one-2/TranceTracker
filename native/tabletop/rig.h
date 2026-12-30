@@ -34,8 +34,8 @@ static_assert(CRATE_PADS == songcore::TABLE_PADS, "the file holds CRATE's pads")
 inline constexpr int INPUTS = 8;   // the mixer's
 
 // The sequencers. Each part has a MIDI cable to a sound device, and shows and writes its steps.
-enum class SeqKind { MINIKEY, QUADKEY, ORBIT };
-inline constexpr int SEQ_KINDS = 3;
+enum class SeqKind { MINIKEY, QUADKEY, ORBIT, KNOB_ROW };
+inline constexpr int SEQ_KINDS = 4;
 inline constexpr int MAX_PARTS = 4;
 inline constexpr int ORBIT_LANES = 3;
 // The drum each of ORBIT's lanes starts on, a pad by its place: KICK, CHH, CLAP on both machines.
@@ -49,7 +49,8 @@ struct SeqDef {
 };
 inline constexpr SeqDef SEQS[SEQ_KINDS] = {{"MINIKEY", "SEQUENCER WITH ARPEGGIO", 1},
                                            {"QUADKEY", "SEQUENCER, STEP EDIT", 4},
-                                           {"ORBIT", "RINGS FOR A DRUM MACHINE", 1}};
+                                           {"ORBIT", "RINGS FOR A DRUM MACHINE", 1},
+                                           {"KNOB ROW", "A KNOB FOR EACH STEP", 1}};
 inline const SeqDef& seq_def(SeqKind kind) { return SEQS[static_cast<int>(kind)]; }
 static_assert(SEQ_KINDS == songcore::TABLE_SEQS && MAX_PARTS == songcore::TABLE_PARTS, "the file holds them");
 

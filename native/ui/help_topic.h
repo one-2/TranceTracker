@@ -442,6 +442,8 @@ enum class HelpTopic {
     SCREEN_TT_RACK, TT_RACK_BOX, TT_RACK_FIXED, TT_RACK_EMPTY, SCREEN_TT_BOX, TT_BOX_KNOB, TT_BOX_SEND,
     // ORBIT, the ring sequencer.
     SCREEN_TT_ORBIT, TT_ORBIT_VOICE, TT_ORBIT_KNOB, TT_ORBIT_NO_CABLE,
+    // KNOB ROW. With no cable it shows MINIKEY's entry.
+    SCREEN_TT_KNOBROW, TT_KNOBROW_STEP,
     COUNT
 };
 

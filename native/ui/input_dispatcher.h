@@ -1125,6 +1125,9 @@ class InputDispatcher {
     void          tabletop_mini_knob(int by, bool reset);
     void          tabletop_mini_key();                   // A on MINIKEY's keys
     void          tabletop_arp_write(bool confirmed);
+    int           tabletop_knob_at();                    // KNOB ROW's knob under the cursor, and its gate
+    void          tabletop_knob_gate();
+    void          tabletop_knob_note(int by, bool reset);
     void          tabletop_orbit_gesture(Gesture g);
     void          tabletop_orbit_write(int lane, pt::tabletop::Ring ring, bool confirmed);
 

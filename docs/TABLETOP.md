@@ -121,6 +121,14 @@ ORBIT has one cable, to BOOM or CRATE. It has three rings. Each ring has one dru
 - A step that another sound has stays as it is. The ring shows an empty circle there.
 - CRATE plays one pad at a time on each of its 2 tracks. Two rings on one track cannot share a step.
 
+### KNOB ROW
+
+KNOB ROW has one cable, to a synth. It has 16 knobs, one for each step of the page.
+
+- A turns a step on or off. A with a direction turns the knob: by a semitone, or by an octave.
+- A step that is off keeps the note of its knob until you close the song. The song does not hold it.
+- A step that is off adds no note. The note before it plays on, as on the other sequencers.
+
 ### Related branches
 
 I did not read these branches. They are not in this clone. The notes on the board name them.

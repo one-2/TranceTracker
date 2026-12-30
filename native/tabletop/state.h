@@ -79,9 +79,11 @@ struct DeviceView {
 
 enum class SeqRow { PATTERN, PARTS, KNOBS, KEYS, STEPS };
 
-// QUADKEY has parts, MINIKEY keys. ORBIT's lanes are its knobs, and it has no step row.
+// QUADKEY has parts, MINIKEY keys. ORBIT's lanes are its knobs, and it has no step row. On KNOB ROW a
+// knob and its step are one place.
 inline bool seq_has_row(SeqKind kind, SeqRow row) {
     if (kind == SeqKind::ORBIT) return row == SeqRow::PATTERN || row == SeqRow::KNOBS;
+    if (kind == SeqKind::KNOB_ROW) return row == SeqRow::PATTERN || row == SeqRow::STEPS;
     if (row == SeqRow::PARTS) return kind == SeqKind::QUADKEY;
     if (row == SeqRow::KEYS) return kind == SeqKind::MINIKEY;
     return true;
@@ -239,6 +241,8 @@ struct State {
     // ORBIT: the rings as they were last turned, by pattern and lane, and the turn that waits for a yes.
     Ring       ring[PATTERNS][ORBIT_LANES];
     Ring       ringAsked;
+    // KNOB ROW: the note of a knob whose step is off, plus one; 0: none yet.
+    int        knobNote[PATTERNS][ALL_STEPS] = {};
     bool       arp    = false;     // MINIKEY arpeggiates, else it steps
     int        octave = 3;         // of MINIKEY's keys
     songcore::ArpSettings chord = mini_arp();   // and its arpeggio

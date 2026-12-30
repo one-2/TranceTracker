@@ -462,7 +462,8 @@ HelpTopic tabletop_unwired(const pt::tabletop::State& t) {
     if (t.screen == tt::Screen::CABLES && t.cablePage == 1 && tt::seq_count(t.rig) == 0)
         return HelpTopic::TT_MIDI_NONE;
     if (t.screen == tt::Screen::SEQ && t.rig.seq[t.seq].part[t.seqView[t.seq].part] < 0)
-        return t.seq == static_cast<int>(tt::SeqKind::MINIKEY) ? HelpTopic::TT_MINI_NO_CABLE
+        return t.seq == static_cast<int>(tt::SeqKind::MINIKEY) ||
+                       t.seq == static_cast<int>(tt::SeqKind::KNOB_ROW) ? HelpTopic::TT_MINI_NO_CABLE
                : t.seq == static_cast<int>(tt::SeqKind::ORBIT) ? HelpTopic::TT_ORBIT_NO_CABLE
                                                               : HelpTopic::TT_SEQ_NO_CABLE;
     return HelpTopic::NONE;
@@ -503,7 +504,9 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
             case tt::SeqRow::KEYS:
                 if (!t.arp) return HelpTopic::TT_MINI_KEY;
                 return sv.key == tt::KEY_WRITE ? HelpTopic::TT_ARP_WRITE : HelpTopic::TT_ARP_KEY;
-            case tt::SeqRow::STEPS: return HelpTopic::TT_SEQ_STEP;
+            case tt::SeqRow::STEPS:
+                return t.seq == static_cast<int>(tt::SeqKind::KNOB_ROW) ? HelpTopic::TT_KNOBROW_STEP
+                                                                       : HelpTopic::TT_SEQ_STEP;
         }
     }
     if (t.screen == tt::Screen::TABLE || (t.screen == tt::Screen::DEVICE && !t.panel())) {
@@ -574,6 +577,8 @@ HelpTopic tabletop_screen(const pt::tabletop::State& t) {
                                 : HelpTopic::SCREEN_TT_CABLES;
     if (t.screen == tt::Screen::SEQ && t.seq == static_cast<int>(tt::SeqKind::ORBIT))
         return HelpTopic::SCREEN_TT_ORBIT;
+    if (t.screen == tt::Screen::SEQ && t.seq == static_cast<int>(tt::SeqKind::KNOB_ROW))
+        return HelpTopic::SCREEN_TT_KNOBROW;
     if (t.screen == tt::Screen::SEQ)
         return t.seq == static_cast<int>(tt::SeqKind::MINIKEY) ? HelpTopic::SCREEN_TT_MINIKEY
                                                               : HelpTopic::SCREEN_TT_QUADKEY;

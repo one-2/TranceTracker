@@ -747,10 +747,10 @@ struct TableDevice {
     }
 };
 
-constexpr int TABLE_SEQS = 3, TABLE_PARTS = 4;
+constexpr int TABLE_SEQS = 4, TABLE_PARTS = 4;
 
 struct TableSeq {
-    std::string type;              // "MINIKEY", "QUADKEY" or "ORBIT"
+    std::string type;              // "MINIKEY", "QUADKEY", "ORBIT" or "KNOB ROW"
     std::vector<int> parts;        // the index in `devices` each part's cable goes to; -1: none
     std::vector<int> voices;       // ORBIT: the drum of each lane, when not the first three
 

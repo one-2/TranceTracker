@@ -151,6 +151,10 @@ const struct { const char* name; void (*open)(ui::AppState&); } POPUPS[] = {
          s.tabletop.rig.device[0].kind = pt::tabletop::DeviceKind::DRUM;
          s.tabletop.seqView[s.tabletop.seq].row = pt::tabletop::SeqRow::KNOBS;
      }},
+    {"tabletop-knobrow", [](ui::AppState& s) {
+         s.currentScreen = ui::ScreenType::PROJECT;
+         sequencer_table(s, pt::tabletop::SeqKind::KNOB_ROW);
+     }},
     {"tabletop-cables", [](ui::AppState& s) {
          s.currentScreen   = ui::ScreenType::PROJECT;
          s.tabletop.open   = true;
