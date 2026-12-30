@@ -83,6 +83,7 @@ private:
     void draw_scope_strip(Canvas& c, const AppState& s);   // the top panel
     void draw_editor(Canvas& c, const AppState& s);        // or the EQ / theme editor in its place
     void draw_overlays(Canvas& c, const AppState& s);
+    void draw_popup_guide(Canvas& c, const AppState& s);
     void draw_placeholder(Canvas& c, int x, int y, ScreenType screen, const Theme& t) const;
     void draw_right_bar(Canvas& c, const AppState& s) const;
     void draw_button_locks(Canvas& c, const AppState& s) const;

@@ -5,6 +5,7 @@
 // hangs them all from one line. Every row ends in the delay that device gets on this song.
 // B is the only way out. Buttons only: there is no touch or mouse on it.
 
+#include <string>
 #include <vector>
 
 #include "songcore/midi_feel.h"
@@ -56,6 +57,9 @@ struct MidiFeelState {
 
     Theme theme = theme_classic();
 };
+
+// The screen's bottom line: what A does here, or what the numbers are.
+std::string midi_feel_footer(const MidiFeelState& s);
 
 struct MidiFeelInputResult {
     bool modified    = false;

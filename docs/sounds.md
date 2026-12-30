@@ -14,8 +14,29 @@ The source of each file labels it public domain (CC0 1.0). For the TR-808 set, t
 repository that packages it. Fischer's own text says "ABSOLUTELY FREE" and names no licence. `sounds/SOURCES.tsv` gives each file's source and SHA-256.
 `tools/sounds/make_sounds.py` builds the folder.
 
-A sound that you delete stays deleted. To bring them back, delete `factory-sounds.txt` (beside `Samples/`) and
-start the app again.
+A slot that you change to SOUNDFONT on the INSTRUMENT screen starts with `Factory.sf2`, when the file is in
+`Soundfonts/`. So does the instrument of TABLETOP's SOUNDFONT device. A saved song does not change.
+
+A sound that you delete stays deleted, after an app update too. To bring them back, delete `factory-sounds.txt`
+(beside `Samples/`) and start the app again.
+
+## Size in each package
+
+The factory sounds are `sounds/`: 169 files, 29.2 MB unpacked (1 MB = 1,000,000 bytes). 118 of the files
+are WAV (12.9 MB), 47 are FLAC (5.4 MB) and one is the SF2 (10.8 MB). The BOOM recordings are 12.6 MB of
+the WAV. The sizes are exact for one tree, so they have no spread.
+
+| Package | The sounds add | How this figure was found |
+|---|---|---|
+| Linux desktop `.tar.gz` | 21.6 MB | measured: `tar czf` of `sounds/`, n = 1. The full package was not built |
+| Windows `.zip` | 21.4 MB | computed: deflate level 6 on each file. Not built |
+| PortMaster `.zip` | 21.4 MB | computed, the same way. Not built |
+| NextUI `.pak.zip` and `nextui-sdcard.zip` | 21.4 MB each | computed, the same way. Not built |
+| Miyoo Mini `.zip` | 21.4 MB | computed. This package does not build today ([PLATFORMS.md](../PLATFORMS.md)) |
+| Android APK | 26.8 MB | computed; inferred: the APK keeps WAV unpacked and deflates the other files. 21.4 MB if it deflates all. Not built, rule not checked |
+| Web download | 29.2 MB | computed; inferred: `tracker.data` holds the files unpacked. 21.5 MB if the server sends it with gzip (computed; the server setting is not checked). Not built |
+
+The first start copies the sounds into your folders. The copy adds 29.1 MB on the device (computed).
 
 ## Sounds from early-1990s hardware
 

@@ -90,6 +90,27 @@ int main(int argc, char** argv) {
     if (argc > 1) outDir = argv[1];
     Ui u;
 
+    // The footer says "on time" and "not delayed" only where no delay is on: HUMANISE delays EXTERNAL too.
+    {
+        songcore::Project p = song();
+        p.instruments[0].instrumentType = songcore::InstrumentType::EXTERNAL;
+        p.midiFeel.devices.push_back({});
+        const auto footer = [&](bool feel, int humanise, int row) {
+            p.midiFeel.on = feel;
+            p.humanise    = humanise;
+            MidiFeelState s{p};
+            s.cursorRow    = row;
+            s.cursorColumn = FEEL_COL_RESPONSE;
+            return midi_feel_footer(s);
+        };
+        int box = 0;
+        while (feel_rows(p.midiFeel)[static_cast<size_t>(box)].kind != FeelRow::Kind::DEVICE) ++box;
+        CHECK(footer(false, 0, 0) == "FEEL OFF: NOTES ON TIME");
+        CHECK(footer(false, 20, 0) == "FEEL OFF: HUMANISE STILL ON");
+        CHECK(footer(true, 0, box) == "EXTERNAL: NOT DELAYED");
+        CHECK(footer(true, 20, box) == "EXTERNAL: ONLY HUMANISE");
+    }
+
     // PROJECT > HUMANISE: A+D-PAD steps OFF, 5, 10, 20, 30 MS.
     u.s.currentScreen = ScreenType::PROJECT;
     u.s.projectCursor = {static_cast<int>(ProjectRow::TRANSPOSE), 1};

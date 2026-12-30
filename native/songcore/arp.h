@@ -27,14 +27,16 @@ constexpr int ARP_PHRASE_TICS = PHRASE_ROWS * TICS_PER_STEP;
 
 enum class ArpModel { JD08 = 0, SUMMIT = 1 };
 
-// Note lengths. Every one divides a phrase, so a second phrase can take up where the first stops.
+// Note lengths. Every one divides a phrase, so a second phrase can take up where the first stops. So there
+// is no 1T, no dotted length, and nothing longer than the phrase (1, a whole bar).
 // ⚠️ Append only: settings.json stores the index.
 struct ArpRate { const char* name; int tics; };
 inline constexpr ArpRate ARP_RATES[] = {{"4", 48}, {"8", 24}, {"8T", 16}, {"16", 12}, {"16T", 8},
-                                        {"32", 6}, {"4T", 32}};
-// The order each model offers them in: the JD-08's six, and the same with 4T for the Summit.
+                                        {"32", 6}, {"4T", 32}, {"2T", 64}, {"2", 96}, {"1", 192}};
+// The order each model offers them in: the JD-08's six, and for the Summit the same with 4T and the
+// longer ones.
 inline constexpr int ARP_JD_RATES[]     = {0, 1, 2, 3, 4, 5};
-inline constexpr int ARP_SUMMIT_RATES[] = {0, 6, 1, 2, 3, 4, 5};
+inline constexpr int ARP_SUMMIT_RATES[] = {9, 8, 7, 0, 6, 1, 2, 3, 4, 5};
 inline constexpr int ARP_RATE_16TH = 3;
 
 inline constexpr const char* ARP_JD_MODES[]  = {"UP", "DOWN", "UP.DN", "RND", "N.ODR"};
@@ -44,10 +46,11 @@ inline constexpr int ARP_JD_UP = 0, ARP_JD_DOWN = 1, ARP_JD_UPDOWN = 2, ARP_JD_R
 inline constexpr int ARP_SM_UP = 0, ARP_SM_DOWN = 1, ARP_SM_UPDOWN1 = 2, ARP_SM_UPDOWN2 = 3,
                      ARP_SM_PLAYED = 4, ARP_SM_RANDOM = 5, ARP_SM_CHORD1 = 6, ARP_SM_CHORD2 = 7;
 
-// The 33 rhythms. Not Novation's, for which no list was found. 1-3, 7-9, 12-14, 16 and 19 follow
-// what trance lessons teach (docs/manual-en.md names them); the others are ours. One character per
+// The 33 rhythms. Not Novation's, for which no list was found. 1-3, 7-9, 12, 14 and 16 follow a
+// source (docs/manual-en.md names them); the others, 13 and 19 too, are ours. One character per
 // clock step: X x o start a note (volume 7F, 60, 40), - holds it, . is silent.
-// ⚠️ Every group of four has a note, so no phrase of a rhythm comes out empty.
+// ⚠️ Every group of four has a note, so no phrase of a rhythm comes out empty up to RATE 4T. At 2T, 2 and
+// 1 a phrase has fewer steps: a rhythm that then leaves one without a note is refused.
 inline constexpr int ARP_RHYTHM_COUNT = 33;
 inline constexpr int ARP_RHYTHM_STEPS = 16;
 inline constexpr const char* ARP_RHYTHMS[ARP_RHYTHM_COUNT] = {
@@ -98,6 +101,7 @@ struct ArpNote {
     int midi     = 0;
     int velocity = 0x7F;
     int chord    = -1;   // a CHD byte, or -1
+    bool runsOn  = false;   // its rhythm note runs on into the next phrase
 };
 
 struct ArpResult {
@@ -253,13 +257,17 @@ inline const char* write_cells(const std::vector<ArpNote>& notes, int instrument
     for (int i = 0; i < static_cast<int>(notes.size()); ++i)
         rows[static_cast<size_t>(notes[static_cast<size_t>(i)].tic / TICS_PER_STEP)].push_back(i);
 
-    // A note that ends before the next one starts has to be stopped; at the phrase's end it is left.
+    // A note that ends before the next one starts has to be stopped. At the phrase's end it is left, for the
+    // next phrase's first note to take over - but not when its rhythm note runs on: that phrase opens with
+    // none. The stop is written here unless it would cut this phrase's first note when the phrase repeats;
+    // then the phrase that carries on has it (arp_generate).
     const auto stops = [&](int i) {
         const ArpNote& n = notes[static_cast<size_t>(i)];
         const int end  = n.tic + n.length;
         const int next = i + 1 < static_cast<int>(notes.size()) ? notes[static_cast<size_t>(i + 1)].tic
                                                                 : ARP_PHRASE_TICS;
-        return end < next && end < ARP_PHRASE_TICS;
+        if (end < next && end < ARP_PHRASE_TICS) return true;
+        return n.runsOn && end <= ARP_PHRASE_TICS + notes.front().tic;
     };
     const auto cell = [&](PhraseStep& step, const ArpNote& n) {
         step.note       = note_from_midi(n.midi);
@@ -324,7 +332,10 @@ inline const char* write_cells(const std::vector<ArpNote>& notes, int instrument
         const int next = top + TICS_PER_STEP;
         const bool empty = r + 1 < PHRASE_ROWS && rows[static_cast<size_t>(r + 1)].empty();
         const int end = b.tic + b.length;
-        if (!stopped) {
+        if (!stopped && b.runsOn) {
+            // The falling pair has no column left: in the last step it rings on.
+            if (empty && end >= next) put(steps[static_cast<size_t>(r + 1)], 0, FX_KILL, end - next);
+        } else if (!stopped) {
             if (!empty || end < next || end >= next + TICS_PER_STEP) return "NOTE CANNOT STOP";
             put(steps[static_cast<size_t>(r + 1)], 0, FX_KILL, end - next);
         } else if (empty) {
@@ -359,11 +370,25 @@ inline ArpResult arp_generate(ArpModel model, const ArpSettings& s) {
     out.used       = notes_before(rhythm, first + slots) - notes_before(rhythm, first);
     out.usedBefore = notes_before(rhythm, first) - notes_before(rhythm, first - slots);
 
+    // The pattern is carried on by its notes, so a phrase with none cannot be told from the next one.
+    for (int w = 0; w < ARP_RHYTHM_STEPS; ++w)
+        if (notes_before(rhythm, (w + 1) * slots) == notes_before(rhythm, w * slots)) {
+            out.error = "RHYTHM: FASTER RATE";
+            return out;
+        }
+
     // Upbeats: every second clock step (Summit SWING), every second 16th or 8th (JD-08 SHUFFLE).
     const int unit = jd ? (s.jdShuffle8th ? 2 * TICS_PER_STEP : TICS_PER_STEP) : tics;
     out.shiftTics  = jd ? ratio(s.jdShuffle * unit, 200, &out.shiftExact)
                         : ratio(s.smSwing * 2 * tics, 100, &out.shiftExact) - tics;
-    const auto warp = [&](int t) { return t % (2 * unit) == unit ? t + out.shiftTics : t; };
+    // No note or note's end on the beat that moves (JD-08 at RATE 4, 8...): no shift, and it says 0.
+    bool onBeat = false;
+    for (int t = 0; t < ARP_PHRASE_TICS; t += tics) onBeat |= t % (2 * unit) == unit;
+    if (!onBeat) { out.shiftTics = 0; out.shiftExact = true; }
+    // Counted from the top of its own phrase: 2T has three steps in a phrase, an odd number.
+    const auto warp = [&](int t) {
+        return floor_mod(t, ARP_PHRASE_TICS) % (2 * unit) == unit ? t + out.shiftTics : t;
+    };
 
     // The gate as a fraction of the note: DURATION %, or GATE where 127 is all of it and 63 half.
     const int gateNum = jd ? s.jdDuration : s.smGate + 1;
@@ -436,12 +461,28 @@ inline ArpResult arp_generate(ArpModel model, const ArpSettings& s) {
         const int room = warp((i + held) * tics) - note.tic;
         note.length = ratio(room * gateNum, gateDen, &out.gateExact);
         if (note.length < 1) { note.length = 1; out.gateExact = false; }
+        note.runsOn = i + held > slots;
         out.notes.push_back(note);
     }
     if (!out.notes.empty()) out.gateTics = out.notes.front().length;
 
     out.error = write_cells(out.notes, s.instrument, model == ArpModel::JD08, out.steps, out.oldVolume);
     if (out.error) return out;
+
+    // The note before this phrase's first, where its rhythm note runs on into this one: stopped here at its
+    // GATE length. A phrase that repeats cannot hold that stop (write_cells).
+    int back = 0, held = 0;
+    while (back < slots && rhythm[floor_mod(first - back, ARP_RHYTHM_STEPS)] == '-') ++back;
+    const int chance = jd || s.smType == ARP_SM_CHORD2 ? 100 : s.smChance;
+    if (back > 0 && rhythm_note(rhythm[floor_mod(first - back, ARP_RHYTHM_STEPS)]) &&
+        !(chance < 100 && draw(s.seed, 2, s.start - 1, 100) >= chance) && !step_has_note(out.steps[0])) {
+        for (held = 1; held < ARP_RHYTHM_STEPS && rhythm[floor_mod(first - back + held, ARP_RHYTHM_STEPS)] == '-';)
+            ++held;
+        const int from = warp((slots - back) * tics);
+        const int over = from + ratio((warp((slots - back + held) * tics) - from) * gateNum, gateDen, nullptr) -
+                         ARP_PHRASE_TICS;
+        if (over > 0) put_free(out.steps[0], FX_KILL, over);
+    }
 
     // A rest at the top lets go of whatever the phrase before left sounding.
     if (openRest) {
