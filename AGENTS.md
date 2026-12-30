@@ -50,6 +50,7 @@ build/head/demo_test shell/web/demo.ptp build/demo.wav build/demo-resaved.json
 python3 tools/ci/demo_check.py shell/web/demo.ptp build/demo-resaved.json build/demo.wav
 (cd build && head/keys_test && head/look_tests && head/screen_test)
 python3 tools/ci/input_check.py
+python3 tools/ci/phone_flags.py
 ```
 
 `tools/tests/` matches `/tools/` in `.gitignore`: add a new file there with `git add -f`.
