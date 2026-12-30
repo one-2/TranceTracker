@@ -37,8 +37,8 @@ Labels in this document: **measured** (I ran it), **read** (in the code or manua
 | ![THUMP](tabletop/04-drum.png) | **Drum machine.** Voices, knobs, all 8 lanes, 16 steps of one voice. |
 | ![QUADKEY](tabletop/05-quadkey.png) | **Sequencer with 4 parts.** Step edit: pitch, gate, velocity, shift, chance. |
 | ![MINIKEY](tabletop/06-minikey.png) | **Small sequencer and arpeggiator.** |
-| ![ORBIT](tabletop/07-orbit.png) | **Ring sequencer** (proposed). |
-| ![KNOB ROW](tabletop/08-knobrow.png) | **16-knob sequencer** (proposed). |
+| ![ORBIT](tabletop/07-orbit.png) | **Ring sequencer**. |
+| ![KNOB ROW](tabletop/08-knobrow.png) | **16-knob sequencer**. |
 | ![ACID](tabletop/09-synth.png) | **Instrument.** Knobs and its own 16 steps. |
 | ![DESK 8](tabletop/10-desk.png) | **Mixer 1.** Line desk. |
 | ![LIVE 4](tabletop/11-live4.png) | **Mixer 2.** Performance mixer. |
@@ -209,7 +209,7 @@ Sources:
 
 ### Sequencers: ours
 
-| | MINIKEY | QUADKEY | ORBIT (proposed) | KNOB ROW (proposed) |
+| | MINIKEY | QUADKEY | ORBIT | KNOB ROW |
 |---|---|---|---|---|
 | Model | KeyStep | KeyStep Pro | Euclidean ring, as Torso T-1 | Knob per step, as Korg SQ-1 (2×8) |
 | Parts | 1 | 4 | 3 lanes | 1 |
