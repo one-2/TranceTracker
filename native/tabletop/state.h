@@ -3,26 +3,31 @@
 // Where the tabletop's cursor is. Nothing here is saved: the steps are in the song.
 
 #include "songcore/arp.h"
+#include "tabletop/boxes.h"
+#include "tabletop/live.h"
+#include "tabletop/orbit.h"
+#include "tabletop/record.h"
 #include "tabletop/rig.h"
 
 namespace pt::tabletop {
 
 // What fills the screen: the table, the shelf of devices to add, one device's panel, the mixer, the
-// cables, or a sequencer.
-enum class Screen { TABLE, SHELF, DEVICE, DESK, CABLES, SEQ };
+// cables, a sequencer, the rack of effect boxes, or one box.
+enum class Screen { TABLE, SHELF, DEVICE, DESK, CABLES, SEQ, RACK, BOX };
 
 // The rows of a device panel, top to bottom.
 enum class Row { PATTERN, PADS, KNOBS, STEPS, ACCENT, SLIDE };
 
-// Top to bottom on each kind: BOOM has drums; the synths have knobs, and lanes under the steps.
+// Top to bottom on each kind: the drum machines have pads, the synths knobs, and lanes under the steps.
+// CRATE has both.
 inline bool kind_has_row(DeviceKind kind, Row row) {
     switch (row) {
         case Row::PATTERN:
         case Row::STEPS:  return true;
-        case Row::PADS:   return kind == DeviceKind::DRUM;
-        case Row::KNOBS:
-        case Row::SLIDE:  return kind != DeviceKind::DRUM;
-        case Row::ACCENT: return kind == DeviceKind::ACID;   // only ACID has an accent
+        case Row::PADS:   return is_drum(kind);
+        case Row::KNOBS:  return kind != DeviceKind::DRUM;
+        case Row::SLIDE:  return !is_drum(kind);
+        case Row::ACCENT: return kind == DeviceKind::ACID || kind == DeviceKind::CRATE;
     }
     return false;
 }
@@ -34,9 +39,10 @@ inline Row row_beside(DeviceKind kind, Row row, int by) {
     return row;
 }
 
-// The PATTERN row: the eight patterns, then LENGTH.
+// The PATTERN row: the eight patterns, then LENGTH, then REC.
 inline constexpr int SLOT_LENGTH = PATTERNS;
-inline constexpr int SLOTS       = PATTERNS + 1;
+inline constexpr int SLOT_REC    = PATTERNS + 1;
+inline constexpr int SLOTS       = PATTERNS + 2;
 
 // The drum pads left to right, by group (rig.h).
 inline constexpr int PADS = synth::drums::VOICES;
@@ -47,6 +53,11 @@ inline constexpr int PAD_VOICE[PADS] = {
 // The rows of the desk. Its ninth strip, MIX, has the fader only.
 enum class DeskRow { REV, DEL, PAN, MUTE, FADER };
 inline constexpr int STRIPS = 8, STRIP_MIX = STRIPS;
+
+// The rows of LIVE 4's channels, and of its MIX: top to bottom as they stand.
+enum class LiveRow { FILTER, REV, FADER, MUTE };
+enum class MixRow { TYPE, DEPTH, ECHO, FADER };
+inline constexpr int LIVE_ROWS = 4, LIVE_MIX = CHANNELS;   // the strip after the four channels
 
 struct DeviceView {
     int kind    = -1;   // the DeviceKind the view was made for
@@ -68,8 +79,11 @@ struct DeviceView {
 
 enum class SeqRow { PATTERN, PARTS, KNOBS, KEYS, STEPS };
 
-// QUADKEY has parts, MINIKEY keys.
+// QUADKEY has parts, MINIKEY keys. ORBIT's lanes are its knobs, and it has no step row. On KNOB ROW a
+// knob and its step are one place.
 inline bool seq_has_row(SeqKind kind, SeqRow row) {
+    if (kind == SeqKind::ORBIT) return row == SeqRow::PATTERN || row == SeqRow::KNOBS;
+    if (kind == SeqKind::KNOB_ROW) return row == SeqRow::PATTERN || row == SeqRow::STEPS;
     if (row == SeqRow::PARTS) return kind == SeqKind::QUADKEY;
     if (row == SeqRow::KEYS) return kind == SeqKind::MINIKEY;
     return true;
@@ -134,14 +148,7 @@ struct SeqView {
 // one.
 
 enum class Item { DEVICE, SEQ, MIXER, ADD };
-inline constexpr int TABLE_COLUMNS = 4, TABLE_PLACES = 12;
-static_assert(MAX_DEVICES + SEQ_KINDS + 2 <= TABLE_PLACES, "a full table has a place for everything");
-
-inline int seq_count(const Rig& rig) {
-    int n = 0;
-    for (const Seq& s : rig.seq) n += s.placed;
-    return n;
-}
+inline constexpr int TABLE_COLUMNS = 4;
 inline int table_count(const Rig& rig) { return rig.count + seq_count(rig) + 2; }
 inline Item table_item(const Rig& rig, int cell) {
     if (cell < rig.count) return Item::DEVICE;
@@ -180,34 +187,36 @@ inline int part_list(const Rig& rig, PartRef (&out)[SEQ_KINDS * MAX_PARTS]) {
     return n;
 }
 
-// The devices a cable can go to.
+// The devices a cable of a sequencer on the table can go to.
 inline int midi_targets(const Rig& rig, int (&out)[MAX_DEVICES]) {
-    int n = 0;
+    const bool drums = rig.seq[static_cast<int>(SeqKind::ORBIT)].placed;
+    int        n     = 0;
     for (int k = 0; k < rig.count; ++k)
-        if (takes_midi(rig.device[k].kind)) out[n++] = k;
+        if (takes_midi(rig.device[k].kind) || drums) out[n++] = k;
     return n;
 }
 
 // ─── The shelf ───────────────────────────────────────────────────────────────────────────────────
 
-inline constexpr int SHELF_KINDS = 3, SHELF_SEQS = 2;   // DRUMS, SYNTHS, SEQS
-inline constexpr const char* SHELF_NAMES[SHELF_KINDS] = {"DRUMS", "SYNTHS", "SEQS"};
+inline constexpr int SHELF_KINDS = 5, SHELF_SEQS = 2, SHELF_MIXERS = 3, SHELF_BOXES = 4;
+inline constexpr const char* SHELF_NAMES[SHELF_KINDS] = {"DRUMS", "SYNTHS", "SEQS", "MIXERS", "BOXES"};
 
 // The devices under one tab, in KINDS order. MIDI OUT is listed only where the build has MIDI.
 inline int shelf_list(int tab, bool midi, DeviceKind (&out)[KIND_COUNT]) {
     int n = 0;
     for (int k = 0; tab < SHELF_SEQS && k < KIND_COUNT; ++k) {
         const DeviceKind kind = static_cast<DeviceKind>(k);
-        if ((kind == DeviceKind::DRUM) != (tab == 0) || (kind == DeviceKind::MIDI && !midi)) continue;
+        if (is_drum(kind) != (tab == 0) || (kind == DeviceKind::MIDI && !midi)) continue;
         out[n++] = kind;
     }
     return n;
 }
 
-// The rows under one tab: the devices, or the sequencers.
+// The rows under one tab: the devices, the sequencers, the mixers or the boxes.
 inline int shelf_count(int tab, bool midi) {
     DeviceKind list[KIND_COUNT];
-    return tab == SHELF_SEQS ? SEQ_KINDS : shelf_list(tab, midi, list);
+    return tab == SHELF_SEQS ? SEQ_KINDS : tab == SHELF_MIXERS ? MIXERS
+           : tab == SHELF_BOXES ? BOX_KINDS : shelf_list(tab, midi, list);
 }
 
 struct State {
@@ -215,7 +224,7 @@ struct State {
     Screen     screen = Screen::TABLE;
     Rig        rig;                // read when the popup opens
     int        cell   = 0;         // the table's cursor
-    int        tab    = 0;         // the shelf: DRUMS, SYNTHS or SEQS
+    int        tab    = 0;         // the shelf: DRUMS, SYNTHS, SEQS, MIXERS or BOXES
     int        item   = 0;         // and the row under its cursor
     int        device = 0;         // the panel on screen, and the one START plays the pattern of
     DeviceView view[MAX_DEVICES];
@@ -229,18 +238,34 @@ struct State {
     int        target    = 0;      // where that cable is, in midi_targets
     int        seq       = 0;      // the sequencer on screen, a SeqKind
     SeqView    seqView[SEQ_KINDS];
+    // ORBIT: the rings as they were last turned, by pattern and lane, and the turn that waits for a yes.
+    Ring       ring[PATTERNS][ORBIT_LANES];
+    Ring       ringAsked;
+    // KNOB ROW: the note of a knob whose step is off, plus one; 0: none yet.
+    int        knobNote[PATTERNS][ALL_STEPS] = {};
     bool       arp    = false;     // MINIKEY arpeggiates, else it steps
     int        octave = 3;         // of MINIKEY's keys
     songcore::ArpSettings chord = mini_arp();   // and its arpeggio
     DeskRow    deskRow  = DeskRow::FADER;
     Screen     deskFrom = Screen::TABLE;   // where B on the desk goes back to
     bool       liveBefore = false;         // SONG's LIVE mode as the popup found it
+    int        channel    = 0;             // LIVE 4's cursor: a channel, or LIVE_MIX
+    LiveRow    liveRow    = LiveRow::FILTER;
+    MixRow     mixRow     = MixRow::FADER;
+    GroupFader groupFader;
+    Recorder   rec;
+    int        rack     = 0;       // the rack's cursor: a bus
+    int        boxFor   = -1;      // the empty AUX the shelf was opened for, or -1
+    int        boxRow   = 0;       // the box's screen: 0 its knobs, 1 the sends into it
+    int        boxKnob  = 0;
+    int        sendKnob = 0;       // a device
 
     DeviceView&       cursor() { return view[device]; }
     const DeviceView& cursor() const { return view[device]; }
     // MIX has one row, whatever row the tracks are left on.
     DeskRow desk_row() const { return strip == STRIP_MIX ? DeskRow::FADER : deskRow; }
-    bool    desk() const { return screen == Screen::DESK; }
+    bool    desk() const { return screen == Screen::DESK; }   // the mixer's screen, whichever mixer
+    bool    live() const { return rig.mixer == MixerKind::LIVE; }
     // A panel with a device behind it.
     bool    panel() const { return screen == Screen::DEVICE && device < rig.count; }
     // The track of the desk's strip under the cursor, or -1 on MIX.

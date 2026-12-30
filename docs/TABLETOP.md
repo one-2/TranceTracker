@@ -37,8 +37,8 @@ Labels in this document: **measured** (I ran it), **read** (in the code or manua
 | ![THUMP](tabletop/04-drum.png) | **Drum machine.** Voices, knobs, all 8 lanes, 16 steps of one voice. |
 | ![QUADKEY](tabletop/05-quadkey.png) | **Sequencer with 4 parts.** Step edit: pitch, gate, velocity, shift, chance. |
 | ![MINIKEY](tabletop/06-minikey.png) | **Small sequencer and arpeggiator.** |
-| ![ORBIT](tabletop/07-orbit.png) | **Ring sequencer** (proposed). |
-| ![KNOB ROW](tabletop/08-knobrow.png) | **16-knob sequencer** (proposed). |
+| ![ORBIT](tabletop/07-orbit.png) | **Ring sequencer**. |
+| ![KNOB ROW](tabletop/08-knobrow.png) | **16-knob sequencer**. |
 | ![ACID](tabletop/09-synth.png) | **Instrument.** Knobs and its own 16 steps. |
 | ![DESK 8](tabletop/10-desk.png) | **Mixer 1.** Line desk. |
 | ![LIVE 4](tabletop/11-live4.png) | **Mixer 2.** Performance mixer. |
@@ -85,13 +85,49 @@ canvas, fonts and themes of the tracker.
 | Hold R, press left or right | Previous or next device |
 | Hold R, press up or down | Table, or mixer |
 | R+B, R+A, L+R | Mute, solo, play all |
-| L+B, L+A | Select, then cut or paste |
+| R+START | REC on or off |
+| L+B | Undo the last take |
 | START | Play or stop |
 | L+START | Queue the whole pattern row |
 | SELECT | Help for the control under the cursor |
 
 B acts when you release it, because B also pages. Each line of this table needs a help entry in
 `help_text.h` and a check in `keys_test`.
+
+### Record
+
+REC is the last button of the pattern row. R+START flips it from anywhere on a device or a sequencer.
+
+| Setting | A+direction on REC | Default |
+|---|---|---|
+| What a take writes: the pattern's notes, or SONG rows | left, right | Notes |
+| Where it ends: after one loop, or at REC off or STOP | up, down | One loop |
+
+- Only the device on screen records. REC follows the screen.
+- Stopped, a pad or a MIDI key writes the step under the cursor. The cursor moves on. Keys held together
+  share a step.
+- Playing, the note goes to the nearest step. A synth key that is let go writes an OFF on a later empty step.
+- A take to SONG writes the chain each track of the device played, one row a pass, below the patterns and
+  after an empty row. A pass muted for more than half of it gets a silent chain.
+- L+B, or A+B on REC, undoes the last take. The tabletop keeps 32 takes until another song is loaded.
+
+### ORBIT
+
+ORBIT has one cable, to BOOM or CRATE. It has three rings. Each ring has one drum of the machine.
+
+- PULSES, ROTATE and STEPS (1 to 16) make the ring. A turn writes that drum's hits over the whole pattern.
+- The song holds the hits only. ORBIT reads the ring back from them.
+- Hits that no ring makes show `--`. The first turn asks `OVERWRITE?`.
+- A step that another sound has stays as it is. The ring shows an empty circle there.
+- CRATE plays one pad at a time on each of its 2 tracks. Two rings on one track cannot share a step.
+
+### KNOB ROW
+
+KNOB ROW has one cable, to a synth. It has 16 knobs, one for each step of the page.
+
+- A turns a step on or off. A with a direction turns the knob: by a semitone, or by an octave.
+- A step that is off keeps the note of its knob until you close the song. The song does not hold it.
+- A step that is off adds no note. The note before it plays on, as on the other sequencers.
 
 ### Related branches
 
@@ -173,7 +209,7 @@ Sources:
 
 ### Sequencers: ours
 
-| | MINIKEY | QUADKEY | ORBIT (proposed) | KNOB ROW (proposed) |
+| | MINIKEY | QUADKEY | ORBIT | KNOB ROW |
 |---|---|---|---|---|
 | Model | KeyStep | KeyStep Pro | Euclidean ring, as Torso T-1 | Knob per step, as Korg SQ-1 (2×8) |
 | Parts | 1 | 4 | 3 lanes | 1 |
@@ -210,6 +246,10 @@ Each instrument type is one device with knobs and its own 16 steps.
 A box is a send bus: FILTER, COMP, CHORUS, FLANGER, PREAMP or MVERB, plus the fixed REV and DEL. Cable a
 box to a mixer AUX to add the bus. Delete the box to remove it. The tabletop asks first, because this
 removes every send to the bus. The CPU budget of the tracker applies: a box can show `NO CPU FOR BUS`.
+
+R+← on the table opens the rack: REV, DEL and the six AUX. A on an empty AUX picks a box from the shelf.
+A on a box opens its knobs, its return level (`RET`) and the send of each device on the table. A+B takes a
+box off after the question of the tracker.
 
 ## 3. Song data
 

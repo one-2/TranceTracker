@@ -3,6 +3,7 @@
 
 #include <cstddef>
 
+#include "tabletop/crate.h"
 #include "ui/app_state.h"
 #include "ui/effects_row_layout.h"
 #include "ui/fx_columns.h"
@@ -461,52 +462,99 @@ HelpTopic tabletop_unwired(const pt::tabletop::State& t) {
     if (t.screen == tt::Screen::CABLES && t.cablePage == 1 && tt::seq_count(t.rig) == 0)
         return HelpTopic::TT_MIDI_NONE;
     if (t.screen == tt::Screen::SEQ && t.rig.seq[t.seq].part[t.seqView[t.seq].part] < 0)
-        return t.seq == static_cast<int>(tt::SeqKind::MINIKEY) ? HelpTopic::TT_MINI_NO_CABLE
+        return t.seq == static_cast<int>(tt::SeqKind::MINIKEY) ||
+                       t.seq == static_cast<int>(tt::SeqKind::KNOB_ROW) ? HelpTopic::TT_MINI_NO_CABLE
+               : t.seq == static_cast<int>(tt::SeqKind::ORBIT) ? HelpTopic::TT_ORBIT_NO_CABLE
                                                               : HelpTopic::TT_SEQ_NO_CABLE;
     return HelpTopic::NONE;
 }
 
 // TABLETOP: the place under the table's cursor, or the row of a panel.
-HelpTopic tabletop_topic(const pt::tabletop::State& t) {
+HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* project) {
     namespace tt = pt::tabletop;
+    if (t.screen == tt::Screen::RACK) {
+        if (t.rack < songcore::BUS_EXTRA_FIRST) return HelpTopic::TT_RACK_FIXED;
+        return project && songcore::bus_exists(*project, t.rack) ? HelpTopic::TT_RACK_BOX
+                                                                 : HelpTopic::TT_RACK_EMPTY;
+    }
+    if (t.screen == tt::Screen::BOX) return t.boxRow == 0 ? HelpTopic::TT_BOX_KNOB : HelpTopic::TT_BOX_SEND;
     if (t.screen == tt::Screen::SHELF) return HelpTopic::SCREEN_TT_SHELF;
     if (const HelpTopic unwired = tabletop_unwired(t); unwired != HelpTopic::NONE) return unwired;
     if (t.screen == tt::Screen::CABLES && t.cablePage == 1)
         return t.midiHeld < 0 ? HelpTopic::SCREEN_TT_MIDI : HelpTopic::TT_MIDI_HELD;
+    if (t.screen == tt::Screen::CABLES && t.live())
+        return t.held < 0 ? HelpTopic::SCREEN_TT_LIVE_CABLES : HelpTopic::TT_LIVE_CABLE_HELD;
     if (t.screen == tt::Screen::CABLES) return t.held < 0 ? HelpTopic::SCREEN_TT_CABLES : HelpTopic::TT_CABLE_HELD;
     if (t.screen == tt::Screen::SEQ) {
         const tt::SeqView& sv     = t.seqView[t.seq];
         const int          device = t.rig.seq[t.seq].part[sv.part];
         switch (sv.row) {
             case tt::SeqRow::PATTERN:
+                if (device >= 0 && t.view[device].slot == tt::SLOT_REC) return HelpTopic::TT_REC;
                 return device >= 0 && t.view[device].slot == tt::SLOT_LENGTH ? HelpTopic::TT_SEQ_LENGTH
                                                                              : HelpTopic::TT_SEQ_PATTERN;
             case tt::SeqRow::PARTS: return HelpTopic::TT_SEQ_PART;
             case tt::SeqRow::KNOBS:
+                if (t.seq == static_cast<int>(tt::SeqKind::ORBIT))
+                    return sv.knob == static_cast<int>(tt::OrbitColumn::VOICE) ? HelpTopic::TT_ORBIT_VOICE
+                                                                              : HelpTopic::TT_ORBIT_KNOB;
                 if (t.seq != static_cast<int>(tt::SeqKind::MINIKEY)) return HelpTopic::TT_SEQ_KNOB;
                 if (sv.knob == static_cast<int>(tt::MiniKnob::TYPE)) return HelpTopic::TT_MINI_TYPE;
                 return t.arp ? HelpTopic::TT_ARP_KNOB : HelpTopic::TT_SEQ_KNOB;
             case tt::SeqRow::KEYS:
                 if (!t.arp) return HelpTopic::TT_MINI_KEY;
                 return sv.key == tt::KEY_WRITE ? HelpTopic::TT_ARP_WRITE : HelpTopic::TT_ARP_KEY;
-            case tt::SeqRow::STEPS: return HelpTopic::TT_SEQ_STEP;
+            case tt::SeqRow::STEPS:
+                return t.seq == static_cast<int>(tt::SeqKind::KNOB_ROW) ? HelpTopic::TT_KNOBROW_STEP
+                                                                       : HelpTopic::TT_SEQ_STEP;
         }
     }
     if (t.screen == tt::Screen::TABLE || (t.screen == tt::Screen::DEVICE && !t.panel())) {
         switch (tt::table_item(t.rig, t.cell)) {
             case tt::Item::DEVICE: return HelpTopic::TT_TABLE_DEVICE;
             case tt::Item::SEQ:    return HelpTopic::TT_TABLE_SEQ;
-            case tt::Item::MIXER:  return HelpTopic::TT_TABLE_MIXER;
+            case tt::Item::MIXER:  return t.live() ? HelpTopic::TT_TABLE_LIVE : HelpTopic::TT_TABLE_MIXER;
             case tt::Item::ADD:    break;
         }
         return HelpTopic::TT_TABLE_ADD;
+    }
+    if (t.desk() && t.live()) {
+        if (t.channel == tt::LIVE_MIX) {
+            switch (t.mixRow) {
+                case tt::MixRow::TYPE:  return HelpTopic::TT_LIVE_TYPE;
+                case tt::MixRow::DEPTH: return HelpTopic::TT_LIVE_DEPTH;
+                case tt::MixRow::ECHO:  return HelpTopic::TT_LIVE_ECHO;
+                case tt::MixRow::FADER: return HelpTopic::TT_LIVE_MASTER;
+            }
+        }
+        switch (t.liveRow) {
+            case tt::LiveRow::FILTER: return HelpTopic::TT_LIVE_FILTER;
+            case tt::LiveRow::REV:    return HelpTopic::TT_LIVE_REV;
+            case tt::LiveRow::FADER:  return HelpTopic::TT_LIVE_FADER;
+            case tt::LiveRow::MUTE:   return HelpTopic::TT_LIVE_MUTE;
+        }
     }
     if (t.desk()) {
         if (t.desk_row() == tt::DeskRow::MUTE) return HelpTopic::TT_DESK_MUTE;
         return t.desk_row() == tt::DeskRow::FADER ? HelpTopic::TT_DESK_FADER : HelpTopic::TT_DESK_KNOB;
     }
+    if (t.rig.device[t.device].kind == tt::DeviceKind::CRATE) {
+        switch (t.cursor().row) {
+            case tt::Row::PADS:   return HelpTopic::TT_CRATE_PAD;
+            case tt::Row::STEPS:  return HelpTopic::TT_CRATE_STEP;
+            case tt::Row::ACCENT: return HelpTopic::TT_CRATE_ACCENT;
+            case tt::Row::KNOBS: {
+                const auto knob = static_cast<tt::CrateKnob>(t.cursor().knob);
+                return knob == tt::CrateKnob::TUNE     ? HelpTopic::TT_CRATE_TUNE
+                       : knob == tt::CrateKnob::SAMPLE ? HelpTopic::TT_CRATE_SAMPLE
+                                                       : HelpTopic::TT_CRATE_KNOB;
+            }
+            default: break;   // the pattern and its length, as on every panel
+        }
+    }
     switch (t.cursor().row) {
         case tt::Row::PATTERN:
+            if (t.cursor().slot == tt::SLOT_REC) return HelpTopic::TT_REC;
             return t.cursor().slot == tt::SLOT_LENGTH ? HelpTopic::TT_LENGTH : HelpTopic::TT_PATTERN;
         case tt::Row::PADS:   return HelpTopic::TT_DRUM_PAD;
         case tt::Row::KNOBS:  return HelpTopic::TT_KNOB;
@@ -519,15 +567,24 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t) {
 
 HelpTopic tabletop_screen(const pt::tabletop::State& t) {
     namespace tt = pt::tabletop;
+    if (t.screen == tt::Screen::RACK) return HelpTopic::SCREEN_TT_RACK;
+    if (t.screen == tt::Screen::BOX) return HelpTopic::SCREEN_TT_BOX;
     if (t.screen == tt::Screen::SHELF) return HelpTopic::SCREEN_TT_SHELF;
     if (const HelpTopic unwired = tabletop_unwired(t); unwired != HelpTopic::NONE) return unwired;
     if (t.screen == tt::Screen::CABLES)
-        return t.cablePage == 1 ? HelpTopic::SCREEN_TT_MIDI : HelpTopic::SCREEN_TT_CABLES;
+        return t.cablePage == 1 ? HelpTopic::SCREEN_TT_MIDI
+               : t.live()       ? HelpTopic::SCREEN_TT_LIVE_CABLES
+                                : HelpTopic::SCREEN_TT_CABLES;
+    if (t.screen == tt::Screen::SEQ && t.seq == static_cast<int>(tt::SeqKind::ORBIT))
+        return HelpTopic::SCREEN_TT_ORBIT;
+    if (t.screen == tt::Screen::SEQ && t.seq == static_cast<int>(tt::SeqKind::KNOB_ROW))
+        return HelpTopic::SCREEN_TT_KNOBROW;
     if (t.screen == tt::Screen::SEQ)
         return t.seq == static_cast<int>(tt::SeqKind::MINIKEY) ? HelpTopic::SCREEN_TT_MINIKEY
                                                               : HelpTopic::SCREEN_TT_QUADKEY;
-    if (t.desk()) return HelpTopic::SCREEN_TT_DESK;
+    if (t.desk()) return t.live() ? HelpTopic::SCREEN_TT_LIVE : HelpTopic::SCREEN_TT_DESK;
     if (!t.panel()) return HelpTopic::SCREEN_TT_TABLE;
+    if (t.rig.device[t.device].kind == tt::DeviceKind::CRATE) return HelpTopic::SCREEN_TT_CRATE;
     return t.rig.device[t.device].kind == tt::DeviceKind::DRUM ? HelpTopic::SCREEN_TT_DRUM
                                                               : HelpTopic::SCREEN_TT_SYNTH;
 }
@@ -597,7 +654,7 @@ HelpTopic stretch_cell_topic(StretchCell cell) {
 // The arms read the same cursor fields each module's `cursor_context()` does.
 HelpTopic help_topic(const AppState& s) {
     // TABLETOP covers the screen, and has rows of its own.
-    if (s.tabletop.open) return tabletop_topic(s.tabletop);
+    if (s.tabletop.open) return tabletop_topic(s.tabletop, s.project);
 
     // ⚠️ The overlays first: neither changes `currentScreen`, and the screen under them is not on the
     // canvas. The EQ editor first of those — it can be up over the sample editor.

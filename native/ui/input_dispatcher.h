@@ -1074,6 +1074,15 @@ class InputDispatcher {
     void          tabletop_panel_gesture(Gesture g);
     void          tabletop_desk_turn(int by, bool reset);   // the knob or fader under the cursor
     void          tabletop_desk_gesture(Gesture g);
+    int           tabletop_pad_instrument(int pad);   // CRATE's, made on first use
+    void          tabletop_crate_toggle(bool remove);
+    void          tabletop_crate_accent();
+    void          tabletop_crate_knob(int small, int big, bool reset);
+    void          tabletop_crate_sample(int small, int big, bool reset);
+    void          tabletop_place_mixer(tabletop::MixerKind kind);
+    void          tabletop_live_turn(int by, bool reset);   // LIVE 4's knob or fader under the cursor
+    void          tabletop_live_gesture(Gesture g);
+    void          tabletop_live_cable_gesture(Gesture g);
     void          tabletop_start();
     void          tabletop_clamp_page(int device);
     bool          tabletop_length_fits(int track, int length);   // false says why on the status line
@@ -1082,6 +1091,35 @@ class InputDispatcher {
     void          tabletop_queue_row();            // L+START
     void          tabletop_midi_gesture(Gesture g);      // the cable screen's MIDI page
     void          tabletop_place_seq(tabletop::SeqKind kind);
+    // The effect boxes (layers/tabletop_boxes.cpp).
+    void          tabletop_place_box(int type);
+    void          tabletop_rack_gesture(Gesture g);
+    void          tabletop_box_gesture(Gesture g);
+    void          tabletop_box_turn(int by, bool reset);
+    // Recording (layers/tabletop_record.cpp). The device on screen is the one armed.
+    int           tabletop_record_device() const;    // -1: none on screen
+    void          tabletop_record_switch();          // REC on or off
+    void          tabletop_rec_gesture(Gesture g);   // the REC button's own
+    void          tabletop_record_tick();            // each frame: the loop's end, the take to SONG
+    void          tabletop_record_song();
+    void          tabletop_record_end();             // the take running ends
+    void          tabletop_record_cells();           // the armed pattern gets its chains
+    void          tabletop_record_launch();          // and plays, while the song does
+    void          tabletop_record_add(const tabletop::Snapshot& was, bool note);
+    bool          tabletop_record_position(int track, int64_t frame, int& pattern, int& step, bool* round);
+    bool          tabletop_record_note(int key, int velocity, int track, int pattern, int at);
+    void          tabletop_record_hit(int key, int velocity, int64_t frame, bool advance);
+    void          tabletop_record_advance();
+    void          tabletop_midi_key(const songcore::MidiInMessage& msg, int64_t frame);
+    void          tabletop_undo();
+    void          tabletop_play_keys(int& instrument, int& track, int& voices) const;
+
+    struct TabletopKeys : songcore::IMidiInObserver {
+        InputDispatcher* owner = nullptr;
+        void on_midi_in(const songcore::MidiInMessage& msg, const songcore::Event* events, int count) override {
+            owner->tabletop_midi_key(msg, count > 0 ? events[0].frame : -1);
+        }
+    } tabletopKeys_;
     void          tabletop_seq_sync();                   // the panel's device is the part's
     void          tabletop_seq_gesture(Gesture g);
     void          tabletop_seq_note();                   // A on a sequencer's step
@@ -1089,6 +1127,11 @@ class InputDispatcher {
     void          tabletop_mini_knob(int by, bool reset);
     void          tabletop_mini_key();                   // A on MINIKEY's keys
     void          tabletop_arp_write(bool confirmed);
+    int           tabletop_knob_at();                    // KNOB ROW's knob under the cursor, and its gate
+    void          tabletop_knob_gate();
+    void          tabletop_knob_note(int by, bool reset);
+    void          tabletop_orbit_gesture(Gesture g);
+    void          tabletop_orbit_write(int lane, pt::tabletop::Ring ring, bool confirmed);
 
     // ── BOOM's panel (ui/dispatch/screens/drums.cpp) ─────────────────────────────────────────────
     void          open_drum_panel();   // INSTRUMENT's PANEL button

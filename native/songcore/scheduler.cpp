@@ -682,6 +682,15 @@ int Sequencer::step_in_force(int trackId, int64_t currentFrame) const {
     return step;
 }
 
+void Sequencer::row_frames(int trackId, int64_t& now, int64_t& next) const {
+    now = next = -1;
+    for (const auto& e : phraseStepStartFrames_) {
+        if (e.first.track != trackId) continue;
+        if (e.second <= currentFrame_) now = std::max(now, e.second);
+        else if (next < 0 || e.second < next) next = e.second;
+    }
+}
+
 int Sequencer::findNextNonEmptyChainRow(int startRow, const Chain& chain) {
     const int seed = ((startRow % CHAIN_ROWS) + CHAIN_ROWS) % CHAIN_ROWS;
     for (int i = 0; i < CHAIN_ROWS; ++i) {

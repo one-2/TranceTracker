@@ -85,6 +85,24 @@ const struct { const char* name; void (*open)(ui::AppState&); } POPUPS[] = {
          s.tabletop.open   = true;
          s.tabletop.screen = pt::tabletop::Screen::DESK;
      }},
+    {"tabletop-live4", [](ui::AppState& s) {
+         s.currentScreen = ui::ScreenType::PROJECT;
+         s.tabletop.open      = true;
+         s.tabletop.screen    = pt::tabletop::Screen::DESK;
+         s.tabletop.rig.mixer = pt::tabletop::MixerKind::LIVE;
+     }},
+    {"tabletop-live4-cables", [](ui::AppState& s) {
+         s.currentScreen = ui::ScreenType::PROJECT;
+         s.tabletop.open      = true;
+         s.tabletop.screen    = pt::tabletop::Screen::CABLES;
+         s.tabletop.rig.mixer = pt::tabletop::MixerKind::LIVE;
+     }},
+    {"tabletop-mixers", [](ui::AppState& s) {
+         s.currentScreen   = ui::ScreenType::PROJECT;
+         s.tabletop.open   = true;
+         s.tabletop.screen = pt::tabletop::Screen::SHELF;
+         s.tabletop.tab    = pt::tabletop::SHELF_MIXERS;
+     }},
     {"tabletop-shelf", [](ui::AppState& s) {
          s.currentScreen   = ui::ScreenType::PROJECT;
          s.tabletop.open   = true;
@@ -97,6 +115,45 @@ const struct { const char* name; void (*open)(ui::AppState&); } POPUPS[] = {
          s.tabletop.screen           = pt::tabletop::Screen::DEVICE;
          s.tabletop.rig.count        = 1;
          s.tabletop.rig.device[0].kind = pt::tabletop::DeviceKind::SUCKER;
+     }},
+    {"tabletop-crate", [](ui::AppState& s) {
+         s.currentScreen               = ui::ScreenType::PROJECT;
+         s.tabletop.open               = true;
+         s.tabletop.screen             = pt::tabletop::Screen::DEVICE;
+         s.tabletop.rig.count          = 1;
+         s.tabletop.rig.device[0].kind = pt::tabletop::DeviceKind::CRATE;
+     }},
+    {"tabletop-rec", [](ui::AppState& s) {
+         s.currentScreen               = ui::ScreenType::PROJECT;
+         s.tabletop.open               = true;
+         s.tabletop.screen             = pt::tabletop::Screen::DEVICE;
+         s.tabletop.rig.count          = 1;
+         s.tabletop.rig.device[0].kind = pt::tabletop::DeviceKind::ACID;
+         s.tabletop.view[0].row        = pt::tabletop::Row::PATTERN;
+         s.tabletop.view[0].slot       = pt::tabletop::SLOT_REC;
+         s.tabletop.rec.armed          = true;
+     }},
+    {"tabletop-rack", [](ui::AppState& s) {
+         s.currentScreen   = ui::ScreenType::PROJECT;
+         s.tabletop.open   = true;
+         s.tabletop.screen = pt::tabletop::Screen::RACK;
+         s.tabletop.rack   = 2;
+     }},
+    {"tabletop-box", [](ui::AppState& s) {
+         s.currentScreen   = ui::ScreenType::PROJECT;
+         s.tabletop.open   = true;
+         s.tabletop.screen = pt::tabletop::Screen::BOX;
+         s.tabletop.rack   = songcore::BUS_DEL;
+     }},
+    {"tabletop-orbit", [](ui::AppState& s) {
+         s.currentScreen = ui::ScreenType::PROJECT;
+         sequencer_table(s, pt::tabletop::SeqKind::ORBIT);
+         s.tabletop.rig.device[0].kind = pt::tabletop::DeviceKind::DRUM;
+         s.tabletop.seqView[s.tabletop.seq].row = pt::tabletop::SeqRow::KNOBS;
+     }},
+    {"tabletop-knobrow", [](ui::AppState& s) {
+         s.currentScreen = ui::ScreenType::PROJECT;
+         sequencer_table(s, pt::tabletop::SeqKind::KNOB_ROW);
      }},
     {"tabletop-cables", [](ui::AppState& s) {
          s.currentScreen   = ui::ScreenType::PROJECT;

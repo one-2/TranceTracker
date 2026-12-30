@@ -414,6 +414,9 @@ add_library(pt-ui STATIC
         ui/dispatch/layers/send_editor.cpp
         ui/dispatch/layers/stretch_editor.cpp
         ui/dispatch/layers/tabletop.cpp
+        ui/dispatch/layers/tabletop_record.cpp
+        ui/dispatch/layers/tabletop_boxes.cpp
+        ui/dispatch/layers/tabletop_orbit.cpp
         tabletop/draw.cpp
         ui/dispatch/layers/theme.cpp
         ui/dispatch/preset_rows.cpp

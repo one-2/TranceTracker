@@ -734,24 +734,38 @@ struct MidiFeel {
 
 // TABLETOP (native/tabletop/): the devices on the table and their cables. The engine never reads it.
 constexpr int TABLE_DEVICES = 8;
+constexpr int TABLE_PADS = 8;   // CRATE's
 
 struct TableDevice {
     std::string type;              // the stored name of the instrument type it plays
     int instrument = -1;
     std::vector<int> tracks;       // 0-7
+    std::vector<int> pads;         // CRATE: the instrument of each pad, -1 none
 
     bool operator==(const TableDevice& o) const {
-        return type == o.type && instrument == o.instrument && tracks == o.tracks;
+        return type == o.type && instrument == o.instrument && tracks == o.tracks && pads == o.pads;
     }
 };
 
-constexpr int TABLE_SEQS = 2, TABLE_PARTS = 4;
+constexpr int TABLE_SEQS = 4, TABLE_PARTS = 4;
 
 struct TableSeq {
-    std::string type;              // "MINIKEY" or "QUADKEY"
+    std::string type;              // "MINIKEY", "QUADKEY", "ORBIT" or "KNOB ROW"
     std::vector<int> parts;        // the index in `devices` each part's cable goes to; -1: none
+    std::vector<int> voices;       // ORBIT: the drum of each lane, when not the first three
 
-    bool operator==(const TableSeq& o) const { return type == o.type && parts == o.parts; }
+    bool operator==(const TableSeq& o) const { return type == o.type && parts == o.parts && voices == o.voices; }
+};
+
+// An instrument's own filter, while the LIVE 4 mixer's FILTER knob has it.
+struct TableFilter {
+    int instrument = -1;
+    std::string type = "off";
+    int cut = 0;
+
+    bool operator==(const TableFilter& o) const {
+        return instrument == o.instrument && type == o.type && cut == o.cut;
+    }
 };
 
 struct TableLayout {
@@ -759,9 +773,14 @@ struct TableLayout {
     std::vector<TableDevice> devices;
     std::vector<int> inputs;       // the track on each mixer input; empty: input n takes track n
     std::vector<TableSeq> seqs;
+    std::string mixer;             // "LIVE 4"; empty: DESK 8
+    std::vector<int> channels;     // LIVE 4: the channel each track is cabled to, -1 by its sound
+    std::vector<int> filters;      // LIVE 4: its four FILTER knobs; empty: all in the middle
+    std::vector<TableFilter> kept; // and the filters its instruments had before
 
     bool operator==(const TableLayout& o) const {
-        return present == o.present && devices == o.devices && inputs == o.inputs && seqs == o.seqs;
+        return present == o.present && devices == o.devices && inputs == o.inputs && seqs == o.seqs &&
+               mixer == o.mixer && channels == o.channels && filters == o.filters && kept == o.kept;
     }
     bool operator!=(const TableLayout& o) const { return !(*this == o); }
 };

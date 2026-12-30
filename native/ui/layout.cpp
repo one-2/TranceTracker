@@ -456,7 +456,7 @@ void TrackerLayout::draw_overlays(Canvas& c, const AppState& s) {
                 tabletop::draw(c, {*s.project, s.tabletop, t, s.playheads, s.isPlaying,
                                    songcore::tempo_in_force(*s.project),
                                    status_text(c, s.statusMessage, s.statusNameAt), guide_lines(c, s), s.liveQueue, s.blinkPhaseMs,
-                              s.trackPeaks, s.masterPeaks, s.caps.midi});
+                              s.trackPeaks, s.masterPeaks, s.caps.midi, s.caps.busBudget});
                 break;
             default: break;
         }

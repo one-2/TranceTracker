@@ -190,6 +190,11 @@ void InputDispatcher::mute_solo_targets(int (&out)[8], int& count) const {
                     mask |= 1u << t.rig.device[device].tracks[i];
             for (int track = 0; track < 8; ++track)
                 if (mask >> track & 1) out[count++] = track;
+        // A channel of LIVE 4: its group.
+        } else if (t.desk() && t.live() && t.channel < tabletop::CHANNELS) {
+            const unsigned mask = tabletop::channel_tracks(host_.project(), t.rig, t.channel);
+            for (int track = 0; track < 8; ++track)
+                if (mask >> track & 1) out[count++] = track;
         } else if (tabletop_track() >= 0) {
             out[count++] = tabletop_track();
         }

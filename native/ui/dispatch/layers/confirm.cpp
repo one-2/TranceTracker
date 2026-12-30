@@ -80,7 +80,10 @@ void InputDispatcher::confirm_accept() {
             break;
 
         case ConfirmDialogState::Kind::ARP_OVERWRITE:
-            if (s_.tabletop.open) tabletop_arp_write(/*confirmed=*/true);   // MINIKEY's WRITE
+            if (s_.tabletop.open && s_.tabletop.seq == static_cast<int>(pt::tabletop::SeqKind::ORBIT))
+                tabletop_orbit_write(s_.tabletop.seqView[s_.tabletop.seq].key, s_.tabletop.ringAsked,
+                                     /*confirmed=*/true);
+            else if (s_.tabletop.open) tabletop_arp_write(/*confirmed=*/true);   // MINIKEY's WRITE
             else arp_write(/*confirmed=*/true);
             break;
 

@@ -576,9 +576,25 @@ inline void parse_tabletop(const json& j, Project& p) {
             d.type       = get_str(e, "type", d.type);
             d.instrument = std::clamp(get_int(e, "instrument", d.instrument), -1, POOL_INSTRUMENTS - 1);
             d.tracks     = parse_int_array(e, "tracks", {});
+            d.pads       = parse_int_array(e, "pads", {});
+            if (static_cast<int>(d.pads.size()) > TABLE_PADS) d.pads.resize(TABLE_PADS);
             t.devices.push_back(d);
         }
-    t.inputs = parse_int_array(*it, "inputs", {});
+    t.inputs   = parse_int_array(*it, "inputs", {});
+    t.mixer    = get_str(*it, "mixer", t.mixer);
+    t.channels = parse_int_array(*it, "channels", {});
+    t.filters  = parse_int_array(*it, "filters", {});
+    auto kept = it->find("kept");
+    if (kept != it->end() && kept->is_array())
+        for (const auto& e : *kept) {
+            if (static_cast<int>(t.kept.size()) >= POOL_INSTRUMENTS) break;
+            if (!e.is_object()) continue;
+            TableFilter f;
+            f.instrument = std::clamp(get_int(e, "instrument", f.instrument), -1, POOL_INSTRUMENTS - 1);
+            f.type       = get_str(e, "type", f.type);
+            f.cut        = std::clamp(get_int(e, "cut", f.cut), 0, 0xFF);
+            t.kept.push_back(f);
+        }
     auto seqs = it->find("seqs");
     if (seqs != it->end() && seqs->is_array())
         for (const auto& e : *seqs) {
@@ -588,6 +604,7 @@ inline void parse_tabletop(const json& j, Project& p) {
             s.type  = get_str(e, "type", s.type);
             s.parts = parse_int_array(e, "parts", {});
             if (static_cast<int>(s.parts.size()) > TABLE_PARTS) s.parts.resize(TABLE_PARTS);
+            s.voices = parse_int_array(e, "voices", {});
             t.seqs.push_back(s);
         }
 }
@@ -1381,10 +1398,27 @@ inline std::string serialize_project(const Project& p) {
             w.field_string("type", d.type);
             if (d.instrument >= 0) w.field_int("instrument", d.instrument);
             ints("tracks", d.tracks);
+            if (!d.pads.empty()) ints("pads", d.pads);
             w.end_object();
         }
         w.end_array();
         if (!t.inputs.empty()) ints("inputs", t.inputs);
+        if (!t.mixer.empty()) w.field_string("mixer", t.mixer);
+        if (!t.channels.empty()) ints("channels", t.channels);
+        if (!t.filters.empty()) ints("filters", t.filters);
+        if (!t.kept.empty()) {
+            w.key("kept");
+            w.begin_array();
+            for (const TableFilter& f : t.kept) {
+                w.element();
+                w.begin_object();
+                w.field_int("instrument", f.instrument);
+                w.field_string("type", f.type);
+                w.field_int("cut", f.cut);
+                w.end_object();
+            }
+            w.end_array();
+        }
         if (!t.seqs.empty()) {
             w.key("seqs");
             w.begin_array();
@@ -1393,6 +1427,7 @@ inline std::string serialize_project(const Project& p) {
                 w.begin_object();
                 w.field_string("type", s.type);
                 ints("parts", s.parts);
+                if (!s.voices.empty()) ints("voices", s.voices);
                 w.end_object();
             }
             w.end_array();
