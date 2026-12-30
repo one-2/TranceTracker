@@ -570,4 +570,11 @@ if(ANDROID)
     # pt-ui brings songcore and the engine. SDL2 is the vendored shared library SDLActivity loads by
     # name — one copy in the APK. `log` is android-main.cpp's logging before the console is up.
     target_link_libraries(pockettracker-sdl PRIVATE pt-ui SDL2 log android)
+
+    # The phone test builds are Debug builds. The engine and Braids ask for -O2 themselves; these three
+    # need it too, or every frame is drawn unoptimised (on x86-64, 7 to 11 times slower). Their IEEE
+    # flags stay, so no sample changes. tools/ci/phone_flags.py checks it.
+    foreach(target songcore pt-ui pockettracker-sdl)
+        target_compile_options(${target} PRIVATE $<$<CONFIG:Debug>:-O2>)
+    endforeach()
 endif()
