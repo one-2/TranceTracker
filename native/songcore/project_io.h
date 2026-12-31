@@ -776,7 +776,7 @@ inline bool normalize_project(Project& p) {
     auto fix = [](auto& pool, auto& def, int n) {
         std::decay_t<decltype(pool)> out;
         out.reserve(n);
-        for (int i = 0; i < n; ++i) out.push_back(i < (int)pool.size() ? pool[i] : def[i]);
+        for (int i = 0; i < n; ++i) out.push_back(std::move(i < (int)pool.size() ? pool[i] : def[i]));
         pool = std::move(out);
     };
     fix(p.phrases,     d.phrases,     POOL_PHRASES);
