@@ -290,11 +290,12 @@ derived from DCAY and SIZE together** — a gain is a loss per pass, so the same
 is a longer tail. The lines are sized once for the largest room, so a SIZE edit is a glide of the read
 heads rather than a reallocation or a clear, and the default cell is exactly the room that shipped.
 
-Note where the two faders sit relative to that tap. A send is **pre-fader**: tapped after the velocity, the
+Note where the two faders sit relative to that tap. A send is tapped after the velocity, the
 table's and the modulation's VOL and the instrument chain, but before the instrument's VOL and the track
-fader, so either can take the dry signal to nothing and leave the wet one. A SoundFont therefore runs
-its chain before those two gains, as the sampler does. A track set to POST (`sendPost` in the file) is
-the exception for the track fader: it scales that track's sends too, with the fader's own glide. MUTE
+fader, so on a PRE track either can take the dry signal to nothing and leave the wet one. A SoundFont therefore runs
+its chain before those two gains, as the sampler does. On a POST track (`sendPost` in the file; a new
+song's default, while a file without the key is PRE) the fader scales that track's sends too, with its
+own glide. MUTE
 stops the sends either way. The
 **master fader is downstream of the returns** — it multiplies the summed bus, dry and wet together,
 which is what makes it a master rather than a dry-mix gain. ⚠️ It is therefore one multiply over the

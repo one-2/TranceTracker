@@ -1152,9 +1152,13 @@ Instrument VOL × Phrase V column × Track volume (Mixer) × Master volume (Mixe
 > If a note is unexpectedly silent, check all four stages of the volume chain: instrument VOL, phrase V column, track volume in MIXER, and master volume. Any one of them being `00` will silence the dry signal.
 
 **Where the reverb and delay sends sit in that chain.** A send is tapped after the phrase `V` column
-and any VOL modulation, but *before* instrument VOL and the track fader. So turning an instrument or a
-track down thins the dry signal while leaving its reverb and delay where they were: at VOL `00` with
-REV at `FF`, a part is heard only through the reverb, still following how hard each note is played.
+and any VOL modulation, but *before* instrument VOL. So turning an instrument down thins the dry
+signal while leaving its reverb and delay where they were: at VOL `00` with REV at `FF`, a part is
+heard only through the reverb, still following how hard each note is played.
+
+The track fader depends on the track. On a **POST** track the fader turns the reverb and delay too.
+On a **PRE** track it leaves them where they were. A new song is POST on every track. A song saved
+before this setting existed stays PRE. The TABLETOP mixers have the PRE / POST switch.
 
 The **master** fader is the exception, and works the way a master should: the send returns are summed
 into the mix before it, so master volume takes the reverb and delay down with everything else. Pulling
@@ -2812,8 +2816,8 @@ automate the master EQ across a song (e.g. a filter-sweep build-up). Works in a 
 ### VTR `XX` — Track Fader
 
 Sets the MIXER fader of **the track this effect sits on** to `XX` (`00`–`FF`). It moves the whole track,
-every voice on it — not just the note on this step. The reverb and delay sends are tapped *above* the
-fader, so a track faded out with `VTR` leaves its tails ringing.
+every voice on it — not just the note on this step. On a POST track (a new song) `VTR` turns the
+reverb and delay sends too; tails already in the reverb ring on. On a PRE track the sends stay.
 
 It **replaces** the fader rather than scaling it, exactly as `VOL` replaces the instrument's volume, and
 it **persists** until the next `VTR` on that track. The MIXER screen keeps showing the value you typed
