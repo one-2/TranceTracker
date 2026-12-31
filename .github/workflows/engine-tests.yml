@@ -86,10 +86,10 @@ jobs:
         run: mkdir -p build/chord && cd build/chord && ../head/chord_tests
 
       # chord_tests wrote chd_song.ptp: CHD on every instrument, no CH5. A deliberate change of an
-      # instrument's sound moves the commit below.
-      - name: A CHD song renders the same bytes as on 1608bdd1 (before CH5)
+      # instrument's sound moves the commit below: 05407001, a note after a sounding one runs on the same engine.
+      - name: A CHD song renders the same bytes as on 05407001 (before CH5)
         run: |
-          git worktree add --detach build/chd-src 1608bdd1
+          git worktree add --detach build/chd-src 05407001
           cmake -S tools/tests -B build/chd -DCMAKE_BUILD_TYPE=Release -DPT_NATIVE_DIR="$PWD/build/chd-src/native"
           cmake --build build/chd -j "$(nproc)" --target render_ptp
           cd build/chord
