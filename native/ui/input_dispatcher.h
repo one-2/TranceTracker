@@ -1077,6 +1077,7 @@ class InputDispatcher {
     void          tabletop_strip_knob(const std::vector<int>& sounds, tabletop::StripKnob knob, int by, bool reset,
                                       bool together);
     void          tabletop_desk_gesture(Gesture g);
+    void          tabletop_set_send(unsigned tracks, bool post);   // PRE / POST of these tracks
     int           tabletop_pad_instrument(int pad);   // CRATE's, made on first use
     void          tabletop_crate_toggle(bool remove);
     void          tabletop_crate_accent();

@@ -151,6 +151,18 @@ inline std::vector<int> release_filters(songcore::Project& p, Rig& rig) {
     return apply_filters(p, rig);
 }
 
+// ─── PRE / POST ──────────────────────────────────────────────────────────────────────────────────
+
+// Where the sends of a group of tracks are taken: all before the fader, all after it, or both.
+enum class GroupSend { PRE, POST, BOTH };
+
+inline GroupSend group_send(const songcore::Project& p, unsigned tracks) {
+    int count = 0, post = 0;
+    for (int t = 0; t < INPUTS; ++t)
+        if (tracks >> t & 1) ++count, post += songcore::track_send_post(p, t);
+    return post == 0 ? GroupSend::PRE : post == count ? GroupSend::POST : GroupSend::BOTH;
+}
+
 // ─── The group fader ─────────────────────────────────────────────────────────────────────────────
 // It stands at its loudest track. A move scales all of them, from the volumes they had when the
 // fader was first touched, so their balance comes back after any number of moves.

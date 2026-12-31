@@ -935,6 +935,12 @@ bool screen_place(HelpTopic t, Setup& out) {
                 own_eq(r, pt::tabletop::channel_instruments(r.p(), r.s.tabletop.rig, 1));
             };
             return true;
+        case HelpTopic::TT_DESK_SEND:
+            out = [](Rig& r) { open_desk(r); r.s.tabletop.deskRow = pt::tabletop::DeskRow::SEND; };
+            return true;
+        case HelpTopic::TT_LIVE_SEND:
+            out = [](Rig& r) { open_live_row(r, pt::tabletop::LiveRow::SEND); };
+            return true;
         case HelpTopic::TT_LIVE_FADER:
             out = [](Rig& r) { open_live_row(r, pt::tabletop::LiveRow::FADER); };
             return true;
@@ -3705,11 +3711,56 @@ bool check_knob_row(const Line& line) {
     return true;
 }
 
+// The help lines of the mixers' PRE / POST switch.
+void check_send(const Line& line) {
+    const std::string& t    = line.text;
+    const bool         live = line.topic == HelpTopic::TT_LIVE_SEND;
+    auto               r    = at(line.topic);
+    tt::State&         d    = r->s.tabletop;
+    // DESK 8: the first strip's track. LIVE 4: BASS, ACID and MONO.
+    const auto post  = [&](int track) { return songcore::track_send_post(r->p(), track); };
+    const auto sends = [&] { return live ? (post(3) && post(4) ? 1 : post(3) || post(4) ? 2 : 0) : post(0) ? 1 : 0; };
+    if (t == "A switch PRE or POST") {
+        const auto version = r->s.projectVersion;
+        r->a();
+        EXPECT(sends() == 1 && r->s.projectVersion != version && d.open && d.desk());
+        r->a();
+        EXPECT(sends() == 0);
+        if (live) {   // one track of the group on POST: A brings the others along
+            songcore::set_track_send_post(r->p(), 4, true);
+            EXPECT(sends() == 2);
+            r->a();
+            EXPECT(sends() == 1);
+        }
+    } else if (t == "A+B back to PRE") {
+        r->a();
+        r->aB();
+        EXPECT(sends() == 0 && d.open && d.desk());
+        r->aB();   // already there
+        EXPECT(sends() == 0);
+    } else if (t == "\u2191/\u2193 pick a row") {
+        const auto row = [&] { return live ? static_cast<int>(d.liveRow) : static_cast<int>(d.deskRow); };
+        const int  was = row();
+        r->tap(Button::DPAD_UP);
+        EXPECT(row() == was - 1);
+        r->tap(Button::DPAD_DOWN);
+        EXPECT(row() == was);
+    } else if (live) {
+        check_live(line);
+    } else {
+        check_desk(line);
+    }
+}
+
 bool check_tabletop(const Line& line) {
     const std::string& t  = line.text;
     const HelpTopic    tp = line.topic;
     using T = HelpTopic;
-    if (tp != T::PROJECT_TABLETOP && (tp < T::SCREEN_TT_DRUM || tp > T::TT_LIVE_NO_KNOB)) return false;
+    if (tp != T::PROJECT_TABLETOP && (tp < T::SCREEN_TT_DRUM || tp >= T::COUNT)) return false;
+    if (tp == T::TT_DESK_SEND || tp == T::TT_LIVE_SEND) {
+        check_send(line);
+        return true;
+    }
     if (tp == T::TT_DESK_TRIM || tp == T::TT_DESK_EQ || tp == T::TT_DESK_FILTER || tp == T::TT_DESK_NO_KNOB) {
         check_desk(line);
         return true;

@@ -151,10 +151,14 @@ All names are ours. No maker logo or brand lettering appears.
 |---|---|---|
 | Type | Line desk | Performance mixer |
 | Channels | 8, one per track | 4, each a group of tracks |
-| Channel controls, top to bottom | TRIM, HI, MID, LOW, REV, DEL, PAN, FILT, meter and fader, MUTE | TRIM, HI, MID, LOW, REV, DEL, FILT, meter and fader, MUTE |
+| Channel controls, top to bottom | TRIM, HI, MID, LOW, REV, DEL, PAN, FILT, meter and fader, PRE / POST, MUTE | TRIM, HI, MID, LOW, REV, DEL, FILT, meter and fader, PRE / POST, MUTE |
 | Master | Fader, meters | OTT or DUST with DEPTH, ECHO feedback, fader, meters |
-| Behaviour | Sends come before the fader (read). A muted channel stops its sends (read) | A knob moves every sound of the group by the same amount. The group fader keeps the balance of its tracks |
-| Writes | Track volume and mute; the instrument values below | The same, and the song master values |
+| Behaviour | PRE: the fader leaves the sends as they are. POST: the fader turns them. A muted channel stops its sends | A knob moves every sound of the group by the same amount. The group fader keeps the balance of its tracks |
+| Writes | Track volume, mute and PRE / POST; the instrument values below | The same, and the song master values |
+
+PRE / POST is a value of the track, so it is saved in the song. It starts at PRE. A switches it. A+B sets
+PRE. It holds for REV, DEL and the boxes. On LIVE 4 it holds for all tracks of the channel. A channel whose
+tracks differ shows `BOTH`, and A sets all of them to POST.
 
 Every knob is a value of the instrument, so it is saved in the song:
 
@@ -302,7 +306,7 @@ the same phrases. A moved cable moves no notes.
 | Length 1–15, or a shorter last phrase | `HOP 00` on the first row after the end | 1 FX slot on that row |
 | Time division, swing | `GRV` on the first row | 1 FX slot on that row |
 | Knob | Instrument parameter | Saved in the song |
-| Fader, MUTE | Track volume, track mute | — |
+| Fader, MUTE, PRE / POST | Track volume, track mute, send tap | — |
 | REV, DEL, PAN | Instrument sends and pan | — |
 
 ### Safe editing
@@ -338,7 +342,7 @@ steps stay. The key changes no rendered byte.
 | Chains | 256 | 8 × 16 = 128 | None |
 | Instruments | 128 | Does not bind | None |
 | Send buses | 8, with a CPU budget | Boxes on the table | None |
-| Track strip | Volume and mute only | DESK REV, DEL and PAN are instrument values. One device per instrument keeps this correct | A track strip in the engine and the file |
+| Track strip | Volume, mute and send tap only | DESK REV, DEL and PAN are instrument values. One device per instrument keeps this correct | A track strip in the engine and the file |
 | Master effect | OTT or DUST | LIVE 4 offers one at a time | A second master slot |
 
 ## 4. Platforms

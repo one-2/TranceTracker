@@ -562,6 +562,79 @@ void test_boxes() {
     std::printf("ok: the rack adds, turns, sends into and takes off boxes, within AUX and CPU\n");
 }
 
+// ─── PRE / POST ──────────────────────────────────────────────────────────────────────────────────
+
+// The peak of a render of `p`: the sends alone, the fader of `track` all the way down.
+float sends_of(const Project& p, int track) {
+    App a(&p);
+    CHECK(a.r.engine->loadDrumBank(g_sounds + "/Samples/Factory/BOOM"));
+    a.p().tracks[static_cast<size_t>(track)].volume = 0;
+    a.r.host.push_globals();
+    a.r.engine->resetEffectState();
+    a.run(20);
+    a.r.host.play_song_live(0, 0xFF);
+    return a.run(300);
+}
+
+void test_send_switch() {
+    App a;
+    a.open();
+    a.view().pad = 0;
+    a.hit(0, 0);
+    const int track = tt::drum_track(a.drum(), tt::PAD_VOICE[0]);
+    // The drum machine sends to REV: its mixer knob.
+    a.tap(Button::B);
+    a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
+    a.s.tabletop.strip   = tt::input_of(a.s.tabletop.rig, track);
+    a.s.tabletop.deskRow = tt::DeskRow::REV;
+    for (int i = 0; i < 8; ++i) a.chord(Button::A, Button::DPAD_UP);
+    CHECK(a.p().instruments[static_cast<size_t>(a.drum().instrument)].reverbSend > 0x60);
+    CHECK(!songcore::track_send_post(a.p(), track));   // PRE as a new song has it
+    const float pre = sends_of(a.p(), track);
+    CHECK(pre > 0.001f);                               // the fader is down and the reverb stays
+
+    a.s.tabletop.deskRow = tt::DeskRow::FADER;
+    a.tap(Button::DPAD_DOWN);
+    CHECK(a.s.tabletop.deskRow == tt::DeskRow::SEND);
+    const std::string before = a.blob();
+    a.chord(Button::A, Button::DPAD_UP);   // a switch: nothing to turn
+    a.chord(Button::A, Button::DPAD_LEFT);
+    CHECK(a.blob() == before);
+    a.a();
+    CHECK(songcore::track_send_post(a.p(), track) && a.p().tracks[static_cast<size_t>(track)].volume == 0xFF);
+    for (int t = 0; t < 8; ++t) CHECK(t == track || !songcore::track_send_post(a.p(), t));
+    CHECK(sends_of(a.p(), track) < pre / 100);         // POST: the fader takes the reverb with it
+    a.chord(Button::A, Button::B);
+    CHECK(!songcore::track_send_post(a.p(), track) && a.blob() == before);
+    a.tap(Button::DPAD_DOWN);
+    CHECK(a.s.tabletop.deskRow == tt::DeskRow::MUTE);
+    a.tap(Button::DPAD_UP);
+    CHECK(a.s.tabletop.deskRow == tt::DeskRow::SEND);
+
+    // LIVE 4 turns every track of the group: the drum machine's three.
+    a.tap(Button::B);
+    a.place_mixer(tt::MixerKind::LIVE);
+    a.open_live(0, tt::LiveRow::SEND);
+    const unsigned drums = tt::channel_tracks(a.p(), a.s.tabletop.rig, 0);
+    CHECK(tt::group_send(a.p(), drums) == tt::GroupSend::PRE && drums != 0);
+    a.a();
+    CHECK(tt::group_send(a.p(), drums) == tt::GroupSend::POST);
+    for (int t = 0; t < 8; ++t) CHECK(songcore::track_send_post(a.p(), t) == static_cast<bool>(drums >> t & 1));
+    songcore::set_track_send_post(a.p(), track, false);
+    CHECK(tt::group_send(a.p(), drums) == tt::GroupSend::BOTH);
+    a.a();
+    CHECK(tt::group_send(a.p(), drums) == tt::GroupSend::POST);
+    a.chord(Button::A, Button::B);
+    CHECK(tt::group_send(a.p(), drums) == tt::GroupSend::PRE);
+    // A group with no track says so.
+    a.s.tabletop.channel = 3;
+    const std::string empty = a.blob();
+    a.s.statusMessage.clear();
+    a.a();
+    CHECK(a.blob() == empty && a.s.statusMessage == "NO SOUND HERE");
+    std::printf("ok: PRE / POST switches the sends of a strip and of a group, PRE at first\n");
+}
+
 // ─── Only what it shows ──────────────────────────────────────────────────────────────────────────
 
 bool fx_equal(const FxSlot& a, const FxSlot& b) { return a.type == b.type && a.value == b.value && a.off == b.off; }
@@ -600,6 +673,7 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
     // The desk: every track's fader and MIX, and the knobs of each strip's instrument. MIDI OUT has no
     // send.
     for (size_t t = 0; t < after.tracks.size(); ++t) expected.tracks[t].volume = after.tracks[t].volume;
+    for (size_t t = 0; t < after.tracks.size(); ++t) expected.tracks[t].sendPost = after.tracks[t].sendPost;   // PRE / POST
     expected.masterVolume = after.masterVolume;
     std::vector<int> strips;
     for (int t = 0; t < tt::STRIPS; ++t)
@@ -1771,7 +1845,7 @@ void test_desk() {
     for (int i = 0; i < 2; ++i) a.tap(Button::DPAD_DOWN);   // past FILT, onto the fader
     way(Button::DPAD_DOWN);
     CHECK(a.p().tracks[3].volume == 0xEF && a.p().tracks[0].volume == 0xFF);
-    a.tap(Button::DPAD_DOWN);
+    for (int i = 0; i < 2; ++i) a.tap(Button::DPAD_DOWN);   // past PRE / POST, onto MUTE
     a.a();
     CHECK(a.p().tracks[3].mute && !a.p().tracks[0].mute);
     a.a();
@@ -2269,7 +2343,7 @@ void test_layout() {
     CHECK(a.s.tabletop.deskRow == tt::DeskRow::FADER);
     a.chord(Button::A, Button::DPAD_DOWN);
     CHECK(a.p().tracks[5].volume == 0xEF && a.p().tracks[0].volume == 0xFF);
-    a.tap(Button::DPAD_DOWN);   // MUTE, under the fader
+    for (int i = 0; i < 2; ++i) a.tap(Button::DPAD_DOWN);   // MUTE, under the fader and PRE / POST
     a.a();
     CHECK(a.p().tracks[5].mute && !a.p().tracks[0].mute);
     a.close();
@@ -3389,6 +3463,33 @@ void seq_shots() {
     shot(a, "37-minikey-written");
 }
 
+// The controls of the tabletop-hands work.
+void send_shots() {
+    App a;
+    a.open();
+    beat(a);
+    a.tap(Button::B);
+    a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
+    a.s.tabletop.strip   = 0;
+    a.s.tabletop.deskRow = tt::DeskRow::SEND;
+    shot(a, "60-desk-pre");
+    a.a();
+    a.s.tabletop.strip = 3;
+    shot(a, "61-desk-post");
+    a.s.helpFull = true;
+    shot(a, "62-desk-send-help");
+    a.s.helpFull = false;
+    a.tap(Button::B);
+    a.place_mixer(tt::MixerKind::LIVE);
+    a.open_live(0, tt::LiveRow::SEND);
+    shot(a, "63-live-send");
+    a.a();
+    a.a();
+    songcore::set_track_send_post(a.p(), 3, true);
+    a.s.tabletop.channel = 1;
+    shot(a, "64-live-send-both");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -3429,6 +3530,7 @@ int main(int argc, char** argv) {
     test_record_midi();
     test_record_song();
     test_boxes();
+    test_send_switch();
     test_orbit();
     test_knob_row();
     test_sequencers();
@@ -3449,6 +3551,7 @@ int main(int argc, char** argv) {
         box_shots();
         orbit_shots();
         knob_row_shots();
+        send_shots();
     }
     std::filesystem::remove_all(g_dir);
     return 0;

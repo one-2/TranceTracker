@@ -31,21 +31,22 @@ constexpr int LANE_Y = 222, LANE_H = 9;
 constexpr int KNOB_Y = 92, KNOB_ROW_H = 72, KNOB_R = 16, KNOBS_X = 8, KNOBS_W = 624;
 constexpr int SYNTH_INFO_Y = 226, ACCENT_Y = 258, SLIDE_Y = 280, FLAG_H = 14, NAME_Y = 306;
 constexpr int LED_Y = 325, STEP_Y = 338, STEP_H = 56, STEP_W = 33, NUMBER_Y = STEP_Y + STEP_H + 8;
-// The mixers: a channel is a column of small knobs, a meter beside its fader, and MUTE. The names of
-// the knobs stand left of the first channel.
+// The mixers: a channel is a column of small knobs, a meter beside its fader, the PRE / POST switch of
+// its sends and MUTE. The names of the knobs stand left of the first channel.
 constexpr int STRIP_NAME_Y = 41, KNOB_TOP = 84, KNOB_STEP = 26, MIX_KNOB_R = 9;
 constexpr int CELL_KNOB_DX = 13, CELL_TEXT_DX = 24, CELL_HALF = 31;   // in a knob's cell, 62 wide
-constexpr int VALUE_Y = 386, MUTE_Y = 404, MUTE_H = 20;
+constexpr int VALUE_Y = 364, SEND_Y = 382, SEND_H = 18, MUTE_Y = 405, MUTE_H = 19;
 // DESK 8: eight strips and MIX.
-constexpr int STRIP_LEFT = 64, STRIP_W = 2 * CELL_HALF, MIX_X = 598, FADER_TOP = 286, FADER_H = 94;
+constexpr int STRIP_LEFT = 64, STRIP_W = 2 * CELL_HALF, MIX_X = 598, FADER_TOP = 286, FADER_H = 72;
 // LIVE 4: four channels and MIX.
-constexpr int CH_LEFT = 64, CH_STEP = 114, LIVE_MIX_X = 578, LIVE_FADER_TOP = 264, LIVE_FADER_H = 116;
+constexpr int CH_LEFT = 64, CH_STEP = 114, LIVE_MIX_X = 578, LIVE_FADER_TOP = 264, LIVE_FADER_H = 94;
 constexpr int knob_y(int row) { return KNOB_TOP + row * KNOB_STEP; }
 static_assert(STRIP_LEFT + STRIPS * STRIP_W <= MIX_X - 30, "the strips sit left of MIX");
 static_assert(CH_LEFT + CHANNELS * CH_STEP <= LIVE_MIX_X - 50, "the channels sit left of MIX");
-// The last knob's cursor ends above the fader's, the fader's above MUTE's.
+// The last knob's cursor ends above the fader's, the fader's above PRE / POST's, its above MUTE.
 static_assert(knob_y(KNOB_COUNT - 1) + KNOB_STEP / 2 <= FADER_TOP - 5, "the knobs end above the fader");
-static_assert(VALUE_Y + 13 <= MUTE_Y - 3 && MUTE_Y + MUTE_H <= PANEL_Y + PANEL_H, "MUTE fits");
+static_assert(VALUE_Y + 13 <= SEND_Y - 3 && SEND_Y + SEND_H + 3 <= MUTE_Y && MUTE_Y + MUTE_H <= PANEL_Y + PANEL_H,
+              "PRE / POST and MUTE fit");
 // The table: twelve places, four across.
 constexpr int CELL_X = 14, CELL_Y = 42, CELL_W = 148, CELL_H = 122, CELL_GAP = 6;
 // The shelf: two tabs, then a row for each device.
@@ -677,6 +678,9 @@ void draw_desk(Canvas& c, const DrawState& s) {
         const float peak = s.trackPeaks ? std::max(s.trackPeaks[track * 2], s.trackPeaks[track * 2 + 1]) : 0.0f;
         draw_fader(c, t, cx, FADER_TOP, FADER_H, s.project.tracks[static_cast<size_t>(track)].volume, &peak, 1,
                    here && row == DeskRow::FADER);
+        const bool post = songcore::track_send_post(s.project, track);
+        draw_button(c, t, cx - 26, SEND_Y, 52, c.cased(post ? "POST" : "PRE"), post, t.textValue, SEND_H);
+        if (here && row == DeskRow::SEND) c.stroke_rect(cx - 29, SEND_Y - 3, 58, SEND_H + 6, t.rowCursor, 3);
         const bool mute = s.project.tracks[static_cast<size_t>(track)].mute;
         draw_button(c, t, cx - 26, MUTE_Y, 52, c.cased("MUTE"), mute, t.meterHigh, MUTE_H);
         if (here && row == DeskRow::MUTE) c.stroke_rect(cx - 29, MUTE_Y - 3, 58, MUTE_H + 6, t.rowCursor, 3);
@@ -752,6 +756,11 @@ void draw_live(Canvas& c, const DrawState& s) {
         draw_fader(c, t, cx, LIVE_FADER_TOP, LIVE_FADER_H, group_level(s.project, tracks), &peak, 1,
                    here && row == LiveRow::FADER);
 
+        const GroupSend send = group_send(s.project, tracks);
+        draw_button(c, t, cx - 36, SEND_Y, 72,
+                    c.cased(send == GroupSend::PRE ? "PRE" : send == GroupSend::POST ? "POST" : "BOTH"),
+                    send == GroupSend::POST, t.textValue, SEND_H);
+        if (here && row == LiveRow::SEND) c.stroke_rect(cx - 39, SEND_Y - 3, 78, SEND_H + 6, t.rowCursor, 3);
         bool mute = tracks != 0;
         for (int i = 0; i < INPUTS; ++i)
             if (tracks >> i & 1) mute = mute && s.project.tracks[static_cast<size_t>(i)].mute;

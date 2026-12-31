@@ -652,6 +652,10 @@ void InputDispatcher::tabletop_desk_turn(int by, bool reset) {
     const tt::State& t   = s_.tabletop;
     const tt::DeskRow row = t.desk_row();
     if (row == tt::DeskRow::MUTE) return;
+    if (row == tt::DeskRow::SEND) {   // a switch: nothing to turn, and PRE is its default
+        if (reset) tabletop_set_send(1u << t.strip_track(), /*post=*/false);
+        return;
+    }
     Project& p = host_.edit_project();
 
     if (row != tt::DeskRow::FADER) {
@@ -666,6 +670,20 @@ void InputDispatcher::tabletop_desk_turn(int by, bool reset) {
     const int now   = reset ? 0xFF : std::clamp(value + by, 0, 255);
     if (now == value) return;
     value = now;
+    host_.push_globals();
+    mark_modified();
+}
+
+// PRE or POST for every track of `tracks`, pushed to the engine as a mute is.
+void InputDispatcher::tabletop_set_send(unsigned tracks, bool post) {
+    Project& p       = host_.edit_project();
+    bool     changed = false;
+    for (int i = 0; i < tt::INPUTS; ++i)
+        if ((tracks >> i & 1) && songcore::track_send_post(p, i) != post) {
+            songcore::set_track_send_post(p, i, post);
+            changed = true;
+        }
+    if (!changed) return;
     host_.push_globals();
     mark_modified();
 }
@@ -693,6 +711,8 @@ void InputDispatcher::tabletop_desk_gesture(Gesture g) {
             if (t.desk_row() == tt::DeskRow::MUTE) {
                 toggle_mute_solo(/*solo=*/false);
                 on_r_combo_commit();   // not part of an R chord: nothing to take back
+            } else if (t.desk_row() == tt::DeskRow::SEND) {
+                tabletop_set_send(1u << t.strip_track(), !songcore::track_send_post(host_.project(), t.strip_track()));
             }
             break;
         case Gesture::A_LEFT:  tabletop_desk_turn(-1, false); break;
@@ -796,6 +816,9 @@ void InputDispatcher::tabletop_live_turn(int by, bool reset) {
             mark_modified();
             break;
         }
+        case tt::LiveRow::SEND:
+            if (reset) tabletop_set_send(tracks, /*post=*/false);
+            break;
         case tt::LiveRow::MUTE: break;
     }
 }
@@ -820,6 +843,12 @@ void InputDispatcher::tabletop_live_gesture(Gesture g) {
         case Gesture::A:
         case Gesture::A_A:
             if (mix && t.mixRow == tt::MixRow::TYPE) tabletop_live_turn(1, false);
+            else if (!mix && t.liveRow == tt::LiveRow::SEND) {
+                // The whole group after the fader, or, when it all is, before it.
+                const unsigned tracks = tt::channel_tracks(host_.project(), t.rig, t.channel);
+                if (tracks == 0) set_status(s_, "NO SOUND HERE", false);
+                else tabletop_set_send(tracks, tt::group_send(host_.project(), tracks) != tt::GroupSend::POST);
+            }
             else if (!mix && t.liveRow == tt::LiveRow::MUTE) {
                 // The whole group off, or, when it all is, on.
                 Project&       p      = host_.edit_project();

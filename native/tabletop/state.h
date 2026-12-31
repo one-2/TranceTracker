@@ -51,13 +51,13 @@ inline constexpr int PAD_VOICE[PADS] = {
     synth::drums::BD, synth::drums::SD, synth::drums::CP, synth::drums::RS, synth::drums::CH, synth::drums::OH,
     synth::drums::CY, synth::drums::LT, synth::drums::MT, synth::drums::HT, synth::drums::CB};
 
-// The rows of the desk, top to bottom: the knobs as StripKnob numbers them, then the fader and MUTE. Its ninth
-// strip, MIX, has the fader only.
-enum class DeskRow { TRIM, HI, MID, LOW, REV, DEL, PAN, FILTER, FADER, MUTE };
+// The rows of the desk, top to bottom: the knobs as StripKnob numbers them, then the fader, the PRE / POST
+// switch of the sends and MUTE. Its ninth strip, MIX, has the fader only.
+enum class DeskRow { TRIM, HI, MID, LOW, REV, DEL, PAN, FILTER, FADER, SEND, MUTE };
 inline constexpr int STRIPS = 8, STRIP_MIX = STRIPS;
 
 // The rows of LIVE 4's channels, and of its MIX: top to bottom as they stand.
-enum class LiveRow { TRIM, HI, MID, LOW, REV, DEL, FILTER, FADER, MUTE };
+enum class LiveRow { TRIM, HI, MID, LOW, REV, DEL, FILTER, FADER, SEND, MUTE };
 enum class MixRow { TYPE, DEPTH, ECHO, FADER };
 inline constexpr int LIVE_MIX = CHANNELS;   // the strip after the four channels
 

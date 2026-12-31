@@ -549,6 +549,7 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
             case tt::LiveRow::DEL:    return HelpTopic::TT_LIVE_REV;
             case tt::LiveRow::FILTER: return HelpTopic::TT_LIVE_FILTER;
             case tt::LiveRow::FADER:  return HelpTopic::TT_LIVE_FADER;
+            case tt::LiveRow::SEND:   return HelpTopic::TT_LIVE_SEND;
             case tt::LiveRow::MUTE:   return HelpTopic::TT_LIVE_MUTE;
         }
     }
@@ -563,6 +564,7 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
             case tt::DeskRow::PAN:    return HelpTopic::TT_DESK_KNOB;
             case tt::DeskRow::FILTER: return HelpTopic::TT_DESK_FILTER;
             case tt::DeskRow::FADER:  return HelpTopic::TT_DESK_FADER;
+            case tt::DeskRow::SEND:   return HelpTopic::TT_DESK_SEND;
             case tt::DeskRow::MUTE:   return HelpTopic::TT_DESK_MUTE;
         }
     }
