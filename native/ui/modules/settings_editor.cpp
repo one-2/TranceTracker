@@ -1,6 +1,7 @@
 #include "ui/modules/settings_editor.h"
 
 #include <algorithm>
+#include <iterator>
 
 #include "ui/helpers.h"
 #include "ui/ui_fonts.h"
@@ -39,6 +40,9 @@ constexpr Cell choice(int V::* n, const char* const (&names)[N]) {
 
 constexpr const char* ABXY_NAMES[] = {"AUTO", "XBOX", "NINTENDO"};   // AbxyLayout
 constexpr const char* ARP_NAMES[]  = {"JD-08", "SUMMIT"};             // songcore::ArpModel
+constexpr const char* AGE_NAMES[]  = {"NEW", "PRE-LOVED", "BEAT-UP", "BUSTED"};   // synth::unit::Age
+constexpr const char* BAT_NAMES[]  = {"FULL", "LOW"};
+static_assert(std::size(AGE_NAMES) == synth::unit::AGES, "a name an age");
 
 // The rows that are only value cells; a second cell sits behind its own little label. The rest of
 // the rows are code below.
@@ -68,6 +72,18 @@ constexpr TableRow ROWS[] = {
     {SettingsRow::PERF_LOG,  "PERF LOG",  flag(&V::perfLog), nullptr, NO_CELL},
     {SettingsRow::LOAD_VIEW, "LOAD VIEW", flag(&V::loadView), nullptr, NO_CELL},
 };
+
+// The synth a row is the age of, or -1.
+int unit_of(SettingsRow row) {
+    switch (row) {
+        case SettingsRow::AGE_BOOM:   return synth::unit::BOOM;
+        case SettingsRow::AGE_ACID:   return synth::unit::ACID;
+        case SettingsRow::AGE_POLY:   return synth::unit::POLY;
+        case SettingsRow::AGE_MONO:   return synth::unit::MONO;
+        case SettingsRow::AGE_SUCKER: return synth::unit::SUCKER;
+        default:                      return -1;
+    }
+}
 
 const TableRow* table_row(SettingsRow row) {
     for (const TableRow& r : ROWS)
@@ -214,6 +230,17 @@ void SettingsModule::draw(Canvas& c, int x, int y, const SettingsState& s) const
             dual_row(r.row, r.label, shown(r.first), r.sublabel, shown(r.second));
     }
 
+    // The user's own synths: how worn each is.
+    const auto age_of = [&](int unit) {
+        return word(AGE_NAMES[clamp(v.unitAge[unit], 0, synth::unit::AGES - 1)]);
+    };
+    param_row(SettingsRow::AGE_BOOM, "BOOM AGE", age_of(synth::unit::BOOM));
+    dual_row(SettingsRow::AGE_ACID, "ACID AGE", age_of(synth::unit::ACID), "BAT",
+             word(BAT_NAMES[clamp(v.acidBattery, 0, 1)]));
+    param_row(SettingsRow::AGE_POLY, "POLY AGE", age_of(synth::unit::POLY));
+    param_row(SettingsRow::AGE_MONO, "MONO AGE", age_of(synth::unit::MONO));
+    param_row(SettingsRow::AGE_SUCKER, "SUCKER AGE", age_of(synth::unit::SUCKER));
+
     // ── LAYOUT, and its skin column when the layout is skinned ───────────────────────────────────
     if (v.skinCount > 0) {
         dual_row(SettingsRow::LAYOUT, "LAYOUT", word(s.layoutText), "", word(s.skinText));
@@ -327,6 +354,14 @@ CursorContext SettingsModule::cursor_context(const SettingsState& s) const {
             }
             return cc::enum_cycle(ui_font_index(v.fontName), UI_FONT_COUNT);
 
+        case SettingsRow::AGE_BOOM:
+        case SettingsRow::AGE_ACID:
+        case SettingsRow::AGE_POLY:
+        case SettingsRow::AGE_MONO:
+        case SettingsRow::AGE_SUCKER:
+            if (row == SettingsRow::AGE_ACID && s.cursorColumn == 2) return cc::toggle_binary(v.acidBattery == 1);
+            return cc::enum_cycle(clamp(v.unitAge[unit_of(row)], 0, synth::unit::AGES - 1), synth::unit::AGES);
+
         // A opens the theme editor, or triggers SAVE or CLEAR.
         case SettingsRow::THEME:
         case SettingsRow::TEMPLATE:   return cc::read_only();
@@ -387,6 +422,15 @@ void SettingsModule::handle_input(SettingsValues& v, Theme& theme, const Platfor
         case SettingsRow::FONT:
             if (cursor_column == 2) v.textCase = index_in(value, 3);
             else                    v.fontName = UI_FONTS[index_in(value, UI_FONT_COUNT)].name;
+            break;
+
+        case SettingsRow::AGE_BOOM:
+        case SettingsRow::AGE_ACID:
+        case SettingsRow::AGE_POLY:
+        case SettingsRow::AGE_MONO:
+        case SettingsRow::AGE_SUCKER:
+            if (row == SettingsRow::AGE_ACID && cursor_column == 2) v.acidBattery = on ? 1 : 0;
+            else if (cursor_column == 1) v.unitAge[unit_of(row)] = index_in(value, synth::unit::AGES);
             break;
 
         // A-only rows (THEME, TEMPLATE) are the dispatcher's.

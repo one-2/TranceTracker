@@ -38,9 +38,14 @@ enum class SettingsRow {
     GET_ROW    = 23,   // ON / OFF: the sample LOAD browser's GET row
     PERF_LOG   = 24,   // ON / OFF: the performance log (perf_log.h)
     LOAD_VIEW  = 25,   // ON / OFF: the loads at the top of the screen
+    AGE_BOOM   = 26,   // the condition of the user's own synths (synths/unit-condition.h), one a row
+    AGE_ACID   = 27,   // + BAT
+    AGE_POLY   = 28,
+    AGE_MONO   = 29,
+    AGE_SUCKER = 30,
 };
 
-inline constexpr int SETTINGS_ROW_COUNT = 26;
+inline constexpr int SETTINGS_ROW_COUNT = 31;
 
 // The order rows are drawn and walked; every SettingsRow exactly once.
 inline constexpr SettingsRow SETTINGS_DISPLAY_ORDER[SETTINGS_ROW_COUNT] = {
@@ -55,6 +60,8 @@ inline constexpr SettingsRow SETTINGS_DISPLAY_ORDER[SETTINGS_ROW_COUNT] = {
     SettingsRow::SYNTH_ART, SettingsRow::TEMPLATE,
     SettingsRow::RESUME,    SettingsRow::TRACE,
     SettingsRow::PERF_LOG,  SettingsRow::LOAD_VIEW,
+    SettingsRow::AGE_BOOM,  SettingsRow::AGE_ACID,  SettingsRow::AGE_POLY,
+    SettingsRow::AGE_MONO,  SettingsRow::AGE_SUCKER,
 };
 
 // Where `row` sits in the display order.
@@ -71,6 +78,7 @@ inline bool settings_row_gap_after(SettingsRow row) {
         case SettingsRow::METRONOME:  // …before KB INSERT
         case SettingsRow::ARP:        // …before VISUALIZER
         case SettingsRow::SYNTH_ART:  // …before TEMPLATE
+        case SettingsRow::LOAD_VIEW:  // …before the synths' ages
             return true;
         default:
             return false;
@@ -130,6 +138,7 @@ inline bool settings_row_has_second_column(SettingsRow row, const PlatformCaps& 
         case SettingsRow::BTN_VIBRO: // POW
         case SettingsRow::METRONOME: // VOL
         case SettingsRow::TEMPLATE:  // SAVE | CLEAR
+        case SettingsRow::AGE_ACID:  // BAT
             return true;
         default:                     return false;
     }

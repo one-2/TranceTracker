@@ -11,6 +11,7 @@
 #include "synths/pitch.h"
 #include "synths/drums/drum-kit.h"
 #include "synths/va/va-voice.h"
+#include "synths/unit-condition.h"
 
 // START and END are two free 0-255 cells, so an inverted pair is typeable. It means "from START to
 // the end of the sample". ⚠️ Derived in ONE place: the window is computed at note-on and again every
@@ -298,6 +299,10 @@ struct Voice : public IAudioVoice {
     int     vaLead = 0;
     float   vaRunNote[1 + CHORD_EXTRA] = {};
     uint8_t vaParams[synth::va::PARAMS] = {};
+    // What each note's voice circuit is off by; nothing on a unit with no condition.
+    synth::unit::Wear vaWear[1 + CHORD_EXTRA];
+    // The pitch note k's instance is given.
+    float vaTunedNote(int k) const { return vaNoteOf(k) + vaWear[k].semitones; }
 
     // A BOOM note: the drums that ring on this voice.
     synth::drums::State drum;

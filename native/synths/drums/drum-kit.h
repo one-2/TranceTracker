@@ -168,6 +168,10 @@ struct State {
     Head head[VOICES];
     Head cut[VOICES];
     float level[VOICES] = {};   // the knob as last mixed, so a turn or a mute ramps
+    // A worn machine (unit-condition.h): each drum's own speed and level.
+    float speed[VOICES] = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
+    float loss[VOICES]  = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
+    static_assert(VOICES == 11, "a speed and a loss a drum");
 
     void reset() { *this = State{}; }
 
@@ -197,7 +201,7 @@ struct State {
         for (int v = 0; v < VOICES; ++v)
             for (Head* h : {&head[v], &cut[v]}) {
                 if (h->file < 0) continue;
-                h->at += frames * step;
+                h->at += frames * (step * speed[v]);
                 if (h->out > 0 && (h->out -= frames) <= 0) h->file = -1;
                 if (h->file >= 0 && h->at >= bank.pcm[h->file].size()) h->file = -1;
             }
@@ -215,6 +219,7 @@ struct State {
         for (int v = 0; v < VOICES; ++v) {
             const float to = (p.mute >> v & 1) ? 0.0f : p.level[v] / 255.0f;
             const float by = n > 0 ? (to - level[v]) / n : 0.0f;
+            const double at = step * speed[v];
             for (Head* h : {&head[v], &cut[v]}) {
                 if (h->file < 0) continue;
                 const std::vector<int16_t>& s = bank.pcm[h->file];
@@ -229,11 +234,11 @@ struct State {
                     const float a = read(k - 1), b = read(k), c = read(k + 1), d = read(k + 2);
                     const float x = b + 0.5f * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
                     lv += by;
-                    float g = h->gain * lv / 32768.0f;
+                    float g = h->gain * loss[v] * lv / 32768.0f;
                     if (h->out > 0) g *= static_cast<float>(h->out) / RAMP;
                     if (h->in > 0) g *= 1.0f - static_cast<float>(h->in--) / h->inLen;
                     out[i] += x * g;
-                    h->at += step;
+                    h->at += at;
                     if (h->out > 0 && --h->out == 0) { h->file = -1; break; }
                 }
             }

@@ -5,12 +5,14 @@
 // platform's, handed in as text — an empty text hides the row.
 // ⚠️ Plain A only acts (THEME opens the editor, TEMPLATE saves/clears); values change with A+DPAD.
 
+#include <cstdint>
 #include <map>
 #include <string>
 #include <vector>
 
 #include "songcore/arp.h"
 #include "songcore/midi_map.h"   // MIDI_CTL_CH_ALL — what the CTL CH row starts on
+#include "synths/unit-condition.h"
 #include "ui/canvas.h"
 #include "ui/cursor.h"
 #include "ui/platform_caps.h"
@@ -34,6 +36,11 @@ inline int one_hand_hold_index(int ms) {
 // the indices because only the platform knows a cycle's range.
 struct SettingsValues {
     // ── The performance log and the load view (perf_log.h) ───────────────────────────────────────
+    // The user's own synths, by synth::unit::Unit: each has its age, and a seed that is its character
+    // (0: none drawn yet). ACID can have low batteries.
+    int  unitAge[synth::unit::UNITS]  = {};
+    int  unitSeed[synth::unit::UNITS] = {};
+    int  acidBattery                  = 0;    // 0 FULL, 1 LOW
     bool perfLog  = true;
     bool loadView = false;
 
@@ -154,6 +161,24 @@ struct SettingsValues {
     // ── Debug ────────────────────────────────────────────────────────────────────────────────────
     bool traceEnabled = false;
 };
+
+// A unit with no character yet gets one from `entropy`. True: one did, and settings.json must keep it.
+inline bool draw_unit_seeds(SettingsValues& v, uint32_t entropy) {
+    bool drawn = false;
+    for (int u = 0; u < synth::unit::UNITS; ++u)
+        if (v.unitSeed[u] == 0) {
+            const float r = synth::unit::spread(entropy, static_cast<uint32_t>(u));
+            v.unitSeed[u] = 1 + static_cast<int>((r + 1.0f) * 0.5f * 0x00FFFFFE);
+            drawn = true;
+        }
+    return drawn;
+}
+
+// The unit as AudioEngine::setUnitCondition takes it.
+inline uint32_t unit_condition(const SettingsValues& v, int u) {
+    return synth::unit::pack(static_cast<uint32_t>(v.unitSeed[u]), v.unitAge[u],
+                             u == synth::unit::ACID && v.acidBattery == 1);
+}
 
 struct SettingsState {
     const SettingsValues& values;

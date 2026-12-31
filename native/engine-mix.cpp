@@ -247,7 +247,7 @@ bool AudioEngine::legatoSamplerNote(const ScheduledNote& note) {
             v.vaVelocity = std::clamp((int)std::lround(unit * 127.0f), 1, 127);
             v.vaNote     = 60.0f + 12.0f * log2f(fmaxf(rate, 1.0e-6f)) + v.pitchOffset;
             for (int k = 0; k <= v.chordExtra; ++k)
-                if (!(v.vaPending >> k & 1)) v.vaOf(k)->noteOn(v.vaNoteOf(k), v.vaVelocity, true);
+                if (!(v.vaPending >> k & 1)) v.vaOf(k)->noteOn(v.vaTunedNote(k), v.vaVelocity, true);
         }
         return true;
     }
@@ -1201,8 +1201,14 @@ void AudioEngine::startDrumVoice(int v, const ScheduledNote& note, const synth::
     const synth::drums::Bank* bank = drumBankPtr.load(std::memory_order_acquire);
     if (!bank) return;   // renders silence, and ends
     const synth::drums::Patch& patch = instrumentParams[note.sampleId].synth.drum;
+    const uint32_t unit = unitCondition(synth::unit::BOOM);
+    if (carried) voice.drum = *carried;
+    for (int drum = 0; drum < synth::drums::VOICES; ++drum) {
+        const synth::unit::Wear w = synth::unit::wear(synth::unit::BOOM, unit, drum);
+        voice.drum.speed[drum] = w.semitones == 0.0f ? 1.0f : powf(2.0f, w.semitones / 12.0f);
+        voice.drum.loss[drum]  = w.gain;
+    }
     if (carried) {
-        voice.drum = *carried;
         // The old voice has not mixed this block: it plays up to `frame`, and fades from there.
         voice.drum.skip(*bank, frame, static_cast<double>(bank->rate) / getSampleRate());
         voice.drum.fade_in(KILL_FADE_SAMPLES);
@@ -1249,6 +1255,13 @@ int AudioEngine::vaRunningSlot(const ScheduledNote& note) const {
     return -1;
 }
 
+// The knob as a worn unit reads it: its filter sits a little high or low.
+static uint8_t wornParam(const synth::va::Param& p, uint8_t value, const synth::unit::Wear& w) {
+    if (w.cutoff == 0 || std::strcmp(p.name, "CUTOFF") != 0) return value;
+    const int to = std::clamp(value + w.cutoff * p.top / 255, 0, static_cast<int>(p.top));
+    return static_cast<uint8_t>(synth::va::snap(value, to, p.top));
+}
+
 // A virtual-analog note on voice `v`, after its trigger(), setChord() and pitch effects: the slot's
 // instances of the engine, one a chord note, at the instrument's parameters. One that does not run on
 // starts from silence, with what the track's last note of it left.
@@ -1265,6 +1278,10 @@ void AudioEngine::startVaVoice(int v, const ScheduledNote& note, bool sounding) 
         voice.vaParams[i] = sp.vaEngine == index ? sp.va[i] : e.params[i].def;
         if (o && (o->mask >> i & 1)) voice.vaParams[i] = o->value[i];
     }
+    // The engines are the first four units.
+    static_assert(synth::va::ENGINES == synth::unit::BOOM, "a unit an engine");
+    const uint32_t condition = unitCondition(index);
+    for (int k = 0; k <= Voice::CHORD_EXTRA; ++k) voice.vaWear[k] = synth::unit::wear(index, condition, k);
     voice.vaSounded = sounding;
     startVaNotes(voice, index);
 }
@@ -1281,13 +1298,14 @@ void AudioEngine::startVaNotes(Voice& voice, int index) {
         (k == 0 ? voice.va : voice.vaChord[k - 1]) = va;
         const bool runs = k < voice.vaRunNotes;
         if (!runs) va->reset();
-        for (int i = 0; i < e.paramCount && i < synth::va::PARAMS; ++i) va->set(i, voice.vaParams[i]);
+        for (int i = 0; i < e.paramCount && i < synth::va::PARAMS; ++i)
+            va->set(i, wornParam(e.params[i], voice.vaParams[i], voice.vaWear[k]));
         if (!runs && voice.trackId >= 0 && voice.trackId < SF_VOICE_COUNT)
             va->load(vaCarry[index][voice.trackId], voice.vaSounded);
         if (runs) voice.chordWait[k] = voice.vaLead + std::max(voice.chordWait[k], 0);
         // A strum, or the last note's part of the block: not yet.
         if (runs || voice.chordWait[k] > 0) voice.vaPending |= static_cast<uint8_t>(1 << k);
-        else va->noteOn(voice.vaNoteOf(k), voice.vaVelocity, false);
+        else va->noteOn(voice.vaTunedNote(k), voice.vaVelocity, false);
     }
 }
 
@@ -1306,13 +1324,17 @@ void AudioEngine::renderVaSource(Voice& voice, float* out, int n, float rate, co
             const uint8_t want = o && (o->mask >> i & 1) ? o->value[i] : sp.va[i];
             if (want != voice.vaParams[i]) {
                 voice.vaParams[i] = want;
-                for (int k = 0; k <= voice.chordExtra; ++k) voice.vaOf(k)->set(i, want);
+                const synth::va::Param& param = synth::va::engine(index).params[i];
+                for (int k = 0; k <= voice.chordExtra; ++k)
+                    voice.vaOf(k)->set(i, wornParam(param, want, voice.vaWear[k]));
             }
         }
     voice.vaNote = 60.0f + 12.0f * log2f(fmaxf(rate, 1.0e-6f));
     bool finished = true;
     if (voice.chordExtra == 0 && !voice.vaPending) {
-        voice.va->render(out, n, voice.vaNote);
+        voice.va->render(out, n, voice.vaTunedNote(0));
+        if (const float g = voice.vaWear[0].gain; g != 1.0f)
+            for (int i = 0; i < n; i++) out[i] *= g;
         finished = voice.va->finished();
     } else {
         // Each note begins when its strum lets it; the sum is at the chord's input level.
@@ -1325,8 +1347,8 @@ void AudioEngine::renderVaSource(Voice& voice, float* out, int n, float rate, co
                 const bool runs = k < voice.vaRunNotes;
                 lead = std::clamp(wait, 0, n);
                 if (runs && lead > 0) {   // the last note, up to this one's turn
-                    va->render(synthNoteBuf, lead, voice.vaRunNote[k]);
-                    for (int i = 0; i < lead; i++) out[i] += synthNoteBuf[i];
+                    va->render(synthNoteBuf, lead, voice.vaRunNote[k] + voice.vaWear[k].semitones);
+                    for (int i = 0; i < lead; i++) out[i] += synthNoteBuf[i] * voice.vaWear[k].gain;
                 }
                 if (wait >= n) {   // not its turn in this piece
                     wait -= n;
@@ -1336,11 +1358,11 @@ void AudioEngine::renderVaSource(Voice& voice, float* out, int n, float rate, co
                 wait = -DECLICK_SAMPLES;
                 voice.vaPending &= static_cast<uint8_t>(~(1 << k));
                 if (runs) va->noteOff();   // the gate starts over; the envelope, from where it is
-                va->noteOn(voice.vaNoteOf(k), voice.vaVelocity, false);
+                va->noteOn(voice.vaTunedNote(k), voice.vaVelocity, false);
                 if (voice.vaReleased) va->noteOff();   // an OFF came before its turn
             }
-            va->render(synthNoteBuf, n - lead, voice.vaNoteOf(k));
-            for (int i = lead; i < n; i++) out[i] += synthNoteBuf[i - lead];
+            va->render(synthNoteBuf, n - lead, voice.vaTunedNote(k));
+            for (int i = lead; i < n; i++) out[i] += synthNoteBuf[i - lead] * voice.vaWear[k].gain;
             finished = va->finished() && finished;
         }
         for (int i = 0; i < n; i++) out[i] *= voice.chordIn;
