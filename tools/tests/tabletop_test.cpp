@@ -17,6 +17,7 @@
 #include "tabletop/pattern_view.h"
 #include "tabletop/rig.h"
 #include "tabletop/step_edit.h"
+#include "tabletop/swing.h"
 #include "tabletop/synth.h"
 #include "tabletop/state.h"
 #include "ui/button_mapper.h"
@@ -999,6 +1000,9 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
             const int at = static_cast<int>(i), pid = static_cast<int>(id);
             const auto shownFx = [&](const FxSlot& f, bool writes) {
                 return f.type == songcore::FX_NONE || (drum && f.type == songcore::FX_HIT) ||
+                       // SWING: GRV on step 1, of one of the knob's grooves. A chance may move it over.
+                       (at == 0 && f.type == songcore::FX_GRV && !f.off &&
+                        (!writes || tt::swing_rung(after.grooves[static_cast<size_t>(f.value)]) >= 0)) ||
                        (synth && f.type == songcore::FX_LEG && (!writes || (f.value == 0 && !f.off))) ||
                        // CHORD writes on a device that plays chords; taking a note off clears it on any.
                        (synth && f.type == songcore::FX_CHD && !f.off && (!writes || chords)) ||
@@ -1093,6 +1097,13 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
         }
         for (int k = 0; k < tt::knob_count(d.kind); ++k)
             tt::set_knob(expected.instruments[i], d.kind, k, tt::knob_at(is, d.kind, k).value);
+    }
+
+    // SWING fills a groove slot that nothing was made on.
+    for (size_t i = 1; i < after.grooves.size(); ++i) {
+        const songcore::Groove &was = before.grooves[i], &is = after.grooves[i];
+        if (was.name.empty() && was.steps == songcore::Groove(static_cast<int>(i)).steps && tt::swing_rung(is) >= 0)
+            expected.grooves[i] = is;
     }
 
     if (songcore::serialize_project(expected) != songcore::serialize_project(after)) {
@@ -3353,7 +3364,7 @@ void test_minikey() {
     PhraseStep& own = a.p().phrases[static_cast<size_t>(tt::step_phrase(a.p(), track, 0, 3))].steps[3];
     const PhraseStep keep = own;
     for (const bool command : {true, false}) {
-        if (command) own.fx[2] = songcore::FxSlot{songcore::FX_GRV, 1, false};
+        if (command) own.fx[2] = songcore::FxSlot{songcore::FX_TBL, 1, false};
         else own.instrument = 99;
         was = a.blob();
         a.s.statusMessage.clear();
@@ -4123,6 +4134,160 @@ void chord_shots() {
     shot(a, "69-acid-no-chord");
 }
 
+// ─── SWING and the tempo's place ─────────────────────────────────────────────────────────────────
+
+void swing_slot_on(App& a, bool seq) {
+    if (seq) a.seq_view().row = tt::SeqRow::PATTERN;
+    else a.view().row = tt::Row::PATTERN;
+    a.view().slot = tt::SLOT_SWING;
+}
+
+int swing_now(App& a) { return tt::device_swing(a.p(), a.s.tabletop.rig.device[a.s.tabletop.device], a.view().pattern); }
+
+// The blocks the drum's track spends on step `step`.
+int blocks_on(App& a, int track, int step) {
+    run_to(a, track, step);
+    int n = 0;
+    while (a.r.host.playheads(track).phraseStep == step && n < 2000) {
+        frames(a, 1);
+        ++n;
+    }
+    return n;
+}
+
+void test_swing() {
+    App a;
+    a.open();
+    a.hit(PAD_BD, 0);
+    const int track = tt::drum_track(a.drum(), tt::PAD_VOICE[PAD_BD]);
+    // A second pattern with a hit, before any swing.
+    a.view().pattern = 1;
+    a.hit(PAD_BD, 0);
+    a.view().pattern = 0;
+    CHECK(tt::swing_groove_at(a.p(), track, 0) < 0 && swing_now(a) == 0);
+
+    swing_slot_on(a, false);
+    a.chord(Button::A, Button::DPAD_LEFT);   // 50 is the least: nothing is written
+    CHECK(tt::swing_groove_at(a.p(), track, 0) < 0);
+    a.chord(Button::A, Button::DPAD_RIGHT);
+    CHECK(tt::SWING_PERCENT[swing_now(a)] == 54);
+    for (int i = 0; i < 10; ++i) a.chord(Button::A, Button::DPAD_RIGHT);
+    CHECK(tt::SWING_PERCENT[swing_now(a)] == 75);
+    const int slot = tt::swing_groove_at(a.p(), track, 0);
+    CHECK(slot > 0 && tt::swing_groove_at(a.p(), track, 1) == slot);
+    CHECK((songcore::groove_active_steps(a.p().grooves[static_cast<size_t>(slot)]) == std::vector<int>{18, 6}));
+    CHECK(tt::swing_groove_at(a.p(), track, 2) < 0);   // an empty pattern stays empty
+    shot(a, "80-swing-75");
+    a.s.helpFull = true;
+    shot(a, "81-swing-help");
+    a.s.helpFull = false;
+
+    // A pattern made later swings too.
+    a.view().pattern = 4;
+    a.hit(PAD_BD, 0);
+    CHECK(tt::swing_groove_at(a.p(), track, 4) == slot);
+    a.view().pattern = 0;
+
+    // Played: the first 16th lasts three times the second.
+    a.tap(Button::START);
+    const int odd = blocks_on(a, track, 2), even = blocks_on(a, track, 3);
+    CHECK(even > 0 && odd >= 2 * even + even / 2 && odd <= 3 * even + even / 2);
+    a.tap(Button::START);
+
+    // A chance on step 1 still has its column.
+    PhraseStep st = *tt::find_step(a.p(), track, 0, 0);
+    CHECK(tt::set_chance(st, 7) && tt::chance_of(st) == 7 && tt::fx_at(st, songcore::FX_GRV) >= 0);
+
+    swing_slot_on(a, false);
+    a.chord(Button::A, Button::B);
+    CHECK(swing_now(a) == 0 && tt::swing_groove_at(a.p(), track, 1) >= 0);
+
+    // Step 1 with three commands: nothing changes.
+    PhraseStep* full = tt::make_step(a.p(), track, 1, 0);
+    for (FxSlot& f : full->fx) f = FxSlot{songcore::FX_CHA, 0xFF, false};
+    const std::string before = a.blob();
+    a.s.statusMessage.clear();
+    a.chord(Button::A, Button::DPAD_RIGHT);
+    CHECK(a.blob() == before && a.s.statusMessage == "STEP 1 FULL, NO FREE FX COLUMN");
+
+    // Every kind of device has it, on its own panel.
+    for (int k = 0; k < tt::KIND_COUNT; ++k) {
+        const tt::DeviceKind kind = static_cast<tt::DeviceKind>(k);
+        App b;
+        b.open_table();
+        if (!tt::is_drum(kind) || kind != tt::DeviceKind::DRUM) {
+            bool there = false;
+            for (int i = 0; i < b.s.tabletop.rig.count; ++i) there = there || b.s.tabletop.rig.device[i].kind == kind;
+            if (!there) CHECK(b.place(kind));
+        }
+        while (b.s.tabletop.screen != tt::Screen::TABLE) b.tap(Button::B);
+        int at = 0;
+        while (b.s.tabletop.rig.device[at].kind != kind) ++at;
+        b.s.tabletop.cell = b.s.tabletop.device = at;
+        b.a();
+        swing_slot_on(b, false);
+        b.chord(Button::A, Button::DPAD_RIGHT);
+        CHECK(swing_now(b) == 1);
+        CHECK(tt::swing_groove_at(b.p(), b.s.tabletop.rig.device[at].tracks[0], 0) > 0);
+    }
+
+    // And every sequencer, for the device its cable goes to.
+    for (const tt::SeqKind kind : {tt::SeqKind::MINIKEY, tt::SeqKind::QUADKEY, tt::SeqKind::ORBIT,
+                                   tt::SeqKind::KNOB_ROW}) {
+        App b;
+        b.open_table();
+        CHECK(b.place_seq(kind));
+        b.open_seq(kind);
+        swing_slot_on(b, true);
+        b.chord(Button::A, Button::DPAD_RIGHT);
+        CHECK(swing_now(b) == 1);
+        b.chord(Button::A, Button::B);
+        CHECK(swing_now(b) == 0);
+    }
+
+    // The arpeggio writes beside the swing and keeps it.
+    App m;
+    m.open_table();
+    CHECK(m.place_seq(tt::SeqKind::MINIKEY));
+    m.open_seq(tt::SeqKind::MINIKEY);
+    swing_slot_on(m, true);
+    m.chord(Button::A, Button::DPAD_RIGHT);
+    const int acid = m.s.tabletop.rig.device[m.s.tabletop.device].tracks[0];
+    const int grv  = tt::swing_groove_at(m.p(), acid, 0);
+    m.s.tabletop.arp            = true;
+    m.s.tabletop.chord.notes[0] = 48;
+    m.seq_view().row            = tt::SeqRow::KEYS;
+    m.seq_view().key            = tt::KEY_WRITE;
+    m.a();
+    CHECK(songcore::step_has_note(*tt::find_step(m.p(), acid, 0, 0)));
+    CHECK(tt::swing_groove_at(m.p(), acid, 0) == grv);
+}
+
+// The tempo is drawn on a sequencer's screen and on no other screen of the table.
+void test_tempo_place() {
+    App a;
+    a.open_table();
+    CHECK(a.place_seq(tt::SeqKind::QUADKEY));
+    const auto differs = [&] {
+        static TrackerLayout layout;
+        Canvas one, two;
+        a.p().tempo = 111;
+        layout.draw(one, a.s);
+        a.p().tempo = 188;
+        layout.draw(two, a.s);
+        return std::memcmp(one.pixels(), two.pixels(), 640 * 480 * sizeof(uint32_t)) != 0;
+    };
+    for (const tt::Screen screen : {tt::Screen::TABLE, tt::Screen::SHELF, tt::Screen::DEVICE, tt::Screen::DESK,
+                                    tt::Screen::CABLES, tt::Screen::RACK, tt::Screen::BOX, tt::Screen::MACRO}) {
+        a.s.tabletop.screen = screen;
+        a.s.tabletop.device = screen == tt::Screen::MACRO ? 1 : 0;
+        CHECK(!differs());
+    }
+    a.s.tabletop.screen = tt::Screen::SEQ;
+    a.s.tabletop.seq    = static_cast<int>(tt::SeqKind::QUADKEY);
+    CHECK(differs());
+}
+
 }  // namespace
 
 
@@ -4200,6 +4365,68 @@ void boom_accent_and_knobs() {
     std::printf("ok: BOOM: the accent track and the knobs, by the buttons, saved in the song\n");
 }
 
+// CLK stands after REC on QUADKEY, CRATE and SAMPLER, and nowhere else.
+void test_click() {
+    App a;
+    a.open();
+    // BOOM: eleven places on the row, REC the last.
+    a.view().row  = tt::Row::PATTERN;
+    a.view().slot = tt::SLOT_REC;
+    a.tap(Button::DPAD_RIGHT);
+    CHECK(!a.s.tabletop.has_click() && a.view().slot == 0);
+
+    a.s.tabletop.rig.seq[static_cast<int>(tt::SeqKind::QUADKEY)] = tt::Seq{true, {0, -1, -1, -1}};
+    a.s.tabletop.rig.seq[static_cast<int>(tt::SeqKind::MINIKEY)] = tt::Seq{true, {0, -1, -1, -1}};
+    a.open_seq(tt::SeqKind::MINIKEY);
+    CHECK(!a.s.tabletop.has_click());
+    a.tap(Button::B);
+    a.open_seq(tt::SeqKind::QUADKEY);
+    CHECK(a.s.tabletop.has_click());
+    a.seq_view().row = tt::SeqRow::PATTERN;
+    a.view().slot    = tt::SLOT_REC;
+    a.tap(Button::DPAD_RIGHT);
+    CHECK(a.view().slot == tt::SLOT_CLICK);
+    a.a();
+    CHECK(a.s.settings.metronomeEnabled);
+    CHECK(a.s.statusMessage == "CLICK ON, LEVEL 80");
+    // Back on the table, then on a panel with no CLK: the cursor is on REC.
+    a.tap(Button::B);
+    a.s.tabletop.cell = 0;
+    a.a();
+    CHECK(a.s.tabletop.panel() && a.view().slot == tt::SLOT_REC);
+    CHECK(a.s.settings.metronomeEnabled);
+}
+
+void click_shots() {
+    for (const tt::DeviceKind kind : {tt::DeviceKind::CRATE, tt::DeviceKind::SAMPLER}) {
+        App a;
+        a.open_table();
+        a.s.tabletop.rig       = tt::Rig{};
+        a.s.tabletop.rig.count = 1;
+        a.s.tabletop.rig.device[0].kind = kind;
+        a.s.tabletop.rig.device[0].tracks[0] = 0;
+        a.s.tabletop.rig.device[0].trackCount = 1;
+        a.s.tabletop.view[0] = tt::fresh_view(kind, 0);
+        a.s.tabletop.cell = 0;
+        a.a();
+        a.view().row  = tt::Row::PATTERN;
+        a.view().slot = tt::SLOT_CLICK;
+        a.a();
+        shot(a, kind == tt::DeviceKind::CRATE ? "90-crate-click" : "91-sampler-click");
+    }
+    App a;
+    a.open();
+    a.s.tabletop.rig.seq[static_cast<int>(tt::SeqKind::QUADKEY)] = tt::Seq{true, {0, -1, -1, -1}};
+    a.open_seq(tt::SeqKind::QUADKEY);
+    a.seq_view().row = tt::SeqRow::PATTERN;
+    a.view().slot    = tt::SLOT_CLICK;
+    shot(a, "92-quadkey-click-off");
+    a.a();
+    a.s.helpFull = true;
+    a.s.statusMessage.clear();
+    shot(a, "93-click-help");
+}
+
 int main(int argc, char** argv) {
     if (argc > 2 && std::strcmp(argv[1], "--shots") == 0) {
         g_shots = argv[2];
@@ -4249,6 +4476,9 @@ int main(int argc, char** argv) {
     test_sequencers();
     test_minikey();
     test_sequencer_sound();
+    test_swing();
+    test_click();
+    test_tempo_place();
     for (int i = 2; i < argc; ++i) test_sound_unchanged(argv[i]);
     for (int i = 2; i < argc; ++i) report_tracks(argv[i]);
     test_only_shown(std::vector<std::string>(argv + 2, argv + argc));
@@ -4268,6 +4498,7 @@ int main(int argc, char** argv) {
         chord_shots();
         second_shots();
             macro_shots();
+        click_shots();
     }
     std::filesystem::remove_all(g_dir);
     return 0;

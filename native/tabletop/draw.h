@@ -30,6 +30,7 @@ struct DrawState {
     bool                         midi         = false;     // the shelf lists MIDI OUT
     int                          busBudget    = 0;         // the rack says which boxes run
     int                          tapeSeconds  = -1;        // the tape's clock; -1: it is off
+    bool                         click        = false;     // the metronome is on
 };
 
 void draw(pt::ui::Canvas& c, const DrawState& s);

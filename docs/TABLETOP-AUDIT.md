@@ -51,7 +51,7 @@ Paths: `tt/` is `native/tabletop/`, `ui/` is `native/ui/dispatch/layers/`. `tabl
 |---|---|---|
 | TR-808: Tempo knob with 40 steps and FINE [808 p6], 40–300 BPM [808 p24]. KeyStep: Rate knob 30–240 BPM, TAP [KS p12]. Digitakt: TEMPO menu, tap tempo [DT p22] | The table shows the BPM (`tt/draw.h:23`). No TABLETOP button changes it (`tabletop.cpp:1180`) | no |
 | Swing: KeyStep off or 53–75 % [KS p24]. KeyStep 37 off or 52–75 % [KS37 p31]. KeyStep Pro 50–75 % [KSP p139]. Digitakt 51–80 %, 50 is off [DT p40] | Only the MINIKEY arpeggio has swing, 20–80 (`tabletop.cpp`, `tabletop_mini_knob`) | no |
-| Metronome: KeyStep Pro Shift + Metronome [KSP p87]. Digitakt FUNC + PTN [DT p36] | Set on the settings screen (`native/ui/modules/settings_editor.cpp:57`). No TABLETOP button | no |
+| Metronome: KeyStep Pro Shift + Metronome [KSP p87]. Digitakt FUNC + PTN [DT p36] | `CLK` on ACID, QUADKEY, CRATE and SAMPLER: on, off, level (`tt/state.h`, `has_click`). No time signature or count-in | on/off same |
 | Clear a pattern: TR-808 PATTERN CLEAR [808 p15]. KeyStep Pro Erase + Pattern [KSP p128]. Digitakt [DT p32] | none. A+B acts on one step | no |
 | Copy a pattern: KeyStep Pro [KSP p128]. Digitakt [DT p32] | none on TABLETOP | no |
 | Undo: KeyStep Pro for Paste, Erase and the last recording [KSP p130]. Digitakt: repeat the keys [DT p40] | L+B undoes recorded takes only (`ui/tabletop_record.cpp:108`) | no |

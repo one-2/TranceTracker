@@ -2099,7 +2099,7 @@ void AudioEngine::mixBuses(const BlockMix& b) {
     mixFxReturns(b);
 }
 
-// The master fader, the master chain, the metronome on top, and the monitored instrument's spectrum.
+// The master fader, the master chain, and the monitored instrument's spectrum.
 void AudioEngine::mixMaster(const BlockMix& b) {
     float* const output    = b.output;
     const int numFrames    = b.numFrames;
@@ -2129,9 +2129,6 @@ void AudioEngine::mixMaster(const BlockMix& b) {
     else
         masterChain.limiter.process(output, numFrames, channelCount);
 
-    // ⚠️ After the master chain: a click through the limiter would duck the whole mix on every beat.
-    renderMetronome(output, numFrames, channelCount, b.sampleRate, b.startFrame, b.offlineRender);
-
     // Only when an instrument is being monitored (EQ screen), and never block on the UI read.
     if (b.monitoredInstrId >= 0) {
         std::unique_lock<std::mutex> lock(spectrumMutex, std::try_to_lock);
@@ -2155,6 +2152,7 @@ void AudioEngine::processLiveBlock(float* output, int numFrames, int channelCoun
     // During offline WAV render: output silence and let renderOffline process the queue. The keys
     // pressed meanwhile are dropped, not saved up — see setLiveInput.
     if (isOfflineRendering.load()) {
+        metroClickPos_ = -1;   // a click in flight does not come back after the export
         if (LiveInputSource* live = liveInput.load(std::memory_order_acquire)) live->discardLiveInput();
         return;
     }
@@ -2168,6 +2166,8 @@ void AudioEngine::processLiveBlock(float* output, int numFrames, int channelCoun
     liveClock_.frame      = getDeviceFrame(startUs);
     liveClock_.sampleRate = static_cast<int>(sampleRate);
 
+    const int64_t firstFrame = globalFrameCounter.load(std::memory_order_relaxed);
+
     // ⚠️ Chunked at PROCESS_SUBBLOCK, as renderOffline is: a device period resolves notes too coarsely.
     int processed = 0;
     while (processed < numFrames) {
@@ -2177,6 +2177,10 @@ void AudioEngine::processLiveBlock(float* output, int numFrames, int channelCoun
     }
 
     masterTap_.push(output, numFrames, channelCount);
+
+    // ⚠️ After the tape, so a take holds no click, and after the master chain: a click through the
+    // limiter would duck the whole mix on every beat.
+    renderMetronome(output, numFrames, channelCount, sampleRate, firstFrame);
 
     // The master scope and the meters below take their mutex with try_lock, as the spectrum does:
     // the audio thread never waits for the UI, and one block missing from either is invisible.

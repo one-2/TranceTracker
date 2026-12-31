@@ -155,6 +155,7 @@ void InputDispatcher::tabletop_orbit_gesture(Gesture g) {
         return;
     }
     const bool onLength = onRow && v.slot == tt::SLOT_LENGTH;
+    const bool onSwing  = onRow && v.slot == tt::SLOT_SWING;
     const auto length   = [&] { return tt::pattern_length(host_.project(), d, v.pattern); };
     const int  pads     = pads_of(d);
     const int  pad      = seq.voice[lane] % pads;
@@ -189,6 +190,7 @@ void InputDispatcher::tabletop_orbit_gesture(Gesture g) {
     const auto turn = [&](int small, int big) {
         if (onRow) {
             if (onLength) tabletop_set_length(length() + (big ? big * tt::BLOCK : small));
+            else if (onSwing && small) tabletop_swing(small, /*reset=*/false);
         } else if (column == tt::OrbitColumn::VOICE) {
             if (small) pick(small);
         } else {
@@ -212,6 +214,7 @@ void InputDispatcher::tabletop_orbit_gesture(Gesture g) {
         case Gesture::A_B:
             if (onRow) {
                 if (onLength) tabletop_set_length(tt::BLOCK);
+                else if (onSwing) tabletop_swing(0, /*reset=*/true);
                 break;
             }
             {

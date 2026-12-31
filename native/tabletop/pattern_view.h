@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "songcore/effect_codes.h"
+#include "songcore/groove_bank.h"
 #include "songcore/model.h"
 #include "songcore/traversal.h"
 
@@ -82,6 +83,21 @@ inline int free_phrase(const songcore::Project& p) {
     return -1;
 }
 
+// A new pattern of a swung track swings too: it takes the swing GRV (swing.h) another pattern has.
+inline void inherit_swing(songcore::Project& p, int track, int pattern) {
+    const int id = step_phrase(p, track, pattern, 0);
+    for (int k = 0; id >= 0 && k < PATTERNS; ++k) {
+        const songcore::PhraseStep* from = k == pattern ? nullptr : find_step(p, track, k, 0);
+        if (!from) continue;
+        for (const songcore::FxSlot& f : from->fx)
+            if (f.type == songcore::FX_GRV && !f.off && f.value >= 0 && f.value < static_cast<int>(p.grooves.size()) &&
+                songcore::groove_bank_index_by_steps(p.grooves[static_cast<size_t>(f.value)]) >= 0) {
+                p.phrases[static_cast<size_t>(id)].steps[0].fx.back() = f;
+                return;
+            }
+    }
+}
+
 // A writable step. Where the pattern has none it takes a free chain and free phrases. Null, with the
 // song unchanged, when the pool is full.
 inline songcore::PhraseStep* make_step(songcore::Project& p, int track, int pattern, int step) {
@@ -109,6 +125,7 @@ inline songcore::PhraseStep* make_step(songcore::Project& p, int track, int patt
         std::vector<int>& refs = p.tracks[static_cast<size_t>(track)].chainRefs;
         if (static_cast<int>(refs.size()) <= pattern) refs.resize(static_cast<size_t>(pattern) + 1, -1);
         refs[static_cast<size_t>(pattern)] = chainId;
+        inherit_swing(p, track, pattern);
     }
     const int id = step_phrase(p, track, pattern, step);
     return id < 0 ? nullptr : &p.phrases[static_cast<size_t>(id)].steps[static_cast<size_t>(step % BLOCK)];

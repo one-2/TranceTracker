@@ -10,6 +10,7 @@
 #include "tabletop/pattern_view.h"
 #include "tabletop/rig.h"
 #include "tabletop/step_edit.h"
+#include "tabletop/swing.h"
 #include "tabletop/synth.h"
 
 namespace pt::ui {
@@ -1225,6 +1226,43 @@ void InputDispatcher::tabletop_set_length(int length) {
     tabletop_clamp_page(s_.tabletop.device);
 }
 
+// SWING on the PATTERN row: one place up or down the groove, A+B straight. A groove of the user's own
+// counts as straight.
+void InputDispatcher::tabletop_swing(int by, bool reset) {
+    const tt::Device& d       = s_.tabletop.rig.device[s_.tabletop.device];
+    const int         pattern = s_.tabletop.cursor().pattern;
+    const int         now     = tt::device_swing(host_.project(), d, pattern);
+    const int         next    = reset ? 0 : std::clamp(std::max(now, 0) + by, 0, tt::SWING_RUNGS - 1);
+    if (next == now) return;
+    switch (tt::set_device_swing(host_.edit_project(), d, pattern, next)) {
+        case tt::SwingError::NONE:      mark_modified(); break;
+        case tt::SwingError::NO_TRACK:  set_status(s_, "NO FREE TRACK", false); break;
+        case tt::SwingError::STEP_FULL: set_status(s_, "STEP 1 FULL, NO FREE FX COLUMN", false); break;
+        case tt::SwingError::NO_GROOVE: set_status(s_, "NO FREE GROOVE", false); break;
+        case tt::SwingError::NO_PHRASE: set_status(s_, "NO FREE PHRASE", false); break;
+    }
+}
+
+// CLK: the metronome of SETTINGS, on A. A with a direction is its level knob.
+bool InputDispatcher::tabletop_click_gesture(Gesture g) {
+    bool& on    = s_.settings.metronomeEnabled;
+    int&  level = s_.settings.metronomeVolume;
+    switch (g) {
+        case Gesture::A:
+        case Gesture::A_A:     on = !on; break;
+        case Gesture::A_LEFT:  level = std::max(level - 1, 0); break;
+        case Gesture::A_RIGHT: level = std::min(level + 1, 0xFF); break;
+        case Gesture::A_DOWN:  level = std::max(level - 16, 0); break;
+        case Gesture::A_UP:    level = std::min(level + 16, 0xFF); break;
+        case Gesture::A_B:     level = SettingsValues{}.metronomeVolume; break;
+        default:               return false;
+    }
+    char words[24];
+    std::snprintf(words, sizeof words, "CLICK %s, LEVEL %02X", on ? "ON" : "OFF", level);
+    set_status(s_, words, true);
+    return true;
+}
+
 // ─── Patterns and the transport ──────────────────────────────────────────────────────────────────
 
 void InputDispatcher::tabletop_all_show(int pattern) {
@@ -1882,16 +1920,24 @@ void InputDispatcher::tabletop_arp_write(bool confirmed) {
     for (int row = 0; row < rows; ++row) {
         const songcore::PhraseStep* has = tt::find_step(p, track, v.pattern, first + row);
         if (!has) continue;
+        // SWING's GRV, on step 1, stays beside what the arpeggio writes.
+        const int grv = first + row == 0 ? tt::fx_at(*has, songcore::FX_GRV) : -1;
+        if (grv >= 0 && tt::free_fx(r.steps[static_cast<size_t>(row)]) < 0) {
+            set_status(s_, "STEP FULL, NO FREE FX COLUMN", false);
+            return;
+        }
         if (songcore::step_has_note(*has) && has->instrument != id) {
             set_status(s_, "STEPS HOLD ANOTHER SOUND", false);
             return;
         }
         for (const songcore::FxSlot& f : has->fx)
-            if (!tt::sequencer_writes(f)) {
+            if (!tt::sequencer_writes(f) && !(first + row == 0 && f.type == songcore::FX_GRV)) {
                 set_status(s_, "STEPS HOLD OTHER COMMANDS", false);
                 return;
             }
-        holds = holds || !tt::step_is_blank(*has);
+        songcore::PhraseStep rest = *has;   // the swing stays, so it asks for no yes
+        if (first + row == 0) tt::clear_fx(rest, songcore::FX_GRV);
+        holds = holds || !tt::step_is_blank(rest);
     }
     if (holds && !confirmed) {
         s_.confirm.open(ConfirmDialogState::Kind::ARP_OVERWRITE);
@@ -1910,6 +1956,12 @@ void InputDispatcher::tabletop_arp_write(bool confirmed) {
             if (!songcore::step_has_note(next) && !songcore::step_has_note(*step)) {
                 next.instrument = step->instrument;
                 next.volume     = step->volume;
+            }
+            const int grv = first + row == 0 ? tt::fx_at(*step, songcore::FX_GRV) : -1;
+            if (grv >= 0) {   // in its own column, where the arpeggio leaves that free
+                songcore::FxSlot& same = next.fx[static_cast<size_t>(grv)];
+                if (same.type == songcore::FX_NONE) same = step->fx[static_cast<size_t>(grv)];
+                else tt::set_fx(next, songcore::FX_GRV, step->fx[static_cast<size_t>(grv)].value);
             }
             *step = next;
         }
@@ -1950,7 +2002,7 @@ void InputDispatcher::tabletop_seq_gesture(Gesture g) {
     };
     const auto move = [&](int by) {
         switch (sv.row) {
-            case tt::SeqRow::PATTERN: v.slot = step_wrapping(v.slot, by, tt::SLOTS); break;
+            case tt::SeqRow::PATTERN: v.slot = step_wrapping(v.slot, by, t.slots()); break;
             case tt::SeqRow::PARTS:
                 sv.part = step_wrapping(sv.part, by, tt::seq_def(kind).parts);
                 tabletop_seq_sync();
@@ -2011,12 +2063,15 @@ void InputDispatcher::tabletop_seq_gesture(Gesture g) {
         tabletop_rec_gesture(g);
         return;
     }
+    if (sv.row == tt::SeqRow::PATTERN && v.slot == tt::SLOT_CLICK && tabletop_click_gesture(g)) return;
     const tt::Device& d        = t.rig.device[t.device];
     const bool        onLength = sv.row == tt::SeqRow::PATTERN && v.slot == tt::SLOT_LENGTH;
+    const bool        onSwing  = sv.row == tt::SeqRow::PATTERN && v.slot == tt::SLOT_SWING;
     const auto        length   = [&] { return tt::pattern_length(host_.project(), d, v.pattern); };
     // A with a direction: the value under the cursor.
     const auto turn = [&](int small, int big) {
         if (onLength) tabletop_set_length(length() + (big ? big * tt::BLOCK : small));
+        else if (onSwing) { if (small) tabletop_swing(small, /*reset=*/false); }
         else if (sv.row == tt::SeqRow::CHORD) { if (small) tabletop_chord(small, /*reset=*/false); }
         else if (sv.row == tt::SeqRow::STEPS && knobRow) tabletop_knob_note(big ? big * 12 : small, /*reset=*/false);
         else if (sv.row == tt::SeqRow::STEPS) tabletop_pitch(big ? big * 12 : small);
@@ -2064,6 +2119,8 @@ void InputDispatcher::tabletop_seq_gesture(Gesture g) {
                 if (t.arp) t.chord.notes.fill(-1);
             } else if (onLength) {
                 tabletop_set_length(tt::BLOCK);
+            } else if (onSwing) {
+                tabletop_swing(0, /*reset=*/true);
             }
             break;
         case Gesture::A_START:
@@ -2102,6 +2159,8 @@ GestureResult InputDispatcher::tabletop_layer(Gesture g) {
             else s_.tabletop.screen = tt::Screen::TABLE;
             break;
     }
+    // A device's view is shared with screens that have no CLK: there its cursor is on REC.
+    if (!s_.tabletop.has_click() && s_.tabletop.cursor().slot == tt::SLOT_CLICK) s_.tabletop.cursor().slot = tt::SLOT_REC;
     return GestureResult::TAKEN;   // nothing reaches the screen behind
 }
 
@@ -2116,7 +2175,7 @@ void InputDispatcher::tabletop_panel_gesture(Gesture g) {
     const auto length = [&] { return tt::pattern_length(host_.project(), d, v.pattern); };
     const auto move   = [&](int by) {
         switch (v.row) {
-            case tt::Row::PATTERN: v.slot = step_wrapping(v.slot, by, tt::SLOTS); break;
+            case tt::Row::PATTERN: v.slot = step_wrapping(v.slot, by, s_.tabletop.slots()); break;
             case tt::Row::PADS:    v.pad = step_wrapping(v.pad, by, pads); break;
             case tt::Row::KNOBS:   v.knob = step_wrapping(v.knob, by, knobs); break;
             case tt::Row::MACRO:   v.macro = step_wrapping(v.macro, by, tt::MACROS); break;
@@ -2127,10 +2186,12 @@ void InputDispatcher::tabletop_panel_gesture(Gesture g) {
         }
     };
     const bool onLength = v.row == tt::Row::PATTERN && v.slot == tt::SLOT_LENGTH;
+    const bool onSwing  = v.row == tt::Row::PATTERN && v.slot == tt::SLOT_SWING;
     const bool onKnob   = v.row == tt::Row::KNOBS;
     // A with a direction: the value under the cursor.
     const auto turn = [&](int small, int big) {
         if (onLength) tabletop_set_length(length() + (big ? big * tt::BLOCK : small));
+        else if (onSwing) { if (small) tabletop_swing(small, /*reset=*/false); }
         else if (onKnob && crate) tabletop_crate_knob(small, big, /*reset=*/false);
         else if (onKnob) tabletop_knob(big ? big * 16 : small, /*reset=*/false);
         else if (v.row == tt::Row::MACRO)
@@ -2153,6 +2214,7 @@ void InputDispatcher::tabletop_panel_gesture(Gesture g) {
         tabletop_rec_gesture(g);
         return;
     }
+    if (v.row == tt::Row::PATTERN && v.slot == tt::SLOT_CLICK && tabletop_click_gesture(g)) return;
 
     if (drum && tabletop_boom_gesture(g)) return;
 
@@ -2216,6 +2278,8 @@ void InputDispatcher::tabletop_panel_gesture(Gesture g) {
                 tabletop_knob(0, /*reset=*/true);
             } else if (onLength) {
                 tabletop_set_length(tt::BLOCK);
+            } else if (onSwing) {
+                tabletop_swing(0, /*reset=*/true);
             }
             break;
         case Gesture::A_START:

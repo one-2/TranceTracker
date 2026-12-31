@@ -131,6 +131,41 @@ REC is the last button of the pattern row. R+START flips it from anywhere on a d
   after an empty row. A pass muted for more than half of it gets a silent chain.
 - L+B, or A+B on REC, undoes the last take. The tabletop keeps 32 takes until another song is loaded.
 
+### Swing
+
+`SWG` stands between `LEN` and `REC` on every device and sequencer. Hold A and press left or right: 50, 54,
+58, 62, 66, 71, 75. A+B gives 50. This is our convention, not a copy of one unit.
+
+- It is one value for all patterns of the device. It writes `GRV` on step 1 of each pattern, in the last
+  free FX column. A new pattern gets it too.
+- The groove is a 16TH groove of the tracker, in an unused slot (from 7F down) when no slot holds it.
+- `--` means a groove of your own on step 1. A turn replaces the command. The groove stays.
+- A step 1 with three commands refuses: `STEP 1 FULL, NO FREE FX COLUMN`.
+- MINIKEY keeps its arpeggio `SWING` knob. That one moves the notes that WRITE writes.
+
+### Tempo and metronome
+
+- The table shows the BPM on the sequencer screens only. PROJECT has TEMPO.
+- `CLK`, after `REC`, is the metronome button of ACID, QUADKEY, CRATE and SAMPLER. A switches it. A with ←/→ or
+  ↑/↓ is its level. A+B sets the level to 80.
+- It is the metronome of SETTINGS: one for the whole app. It is in no render and in no tape take.
+
+| Unit | Our device | What the manual has | What we have |
+|---|---|---|---|
+| KeyStep Pro | QUADKEY | Shift + Tap Tempo/Metronome, on or off [KSP p39]. Level knob [KSP p139]. Time division, time signature, count-in, output [KSP p140] | On, off, level |
+| Digitakt | CRATE, SAMPLER | ACTIVE, TIME SIG., PREROLL BARS, VOL. FUNC + PTN [DT p36], held, on or off [DT p80] | On, off, level |
+| TB-303 | ACID | A metronome sounds while you write the timing with TAP [303 p36] | On, off, level |
+| KeyStep, KeyStep 37 | MINIKEY | No metronome found in the text of the manual | none |
+| TR-808, SH-101, Juno-106, SQ-1 | BOOM, MONO, POLY, KNOB ROW | No metronome found in the text of the manual (a scan can hide a word) | none |
+| All other units | the other devices | **not verified**: no manual | none |
+
+[KSP] is the [KeyStep Pro manual 2.0](https://downloads.arturia.net/products/keystep-pro/manual/keystep-pro_Manual_2_0_EN.pdf),
+[DT] the [Digitakt manual, OS 1.54](https://www.elektron.se/media/2026/10/Digitakt-User-Manual_ENG_OS1.54_260930.pdf),
+[KeyStep](https://downloads.arturia.net/products/keystep/manual/KeyStep_Manual_1_1_2_EN.pdf) and
+[KeyStep 37](https://dl.arturia.net/products/keystep-37/manual/keystep-37_Manual_1_1_EN.pdf).
+[303] is the [TB-303 owner's manual](https://archive.org/details/synthmanual-roland-tb-303-owners-manual). Page numbers
+are PDF pages.
+
 ### ORBIT
 
 ORBIT has one cable, to BOOM or CRATE. It has three rings. Each ring has one drum of the machine.

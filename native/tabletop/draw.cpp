@@ -1,3 +1,4 @@
+#include "tabletop/swing.h"
 #include "tabletop/draw.h"
 
 #include <cmath>
@@ -23,8 +24,8 @@ namespace {
 
 constexpr int PANEL_X = 8, PANEL_Y = 36, PANEL_W = 624, PANEL_H = 392;
 constexpr int HINT_Y  = PANEL_Y + PANEL_H + 4;
-constexpr int PAT_Y = 44, PAT_H = 20, PAT_W = 40, PAT_X = 62, PAT_STEP = 46;
-constexpr int LEN_X = 434, LEN_W = 112, REC_X = 554, REC_W = 70;
+constexpr int PAT_Y = 44, PAT_H = 20, PAT_W = 28, PAT_X = 52, PAT_STEP = 32;
+constexpr int LEN_X = 308, LEN_W = 104, SWG_X = 417, SWG_W = 80, REC_X = 502, REC_W = 72, CLK_X = 580, CLK_W = 44;
 constexpr int PAD_Y = 72, PAD_H = 28;   // CRATE's pads
 // BOOM: a column for AC and each drum: three knob places, the selector button, then the steps' lanes.
 constexpr int BKNOB_Y = 70, BKNOB_H = 28, BPAD_Y = 157, BPAD_H = 24, BPAD_W = 48, BPAD_X = 14, BPAD_STEP = 51;
@@ -72,7 +73,8 @@ constexpr int SEQ_KNOB_Y = 154, KEY_Y = 208, KEY_H = 36, KEY_W = 36, KEY_STEP = 
 constexpr int KEY_INFO_Y = 258, PREVIEW_Y = 290, VEL_Y = 214, VEL_H = 66, GATE_Y = 290;
 constexpr int step_x(int i) { return 20 + i * 37 + (i / 4) * 5; }
 static_assert(PAT_X + (PATTERNS - 1) * PAT_STEP + PAT_W < LEN_X, "LENGTH sits right of the patterns");
-static_assert(LEN_X + LEN_W < REC_X && REC_X + REC_W <= PANEL_X + PANEL_W, "and REC right of it");
+static_assert(LEN_X + LEN_W < SWG_X && SWG_X + SWG_W < REC_X && REC_X + REC_W <= PANEL_X + PANEL_W, "then SWING and REC");
+static_assert(REC_X + REC_W < CLK_X && CLK_X + CLK_W <= PANEL_X + PANEL_W, "and CLK");
 static_assert(step_x(15) + STEP_W <= PANEL_X + PANEL_W, "sixteen steps fit");
 static_assert(CELL_X + TABLE_COLUMNS * (CELL_W + CELL_GAP) - CELL_GAP <= PANEL_X + PANEL_W &&
                   CELL_Y + TABLE_PLACES / TABLE_COLUMNS * (PLACE_H + CELL_GAP) - CELL_GAP <= PANEL_Y + PANEL_H,
@@ -99,8 +101,8 @@ void disc(Canvas& c, int cx, int cy, int r, Argb ink) {
     }
 }
 
-// The right of every title: playing or not, and the tempo. Then the line under it.
-void draw_tempo(Canvas& c, const DrawState& s) {
+// The right of every title: the tape and playing or not; on a sequencer, the tempo. Then the line under it.
+void draw_transport(Canvas& c, const DrawState& s, bool tempo = false) {
     const Theme& t = s.theme;
     if (s.tapeSeconds >= 0) {
         const int sec = s.tapeSeconds % 60;
@@ -108,8 +110,10 @@ void draw_tempo(Canvas& c, const DrawState& s) {
                320, 7, t.meterHigh);
     }
     if (s.playing) c.text(">", 470, 7, t.textPlayhead);
-    c.text(std::to_string(s.tempo), 492, 7, t.textValue);
-    c.label("BPM", 560, 7, t.textParam);
+    if (tempo) {
+        c.text(std::to_string(s.tempo), 492, 7, t.textValue);
+        c.label("BPM", 560, 7, t.textParam);
+    }
     c.fill_rect(0, 29, pt::ui::DESIGN_W, 2, t.textEmpty);
 }
 
@@ -137,7 +141,7 @@ void draw_title(Canvas& c, const DrawState& s) {
         if (d.instrument >= 0 && track >= 0 && (tracks_playing(s.project, d.instrument) & ~(1u << track)))
             c.text(c.cased("SHARED"), x, 7, t.textTitle);
     }
-    draw_tempo(c, s);
+    draw_transport(c, s);
 }
 
 // The table's and the shelf's title: a message, else the name and how many tracks are taken.
@@ -152,7 +156,7 @@ void draw_table_title(Canvas& c, const DrawState& s, const char* name) {
                    std::to_string(tracks),
                270, 7, t.textParam);
     }
-    draw_tempo(c, s);
+    draw_transport(c, s);
 }
 
 void draw_hints(Canvas& c, const DrawState& s) {
@@ -190,13 +194,13 @@ int playing_step(const DrawState& s, int track, int pattern) {
     return -1;
 }
 
-// The eight patterns and the length. A ">" marks the pattern playing; a blinking one, the queued.
+// The eight patterns, the length, the swing and REC. A ">" marks the pattern playing; a blinking one, the queued.
 // `cursor` is the place on this row the cursor is on, or -1.
 void draw_patterns(Canvas& c, const DrawState& s, int length, int cursor) {
     const Theme&      t = s.theme;
     const Device&     d = s.state.rig.device[s.state.device];
     const DeviceView& v = s.state.cursor();
-    c.text(c.cased("PTN"), 20, PAT_Y + 4, t.textParam, TextSize::SMALL);
+    c.text(c.cased("PTN"), 14, PAT_Y + 4, t.textParam, TextSize::SMALL);
 
     for (int i = 0; i < PATTERNS; ++i) {
         const int  x     = PAT_X + i * PAT_STEP;
@@ -229,6 +233,14 @@ void draw_patterns(Canvas& c, const DrawState& s, int length, int cursor) {
     if (cursor == SLOT_LENGTH)
         c.stroke_rect(LEN_X - 3, PAT_Y - 3, LEN_W + 6, PAT_H + 6, t.rowCursor, 3);
 
+    // SWING of this pattern; -- for a groove of the user's own.
+    const int swing = device_swing(s.project, d, v.pattern);
+    c.stroke_rect(SWG_X, PAT_Y, SWG_W, PAT_H, t.textParam, 2);
+    c.text(c.cased("SWG"), SWG_X + 6, PAT_Y + 4, t.textParam, TextSize::SMALL);
+    c.text(swing < 0 ? std::string("--") : std::to_string(SWING_PERCENT[swing]), SWG_X + 46, PAT_Y + 3, t.textValue);
+    if (cursor == SLOT_SWING)
+        c.stroke_rect(SWG_X - 3, PAT_Y - 3, SWG_W + 6, PAT_H + 6, t.rowCursor, 3);
+
     // REC, lit while it is on; SONG where a take writes SONG's rows.
     const Recorder& r = s.state.rec;
     c.fill_rect(REC_X, PAT_Y, REC_W, PAT_H, r.armed ? t.meterHigh : t.background);
@@ -236,6 +248,14 @@ void draw_patterns(Canvas& c, const DrawState& s, int length, int cursor) {
     centred(c, c.cased(r.song ? "SONG" : "REC"), REC_X + REC_W / 2, PAT_Y + 3, r.armed ? t.background : t.textValue);
     if (cursor == SLOT_REC)
         c.stroke_rect(REC_X - 3, PAT_Y - 3, REC_W + 6, PAT_H + 6, t.rowCursor, 3);
+
+    // CLK, lit while the metronome is on.
+    if (!s.state.has_click()) return;
+    c.fill_rect(CLK_X, PAT_Y, CLK_W, PAT_H, s.click ? t.rowSelection : t.background);
+    c.stroke_rect(CLK_X, PAT_Y, CLK_W, PAT_H, t.textParam, 2);
+    centred(c, c.cased("CLK"), CLK_X + CLK_W / 2, PAT_Y + 4, s.click ? t.background : t.textValue, TextSize::SMALL);
+    if (cursor == SLOT_CLICK)
+        c.stroke_rect(CLK_X - 3, PAT_Y - 3, CLK_W + 6, PAT_H + 6, t.rowCursor, 3);
 }
 
 // One of the sixteen step buttons; `past` is a step after the pattern's end.
@@ -969,7 +989,7 @@ void draw_live_title(Canvas& c, const DrawState& s) {
         }
     }
     c.text(note, 140, 7, t.textTitle);
-    draw_tempo(c, s);
+    draw_transport(c, s);
 }
 
 // The desk's title: a message, or SHARED while the knob under the cursor moves more than its strip.
@@ -984,7 +1004,7 @@ void draw_desk_title(Canvas& c, const DrawState& s) {
             if (i != mine && strip_instrument(s.project, s.state.rig, i) == id) note = c.cased("SHARED");
     }
     c.text(note, 140, 7, t.textTitle);
-    draw_tempo(c, s);
+    draw_transport(c, s);
 }
 
 // ─── The table ───────────────────────────────────────────────────────────────────────────────────
@@ -1279,7 +1299,7 @@ void draw_box_title(Canvas& c, const DrawState& s) {
     if (bus >= songcore::BUS_EXTRA_FIRST)
         c.text(c.cased("AUX ") + std::to_string(bus - songcore::BUS_EXTRA_FIRST + 1),
                std::max(150, 10 + c.text_width(name) + 12), 7, t.textParam);
-    draw_tempo(c, s);
+    draw_transport(c, s);
 }
 
 // ─── The cables ──────────────────────────────────────────────────────────────────────────────────
@@ -1477,7 +1497,7 @@ void draw_seq_title(Canvas& c, const DrawState& s) {
         to += " " + (mute ? c.cased("MUTE") : "T" + std::to_string(track + 1));
     }
     c.text(to, std::max(150, 10 + c.text_width(name) + 16), 7, t.textParam);
-    draw_tempo(c, s);
+    draw_transport(c, s, /*tempo=*/true);
 }
 
 // One knob of a sequencer: a dial for a number, a box for a word.
