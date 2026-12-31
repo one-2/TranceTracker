@@ -1048,7 +1048,7 @@ class InputDispatcher {
     void          close_tabletop();
     GestureResult tabletop_layer(Gesture g);
     int           tabletop_track() const;    // the track under the cursor, or -1
-    int           tabletop_instrument();     // the device's, made on first use
+    int           tabletop_instrument(int device = -1);   // the device's, made on first use; -1: on screen
     void          tabletop_hear();           // the drum under the cursor
     void          tabletop_toggle(bool remove);
     songcore::PhraseStep* tabletop_step(int track, int length);   // the step under the cursor, to write
@@ -1058,7 +1058,22 @@ class InputDispatcher {
     void          tabletop_pitch(int semitones);
     void          tabletop_accent();
     void          tabletop_slide();
+    void          tabletop_chord(int by, bool reset);   // the CHD of the step under the cursor
+    // A drum or pad machine's hit: the step it goes on, on a track the machine takes when its own are full.
+    songcore::PhraseStep* tabletop_hit_step(int device, int slot, int voice, int pattern, int at, int length);
+    void          tabletop_take_spare(int device, int track, int like);
+    void          tabletop_release_spares(int device);
+    int           tabletop_focus() const;   // the device of the panel or the cabled part, or -1
     void          tabletop_knob(int by, bool reset);
+    void          tabletop_turn_knob(int device, int knob, int by, bool reset);
+    // The knobs on the table's front. False: the press is the table's.
+    bool          tabletop_front_gesture(Gesture g);
+    void          tabletop_pick_gesture(Gesture g);
+    void          tabletop_front_turn(int small, int big);
+    // A device's macro knob: turned, or put at 00; and its screen's buttons.
+    void          tabletop_macro_turn(int device, int macro, int by, bool reset);
+    void          tabletop_macro_gesture(Gesture g);
+    int           tabletop_pick_start(int device) const;   // the knob a pick of the device starts on
     songcore::PhraseStep* tabletop_own_note();     // the cursor's step when it has the device's note
     void          tabletop_device(int by);
     void          tabletop_place(tabletop::DeviceKind kind);   // from the shelf onto the table
@@ -1073,11 +1088,16 @@ class InputDispatcher {
     void          tabletop_save_layout();            // the table into the song, when it differs
     void          tabletop_panel_gesture(Gesture g);
     void          tabletop_desk_turn(int by, bool reset);   // the knob or fader under the cursor
+    // A mixer's knob on `sounds`, into the song and the engine; `together`: tabletop/strip.h.
+    void          tabletop_strip_knob(const std::vector<int>& sounds, tabletop::StripKnob knob, int by, bool reset,
+                                      bool together);
     void          tabletop_desk_gesture(Gesture g);
-    int           tabletop_pad_instrument(int pad);   // CRATE's, made on first use
+    void          tabletop_set_send(unsigned tracks, bool post);   // PRE / POST of these tracks
+    int           tabletop_pad_instrument(int pad, int device = -1);   // CRATE's, made on first use
     void          tabletop_crate_toggle(bool remove);
     void          tabletop_crate_accent();
     void          tabletop_crate_knob(int small, int big, bool reset);
+    void          tabletop_turn_crate(int device, int pad, tabletop::CrateKnob knob, int small, int big, bool reset);
     void          tabletop_crate_sample(int small, int big, bool reset);
     void          tabletop_place_mixer(tabletop::MixerKind kind);
     void          tabletop_live_turn(int by, bool reset);   // LIVE 4's knob or fader under the cursor

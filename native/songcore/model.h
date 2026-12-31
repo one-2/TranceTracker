@@ -439,6 +439,7 @@ struct Track {
     std::vector<int> chainRefs;   // empty default
     int  volume = 0xFF;
     bool mute   = false;   // the one switch R+B flips and R+A sets; mute and solo are not two states
+    bool sendPost = false; // sends taken after the fader (POST), not before it (PRE)
     Track() = default;
     explicit Track(int id_) : id(id_) {}
 };
@@ -736,14 +737,25 @@ struct MidiFeel {
 constexpr int TABLE_DEVICES = 8;
 constexpr int TABLE_PADS = 8;   // CRATE's
 
+// A device's macro knob: where it stands, and the knobs it moves as triples of knob, from, to.
+struct TableMacro {
+    int value = 0;
+    std::vector<int> knobs;
+
+    bool operator==(const TableMacro& o) const { return value == o.value && knobs == o.knobs; }
+};
+constexpr int TABLE_MACROS = 2, TABLE_MACRO_KNOBS = 8;
+
 struct TableDevice {
     std::string type;              // the stored name of the instrument type it plays
     int instrument = -1;
     std::vector<int> tracks;       // 0-7
     std::vector<int> pads;         // CRATE: the instrument of each pad, -1 none
+    std::vector<TableMacro> macros;   // its macro knobs; empty: neither is made
 
     bool operator==(const TableDevice& o) const {
-        return type == o.type && instrument == o.instrument && tracks == o.tracks && pads == o.pads;
+        return type == o.type && instrument == o.instrument && tracks == o.tracks && pads == o.pads &&
+               macros == o.macros;
     }
 };
 
@@ -777,10 +789,12 @@ struct TableLayout {
     std::vector<int> channels;     // LIVE 4: the channel each track is cabled to, -1 by its sound
     std::vector<int> filters;      // LIVE 4: its four FILTER knobs; empty: all in the middle
     std::vector<TableFilter> kept; // and the filters its instruments had before
+    std::vector<int> front;        // the front knobs: a device and a knob each, -1 none; empty: none
 
     bool operator==(const TableLayout& o) const {
         return present == o.present && devices == o.devices && inputs == o.inputs && seqs == o.seqs &&
-               mixer == o.mixer && channels == o.channels && filters == o.filters && kept == o.kept;
+               mixer == o.mixer && channels == o.channels && filters == o.filters && kept == o.kept &&
+               front == o.front;
     }
     bool operator!=(const TableLayout& o) const { return !(*this == o); }
 };
@@ -919,6 +933,18 @@ inline int tempo_in_force(const Project& p) { return p.clockTempo > 0 ? p.clockT
 inline bool track_audible(const Project& p, int trackId) {
     if (trackId < 0 || trackId >= static_cast<int>(p.tracks.size())) return false;
     return !p.tracks[static_cast<size_t>(trackId)].mute;
+}
+
+// A track's sends (REV, DEL, added buses): PRE, the default, leaves them alone when the track's volume
+// moves; POST turns them down with it. MUTE stops them in both. A screen that sets it then pushes the
+// mixer, as a mute does (`SongcoreHost::push_globals`).
+inline bool track_send_post(const Project& p, int trackId) {
+    if (trackId < 0 || trackId >= static_cast<int>(p.tracks.size())) return false;
+    return p.tracks[static_cast<size_t>(trackId)].sendPost;
+}
+inline void set_track_send_post(Project& p, int trackId, bool post) {
+    if (trackId < 0 || trackId >= static_cast<int>(p.tracks.size())) return;
+    p.tracks[static_cast<size_t>(trackId)].sendPost = post;
 }
 
 // The mixer's channels: 0-7 the tracks, then one per send return in bus order (8 reverb, 9 delay,

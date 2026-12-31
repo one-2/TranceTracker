@@ -116,7 +116,10 @@ void InputDispatcher::tabletop_undo() {
     tt::undo_take(host_.edit_project(), r.takes.back());
     r.takes.pop_back();
     mark_modified();
-    for (int i = 0; i < s_.tabletop.rig.count; ++i) tabletop_clamp_page(i);
+    for (int i = 0; i < s_.tabletop.rig.count; ++i) {
+        tabletop_release_spares(i);
+        tabletop_clamp_page(i);
+    }
     set_status(s_, "TAKE UNDONE", true);
 }
 
@@ -181,23 +184,47 @@ bool InputDispatcher::tabletop_record_note(int key, int velocity, int track, int
     const bool        drum  = d.kind == tt::DeviceKind::DRUM;
     const bool        crate = d.kind == tt::DeviceKind::CRATE;
     const Project&    p     = host_.project();
+    // A drum machine's hit goes to the track that has it, else to one with room for it.
+    if (drum || crate) {
+        const int slot = crate ? d.pads[key] : d.instrument >= 0 ? d.instrument : tt::free_instrument(p, t.rig);
+        if (slot < 0 && (drum || tt::free_instrument(p, t.rig) < 0)) {
+            set_status(s_, "NO FREE INSTRUMENT", false);
+            return false;
+        }
+        int on = -1;
+        for (int i = 0; slot >= 0 && i < d.trackCount && on < 0; ++i) {
+            const songcore::PhraseStep* s = tt::find_step(p, d.tracks[i], pattern, at);
+            const bool hit = s && (drum ? (songcore::drum_step_mask(*s, slot) >> key & 1) != 0
+                                        : songcore::step_has_note(*s) && s->instrument == slot);
+            if (hit) on = d.tracks[i];
+        }
+        const int length = tt::pattern_length(p, d, pattern);
+        songcore::PhraseStep* step = on >= 0 ? tt::make_step(host_.edit_project(), on, pattern, at)
+                                             : tabletop_hit_step(t.device, slot, key, pattern, at, length);
+        if (!step) return false;
+        // Before the step names the slot: from then on it is not free.
+        const int id = crate ? tabletop_pad_instrument(key) : tabletop_instrument();
+        if (id < 0) return false;
+        if (drum) {
+            if (on < 0) songcore::drum_step_set(*step, id, songcore::drum_step_mask(*step, id) | 1 << key);
+        } else {
+            step->note       = songcore::note_from_midi(tt::CRATE_NOTE);
+            step->instrument = id;
+            step->volume     = velocity >= 0x70 && s_.settings.midiVelocity ? tt::CRATE_ACCENT : tt::CRATE_PLAIN;
+        }
+        return true;
+    }
+
     const songcore::PhraseStep* has = tt::find_step(p, track, pattern, at);
     const bool note = has && songcore::step_has_note(*has);
 
     // Asked first, so a refusal writes nothing at all.
-    const int slot = drum ? d.instrument : crate ? d.pads[key] : d.instrument;
-    if (crate ? note && tt::crate_pad_on(d, *has) < 0 : note && has->instrument != slot) {
+    if (note && has->instrument != d.instrument) {
         set_status(s_, "STEP HAS ANOTHER SOUND", false);
         return false;
     }
-    if (slot < 0 && tt::free_instrument(p, t.rig) < 0) {
+    if (d.instrument < 0 && tt::free_instrument(p, t.rig) < 0) {
         set_status(s_, "NO FREE INSTRUMENT", false);
-        return false;
-    }
-    songcore::PhraseStep next = has ? *has : songcore::PhraseStep{};
-    if (drum && !songcore::drum_step_set(next, slot < 0 ? tt::free_instrument(p, t.rig) : slot,
-                                         songcore::drum_step_mask(next, slot) | 1 << key)) {
-        set_status(s_, "STEP FULL, NO FREE FX COLUMN", false);
         return false;
     }
 
@@ -214,20 +241,12 @@ bool InputDispatcher::tabletop_record_note(int key, int velocity, int track, int
         return false;
     }
     // Before the step names the slot: from then on it is not free.
-    const int id = crate ? tabletop_pad_instrument(key) : tabletop_instrument();
+    const int id = tabletop_instrument();
     if (id < 0) return false;
-    if (drum) {
-        *step = next;
-    } else if (crate) {
-        step->note       = songcore::note_from_midi(tt::CRATE_NOTE);
-        step->instrument = id;
-        step->volume     = velocity >= 0x70 && s_.settings.midiVelocity ? tt::CRATE_ACCENT : tt::CRATE_PLAIN;
-    } else {
-        step->note       = songcore::note_from_midi(key);
-        step->instrument = id;
-        if (!note) songcore::new_note_volume(host_.project().instruments[static_cast<size_t>(id)], *step);
-        if (velocity >= 0 && s_.settings.midiVelocity) step->volume = std::min(velocity, 0x7F);
-    }
+    step->note       = songcore::note_from_midi(key);
+    step->instrument = id;
+    if (!note) songcore::new_note_volume(host_.project().instruments[static_cast<size_t>(id)], *step);
+    if (velocity >= 0 && s_.settings.midiVelocity) step->volume = std::min(velocity, 0x7F);
     return true;
 }
 

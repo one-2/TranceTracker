@@ -291,6 +291,11 @@ struct Voice : public IAudioVoice {
     int     vaVelocity = 127;
     bool    vaReleased = false;
     bool    vaSounded = false;   // the track's last note still sounded when this one started
+    // A note that took over this voice while the last one sounded (AudioEngine::vaRunningSlot): the first
+    // vaRunNotes engines run on. Each plays its last pitch, vaRunNote, up to vaLead plus its strum.
+    int     vaRunNotes = 0;
+    int     vaLead = 0;
+    float   vaRunNote[1 + CHORD_EXTRA] = {};
     uint8_t vaParams[synth::va::PARAMS] = {};
 
     // A BOOM note: the drums that ring on this voice.
@@ -327,7 +332,9 @@ struct Voice : public IAudioVoice {
                  int tblId = -1,
                  const int (&tblTicRates)[TABLE_LANES] = TABLE_TICS_DEFAULT,
                  int octave = 4, int pitch = 0,
-                 const int (&startRows)[TABLE_LANES] = TABLE_ROWS_TOP) {
+                 const int (&startRows)[TABLE_LANES] = TABLE_ROWS_TOP,
+                 bool runsOn = false) {   // the voice's last note goes on into this one: no cut, no fade
+        const float panWasL = prevPanLeft, panWasR = prevPanRight;
         sampleData = sample;
         sampleDataRight = sampleRight;
         sampleLength = length;
@@ -336,6 +343,7 @@ struct Voice : public IAudioVoice {
         va = nullptr;
         vaPending = 0;
         vaReleased = false;
+        vaRunNotes = 0;
         drum.reset();
         trackId = track;
         playbackRate = rate;
@@ -393,15 +401,18 @@ struct Voice : public IAudioVoice {
         loopMode = (endPointOverride >= 0) ? 0 : instrParams.loopMode;
         loopingBack = false;
 
-        chain.reset(sampleRate);
+        if (!runsOn) chain.reset(sampleRate);
         chain.filter.setParams(instrParams.filterType, instrParams.filterCut,
                                instrParams.filterRes, instrParams.filterDrive, sampleRate);
-        chain.filter.snapshotCoeffs();   // or the first piece would ramp from the reset defaults
+        // or the first piece would ramp from the reset defaults; a chain that runs on ramps from its own
+        if (!runsOn) chain.filter.snapshotCoeffs();
         if (instrParams.eqActive) {
             for (int i = 0; i < 3; i++) {
                 chain.eq.setBand(i, instrParams.eqBands[i].type, instrParams.eqBands[i].freqHz,
                                  instrParams.eqBands[i].gainDb, instrParams.eqBands[i].q);
             }
+        } else if (runsOn) {
+            chain.eq.reset(sampleRate);   // an EQN of the last note ends with it
         }
 
         reverbSend.set(instrParams.reverbSend, false);
@@ -471,7 +482,13 @@ struct Voice : public IAudioVoice {
 
         position = firstFrame();
 
-        fadeIn.start(0.0f, 1.0f, DECLICK_SAMPLES);
+        fadeIn.start(runsOn ? 1.0f : 0.0f, 1.0f, DECLICK_SAMPLES);
+        if (runsOn) {   // pan and VOL move on from where the last note left them
+            prevPanLeft  = panWasL;
+            prevPanRight = panWasR;
+            volGlideFrom = volRouteLast;
+            volGlide.start(1.0f, 0.0f, KILL_FADE_SAMPLES);
+        }
         isFadingOut = false;
         startDelayFrames = 0;   // the dispatch loop sets the real offset after trigger()
         fadeStartFrame = 0;

@@ -118,7 +118,7 @@ inline std::vector<int> device_sounds(const Device& d) {
 // What the device sends to the box: its first instrument's value, or -1.
 inline int device_send(const songcore::Project& p, const Device& d, int bus) {
     const std::vector<int> ids = device_sounds(d);
-    if (ids.empty()) return -1;
+    if (ids.empty() || d.kind == DeviceKind::MIDI) return -1;   // MIDI OUT makes no sound here
     return send_of(const_cast<songcore::Instrument&>(p.instruments[static_cast<size_t>(ids.front())]), bus);
 }
 

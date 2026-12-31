@@ -360,11 +360,16 @@ public:
 
     // Mute, apart from the fader; ringing voices go silent within a block, and so does their send feed.
     void setTrackMuted(int trackId, bool muted);
+    // PRE (false): the fader leaves the track's sends alone. POST: it scales them, gliding as it does.
+    void setTrackSendPost(int trackId, bool post);
 
     // The reverb return, delay return and dry-sum gates, set together because a solo is about the set.
     // ⚠️ The dry gate sits below every send tap: muting the eight tracks instead would starve a soloed
     // return. songcore/model.h derives all three.
     void setBusMutes(bool revMuted, bool dlyMuted, bool dryBusMuted);
+    // Tests only: what the last block fed bus `bus` (0 REV, 1 DEL, 2..7), PROCESS_SUBBLOCK samples of
+    // channel 0 or 1; null for a bus that is not there.
+    const float* busInput(int bus, int channel) const;
 
     void setMasterVolume(float volume);
 
@@ -556,6 +561,7 @@ private:
         // Per track, the preview lane included: the fader and the mute gate.
         float   trackVolStart[SF_VOICE_COUNT], trackVolEnd[SF_VOICE_COUNT];
         float   gateStart[SF_VOICE_COUNT],     gateEnd[SF_VOICE_COUNT];
+        float   postStart[SF_VOICE_COUNT],     postEnd[SF_VOICE_COUNT];   // the send tap: 0 PRE, 1 POST
         float   revGateStart, revGateEnd, dlyGateStart, dlyGateEnd, dryGateStart, dryGateEnd;
         float   revReturnStart, revReturnEnd, dlyReturnStart, dlyReturnEnd;   // the returns' WET
         float   dlyToRevStart, dlyToRevEnd;                                   // the delay's feed into the reverb
@@ -588,6 +594,7 @@ private:
                         float sr);
     void startVaVoice(int v, const ScheduledNote& note, bool sounding);
     void startVaNotes(Voice& voice, int index);
+    int  vaRunningSlot(const ScheduledNote& note) const;
     void renderVaSource(Voice& voice, float* out, int n, float rate, const songcore::SynthParams& sp);
     void startDrumVoice(int v, const ScheduledNote& note, const synth::drums::State* carried, int frame);
     void renderDrumSource(Voice& voice, float* out, int n, const songcore::SynthParams& sp);
@@ -1071,6 +1078,9 @@ private:
     std::atomic<float> trackVolumes[8] = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f};
     // ⚠️ Kept apart from the fader: a VTR writes the fader from the audio thread and would un-mute.
     std::atomic<bool>  trackMuted[8] = {false, false, false, false, false, false, false, false};
+    std::atomic<bool>  trackSendPost[8] = {};
+    // Where each send tap has got to between PRE (0) and POST (1). Audio thread only.
+    float trackPostRamp[8] = {};
     // Where each gate has got to, chasing trackMuted. Audio thread only. Starts open.
     float trackGate[8] = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f};
     // Where each fader has got to: it glides at FADER_GLIDE_SAMPLES per full swing, since a stepped

@@ -142,7 +142,8 @@ std::vector<uint32_t> art(int engine, const uint8_t* values, uint64_t keys, cons
     return std::vector<uint32_t>(c.pixels(), c.pixels() + ui::DESIGN_W * ui::DESIGN_H);
 }
 
-// Every parameter has a control, and each hex digit of a switch parameter has its own.
+// A slider, switch or display shows its parameter, each hex digit of a switch parameter its own. The
+// drawings have no knobs: a knob parameter changes nothing in them.
 void test_controls_show_parameters() {
     const std::vector<std::string> NAMES[4] = {
         {"WAVE", "CUTOFF", "RESO", "ENVMOD", "DECAY", "ACCENT", "SLIDE", "TUNE", "DIST"},
@@ -155,6 +156,9 @@ void test_controls_show_parameters() {
     // The parameters whose two hex digits are two settings.
     const std::set<std::string> DIGITS[4] = {
         {}, {"SWITCH"}, {"OSC", "SW"}, {"WAVE", "SUB", "HPF.NS", "DEPTH", "LFO"}};
+    // The knobs of the machines: in their rows and on the rack panel only.
+    const std::set<std::string> NOT_DRAWN[4] = {
+        {"CUTOFF", "RESO", "ENVMOD", "DECAY", "ACCENT", "SLIDE", "TUNE", "DIST"}, {}, {"PORTA"}, {"CUTOFF"}};
     const ui::Theme t = ui::theme_classic();
     for (int e = 0; e < 4; ++e) {
         const synth::va::Engine& engine = synth::va::engine(e);
@@ -165,6 +169,13 @@ void test_controls_show_parameters() {
             uint8_t v[synth::va::PARAMS] = {};
             const auto low = art(e, v, 0, t);
             const uint8_t top = engine.params[i].top;
+            if (NOT_DRAWN[e].count(engine.params[i].name)) {
+                for (int value = 1; value <= top; ++value) {
+                    v[i] = static_cast<uint8_t>(value);
+                    CHECK(art(e, v, 0, t) == low);
+                }
+                continue;
+            }
             if (!DIGITS[e].count(engine.params[i].name)) {
                 v[i] = top;
                 CHECK(art(e, v, 0, t) != low);
@@ -176,9 +187,9 @@ void test_controls_show_parameters() {
             CHECK(art(e, v, 0, t) != low);
         }
     }
-    // A knob and a slider take more than a few positions.
+    // The wave switch and a slider take more than a few positions.
     for (const int e : {0, 1}) {
-        const int param = e == 0 ? 1 : 4;   // CUTOFF
+        const int param = e == 0 ? 0 : 4;   // ACID WAVE, POLY CUTOFF
         std::set<std::vector<uint32_t>> seen;
         uint8_t v[synth::va::PARAMS] = {};
         for (int value = 0; value <= 0xFF; ++value) {
@@ -194,7 +205,8 @@ void test_controls_show_parameters() {
     for (const InstrumentType type : SYNTHS) {
         ui::AppState s = instrument_screen(rig, type, t);
         const synth::va::Engine& engine = synth::va::engine(va_engine_index(type));
-        const int cutoff = va_engine_index(type) == 0 ? 1 : va_engine_index(type) == 3 ? 5 : 4;
+        // ACID WAVE, POLY and MONO CUTOFF, SUCKER PW.
+        const int shown = va_engine_index(type) == 0 ? 0 : va_engine_index(type) == 3 ? 3 : 4;
         Screen screen;
         const auto box = [&](const std::vector<uint32_t>& px) {
             std::vector<uint32_t> out;
@@ -204,12 +216,12 @@ void test_controls_show_parameters() {
                     out.push_back(px[static_cast<size_t>(y * ui::DESIGN_W + x)]);
             return out;
         };
-        va_set(rig.host.edit_project().instruments[0], engine, cutoff, 0);
+        va_set(rig.host.edit_project().instruments[0], engine, shown, 0);
         const auto before = box(screen.draw(s));
-        va_set(rig.host.edit_project().instruments[0], engine, cutoff, 0xFF);
+        va_set(rig.host.edit_project().instruments[0], engine, shown, 0xFF);
         CHECK(box(screen.draw(s)) != before);
     }
-    std::puts("ok: every parameter of the four synths has a control that shows it");
+    std::puts("ok: the drawings' sliders and switches show their parameters, and there are no knobs");
 }
 
 double luminance(uint32_t p) {
