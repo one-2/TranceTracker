@@ -478,6 +478,10 @@ void AudioEngine::carryMacroVoice(int v, const MacroCarry& carry, int frame, flo
 
 // Frames [from, to) of a rendered stereo buffer through a chain, its filter ramping across them.
 static void runChain(InstrumentChain& chain, float* buf, int from, int to) {
+    if (from < to && chain.idle()) {   // as mixSamplerPiece: nothing on, nothing to run
+        chain.touch();
+        return;
+    }
     const int frames = to - from;
     for (int i = from; i < to; i++) {
         chain.filter.setInterpolatedCoeffs((float)(i - from + 1) / (float)frames);
