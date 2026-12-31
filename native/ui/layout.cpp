@@ -54,15 +54,20 @@ void TrackerLayout::draw_frame(Canvas& c, const AppState& s) {
         // Over its title rows, only while a button is held.
         if (guide_held(s)) helpPanel_.draw(c, SIDE_SPACER, SCREEN_SPACER, guide_lines(c, s), s.theme);
     } else {
+        // The visualizer draws even under TABLETOP: its spectrum bars decay a step each frame.
         draw_scope_strip(c, s);
-        draw_editor(c, s);
 
-        if (s.currentScreen != ScreenType::SETTINGS) draw_right_bar(c, s);
+        // TABLETOP paints the whole screen, so what it hides is not drawn (half of its frame time).
+        if (!s.tabletop.open || overlay_in_editor(s)) {
+            draw_editor(c, s);
 
-        // Over the visualizer. The guide carries both in its own lines.
-        if (!guide_up(s)) {
-            draw_status_line(c, s);
-            draw_selection_clipboard(c, s);
+            if (s.currentScreen != ScreenType::SETTINGS) draw_right_bar(c, s);
+
+            // Over the visualizer. The guide carries both in its own lines.
+            if (!guide_up(s)) {
+                draw_status_line(c, s);
+                draw_selection_clipboard(c, s);
+            }
         }
     }
     draw_overlays(c, s);
