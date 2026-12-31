@@ -28,6 +28,8 @@ It adds send buses, effects, synth engines, a web preview and a phone test chann
 11. **TABLETOP: we rebuild hardware.** Each mixer, box, instrument and control does what the real unit
     does: the same controls, in the same signal order. Where a choice is open, do what the hardware
     does. The mix bus is one more channel strip. The tracker screens keep their own way.
+12. **TABLETOP: imitate the hardware controls.** A control works as it does on the real unit (knob,
+    button, hold, combination). A function that no real unit has follows a common convention.
 
 ## Branches
 

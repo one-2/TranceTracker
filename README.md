@@ -29,7 +29,7 @@ One codebase and one audio engine across Android, Linux handhelds, Linux desktop
 TABLETOP (PROJECT > TABLETOP) is a table of mixers, drum machines, sequencers and instruments. You
 cable them and play them with the ten buttons.
 
-Its rule: **we rebuild hardware.** Each unit has the controls and the signal path of the real thing.
+Its rule: **we rebuild hardware.** Each unit has the controls and the signal path of the real thing. A control works as it does on the real unit. A function that no real unit has follows a common convention.
 
 ### Instruments
 Five instrument types: a **sampler** that loads WAV, MP3, M4A, FLAC, OGG and Opus files, a **SoundFont** player for SF2 and SF3 files, an **FM synth** that plays DX7 and chip patches, a **macrosynth** with 47 built-in models (based on Mutable Instruments' Braids), and an **external** instrument to drive other devices via MIDI.
