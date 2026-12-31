@@ -59,6 +59,7 @@ The server still sees the sender's IP address, as with any request. A browser al
 
 `TT_PERF_URL` is read at build time, from the environment or `-DTT_PERF_URL=...` (CMake). The
 workflows pass the repository variable of that name. It is not in the source. Empty: nothing is sent.
+The release workflow does not pass it, so a release sends nothing.
 
 | Build | Sends over |
 |---|---|

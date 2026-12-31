@@ -22,9 +22,7 @@ on:
   # real execution is the release.
   workflow_dispatch:
 
-env:
-  # The performance log's server (docs/perf-log.md); unset: the builds send nothing.
-  TT_PERF_URL: ${{ vars.TT_PERF_URL }}
+# No TT_PERF_URL here: a release sends no performance log. Test and preview builds do.
 
 jobs:
   windows:
