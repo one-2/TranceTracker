@@ -439,7 +439,7 @@ struct Track {
     std::vector<int> chainRefs;   // empty default
     int  volume = 0xFF;
     bool mute   = false;   // the one switch R+B flips and R+A sets; mute and solo are not two states
-    bool sendPost = false; // sends taken after the fader (POST), not before it (PRE)
+    bool sendPost = true;  // sends taken after the fader (POST), not before it (PRE); a file without the key is PRE
     Track() = default;
     explicit Track(int id_) : id(id_) {}
 };
@@ -935,8 +935,8 @@ inline bool track_audible(const Project& p, int trackId) {
     return !p.tracks[static_cast<size_t>(trackId)].mute;
 }
 
-// A track's sends (REV, DEL, added buses): PRE, the default, leaves them alone when the track's volume
-// moves; POST turns them down with it. MUTE stops them in both. A screen that sets it then pushes the
+// A track's sends (REV, DEL, added buses): PRE leaves them alone when the track's volume moves;
+// POST, a new song's default, turns them down with it. MUTE stops them in both. A screen that sets it then pushes the
 // mixer, as a mute does (`SongcoreHost::push_globals`).
 inline bool track_send_post(const Project& p, int trackId) {
     if (trackId < 0 || trackId >= static_cast<int>(p.tracks.size())) return false;

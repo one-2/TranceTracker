@@ -15,6 +15,8 @@ The script packs equal bars into one phrase and equal 8-bar blocks into one chai
 The song uses the factory sounds (sounds/): the app copies them into Samples/ and Soundfonts/.
 ⚠️ No chiptune (owner's rule): sampled drums, no raw pulse or square tones, no fast arpeggios; synth tones
 are saws, filtered and with chorus, delay or reverb.
+Every track is POST (the fader turns the sends too). So each send level below is divided by its track's
+fader, and the reverb and chorus returns are raised where a send would pass FF.
 The format is native/songcore/model.h. A key at its default value is left out, as the app writes it.
 """
 import json
@@ -30,7 +32,7 @@ HOP, KIL, VOL, RPT, REV, DEL, AUS, AUF, LPF, HPF, LEG = 0x08, 0x0B, 0x16, 0x12, 
 
 # ── instruments ───────────────────────────────────────────────────────────────────────────────
 (ACID, BASS, PUMP, STAB, KICK, HAT, SNARE, OPEN, CLAP, STRINGS, PULSE, RISER, CRASH, RIDE, TOM_LO,
- BOOM, TOM_MID, TOM_HI) = range(18)
+ BOOM, TOM_MID, TOM_HI, SNARE_ROLL) = range(19)
 
 SOUNDFONT = "Soundfonts/Factory.sf2"
 
@@ -56,30 +58,32 @@ PAD_PARAMS = {"SWITCH": 0x10, "SUB": 0x20, "CUTOFF": 0x78, "RESO": 0x20, "ENV": 
 # fxSends: buses 3..8. Bus 3 is a chorus, bus 4 is a flanger.
 INSTRUMENTS = [
     va("ACID 303", ACID, "ACID", {"CUTOFF": 0x40, "RESO": 0xA8, "ENVMOD": 0x78, "DECAY": 0x60,
-                                  "ACCENT": 0xA0}, delaySend=0x50, reverbSend=0x38),
+                                  "ACCENT": 0xA0}, delaySend=0x74, reverbSend=0x4C),
     va("MONO BASS", BASS, "MONO", {"SUB": 0x20, "CUTOFF": 0x44, "RESO": 0x30, "ENV": 0x50, "DECAY": 0x48}),
-    va("PUMP PAD", PUMP, "POLY", PAD_PARAMS, reverbSend=0x58, fxSends=[0xC0, 0, 0, 0, 0, 0]),
+    va("PUMP PAD", PUMP, "POLY", PAD_PARAMS, reverbSend=0xAE, fxSends=[0xFF, 0, 0, 0, 0, 0]),
     va("SAW STAB", STAB, "POLY", {"SWITCH": 0x10, "SUB": 0x20, "CUTOFF": 0x68, "RESO": 0x30, "ENV": 0xB0,
                                   "DEC": 0x34, "SUS": 0x40, "REL": 0x28},
-       delaySend=0x58, reverbSend=0x50, fxSends=[0x90, 0, 0, 0, 0, 0]),
+       delaySend=0x94, reverbSend=0x7D, fxSends=[0x97, 0, 0, 0, 0, 0]),
     sample("KICK", KICK, "Kicks/bd_klub.flac"),
     sample("HAT", HAT, "Hats/hat_zild.flac", reverbSend=0x10),
-    sample("SNARE", SNARE, "Snares/drum_snare_hard.flac", reverbSend=0x40),
+    sample("SNARE", SNARE, "Snares/drum_snare_hard.flac", reverbSend=0x3F),
+    # The same snare for the roll: its track's fader is lower than the hats'.
+    sample("SNARE ROLL", SNARE_ROLL, "Snares/drum_snare_hard.flac", reverbSend=0x4F),
     sample("OPEN HAT", OPEN, "Hats/drum_cymbal_open.flac", reverbSend=0x10),
-    sample("CLAP", CLAP, "Claps/clap_group.wav", reverbSend=0x48),
-    soundfont("STRINGS", STRINGS, 48, reverbSend=0x80, fxSends=[0x60, 0, 0, 0, 0, 0]),
+    sample("CLAP", CLAP, "Claps/clap_group.wav", reverbSend=0x47),
+    soundfont("STRINGS", STRINGS, 48, reverbSend=0xFE, fxSends=[0x7F, 0, 0, 0, 0, 0]),
     # The second 303: one high note, again and again, off centre, with echoes.
     va("ACID PULSE", PULSE, "ACID", {"CUTOFF": 0x48, "RESO": 0xA0, "ENVMOD": 0x60, "DECAY": 0x30},
-       pan=0xA8, delaySend=0x78, reverbSend=0x48),
+       pan=0xA8, delaySend=0xEF, reverbSend=0x86),
     # A loop inside an open cymbal: an even wash for the build-ups.
     sample("RISER", RISER, "Hats/drum_cymbal_open.flac", loopMode="png", loopStart=0x30, loopEnd=0x60,
-           reverbSend=0x60, fxSends=[0, 0x50, 0, 0, 0, 0]),
-    sample("CRASH", CRASH, "Cymbals/drum_splash_hard.flac", reverbSend=0x60),
+           reverbSend=0x96, fxSends=[0, 0x86, 0, 0, 0, 0]),
+    sample("CRASH", CRASH, "Cymbals/drum_splash_hard.flac", reverbSend=0x96),
     sample("RIDE", RIDE, "Cymbals/ride_tri.flac", reverbSend=0x20),
-    sample("TOM LO", TOM_LO, "Percussion/drum_tom_lo_hard.flac", pan=0x60, reverbSend=0x38),
-    sample("TOM MID", TOM_MID, "Percussion/drum_tom_mid_hard.flac", reverbSend=0x38),
-    sample("TOM HI", TOM_HI, "Percussion/drum_tom_hi_hard.flac", pan=0xA0, reverbSend=0x38),
-    sample("BOOM", BOOM, "FX/misc_cineboom.flac", reverbSend=0x30),
+    sample("TOM LO", TOM_LO, "Percussion/drum_tom_lo_hard.flac", pan=0x60, reverbSend=0x58),
+    sample("TOM MID", TOM_MID, "Percussion/drum_tom_mid_hard.flac", reverbSend=0x58),
+    sample("TOM HI", TOM_HI, "Percussion/drum_tom_hi_hard.flac", pan=0xA0, reverbSend=0x58),
+    sample("BOOM", BOOM, "FX/misc_cineboom.flac", reverbSend=0x3C),
 ]
 
 # PUMP PAD's table: the volume ducks on each beat. 8 rows of half a step, then HOP back to row 0.
@@ -253,7 +257,7 @@ def roll(i, n):
     """Snare roll, bar i of n: quarters, then 8ths, then 16ths, then 32nds."""
     stage = i * 8 // n   # 0..7
     every = 4 if stage < 3 else 2 if stage < 5 else 1
-    bar = {s: note(HIT, SNARE, round(48 + 76 * (i * 16 + s) / (n * 16))) for s in range(0, 16, every)}
+    bar = {s: note(HIT, SNARE_ROLL, round(48 + 76 * (i * 16 + s) / (n * 16))) for s in range(0, 16, every)}
     if stage == 7:
         for cell in bar.values():
             add_fx(cell, (RPT, 0x60))
@@ -538,18 +542,18 @@ def build():
                 chains.append({"id": len(chains), "phraseRefs": block + [-1] * (16 - BLOCK),
                                "transposeValues": [0] * 16})
             refs.append(seen_chains[key])
-        tracks.append({"id": t, "chainRefs": refs, "volume": volumes[t]})
+        tracks.append({"id": t, "chainRefs": refs, "volume": volumes[t], "sendPost": True})
     if len(phrases) > 256 or len(chains) > 256 or len(SECTIONS) > 256:
         sys.exit(f"over the format's limits: {len(phrases)} phrases, {len(chains)} chains")
 
     return {
         "version": 3, "name": "DEMO", "tempo": TEMPO,
-        "reverbFeedback": 0x90, "reverbWet": 0x70, "reverbSize": 0x90,
+        "reverbFeedback": 0x90, "reverbWet": 0x78, "reverbSize": 0x90,
         "delayTime": 10, "delaySync": True, "delayWet": 0x60,
-        "delayReverbSend": 0x20, "delayPong": True,
+        "delayReverbSend": 0x1E, "delayPong": True,
         "phrases": phrases, "chains": chains, "tracks": tracks,
         "instruments": sorted(INSTRUMENTS, key=lambda i: i["id"]), "tables": tables(),
-        "fxSlots": [{}, {}, {"type": 5, "chorusMode": 2},
+        "fxSlots": [{}, {}, {"type": 5, "chorusMode": 2, "wet": 0xCD},
                     {"type": 6, "flangeRate": 0x30, "flangeDepth": 0xA0}],
     }
 

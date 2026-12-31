@@ -207,8 +207,9 @@ All names are ours. No maker logo or brand lettering appears.
 | Behaviour | PRE: the fader leaves the sends as they are. POST: the fader turns them. A muted channel stops its sends | A knob moves every sound of the group by the same amount. The group fader keeps the balance of its tracks |
 | Writes | Track volume, mute and PRE / POST; the instrument values below | The same, and the song master values |
 
-PRE / POST is a value of the track, so it is saved in the song. It starts at PRE. A switches it. A+B sets
-PRE. It holds for REV, DEL and the boxes. On LIVE 4 it holds for all tracks of the channel. A channel whose
+PRE / POST is a value of the track, so it is saved in the song. A new song starts at POST. A song saved
+without this value stays at PRE. A switches it. A+B sets
+POST. It holds for REV, DEL and the boxes. On LIVE 4 it holds for all tracks of the channel. A channel whose
 tracks differ shows `BOTH`, and A sets all of them to POST.
 
 Every knob is a value of the instrument, so it is saved in the song:

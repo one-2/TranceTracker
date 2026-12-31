@@ -741,9 +741,8 @@ void test_send_switch() {
     a.s.tabletop.deskRow = tt::DeskRow::REV;
     for (int i = 0; i < 8; ++i) a.chord(Button::A, Button::DPAD_UP);
     CHECK(a.p().instruments[static_cast<size_t>(a.drum().instrument)].reverbSend > 0x60);
-    CHECK(!songcore::track_send_post(a.p(), track));   // PRE as a new song has it
-    const float pre = sends_of(a.p(), track);
-    CHECK(pre > 0.001f);                               // the fader is down and the reverb stays
+    CHECK(songcore::track_send_post(a.p(), track));    // POST as a new song has it
+    const float post = sends_of(a.p(), track);
 
     a.s.tabletop.deskRow = tt::DeskRow::FADER;
     a.tap(Button::DPAD_DOWN);
@@ -753,11 +752,13 @@ void test_send_switch() {
     a.chord(Button::A, Button::DPAD_LEFT);
     CHECK(a.blob() == before);
     a.a();
-    CHECK(songcore::track_send_post(a.p(), track) && a.p().tracks[static_cast<size_t>(track)].volume == 0xFF);
-    for (int t = 0; t < 8; ++t) CHECK(t == track || !songcore::track_send_post(a.p(), t));
-    CHECK(sends_of(a.p(), track) < pre / 100);         // POST: the fader takes the reverb with it
+    CHECK(!songcore::track_send_post(a.p(), track) && a.p().tracks[static_cast<size_t>(track)].volume == 0xFF);
+    for (int t = 0; t < 8; ++t) CHECK(t == track || songcore::track_send_post(a.p(), t));
+    const float pre = sends_of(a.p(), track);
+    CHECK(pre > 0.001f);                               // PRE: the fader is down and the reverb stays
+    CHECK(post < pre / 100);                           // POST: the fader takes the reverb with it
     a.chord(Button::A, Button::B);
-    CHECK(!songcore::track_send_post(a.p(), track) && a.blob() == before);
+    CHECK(songcore::track_send_post(a.p(), track) && a.blob() == before);
     a.tap(Button::DPAD_DOWN);
     CHECK(a.s.tabletop.deskRow == tt::DeskRow::MUTE);
     a.tap(Button::DPAD_UP);
@@ -768,23 +769,24 @@ void test_send_switch() {
     a.place_mixer(tt::MixerKind::LIVE);
     a.open_live(0, tt::LiveRow::SEND);
     const unsigned drums = tt::channel_tracks(a.p(), a.s.tabletop.rig, 0);
-    CHECK(tt::group_send(a.p(), drums) == tt::GroupSend::PRE && drums != 0);
+    CHECK(tt::group_send(a.p(), drums) == tt::GroupSend::POST && drums != 0);
     a.a();
-    CHECK(tt::group_send(a.p(), drums) == tt::GroupSend::POST);
-    for (int t = 0; t < 8; ++t) CHECK(songcore::track_send_post(a.p(), t) == static_cast<bool>(drums >> t & 1));
-    songcore::set_track_send_post(a.p(), track, false);
+    CHECK(tt::group_send(a.p(), drums) == tt::GroupSend::PRE);
+    for (int t = 0; t < 8; ++t) CHECK(songcore::track_send_post(a.p(), t) != static_cast<bool>(drums >> t & 1));
+    songcore::set_track_send_post(a.p(), track, true);
     CHECK(tt::group_send(a.p(), drums) == tt::GroupSend::BOTH);
     a.a();
     CHECK(tt::group_send(a.p(), drums) == tt::GroupSend::POST);
+    a.a();
     a.chord(Button::A, Button::B);
-    CHECK(tt::group_send(a.p(), drums) == tt::GroupSend::PRE);
+    CHECK(tt::group_send(a.p(), drums) == tt::GroupSend::POST);
     // A group with no track says so.
     a.s.tabletop.channel = 3;
     const std::string empty = a.blob();
     a.s.statusMessage.clear();
     a.a();
     CHECK(a.blob() == empty && a.s.statusMessage == "NO SOUND HERE");
-    std::printf("ok: PRE / POST switches the sends of a strip and of a group, PRE at first\n");
+    std::printf("ok: PRE / POST switches the sends of a strip and of a group, POST at first\n");
 }
 
 // ─── Only what it shows ──────────────────────────────────────────────────────────────────────────
@@ -1424,14 +1426,14 @@ void test_second_sounds() {
     };
     hit(0, 0);
     a.p().tracks[5].volume   = 0xC0;
-    a.p().tracks[5].sendPost = true;
+    a.p().tracks[5].sendPost = false;
     const Project     one   = a.p();
     const std::string kick  = a.r.render(one);
     a.r.load(one);
     hit(1, 0);
     CHECK(a.s.statusMessage == "ONE MORE TRACK: T8" && d.trackCount == 3 && d.tracks[2] == 7);
     CHECK(step(5, 0)->instrument == d.pads[0] && step(7, 0)->instrument == d.pads[1]);
-    CHECK(a.p().tracks[7].volume == 0xC0 && a.p().tracks[7].sendPost);   // as the track beside it
+    CHECK(a.p().tracks[7].volume == 0xC0 && !a.p().tracks[7].sendPost);   // as the track beside it
     CHECK(a.p().tabletop.devices[3].tracks == std::vector<int>({5, 6, 7}));
     CHECK(tt::track_sounds(a.p(), d, 7) == std::vector<int>({d.pads[1]}));
     const Project     two  = a.p();
@@ -1454,7 +1456,7 @@ void test_second_sounds() {
     }
     // The second hit off again: the track goes back as it was, and so does the song.
     hit(1, 0);
-    CHECK(d.trackCount == 2 && a.p().tracks[7].volume == songcore::Track{}.volume && !a.p().tracks[7].sendPost);
+    CHECK(d.trackCount == 2 && a.p().tracks[7].volume == songcore::Track{}.volume && a.p().tracks[7].sendPost);
     {   // but for the sampler the second pad made
         Project now     = a.p();
         now.tabletop    = {};
@@ -4032,10 +4034,10 @@ void send_shots() {
     a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
     a.s.tabletop.strip   = 0;
     a.s.tabletop.deskRow = tt::DeskRow::SEND;
-    shot(a, "60-desk-pre");
+    shot(a, "60-desk-post");
     a.a();
     a.s.tabletop.strip = 3;
-    shot(a, "61-desk-post");
+    shot(a, "61-desk-pre");
     a.s.helpFull = true;
     shot(a, "62-desk-send-help");
     a.s.helpFull = false;
@@ -4045,7 +4047,7 @@ void send_shots() {
     shot(a, "63-live-send");
     a.a();
     a.a();
-    songcore::set_track_send_post(a.p(), 3, true);
+    songcore::set_track_send_post(a.p(), 3, false);
     a.s.tabletop.channel = 1;
     shot(a, "64-live-send-both");
 }
