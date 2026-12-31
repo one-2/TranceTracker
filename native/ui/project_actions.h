@@ -5,6 +5,7 @@
 #include <functional>
 #include <set>
 #include <string>
+#include <vector>
 
 #include "songcore/host.h"
 #include "ui/app_state.h"
@@ -50,11 +51,13 @@ struct RenderRange {
 
 // One WAV of `range` with the master bus, into Renders/. Synchronous: the caller pauses the audio first.
 ActionResult render_mix(songcore::SongcoreHost& host, FileSystem& fs, AppState& s,
-                        const RenderRange& range, const std::function<void(float)>& progress);
+                        const RenderRange& range, const std::function<void(float)>& progress,
+                          std::vector<std::string>* written = nullptr);
 
 // One WAV per track active in the range, plus the two returns, into `Renders/<name>/`; no master bus.
 ActionResult render_stems(songcore::SongcoreHost& host, FileSystem& fs, AppState& s,
-                          const RenderRange& range, const std::function<void(float)>& progress);
+                          const RenderRange& range, const std::function<void(float)>& progress,
+                          std::vector<std::string>* written = nullptr);
 
 // ─── RESAMPLE: a SONG selection mixed to a WAV and loaded into a free instrument slot ────────────
 

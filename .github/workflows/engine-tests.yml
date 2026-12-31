@@ -140,6 +140,9 @@ jobs:
       - name: Parameter changes on a step
         run: cd build && head/param_test ../tools/tests/fixtures/v2_basic.ptp
 
+      - name: the tape recorder and the popup after a render
+        run: cd build && head/tape_test
+
       # docs: AGENTS.md, "Orders of the owner". One screen size; touch on the simulated buttons only.
       - name: Screen size and touch
         run: |

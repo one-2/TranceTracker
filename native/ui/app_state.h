@@ -25,6 +25,7 @@
 #include "ui/modules/qwerty_keyboard.h"
 #include "ui/modules/arp_editor.h"
 #include "ui/modules/render_dialog.h"
+#include "ui/modules/take_dialog.h"
 #include "ui/modules/sample_editor.h"
 #include "ui/modules/midi_settings.h"   // AudioLoad
 #include "ui/modules/theme_editor.h"
@@ -429,6 +430,9 @@ struct AppState {
 
     // Which rows go into the file (ui/modules/render_dialog.h).
     RenderDialogState renderDialog{};
+    TakeDialogState   take{};
+    bool              tapeOn      = false;   // the tape is running
+    int               tapeSeconds = 0;
 
     // ARP, over PHRASE (ui/modules/arp_editor.h). What it generates from is in `settings`.
     ArpEditorState arp{};

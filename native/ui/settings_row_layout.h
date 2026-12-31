@@ -247,7 +247,7 @@ inline constexpr int PROJECT_NAME_MAX_CHARS = 20;
 inline int project_row_max_column(ProjectRow row) {
     switch (row) {
         case ProjectRow::PROJECT: return 3;   // SAVE | LOAD | NEW
-        case ProjectRow::EXPORT:  return 2;   // MIX | STEMS
+        case ProjectRow::EXPORT:  return 3;   // MIX | STEMS | TAPE
         case ProjectRow::COMPACT: return 2;   // SEQ | INST
         // ⚠️ TAP is a cell of its own: on the value cell every A+UP would count as a tap.
         case ProjectRow::TEMPO:   return 2;   // the value | TAP

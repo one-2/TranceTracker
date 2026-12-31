@@ -78,6 +78,10 @@ endif()
 if(TARGET pt-ui AND EXISTS "${PT_NATIVE_DIR}/synths/va/va-voice.h")
     pt_test_exe(keys_test)
     target_link_libraries(keys_test PRIVATE pt-ui)
+    if(EXISTS "${PT_NATIVE_DIR}/songcore/tape.h")
+        pt_test_exe(tape_test)       # TAPE, the MP3 size rule, the popup after a take or a render
+        target_link_libraries(tape_test PRIVATE pt-ui pt-mp3)
+    endif()
     pt_test_exe(chord_tests)         # CHD and CH5
     target_link_libraries(chord_tests PRIVATE pt-ui)
     if(EXISTS "${PT_NATIVE_DIR}/songcore/param_lock.h")

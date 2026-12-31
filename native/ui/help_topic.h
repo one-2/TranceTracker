@@ -458,6 +458,8 @@ enum class HelpTopic {
     RACK_UNDO_TAKE, RACK_REDO_TAKE, FX_ON_PANEL,
     FX_BUS_BBD,
     SET_PERF_LOG, SET_LOAD_VIEW,   // appended
+    // The tape (PROJECT, and TAPE on either mixer): appended.
+    PROJECT_EXPORT_TAPE, TT_DESK_TAPE, TT_LIVE_TAPE,
     COUNT
 };
 

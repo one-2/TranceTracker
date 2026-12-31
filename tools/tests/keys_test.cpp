@@ -1058,6 +1058,16 @@ bool screen_place(HelpTopic t, Setup& out) {
         case HelpTopic::TT_LIVE_MUTE:
             out = [](Rig& r) { open_live_row(r, pt::tabletop::LiveRow::MUTE); };
             return true;
+        case HelpTopic::TT_DESK_TAPE:
+            out = [](Rig& r) {
+                open_desk(r);
+                r.s.tabletop.strip   = pt::tabletop::STRIP_MIX;
+                r.s.tabletop.deskRow = pt::tabletop::DeskRow::MUTE;
+            };
+            return true;
+        case HelpTopic::TT_LIVE_TAPE:
+            out = [](Rig& r) { open_live_mix(r, pt::tabletop::MixRow::TAPE); };
+            return true;
         case HelpTopic::TT_LIVE_TYPE:
             out = [](Rig& r) { open_live_mix(r, pt::tabletop::MixRow::TYPE); };
             return true;
@@ -4760,7 +4770,51 @@ void check_slider(const Line& line) {
     }
 }
 
+// TAPE: on PROJECT's EXPORT row, and on either mixer's MIX strip.
+bool check_tape(const Line& line) {
+    const std::string& t  = line.text;
+    const HelpTopic    tp = line.topic;
+    if (tp != HelpTopic::PROJECT_EXPORT_TAPE && tp != HelpTopic::TT_DESK_TAPE && tp != HelpTopic::TT_LIVE_TAPE)
+        return false;
+    auto       r    = at(tp);
+    tt::State& d    = r->s.tabletop;
+    const bool live = tp == HelpTopic::TT_LIVE_TAPE;
+    EXPECT(r->topic() == tp);
+    if (t == "A tape on or off") {
+        r->a();
+        EXPECT(r->s.tapeOn && !r->s.take.isOpen);
+        r->run(20);
+        r->a();
+        EXPECT(!r->s.tapeOn && r->s.take.isOpen && r->s.take.recorded);
+    } else if (t == "\u2191 go to the MIX fader") {
+        r->tap(Button::DPAD_UP);
+        EXPECT(live ? d.mixRow == tt::MixRow::FADER : d.desk_row() == tt::DeskRow::FADER);
+    } else if (t == "\u2190/\u2192 pick a track" || t == "\u2190/\u2192 pick a group") {
+        const auto where = [&] { return live ? d.channel : d.strip; };
+        const int  mix   = where();
+        r->tap(Button::DPAD_LEFT);
+        EXPECT(where() == mix - 1);
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(where() == mix);
+    } else if (t == "START play, again stop") {
+        r->start();
+        EXPECT(r->host.is_playing() && !r->s.tapeOn);
+        r->start();
+        EXPECT(!r->host.is_playing());
+    } else if (t == "B or R+\u2191 go back") {
+        r->b();
+        EXPECT(d.open && !d.desk());
+        r = at(tp);
+        r->chord(Button::R_SHIFT, Button::DPAD_UP);
+        EXPECT(r->s.tabletop.open && !r->s.tabletop.desk());
+    } else {
+        return false;
+    }
+    return true;
+}
+
 bool check_line(const Line& line) {
+    if (check_tape(line)) return true;
     if (line.text == "hold R, move a slider: map it" || line.text == "hold L, move a slider: free it") {
         check_slider(line);
         return true;

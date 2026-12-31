@@ -60,7 +60,7 @@ inline constexpr int STRIPS = 8, STRIP_MIX = STRIPS;
 
 // The rows of LIVE 4's channels, and of its MIX: top to bottom as they stand.
 enum class LiveRow { TRIM, HI, MID, LOW, REV, DEL, FILTER, FADER, SEND, MUTE };
-enum class MixRow { TYPE, DEPTH, ECHO, FADER };
+enum class MixRow { TYPE, DEPTH, ECHO, FADER, TAPE };
 inline constexpr int LIVE_MIX = CHANNELS;   // the strip after the four channels
 
 // The knob on a knob row of either mixer.
@@ -278,8 +278,8 @@ struct State {
 
     DeviceView&       cursor() { return view[device]; }
     const DeviceView& cursor() const { return view[device]; }
-    // MIX has one row, whatever row the tracks are left on.
-    DeskRow desk_row() const { return strip == STRIP_MIX ? DeskRow::FADER : deskRow; }
+    // MIX has its fader, and TAPE where the tracks have MUTE: whatever other row they are left on, the fader.
+    DeskRow desk_row() const { return strip == STRIP_MIX && deskRow != DeskRow::MUTE ? DeskRow::FADER : deskRow; }
     bool    desk() const { return screen == Screen::DESK; }   // the mixer's screen, whichever mixer
     bool    live() const { return rig.mixer == MixerKind::LIVE; }
     // A panel with a device behind it.

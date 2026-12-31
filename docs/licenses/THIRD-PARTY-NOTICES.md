@@ -506,6 +506,21 @@ authors; PocketTracker's use is GPL, so that clause does not apply here.
 
 ---
 
+## LAME (libmp3lame) — LGPL-2.0-or-later
+
+Used for: writing a take or a render as an MP3 (`native/vendor/lame/`, LAME 3.100, https://lame.sf.net,
+source file `lame_3.100.orig.tar.gz`, SHA-256
+`ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e`). Only the `libmp3lame/` encoder
+sources and `include/lame.h`, unchanged; this project's `config.h` is `native/mp3/config.h`.
+Copyright © the LAME authors (named in each file).
+
+**GNU Library General Public License, version 2 or later**: the text ships as `lame-COPYING`, with
+LAME's own note as `lame-LICENSE`. It is **statically linked into the app**, so it ships in **every**
+artifact. LGPL-2.0 §3 permits applying the GPL version 2 or later instead, so it is compatible with
+PocketTracker's GPL-3.0 licence, and the complete source is available under those terms.
+
+---
+
 ## minimp4 — CC0-1.0 / public domain
 
 Used for: demuxing the ISO-BMFF container (the box parsing that feeds FAAD2 above) —

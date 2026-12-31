@@ -197,7 +197,9 @@ HelpTopic project_cell_topic(int row, int column) {
                    : column == 2 ? HelpTopic::PROJECT_LOAD
                                  : HelpTopic::PROJECT_NEW;
         case ProjectRow::EXPORT:
-            return column == 1 ? HelpTopic::PROJECT_EXPORT_MIX : HelpTopic::PROJECT_EXPORT_STEMS;
+            return column == 1   ? HelpTopic::PROJECT_EXPORT_MIX
+                   : column == 2 ? HelpTopic::PROJECT_EXPORT_STEMS
+                                 : HelpTopic::PROJECT_EXPORT_TAPE;
         case ProjectRow::COMPACT:
             return column == 1 ? HelpTopic::PROJECT_COMPACT_SEQ : HelpTopic::PROJECT_COMPACT_INST;
         case ProjectRow::SYSTEM:    return HelpTopic::PROJECT_SYSTEM;
@@ -551,6 +553,7 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
                 case tt::MixRow::DEPTH: return HelpTopic::TT_LIVE_DEPTH;
                 case tt::MixRow::ECHO:  return HelpTopic::TT_LIVE_ECHO;
                 case tt::MixRow::FADER: return HelpTopic::TT_LIVE_MASTER;
+                case tt::MixRow::TAPE:  return HelpTopic::TT_LIVE_TAPE;
             }
         }
         switch (t.liveRow) {
@@ -578,7 +581,8 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
             case tt::DeskRow::FILTER: return HelpTopic::TT_DESK_FILTER;
             case tt::DeskRow::FADER:  return HelpTopic::TT_DESK_FADER;
             case tt::DeskRow::SEND:   return HelpTopic::TT_DESK_SEND;
-            case tt::DeskRow::MUTE:   return HelpTopic::TT_DESK_MUTE;
+            case tt::DeskRow::MUTE:
+                return t.strip == tt::STRIP_MIX ? HelpTopic::TT_DESK_TAPE : HelpTopic::TT_DESK_MUTE;
         }
     }
     if (t.rig.device[t.device].kind == tt::DeviceKind::CRATE) {

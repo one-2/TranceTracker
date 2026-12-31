@@ -240,7 +240,8 @@ songcore::SongBounds resolve_range(const songcore::Project& project, const Rende
 }  // namespace
 
 ActionResult render_mix(songcore::SongcoreHost& host, FileSystem& fs, AppState& s,
-                        const RenderRange& range, const std::function<void(float)>& progress) {
+                        const RenderRange& range, const std::function<void(float)>& progress,
+                          std::vector<std::string>* written) {
     (void)s;
 
     const songcore::SongBounds bounds = resolve_range(host.project(), range);
@@ -259,13 +260,15 @@ ActionResult render_mix(songcore::SongcoreHost& host, FileSystem& fs, AppState& 
                                       range.repeat);
 
     if (!stats.ok || stats.totalFrames <= 0) return ActionResult{false, "EXPORT FAILED"};
+    if (written) written->push_back(path);
     return ActionResult{true, "EXPORTED!"};
 }
 
 // ─── EXPORT → STEMS ──────────────────────────────────────────────────────────────────────────────
 
 ActionResult render_stems(songcore::SongcoreHost& host, FileSystem& fs, AppState& s,
-                          const RenderRange& range, const std::function<void(float)>& progress) {
+                          const RenderRange& range, const std::function<void(float)>& progress,
+                          std::vector<std::string>* written) {
     (void)s;
 
     // Once, so every stem covers the same rows.
@@ -313,6 +316,7 @@ ActionResult render_stems(songcore::SongcoreHost& host, FileSystem& fs, AppState
             return ActionResult{false, done == 0 ? "STEMS FAILED"
                                                  : "STEMS: " + std::to_string(done) + " OF " +
                                                        std::to_string(total)};
+        if (written) written->push_back(path);
         ++done;
     }
 

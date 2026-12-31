@@ -191,6 +191,11 @@ std::string SafFileSystem::parent_path(const std::string& path) {
 
 // ─── resolution: a composable path → an opaque document URI ──────────────────────────────────────
 
+std::string SafFileSystem::shareable(const std::string& path) {
+    const Lock lock(mu_);
+    return is_pt_path(path) ? resolve(path) : path;
+}
+
 std::string SafFileSystem::resolve(const std::string& path) {
     if (!is_pt_path(path) || path == kRootsPath) return std::string();
 

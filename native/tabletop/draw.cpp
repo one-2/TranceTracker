@@ -100,6 +100,11 @@ void disc(Canvas& c, int cx, int cy, int r, Argb ink) {
 // The right of every title: playing or not, and the tempo. Then the line under it.
 void draw_tempo(Canvas& c, const DrawState& s) {
     const Theme& t = s.theme;
+    if (s.tapeSeconds >= 0) {
+        const int sec = s.tapeSeconds % 60;
+        c.text(c.cased("TAPE ") + std::to_string(s.tapeSeconds / 60) + (sec < 10 ? ":0" : ":") + std::to_string(sec),
+               320, 7, t.meterHigh);
+    }
     if (s.playing) c.text(">", 470, 7, t.textPlayhead);
     c.text(std::to_string(s.tempo), 492, 7, t.textValue);
     c.label("BPM", 560, 7, t.textParam);
@@ -785,8 +790,12 @@ void draw_desk(Canvas& c, const DrawState& s) {
     }
 
     centred(c, c.cased("MIX"), MIX_X, STRIP_NAME_Y, s.state.strip == STRIP_MIX ? t.textValue : t.textTitle);
+    const bool mix = s.state.strip == STRIP_MIX;
     draw_fader(c, t, MIX_X, FADER_TOP, FADER_H, s.project.masterVolume, s.masterPeaks, 2,
-               s.state.strip == STRIP_MIX);
+               mix && row == DeskRow::FADER);
+    // The tape on the master output, where a mixer's recorder has its REC.
+    draw_button(c, t, MIX_X - 26, MUTE_Y, 52, c.cased("TAPE"), s.tapeSeconds >= 0, t.meterHigh, MUTE_H);
+    if (mix && row == DeskRow::MUTE) c.stroke_rect(MIX_X - 29, MUTE_Y - 3, 58, MUTE_H + 6, t.rowCursor, 3);
 }
 
 // ─── LIVE 4 ──────────────────────────────────────────────────────────────────────────────────────
@@ -885,6 +894,8 @@ void draw_live(Canvas& c, const DrawState& s) {
     }
     draw_fader(c, t, x, LIVE_FADER_TOP, LIVE_FADER_H, s.project.masterVolume, s.masterPeaks, 2,
                here && row == MixRow::FADER);
+    draw_button(c, t, x - 36, MUTE_Y, 72, c.cased("TAPE"), s.tapeSeconds >= 0, t.meterHigh, MUTE_H);
+    if (here && row == MixRow::TAPE) c.stroke_rect(x - 39, MUTE_Y - 3, 78, MUTE_H + 6, t.rowCursor, 3);
 }
 
 // LIVE 4's title: a message, or SHARED while the channel's sound is also in another one.
