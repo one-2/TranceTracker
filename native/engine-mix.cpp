@@ -307,9 +307,12 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
         }
     }
 
+    // A virtual-analog note goes on in the voice the last one sounds on, where it can.
+    const int runOn = haveSample ? vaRunningSlot(note) : -1;
+
     // Mono per track: whatever is playing here fades from the new note's own frame.
     for (int v = 0; haveSample && v < MAX_VOICES; v++) {
-        if (voices[v].trackId == note.trackId && voices[v].isActive && !voices[v].isFadingOut) {
+        if (v != runOn && voices[v].trackId == note.trackId && voices[v].isActive && !voices[v].isFadingOut) {
             voices[v].stealFadeOut(frame);
         }
     }
@@ -318,7 +321,7 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
     const bool audition = note.trackId == PREVIEW_LANE;
     const int  pool     = audition ? MAX_VOICES : TRACK_VOICES;
     // A free one first, so the faded voice's tail plays out…
-    int targetSlot = audition && !voices[TRACK_VOICES].isActive ? TRACK_VOICES : -1;
+    int targetSlot = runOn >= 0 ? runOn : audition && !voices[TRACK_VOICES].isActive ? TRACK_VOICES : -1;
     for (int v = 0; targetSlot == -1 && v < pool; v++) {
         if (!voices[v].isActive) {
             targetSlot = v;
@@ -388,6 +391,14 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
                                        songcore::fm_takes_velocity(instrumentParams[note.sampleId].synth.fm));
             // `volume` is the velocity squared.
             const float unit = std::sqrt(std::max(note.volume, 0.0f));
+            // Read before trigger(): what the engines that run on are playing.
+            const bool runsOn = runOn >= 0;
+            const int  runNotes = runsOn ? voices[v].chordExtra + 1 : 0;
+            float runNote[1 + Voice::CHORD_EXTRA] = {};
+            for (int k = 0; k < runNotes; ++k) {
+                const bool waiting = k < voices[v].vaRunNotes && (voices[v].vaPending >> k & 1);
+                runNote[k] = waiting ? voices[v].vaRunNote[k] : voices[v].vaNoteOf(k);
+            }
             voices[v].trigger(synthNote ? nullptr : samples[note.sampleId].load(),
                               synthNote ? nullptr : samplesRight[note.sampleId].load(),
                               synthNote ? 0 : sampleLengths[note.sampleId].load(),
@@ -396,7 +407,8 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
                               instrumentParams[note.sampleId],
                               sampleRate, note.startPointOverride, note.endPointOverride,
                               note.sliceStartFrame, note.sliceEndFrame,
-                              note.tableId, effectiveTicRates, note.noteOctave, note.notePitch, startRows);
+                              note.tableId, effectiveTicRates, note.noteOctave, note.notePitch, startRows,
+                              runsOn);
             voices[v].isSynth   = synthNote;
             voices[v].synthType = note.synthType;
             // The mods' VELOCITY source is the note's either way.
@@ -414,7 +426,11 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
             voices[v].sampleGen = gen;
             voices[v].faderHeld = false;
             if (note.trackId >= 0 && note.trackId < SF_VOICE_COUNT) trackOnsetFrame[note.trackId] = note.targetFrame;
-            voices[v].startDelayFrames = frame;
+            // A voice that runs on sounds from the block's start: the last note up to `frame`.
+            voices[v].startDelayFrames = runsOn ? 0 : frame;
+            voices[v].vaRunNotes = runNotes;
+            voices[v].vaLead = frame;
+            std::copy(std::begin(runNote), std::end(runNote), voices[v].vaRunNote);
 
             startNotePitchFx(voices[v], note);
             initVoiceModSlots(voices[v], note.sampleId, currentFrame, sampleRate);
@@ -1175,9 +1191,31 @@ void AudioEngine::renderDrumSource(Voice& voice, float* out, int n, const songco
     if (voice.drum.finished()) voice.synthDone = true;
 }
 
+// The voice a virtual-analog note takes over: the track's last note, of the same instrument and as many
+// notes, still sounding. Its engines run on, as the one voice of the hardware: the envelopes start again
+// from where they are, and the oscillator and the filter are not cleared. -1: the note starts fresh.
+// ⚠️ A VOL modulator starts over with its note, a step on a voice that runs on: such a note starts fresh.
+int AudioEngine::vaRunningSlot(const ScheduledNote& note) const {
+    const int index = note.isSynth ? songcore::program_va_engine(note.synthType) : -1;
+    if (index < 0 || note.sampleId < 0 || note.sampleId >= 256) return -1;
+    for (int m = 0; m < 4; m++) {
+        const songcore::EngineModSlot& mod = instrumentModSlots[note.sampleId][m];
+        if (mod.type != ModType::NONE && mod.dest == ModDest::VOLUME) return -1;
+    }
+    const int notes = synth::va::engine(index).chords
+        ? std::clamp<int>(note.noteOn.chordCount, 1, 1 + Voice::CHORD_EXTRA) : 1;
+    for (int v = 0; v < MAX_VOICES; v++) {
+        const Voice& old = voices[v];
+        if (old.trackId == note.trackId && old.isActive && !old.isFadingOut && old.isSynth && old.va &&
+            old.synthType == note.synthType && old.instrId == note.sampleId && old.chordExtra + 1 == notes)
+            return v;
+    }
+    return -1;
+}
+
 // A virtual-analog note on voice `v`, after its trigger(), setChord() and pitch effects: the slot's
-// instances of the engine, one a chord note, from silence, at the instrument's parameters, with what the
-// track's last note of it left.
+// instances of the engine, one a chord note, at the instrument's parameters. One that does not run on
+// starts from silence, with what the track's last note of it left.
 void AudioEngine::startVaVoice(int v, const ScheduledNote& note, bool sounding) {
     Voice& voice = voices[v];
     const int index = songcore::program_va_engine(note.synthType);
@@ -1192,8 +1230,8 @@ void AudioEngine::startVaVoice(int v, const ScheduledNote& note, bool sounding) 
     startVaNotes(voice, index);
 }
 
-// Each of a virtual-analog voice's notes on its own instance, from silence. Again when a table gives the
-// note its chord, before it has sounded.
+// Each of a virtual-analog voice's notes on its own instance. Again when a table gives the note its
+// chord, before it has sounded.
 void AudioEngine::startVaNotes(Voice& voice, int index) {
     const int v = (int)(&voice - voices);
     const synth::va::Engine& e = synth::va::engine(index);
@@ -1202,11 +1240,14 @@ void AudioEngine::startVaNotes(Voice& voice, int index) {
     for (int k = 0; k <= voice.chordExtra; ++k) {
         synth::va::Voice* const va = vaVoices[index][v][k].get();
         (k == 0 ? voice.va : voice.vaChord[k - 1]) = va;
-        va->reset();
+        const bool runs = k < voice.vaRunNotes;
+        if (!runs) va->reset();
         for (int i = 0; i < e.paramCount && i < synth::va::PARAMS; ++i) va->set(i, voice.vaParams[i]);
-        if (voice.trackId >= 0 && voice.trackId < SF_VOICE_COUNT)
+        if (!runs && voice.trackId >= 0 && voice.trackId < SF_VOICE_COUNT)
             va->load(vaCarry[index][voice.trackId], voice.vaSounded);
-        if (voice.chordWait[k] > 0) voice.vaPending |= static_cast<uint8_t>(1 << k);   // a strum: not yet
+        if (runs) voice.chordWait[k] = voice.vaLead + std::max(voice.chordWait[k], 0);
+        // A strum, or the last note's part of the block: not yet.
+        if (runs || voice.chordWait[k] > 0) voice.vaPending |= static_cast<uint8_t>(1 << k);
         else va->noteOn(voice.vaNoteOf(k), voice.vaVelocity, false);
     }
 }
@@ -1227,7 +1268,7 @@ void AudioEngine::renderVaSource(Voice& voice, float* out, int n, float rate, co
             }
     voice.vaNote = 60.0f + 12.0f * log2f(fmaxf(rate, 1.0e-6f));
     bool finished = true;
-    if (voice.chordExtra == 0) {
+    if (voice.chordExtra == 0 && !voice.vaPending) {
         voice.va->render(out, n, voice.vaNote);
         finished = voice.va->finished();
     } else {
@@ -1238,14 +1279,20 @@ void AudioEngine::renderVaSource(Voice& voice, float* out, int n, float rate, co
             int lead = 0;
             if (voice.vaPending >> k & 1) {
                 int& wait = voice.chordWait[k];
+                const bool runs = k < voice.vaRunNotes;
+                lead = std::clamp(wait, 0, n);
+                if (runs && lead > 0) {   // the last note, up to this one's turn
+                    va->render(synthNoteBuf, lead, voice.vaRunNote[k]);
+                    for (int i = 0; i < lead; i++) out[i] += synthNoteBuf[i];
+                }
                 if (wait >= n) {   // not its turn in this piece
                     wait -= n;
                     finished = false;
                     continue;
                 }
-                lead = wait > 0 ? wait : 0;
                 wait = -DECLICK_SAMPLES;
                 voice.vaPending &= static_cast<uint8_t>(~(1 << k));
+                if (runs) va->noteOff();   // the gate starts over; the envelope, from where it is
                 va->noteOn(voice.vaNoteOf(k), voice.vaVelocity, false);
                 if (voice.vaReleased) va->noteOff();   // an OFF came before its turn
             }

@@ -48,15 +48,15 @@ jobs:
             done
           done
 
-      # POLY and HOOVER play chords; a note without CHD must sound as before they did. A deliberate
-      # change of either synth's sound moves the commit below.
-      - name: Build the render tool against 828263e0 (before chords on POLY and HOOVER)
+      # POLY and HOOVER play chords; a note without CHD must keep its sound. A deliberate change of either
+      # synth's sound moves the commit below: 3f372df4, a note after a sounding one runs on the same engine.
+      - name: Build the render tool against 3f372df4
         run: |
-          git worktree add --detach build/nochord-src 828263e0
+          git worktree add --detach build/nochord-src 3f372df4
           cmake -S tools/tests -B build/nochord -DCMAKE_BUILD_TYPE=Release -DPT_NATIVE_DIR="$PWD/build/nochord-src/native"
           cmake --build build/nochord -j "$(nproc)" --target render_ptp
 
-      - name: A POLY or HOOVER note without a chord renders the same bytes as on 828263e0
+      - name: A POLY or HOOVER note without a chord renders the same bytes as on 3f372df4
         run: |
           for mode in 0 1 2; do
             build/nochord/render_ptp tools/tests/fixtures/va/no_chord.ptp "build/wav/nochord-$mode-base.wav" "$mode"

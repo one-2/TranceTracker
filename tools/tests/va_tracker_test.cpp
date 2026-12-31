@@ -316,6 +316,147 @@ static void test_mono_engines() {
     CHECK(!synth::va::mono_engine().chords);
 }
 
+// ─── A note after one that still sounds ──────────────────────────────────────────────────────────
+
+static void set_param(Instrument& ins, const synth::va::Engine& e, const char* name, int value) {
+    for (int i = 0; i < e.paramCount; ++i)
+        if (std::strcmp(e.params[i].name, name) == 0) {
+            va_set(ins, e, i, value);
+            return;
+        }
+    CHECK(!"no such parameter");
+}
+
+static const synth::va::Engine& engine_of(InstrumentType type) {
+    switch (type) {
+        case InstrumentType::POLY: return synth::va::poly_engine();
+        case InstrumentType::MONO: return synth::va::mono_engine();
+        case InstrumentType::HOOVER: return synth::va::hoover_engine();
+        default: return synth::va::acid_engine();
+    }
+}
+
+// Samples at which the sound stops dead: well off zero, then eight frames of exact zero.
+static int cuts(const Wave& w) {
+    int n = 0;
+    for (size_t i = 0; i + 9 < w.left.size(); ++i) {
+        if (std::fabs(w.left[i]) < 0.003f) continue;
+        size_t k = 1;
+        while (k <= 8 && w.left[i + k] == 0.0f) ++k;
+        if (k > 8) ++n;
+    }
+    return n;
+}
+
+// Eight tracks hold a note each, so no voice is free, and the first strikes again and again.
+static void test_full_pool(InstrumentType type) {
+    Project p = synth_song(type);
+    p.instruments[1] = p.instruments[0];
+    p.instruments[1].id = 1;
+    for (int row = 1; row < 16; ++row) {
+        p.phrases[0].steps[static_cast<size_t>(row)].note = Note{(row % 3) * 4, 4};
+    }
+    p.phrases[1].steps[0].note       = Note{0, 3};
+    p.phrases[1].steps[0].instrument = 1;
+    p.chains[1].phraseRefs[0] = 1;
+    for (int t = 1; t < 8; ++t) p.tracks[static_cast<size_t>(t)].chainRefs = {1};
+    Rig rig;
+    const Wave w = left_of(rig.render(p, /*stemsMode=*/1));
+    CHECK(tone(w, 60, 0.0, 0.25) > 0.005);
+    const int n = cuts(w);
+    if (n) std::fprintf(stderr, "%s: %d hard cuts with every voice in use\n", engine_of(type).name, n);
+    CHECK(n == 0);
+}
+
+static double rms(const std::vector<float>& x, double rate, double from, double to) {
+    const size_t a = static_cast<size_t>(from * rate), b = static_cast<size_t>(to * rate);
+    CHECK(b <= x.size() && a < b);
+    double sum = 0;
+    for (size_t i = a; i < b; ++i) sum += static_cast<double>(x[i]) * x[i];
+    return std::sqrt(sum / static_cast<double>(b - a));
+}
+
+// A slow attack: the second note's envelope starts from where the first one's is, not from silence.
+static Project slow_attack(InstrumentType type) {
+    Project p = synth_song(type);
+    Instrument& ins = p.instruments[0];
+    const synth::va::Engine& e = engine_of(type);
+    if (type == InstrumentType::MONO) {
+        set_param(ins, e, "ATTACK", 0x90);
+        set_param(ins, e, "SUSTN", 0xFF);
+        set_param(ins, e, "CUTOFF", 0xC0);
+    } else if (type == InstrumentType::POLY) {
+        set_param(ins, e, "ATK", 0x90);
+    } else {
+        set_param(ins, e, "T1", 0x60);
+    }
+    return p;
+}
+
+static void test_no_gap(InstrumentType type) {
+    Project p = slow_attack(type);
+    p.phrases[0].steps[8].note = Note{0, 4};   // 2 s
+    Rig rig;
+    const Wave   w      = left_of(rig.render(p, 1));
+    const double before = rms(w.left, w.rate, 1.96, 2.0), after = rms(w.left, w.rate, 2.01, 2.05);
+    std::printf("%s slow attack: %.4f before the second note, %.4f after\n", engine_of(type).name, before, after);
+    CHECK(before > 0.01);
+    CHECK(after > 0.6 * before);
+}
+
+// The same from the keys, on the preview lane, with no song.
+static void test_no_gap_keys() {
+    const Project p = slow_attack(InstrumentType::MONO);
+    Rig rig;
+    rig.load(p);
+    rig.host.prepare_render(0, 0);
+    const int rate = rig.engine->getSampleRate();
+    std::vector<float> left;
+    float out[256 * 2];
+    for (int block = 0; block < 500; ++block) {
+        if (block == 0 || block == 375) rig.host.preview_note(0, Note{0, 4}, 0);
+        rig.engine->renderOffline(256, out, rate);
+        for (int i = 0; i < 256; ++i) left.push_back(out[i * 2]);
+    }
+    const double at = 375 * 256.0 / rate;
+    const double before = rms(left, rate, at - 0.04, at), after = rms(left, rate, at + 0.01, at + 0.05);
+    std::printf("MONO from the keys: %.4f before the second note, %.4f after\n", before, after);
+    CHECK(before > 0.01);
+    CHECK(after > 0.6 * before);
+    rig.host.finish_render();
+}
+
+// An EQN is one note's: the next note on the same voice is as bright as ever.
+static void test_eqn_ends_with_its_note() {
+    Project plain = synth_song(InstrumentType::POLY);
+    plain.eqPresets[1].bands[0].type = 5;   // HICUT
+    plain.eqPresets[1].bands[0].freq = 0x30;
+    plain.phrases[0].steps[4].note = Note{0, 4};
+    Project cut = plain;
+    fx(cut, 0, 1, FX_EQN, 0x01);
+    Rig r0, r1;
+    const Wave bright = left_of(r0.render(plain)), dulled = left_of(r1.render(cut));
+    const int harmonic8 = 96;
+    CHECK(tone(dulled, harmonic8, 0.5, 0.9) < 0.3 * tone(bright, harmonic8, 0.5, 0.9));
+    CHECK(tone(dulled, harmonic8, 1.3, 1.9) > 0.7 * tone(bright, harmonic8, 1.3, 1.9));
+}
+
+// A table's CHD on a note that takes over a sounding voice: the chord is all there.
+static void test_table_chord_runs_on() {
+    Project p = synth_song(InstrumentType::POLY);
+    p.instruments[0].tableTicRate = 0x00;   // the table stays on a row
+    fx_slot_ref(p.tables[1].rows[0], 1) = FxSlot{FX_CHD, 0x60};   // C major seventh
+    p.tables[1].rows[1] = p.tables[1].rows[0];
+    Rig plain;
+    const double single = tone(left_of(plain.render(p)), 60, 0.5, 0.9);
+    p.phrases[0].steps[4].note = Note{0, 4};
+    fx(p, 4, 1, FX_TBL, 0x01);
+    Rig rig;
+    const Wave w = left_of(rig.render(p));
+    for (int midi : {64, 67, 71}) CHECK(tone(w, midi, 0.5, 0.9) < 0.05 * single);
+    for (int midi : {60, 64, 67, 71}) CHECK(tone(w, midi, 1.3, 1.9) > 0.2 * single);
+}
+
 // A retrigger and a release reach every instance of a chord voice.
 static void test_chord_voice(const synth::va::Engine& e) {
     const auto held = [&e](bool retrigger, bool release) {
@@ -495,6 +636,15 @@ int main() {
     for (const InstrumentType type : {InstrumentType::POLY, InstrumentType::HOOVER, InstrumentType::ACID,
                                       InstrumentType::MONO})
         test_table_chord(type);
+
+    for (const InstrumentType type : {InstrumentType::ACID, InstrumentType::POLY, InstrumentType::MONO,
+                                      InstrumentType::HOOVER})
+        test_full_pool(type);
+    for (const InstrumentType type : {InstrumentType::MONO, InstrumentType::POLY, InstrumentType::HOOVER})
+        test_no_gap(type);   // ACID's volume envelope has no attack to set
+    test_no_gap_keys();
+    test_table_chord_runs_on();
+    test_eqn_ends_with_its_note();
 
     std::puts("va tracker ok");
     return 0;
