@@ -8,6 +8,7 @@
 #include "tabletop/orbit.h"
 #include "tabletop/record.h"
 #include "tabletop/rig.h"
+#include "tabletop/strip.h"
 
 namespace pt::tabletop {
 
@@ -50,14 +51,21 @@ inline constexpr int PAD_VOICE[PADS] = {
     synth::drums::BD, synth::drums::SD, synth::drums::CP, synth::drums::RS, synth::drums::CH, synth::drums::OH,
     synth::drums::CY, synth::drums::LT, synth::drums::MT, synth::drums::HT, synth::drums::CB};
 
-// The rows of the desk. Its ninth strip, MIX, has the fader only.
-enum class DeskRow { REV, DEL, PAN, MUTE, FADER };
+// The rows of the desk, top to bottom: the knobs as StripKnob numbers them, then the fader and MUTE. Its ninth
+// strip, MIX, has the fader only.
+enum class DeskRow { TRIM, HI, MID, LOW, REV, DEL, PAN, FILTER, FADER, MUTE };
 inline constexpr int STRIPS = 8, STRIP_MIX = STRIPS;
 
 // The rows of LIVE 4's channels, and of its MIX: top to bottom as they stand.
-enum class LiveRow { FILTER, REV, FADER, MUTE };
+enum class LiveRow { TRIM, HI, MID, LOW, REV, DEL, FILTER, FADER, MUTE };
 enum class MixRow { TYPE, DEPTH, ECHO, FADER };
-inline constexpr int LIVE_ROWS = 4, LIVE_MIX = CHANNELS;   // the strip after the four channels
+inline constexpr int LIVE_MIX = CHANNELS;   // the strip after the four channels
+
+// The knob on a knob row of either mixer.
+inline StripKnob desk_knob(DeskRow row) { return static_cast<StripKnob>(row); }
+inline StripKnob live_knob(LiveRow row) { return row == LiveRow::FILTER ? StripKnob::FILTER : static_cast<StripKnob>(row); }
+static_assert(static_cast<int>(DeskRow::FILTER) == static_cast<int>(StripKnob::FILTER), "a row per knob");
+static_assert(static_cast<int>(LiveRow::DEL) == static_cast<int>(StripKnob::DEL), "a row per knob");
 
 struct DeviceView {
     int kind    = -1;   // the DeviceKind the view was made for

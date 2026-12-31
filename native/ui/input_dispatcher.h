@@ -1073,6 +1073,9 @@ class InputDispatcher {
     void          tabletop_save_layout();            // the table into the song, when it differs
     void          tabletop_panel_gesture(Gesture g);
     void          tabletop_desk_turn(int by, bool reset);   // the knob or fader under the cursor
+    // A mixer's knob on `sounds`, into the song and the engine; `together`: tabletop/strip.h.
+    void          tabletop_strip_knob(const std::vector<int>& sounds, tabletop::StripKnob knob, int by, bool reset,
+                                      bool together);
     void          tabletop_desk_gesture(Gesture g);
     int           tabletop_pad_instrument(int pad);   // CRATE's, made on first use
     void          tabletop_crate_toggle(bool remove);

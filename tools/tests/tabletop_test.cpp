@@ -597,7 +597,8 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
     expected.reverbMute = after.reverbMute;
     expected.delayMute = after.delayMute;
 
-    // The desk: every track's fader and MIX, and REV, DEL and PAN of each strip's instrument.
+    // The desk: every track's fader and MIX, and the knobs of each strip's instrument. MIDI OUT has no
+    // send.
     for (size_t t = 0; t < after.tracks.size(); ++t) expected.tracks[t].volume = after.tracks[t].volume;
     expected.masterVolume = after.masterVolume;
     std::vector<int> strips;
@@ -608,12 +609,49 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
         strips.push_back(d.instrument);
         strips.insert(strips.end(), d.pads, d.pads + tt::CRATE_PADS);
     }
+    // LIVE 4 turns the knobs of every sound of a group.
+    if (live) {
+        for (const Project* song : {&before, &after})
+            for (const int id : named_instruments(*song)) strips.push_back(id);
+    }
+    // An EQ preset the mixer may write: nothing made on it yet, or one of its own shape.
+    const auto mixers = [](const songcore::EqPreset& e) { return tt::eq_is_empty(e) || tt::eq_is_mixers(e); };
+    const auto preset = [](const Project& p, int slot) -> const songcore::EqPreset& {
+        return p.eqPresets[static_cast<size_t>(slot)];
+    };
     for (const int id : strips) {
-        if (id < 0) continue;
+        if (id < 0 || id >= static_cast<int>(after.instruments.size())) continue;
         const size_t i = static_cast<size_t>(id);
-        expected.instruments[i].reverbSend = after.instruments[i].reverbSend;
-        expected.instruments[i].delaySend  = after.instruments[i].delaySend;
-        expected.instruments[i].pan        = after.instruments[i].pan;
+        const songcore::Instrument &was = before.instruments[i], &is = after.instruments[i];
+        expected.instruments[i].volume = is.volume;
+        expected.instruments[i].pan    = is.pan;
+        if (is.instrumentType != songcore::InstrumentType::EXTERNAL) {
+            expected.instruments[i].reverbSend = is.reverbSend;
+            expected.instruments[i].delaySend  = is.delaySend;
+        }
+        if (was.eqSlot != is.eqSlot) {
+            if (was.eqSlot >= 0 && !mixers(preset(before, was.eqSlot))) fail("the user's EQ taken off", id, was.eqSlot);
+            if (is.eqSlot >= 0 && !tt::eq_is_mixers(preset(after, is.eqSlot))) fail("an EQ of no shape", id, is.eqSlot);
+            expected.instruments[i].eqSlot = is.eqSlot;
+        }
+    }
+    for (int slot = 0; slot < static_cast<int>(after.eqPresets.size()); ++slot) {
+        if (!mixers(preset(before, slot)) || !mixers(preset(after, slot))) continue;
+        if (before.masterEqSlot == slot || before.reverbInputEq == slot || before.delayInputEq == slot) continue;
+        expected.eqPresets[static_cast<size_t>(slot)] = preset(after, slot);
+    }
+    // A mixer's FILT: the instrument's filter, and the old one kept in the table. A device's own FILT and
+    // CUT knobs can move a filter before the mixer's knob takes it.
+    std::set<int> knobbed;
+    for (const tt::Device& d : devices)
+        if (tt::fields_of(d.kind).count > 0) knobbed.insert(d.instrument);
+    for (const songcore::TableFilter& f : after.tabletop.kept) {
+        const size_t i = static_cast<size_t>(f.instrument);
+        const songcore::Instrument& was = before.instruments[i];
+        if (!knobbed.count(f.instrument) && (f.type != was.filterType || f.cut != was.filterCut))
+            fail("a filter kept wrong", f.instrument, f.cut);
+        expected.instruments[i].filterType = after.instruments[i].filterType;
+        expected.instruments[i].filterCut  = after.instruments[i].filterCut;
     }
 
     // The rack: the buses themselves, REV's and DEL's returns, and every device's sends. A box taken
@@ -634,33 +672,12 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
             }
     }
 
-    // LIVE 4: MIX's effect, depth and echo; REV of the groups' sounds; and their filters, where the
-    // table keeps the old one.
+    // LIVE 4: MIX's effect, depth and echo.
     if (live) {
         expected.masterBusFx    = after.masterBusFx;
         expected.ottDepth       = after.ottDepth;
         expected.dustDepth      = after.dustDepth;
         expected.delay.feedback = after.delay.feedback;
-        std::set<int> sounds = named_instruments(before);
-        for (const int id : named_instruments(after)) sounds.insert(id);
-        for (const tt::Device& d : devices) sounds.insert(d.instrument);
-        for (const int id : sounds) {
-            if (id < 0 || id >= static_cast<int>(after.instruments.size())) continue;
-            const size_t i = static_cast<size_t>(id);
-            expected.instruments[i].reverbSend = after.instruments[i].reverbSend;
-        }
-        // A device's own FILT and CUT knobs can move a filter before the group's knob takes it.
-        std::set<int> knobbed;
-        for (const tt::Device& d : devices)
-            if (tt::fields_of(d.kind).count > 0) knobbed.insert(d.instrument);
-        for (const songcore::TableFilter& f : after.tabletop.kept) {
-            const size_t i = static_cast<size_t>(f.instrument);
-            const songcore::Instrument& was = before.instruments[i];
-            if (!knobbed.count(f.instrument) && (f.type != was.filterType || f.cut != was.filterCut))
-                fail("a filter kept wrong", f.instrument, f.cut);
-            expected.instruments[i].filterType = after.instruments[i].filterType;
-            expected.instruments[i].filterCut  = after.instruments[i].filterCut;
-        }
     }
 
     // Which panels show each phrase. A phrase no chain had may be taken by any, written and, by a
@@ -1738,8 +1755,8 @@ void test_desk() {
 
     a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
     CHECK(a.s.tabletop.desk() && a.s.tabletop.open && a.s.tabletop.strip == 0);
-    // Up from the fader: MUTE, PAN, DEL, REV.
-    for (int i = 0; i < 6; ++i) a.tap(Button::DPAD_UP);
+    // Up from the fader: FILT, PAN, DEL, REV.
+    for (int i = 0; i < 4; ++i) a.tap(Button::DPAD_UP);
     CHECK(a.s.tabletop.deskRow == tt::DeskRow::REV);
     way(Button::DPAD_UP);
     CHECK(ins(boom).reverbSend == 16 && ins(acid).reverbSend == 0);
@@ -1751,14 +1768,14 @@ void test_desk() {
     for (int i = 0; i < 3; ++i) a.tap(Button::DPAD_RIGHT);
     way(Button::DPAD_LEFT);
     CHECK(ins(acid).pan == 0x7F && ins(boom).pan == 0x80);
+    for (int i = 0; i < 2; ++i) a.tap(Button::DPAD_DOWN);   // past FILT, onto the fader
+    way(Button::DPAD_DOWN);
+    CHECK(a.p().tracks[3].volume == 0xEF && a.p().tracks[0].volume == 0xFF);
     a.tap(Button::DPAD_DOWN);
     a.a();
     CHECK(a.p().tracks[3].mute && !a.p().tracks[0].mute);
     a.a();
     CHECK(!a.p().tracks[3].mute);
-    a.tap(Button::DPAD_DOWN);
-    way(Button::DPAD_DOWN);
-    CHECK(a.p().tracks[3].volume == 0xEF && a.p().tracks[0].volume == 0xFF);
     for (int i = 0; i < 5; ++i) a.tap(Button::DPAD_RIGHT);
     CHECK(a.s.tabletop.strip == tt::STRIP_MIX);
     a.tap(Button::DPAD_UP);   // MIX has the fader only
@@ -1794,6 +1811,286 @@ void test_desk() {
     CHECK(a.s.tabletop.panel() && a.s.tabletop.open);
     a.close();
     std::printf("ok: the desk turns REV, DEL, PAN, MUTE, the faders and MIX\n");
+}
+
+// ─── The mixers' knobs ───────────────────────────────────────────────────────────────────────────
+
+// An empty table with one device of `kind` and one note on it; its track. A sampler gets a sample.
+int lone_device(App& a, tt::DeviceKind kind) {
+    if (kind == tt::DeviceKind::SOUNDFONT)   // the factory one, where the app looks for it
+        std::filesystem::copy_file(g_sounds + "/Soundfonts/Factory.sf2",
+                                   StdFileSystem{g_dir}.soundfonts_directory() + "/Factory.sf2",
+                                   std::filesystem::copy_options::overwrite_existing);
+    a.open_table();
+    while (a.s.tabletop.rig.count > 0) {
+        a.s.tabletop.cell = 0;
+        a.chord(Button::A, Button::B);
+    }
+    CHECK(a.place(kind));
+    a.a();
+    if (kind == tt::DeviceKind::DRUM) {
+        a.hit(PAD_BD, 0);
+    } else {
+        on(a, tt::Row::STEPS, 0);
+        a.a();
+    }
+    const tt::Device& d = a.s.tabletop.rig.device[0];
+    if (kind == tt::DeviceKind::SAMPLER) {
+        songcore::Instrument& ins = a.p().instruments[static_cast<size_t>(d.instrument)];
+        CHECK(a.r.host.load_sample(d.instrument, g_sounds + "/Samples/Factory/" + tt::CRATE_KIT[0].file));
+        CHECK(ins.sampleFilePath.has_value());
+    }
+    a.a();   // the step again: the panel stays as it is below
+    a.a();
+    return d.tracks[0];
+}
+
+// Every knob that stands on a DESK 8 strip changes the sound and is in the file; A+B takes it back.
+void test_strip_sounds() {
+    for (int k = 0; k < tt::KIND_COUNT; ++k) {
+        const tt::DeviceKind kind = static_cast<tt::DeviceKind>(k);
+        if (kind == tt::DeviceKind::CRATE || kind == tt::DeviceKind::MIDI) continue;
+        App       a;
+        const int track = lone_device(a, kind);
+        a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
+        CHECK(a.s.tabletop.desk() && a.s.tabletop.rig.input[track] == track);
+        a.s.tabletop.strip = track;
+        const Project     base  = a.p();
+        const std::string plain = a.r.render(base);
+        CHECK(audible(plain));
+        a.r.load(base);
+        const std::vector<int> ids = tt::strip_sounds(a.p(), a.s.tabletop.rig, track);
+        CHECK(ids.size() == 1);
+        const size_t id = static_cast<size_t>(ids.front());
+        std::string  dead;
+        for (int row = 0; row < tt::KNOB_COUNT; ++row) {
+            const tt::StripKnob knob = static_cast<tt::StripKnob>(row);
+            a.s.tabletop.deskRow     = static_cast<tt::DeskRow>(row);
+            const bool down = knob == tt::StripKnob::TRIM || knob == tt::StripKnob::PAN || knob == tt::StripKnob::FILTER;
+            const int presses = tt::is_eq_knob(knob) ? 3 : knob == tt::StripKnob::REV || knob == tt::StripKnob::DEL ? 8 : 4;
+            for (int i = 0; i < presses; ++i) a.chord(Button::A, down ? Button::DPAD_DOWN : Button::DPAD_UP);
+            const Project turned = a.p();
+            if (a.r.render(turned) == plain) dead += std::string(" ") + tt::KNOB_NAMES[row];
+            // And the file holds it: the song read back has the knob where it was left.
+            const Project back = songcore::parse_project(nlohmann::json::parse(songcore::serialize_project(turned)));
+            const songcore::Instrument &was = turned.instruments[id], &is = back.instruments[id];
+            CHECK(is.volume == was.volume && is.eqSlot == was.eqSlot && is.reverbSend == was.reverbSend &&
+                  is.delaySend == was.delaySend && is.pan == was.pan && is.filterType == was.filterType &&
+                  is.filterCut == was.filterCut && back.tabletop == turned.tabletop);
+            if (tt::is_eq_knob(knob))
+                CHECK(was.eqSlot == 127 && tt::eq_gain(back, ids.front(), tt::eq_band_of(knob)) == tt::EQ_TOP);
+            a.r.load(turned);
+            a.chord(Button::A, Button::B);
+            Project now  = a.p();
+            now.tabletop = base.tabletop;
+            CHECK(songcore::serialize_project(now) == songcore::serialize_project(base));
+        }
+        if (!dead.empty()) std::printf("    %s: no change in the sound from%s\n", tt::kind_def(kind).name, dead.c_str());
+        CHECK(dead.empty());
+        std::printf("ok: %s: the 8 knobs of its strip change the sound, are saved and go back\n",
+                    tt::kind_def(kind).name);
+    }
+    std::filesystem::remove(StdFileSystem{g_dir}.soundfonts_directory() + "/Factory.sf2");
+}
+
+// What the knobs never write, and what they do not show.
+void test_strip_guards() {
+    App       a;
+    const int track = lone_device(a, tt::DeviceKind::ACID);
+    a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
+    a.s.tabletop.strip = track;
+    const int    id = a.s.tabletop.rig.device[0].instrument;
+    const size_t i  = static_cast<size_t>(id);
+    const auto   turn = [&](tt::DeskRow row, Button way, int times = 1) {
+        a.s.tabletop.deskRow = row;
+        a.s.statusMessage.clear();
+        for (int n = 0; n < times; ++n) a.chord(Button::A, way);
+    };
+    const auto refused = [&](const char* why) {
+        for (const tt::DeskRow row : {tt::DeskRow::HI, tt::DeskRow::MID, tt::DeskRow::LOW}) {
+            for (const Button way : {Button::DPAD_UP, Button::DPAD_DOWN, Button::B}) {
+                const std::string before = a.blob();
+                turn(row, way);
+                CHECK(a.blob() == before && a.s.statusMessage == why);
+            }
+        }
+    };
+
+    // The user's own curve on INSTRUMENT: a band of another shape.
+    a.p().eqPresets[3].bands[1] = songcore::EqBand{EQ_BELL, 0x60, 180, 0xC0};
+    a.p().instruments[i].eqSlot = 3;
+    refused("EQ 03 IS YOUR OWN");
+    turn(tt::DeskRow::REV, Button::DPAD_UP);   // the other knobs still turn
+    CHECK(a.p().instruments[i].reverbSend == 16 && a.p().instruments[i].eqSlot == 3);
+
+    // The mixer's own shape, but something else plays through it.
+    a.p().instruments[i].eqSlot = -1;
+    turn(tt::DeskRow::LOW, Button::DPAD_UP);
+    const int slot = a.p().instruments[i].eqSlot;
+    CHECK(slot == 127 && tt::eq_gain(a.p(), id, 0) == 160);
+    const songcore::EqPreset mine = a.p().eqPresets[127];
+    a.p().masterEqSlot = 127;
+    refused("EQ 7F IS SHARED");
+    a.p().masterEqSlot = -1;
+    a.p().delayInputEq = 127;
+    refused("EQ 7F IS SHARED");
+    a.p().delayInputEq = -1;
+    a.p().phrases[200].steps[0].fx[0] = songcore::FxSlot{songcore::FX_EQN, 127};
+    refused("EQ 7F IS SHARED");
+    a.p().phrases[200].steps[0].fx[0] = songcore::FxSlot{};
+    a.p().tables[5].rows[3].fx[2]     = songcore::FxSlot{songcore::FX_EQM, 127};
+    refused("EQ 7F IS SHARED");
+    a.p().tables[5].rows[3].fx[2] = songcore::FxSlot{};
+    a.p().instruments[90].eqSlot  = 127;
+    refused("EQ 7F IS SHARED");
+    a.p().instruments[90].eqSlot = -1;
+    CHECK(a.p().eqPresets[127].bands[0].gain == mine.bands[0].gain);
+
+    // A turn stops at 0 dB, goes no further than 12, and all flat leaves no EQ behind.
+    turn(tt::DeskRow::LOW, Button::DPAD_DOWN, 2);
+    CHECK(tt::eq_gain(a.p(), id, 0) == 80);
+    turn(tt::DeskRow::LOW, Button::DPAD_RIGHT, 3);
+    CHECK(tt::eq_gain(a.p(), id, 0) == 110);
+    turn(tt::DeskRow::LOW, Button::DPAD_UP);   // 4 dB from -1: it stops at 0
+    CHECK(tt::eq_gain(a.p(), id, 0) == tt::EQ_FLAT);
+    CHECK(a.p().instruments[i].eqSlot == -1 && tt::eq_is_empty(a.p().eqPresets[127]));
+    turn(tt::DeskRow::HI, Button::DPAD_UP, 9);
+    CHECK(tt::eq_gain(a.p(), id, 2) == tt::EQ_TOP);
+    a.chord(Button::A, Button::B);
+    CHECK(a.p().instruments[i].eqSlot == -1);
+
+    // A new preset skips one the user made and one a command names; with none free, nothing is written.
+    a.p().eqPresets[127].bands[0] = songcore::EqBand{EQ_LOW_CUT, 0x40, 120, 0x80};
+    a.p().phrases[200].steps[0].fx[0] = songcore::FxSlot{songcore::FX_EQN, 126};
+    turn(tt::DeskRow::MID, Button::DPAD_UP);
+    CHECK(a.p().instruments[i].eqSlot == 125 && a.p().eqPresets[127].bands[0].type == EQ_LOW_CUT &&
+          tt::eq_is_empty(a.p().eqPresets[126]));
+    a.chord(Button::A, Button::B);
+    for (songcore::EqPreset& e : a.p().eqPresets) e.bands[0].type = EQ_HIGH_CUT;
+    const std::string full = a.blob();
+    turn(tt::DeskRow::MID, Button::DPAD_UP);
+    CHECK(a.blob() == full && a.s.statusMessage == "NO FREE EQ");
+
+    // A filter the user set on INSTRUMENT comes back from the knob's middle; one set while the knob
+    // holds it stays.
+    a.p().instruments[i].filterType = "bp";
+    a.p().instruments[i].filterCut  = 0x55;
+    turn(tt::DeskRow::FILTER, Button::DPAD_UP);
+    CHECK(a.p().instruments[i].filterType == "hp" && a.p().tabletop.kept.size() == 1);
+    turn(tt::DeskRow::FILTER, Button::DPAD_DOWN);
+    CHECK(a.p().instruments[i].filterType == "bp" && a.p().instruments[i].filterCut == 0x55 &&
+          a.p().tabletop.kept.empty());
+    turn(tt::DeskRow::FILTER, Button::DPAD_UP);
+    a.p().instruments[i].filterType = "bp";
+    a.p().instruments[i].filterCut  = 0x22;
+    a.chord(Button::A, Button::B);
+    CHECK(a.p().instruments[i].filterType == "bp" && a.p().instruments[i].filterCut == 0x22 &&
+          a.p().tabletop.kept.empty());
+    // LIVE 4 takes DESK 8's filters off.
+    turn(tt::DeskRow::FILTER, Button::DPAD_DOWN);
+    CHECK(a.p().instruments[i].filterType == "lp");
+    a.place_mixer(tt::MixerKind::LIVE);
+    CHECK(a.p().instruments[i].filterType == "bp" && a.p().instruments[i].filterCut == 0x22 &&
+          a.p().tabletop.kept.empty());
+
+    // MIDI OUT has TRIM and PAN only.
+    Project p = a.p();
+    tt::Rig rig;
+    p.instruments[i].instrumentType = songcore::InstrumentType::EXTERNAL;
+    for (int k = 0; k < tt::KNOB_COUNT; ++k) {
+        const tt::StripKnob knob = static_cast<tt::StripKnob>(k);
+        const bool          has  = knob == tt::StripKnob::TRIM || knob == tt::StripKnob::PAN;
+        const tt::Turned    t    = tt::turn_knob(p, rig, {id}, knob, -1, false, false);
+        CHECK(has ? t.any() && t.refused.empty() : !t.any() && t.refused == "NOT ON MIDI OUT");
+    }
+    std::printf("ok: the knobs keep the user's EQ and filter, and MIDI OUT has TRIM and PAN\n");
+}
+
+// A group of two sounds on LIVE 4: each moves by the same amount from its own value, and one EQ of the
+// user's keeps the group's EQ knobs off both.
+void test_strip_groups() {
+    App a;
+    a.open();
+    a.chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+    on(a, tt::Row::STEPS, 0);
+    a.a();
+    a.chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+    on(a, tt::Row::STEPS, 0);
+    a.a();
+    while (a.s.tabletop.screen != tt::Screen::TABLE) a.tap(Button::B);
+    const size_t acid = static_cast<size_t>(a.s.tabletop.rig.device[1].instrument);
+    const size_t mono = static_cast<size_t>(a.s.tabletop.rig.device[2].instrument);
+    a.place_mixer(tt::MixerKind::LIVE);
+    a.open_live(1, tt::LiveRow::TRIM);
+    const auto ins = [&](size_t i) -> songcore::Instrument& { return a.p().instruments[i]; };
+    CHECK((tt::channel_instruments(a.p(), a.s.tabletop.rig, 1) ==
+           std::vector<int>{static_cast<int>(acid), static_cast<int>(mono)}));
+    const auto turn = [&](tt::LiveRow row, Button way) {
+        a.s.tabletop.liveRow = row;
+        a.s.statusMessage.clear();
+        a.chord(Button::A, way);
+    };
+
+    ins(mono).volume = 0x80;
+    turn(tt::LiveRow::TRIM, Button::DPAD_DOWN);
+    CHECK(ins(acid).volume == 0xEF && ins(mono).volume == 0x70);
+    ins(mono).delaySend = 0x20;
+    turn(tt::LiveRow::DEL, Button::DPAD_UP);
+    CHECK(ins(acid).delaySend == 0x10 && ins(mono).delaySend == 0x30);
+
+    turn(tt::LiveRow::HI, Button::DPAD_UP);
+    CHECK(ins(acid).eqSlot >= 0 && ins(mono).eqSlot >= 0 && ins(acid).eqSlot != ins(mono).eqSlot);
+    turn(tt::LiveRow::HI, Button::DPAD_RIGHT);
+    CHECK(tt::eq_gain(a.p(), static_cast<int>(acid), 2) == 170 && tt::eq_gain(a.p(), static_cast<int>(mono), 2) == 170);
+    a.chord(Button::A, Button::B);
+    CHECK(ins(acid).eqSlot == -1 && ins(mono).eqSlot == -1);
+
+    a.p().eqPresets[7].bands[0] = songcore::EqBand{EQ_LOW_CUT, 0x40, 120, 0x80};
+    ins(mono).eqSlot            = 7;
+    const std::string before = a.blob();
+    turn(tt::LiveRow::LOW, Button::DPAD_UP);
+    CHECK(a.blob() == before && a.s.statusMessage == "EQ 07 IS YOUR OWN");
+    std::printf("ok: LIVE 4 moves a group's knobs together, and leaves a group with the user's EQ\n");
+}
+
+// Random turns on both mixers beside an EQ of the user's: it and its instrument stay as they were.
+void test_strip_random() {
+    int wrote = 0;
+    for (unsigned seed = 1; seed <= 6; ++seed) {
+        App a;
+        a.open();
+        a.hit(PAD_BD, 0);
+        a.chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+        on(a, tt::Row::STEPS, 0);
+        a.a();
+        const int acid = a.s.tabletop.rig.device[1].instrument;
+        CHECK(acid >= 0 && a.s.tabletop.rig.device[0].instrument >= 0);
+        a.p().eqPresets[0].bands[1] = songcore::EqBand{EQ_BELL, 0x60, 180, 0xC0};
+        a.p().instruments[static_cast<size_t>(acid)].eqSlot = 0;
+        while (a.s.tabletop.screen != tt::Screen::TABLE) a.tap(Button::B);
+        if (seed % 2 == 0) a.place_mixer(tt::MixerKind::LIVE);
+        const Project before = a.p();
+        std::mt19937  rng(seed);
+        const Button  way[] = {Button::DPAD_UP, Button::DPAD_DOWN, Button::DPAD_LEFT, Button::DPAD_RIGHT};
+        for (int n = 0; n < 2000; ++n) {
+            if (!a.s.tabletop.desk()) a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
+            switch (rng() % 6) {
+                case 0: case 1: a.tap(way[rng() % 4]); break;
+                case 2: case 3: case 4: a.chord(Button::A, way[rng() % 4]); break;
+                default: a.chord(Button::A, Button::B); break;
+            }
+            const songcore::EqPreset& e = a.p().eqPresets[0];
+            CHECK(a.p().instruments[static_cast<size_t>(acid)].eqSlot == 0 && e.bands[1].gain == 180 &&
+                  e.bands[1].freq == 0x60 && e.bands[1].q == 0xC0 && e.bands[0].type == EQ_OFF);
+            wrote += !tt::eq_is_empty(a.p().eqPresets[127]);
+        }
+        std::vector<tt::Device> seen;
+        remember(a.s.tabletop.rig, seen);
+        CHECK(only_shown_changed(before, a.p(), a.s.tabletop.rig, seen, false, a.s.tabletop.live()));
+    }
+    CHECK(wrote > 0);
+    std::printf("ok: 12000 random presses on the mixers left the user's EQ as it was (the mixer held an EQ of its own after %d)\n",
+                wrote);
 }
 
 // The table: add, take off and get back.
@@ -1954,11 +2251,10 @@ void test_layout() {
     // The desk's first strip is that track now.
     a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
     a.s.tabletop.strip = 0;
-    for (int i = 0; i < 4; ++i) a.tap(Button::DPAD_DOWN);
+    CHECK(a.s.tabletop.deskRow == tt::DeskRow::FADER);
     a.chord(Button::A, Button::DPAD_DOWN);
     CHECK(a.p().tracks[5].volume == 0xEF && a.p().tracks[0].volume == 0xFF);
-    a.a();
-    a.tap(Button::DPAD_UP);
+    a.tap(Button::DPAD_DOWN);   // MUTE, under the fader
     a.a();
     CHECK(a.p().tracks[5].mute && !a.p().tracks[0].mute);
     a.close();
@@ -3058,6 +3354,10 @@ int main(int argc, char** argv) {
     test_queue();
     test_synth();
     test_desk();
+    test_strip_sounds();
+    test_strip_guards();
+    test_strip_groups();
+    test_strip_random();
     test_table();
     test_every_kind();
     test_factory_soundfont();

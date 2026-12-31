@@ -528,15 +528,30 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
             }
         }
         switch (t.liveRow) {
+            case tt::LiveRow::TRIM:   return HelpTopic::TT_LIVE_TRIM;
+            case tt::LiveRow::HI:
+            case tt::LiveRow::MID:
+            case tt::LiveRow::LOW:    return HelpTopic::TT_LIVE_EQ;
+            case tt::LiveRow::REV:
+            case tt::LiveRow::DEL:    return HelpTopic::TT_LIVE_REV;
             case tt::LiveRow::FILTER: return HelpTopic::TT_LIVE_FILTER;
-            case tt::LiveRow::REV:    return HelpTopic::TT_LIVE_REV;
             case tt::LiveRow::FADER:  return HelpTopic::TT_LIVE_FADER;
             case tt::LiveRow::MUTE:   return HelpTopic::TT_LIVE_MUTE;
         }
     }
     if (t.desk()) {
-        if (t.desk_row() == tt::DeskRow::MUTE) return HelpTopic::TT_DESK_MUTE;
-        return t.desk_row() == tt::DeskRow::FADER ? HelpTopic::TT_DESK_FADER : HelpTopic::TT_DESK_KNOB;
+        switch (t.desk_row()) {
+            case tt::DeskRow::TRIM:   return HelpTopic::TT_DESK_TRIM;
+            case tt::DeskRow::HI:
+            case tt::DeskRow::MID:
+            case tt::DeskRow::LOW:    return HelpTopic::TT_DESK_EQ;
+            case tt::DeskRow::REV:
+            case tt::DeskRow::DEL:
+            case tt::DeskRow::PAN:    return HelpTopic::TT_DESK_KNOB;
+            case tt::DeskRow::FILTER: return HelpTopic::TT_DESK_FILTER;
+            case tt::DeskRow::FADER:  return HelpTopic::TT_DESK_FADER;
+            case tt::DeskRow::MUTE:   return HelpTopic::TT_DESK_MUTE;
+        }
     }
     if (t.rig.device[t.device].kind == tt::DeviceKind::CRATE) {
         switch (t.cursor().row) {

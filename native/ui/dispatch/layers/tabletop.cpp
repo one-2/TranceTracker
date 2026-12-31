@@ -628,43 +628,44 @@ void InputDispatcher::tabletop_knob(int by, bool reset) {
 
 // ─── The desk ────────────────────────────────────────────────────────────────────────────────────
 
-// REV, DEL and PAN are the instrument's own values; the faders are the track's and the song's volume.
+// A knob of a channel, written into the song and sent to the engine. `together`: tabletop/strip.h.
+void InputDispatcher::tabletop_strip_knob(const std::vector<int>& sounds, tt::StripKnob knob, int by, bool reset, bool together) {
+    Project&         p      = host_.edit_project();
+    const tt::Turned turned = tt::turn_knob(p, s_.tabletop.rig, sounds, knob, by, reset, together);
+    if (!turned.refused.empty()) {
+        set_status(s_, turned.refused, false);
+        return;
+    }
+    for (const int slot : turned.presets)
+        for (int band = 0; band < tt::EQ_BANDS; ++band) {
+            const songcore::EqBand& b = p.eqPresets[static_cast<size_t>(slot)].bands[static_cast<size_t>(band)];
+            host_.set_eq_band(slot, band, b.type, b.freq, b.gain, b.q);
+        }
+    for (const int id : turned.instruments) host_.push_instrument(id);
+    if (knob == tt::StripKnob::FILTER) tabletop_save_layout();   // and the filters it keeps
+    if (turned.any()) mark_modified();
+}
+
+// The knobs are the instrument's own values; the faders are the track's and the song's volume.
 void InputDispatcher::tabletop_desk_turn(int by, bool reset) {
     const tt::State& t   = s_.tabletop;
     const tt::DeskRow row = t.desk_row();
     if (row == tt::DeskRow::MUTE) return;
     Project& p = host_.edit_project();
 
-    int* value = nullptr;
-    int  def   = 0xFF;
-    int  instrument = -1;
-    if (row == tt::DeskRow::FADER) {
-        value = t.strip == tt::STRIP_MIX ? &p.masterVolume : &p.tracks[static_cast<size_t>(t.strip_track())].volume;
-    } else {
-        instrument = tt::strip_instrument(p, t.rig, t.strip_track());
-        if (instrument < 0) {
-            set_status(s_, "NO SOUND HERE", false);
-            return;
-        }
-        songcore::Instrument& ins = p.instruments[static_cast<size_t>(instrument)];
-        value = row == tt::DeskRow::REV ? &ins.reverbSend : row == tt::DeskRow::DEL ? &ins.delaySend : &ins.pan;
-        def   = row == tt::DeskRow::PAN ? songcore::Instrument{}.pan : 0;
+    if (row != tt::DeskRow::FADER) {
+        const tt::StripKnob knob = tt::desk_knob(row);
+        // CRATE plays four pads on the track: REV, DEL and PAN give them one value.
+        const bool together = knob == tt::StripKnob::REV || knob == tt::StripKnob::DEL || knob == tt::StripKnob::PAN;
+        tabletop_strip_knob(tt::strip_sounds(p, t.rig, t.strip_track()), knob, by, reset, together);
+        return;
     }
-    const int now = reset ? def : std::clamp(*value + by, 0, 255);
-    if (now == *value) return;
-    *value = now;
-    if (instrument >= 0) {
-        // CRATE plays four pads on the track: the others take the same value.
-        if (const int k = tt::track_device(t.rig, t.strip_track()); k >= 0)
-            for (const int id : tt::track_sounds(t.rig.device[k], t.strip_track())) {
-                songcore::Instrument& ins = p.instruments[static_cast<size_t>(id)];
-                (row == tt::DeskRow::REV ? ins.reverbSend : row == tt::DeskRow::DEL ? ins.delaySend : ins.pan) = now;
-                host_.push_instrument(id);
-            }
-        host_.push_instrument(instrument);   // a track with no device
-    } else {
-        host_.push_globals();
-    }
+    int&      value = t.strip == tt::STRIP_MIX ? p.masterVolume
+                                              : p.tracks[static_cast<size_t>(t.strip_track())].volume;
+    const int now   = reset ? 0xFF : std::clamp(value + by, 0, 255);
+    if (now == value) return;
+    value = now;
+    host_.push_globals();
     mark_modified();
 }
 
@@ -683,7 +684,7 @@ void InputDispatcher::tabletop_desk_gesture(Gesture g) {
             break;
         case Gesture::DPAD_DOWN:
             if (t.strip != tt::STRIP_MIX)
-                t.deskRow = static_cast<tt::DeskRow>(std::min(row + 1, static_cast<int>(tt::DeskRow::FADER)));
+                t.deskRow = static_cast<tt::DeskRow>(std::min(row + 1, static_cast<int>(tt::DeskRow::MUTE)));
             break;
 
         case Gesture::A:
@@ -709,15 +710,14 @@ void InputDispatcher::tabletop_desk_gesture(Gesture g) {
 
 // ─── LIVE 4 ──────────────────────────────────────────────────────────────────────────────────────
 
-// Another mixer in the place of the one on the table. LIVE 4's filters come off with it.
+// Another mixer in the place of the one on the table. The mixer's filters come off with it.
 void InputDispatcher::tabletop_place_mixer(tt::MixerKind kind) {
     tt::State& t = s_.tabletop;
     if (t.rig.mixer == kind) {
         set_status(s_, "ALREADY ON THE TABLE", false);
         return;
     }
-    if (t.rig.mixer == tt::MixerKind::LIVE)
-        for (const int id : tt::release_filters(host_.edit_project(), t.rig)) host_.push_instrument(id);
+    for (const int id : tt::release_filters(host_.edit_project(), t.rig)) host_.push_instrument(id);
     t.rig.mixer = kind;
     t.held      = -1;
     t.jack      = 0;
@@ -761,8 +761,9 @@ void InputDispatcher::tabletop_live_turn(int by, bool reset) {
             int&      knob = t.rig.filter[t.channel];
             const int now  = reset ? tt::FILTER_MID : tt::filter_turn(knob, by);
             if (now == knob) return;
-            if (now != tt::FILTER_MID && tt::channel_instruments(p, t.rig, t.channel).empty()) {
-                set_status(s_, "NO SOUND HERE", false);
+            const std::vector<int> ids = tt::channel_instruments(p, t.rig, t.channel);
+            if (now != tt::FILTER_MID && tt::knob_sounds(p, ids, tt::StripKnob::FILTER).empty()) {
+                set_status(s_, ids.empty() ? "NO SOUND HERE" : "NOT ON MIDI OUT", false);
                 return;
             }
             knob = now;
@@ -772,22 +773,15 @@ void InputDispatcher::tabletop_live_turn(int by, bool reset) {
             if (!changed.empty()) mark_modified();
             break;
         }
-        case tt::LiveRow::REV: {
-            const std::vector<int> ids = tt::channel_instruments(p, t.rig, t.channel);
-            if (ids.empty()) {
-                set_status(s_, "NO SOUND HERE", false);
-                return;
-            }
-            for (const int id : ids) {
-                int&      send = p.instruments[static_cast<size_t>(id)].reverbSend;
-                const int now  = reset ? 0 : std::clamp(send + by, 0, 255);
-                if (now == send) continue;
-                send = now;
-                host_.push_instrument(id);
-                mark_modified();
-            }
+        case tt::LiveRow::TRIM:
+        case tt::LiveRow::HI:
+        case tt::LiveRow::MID:
+        case tt::LiveRow::LOW:
+        case tt::LiveRow::REV:
+        case tt::LiveRow::DEL:
+            tabletop_strip_knob(tt::channel_instruments(p, t.rig, t.channel), tt::live_knob(t.liveRow), by, reset,
+                                /*together=*/false);
             break;
-        }
         case tt::LiveRow::FADER: {
             if (tracks == 0) {
                 set_status(s_, "NO SOUND HERE", false);
@@ -809,8 +803,12 @@ void InputDispatcher::tabletop_live_gesture(Gesture g) {
     tt::State& t   = s_.tabletop;
     const bool mix = t.channel == tt::LIVE_MIX;
     const auto up_down = [&](int by) {
-        if (mix) t.mixRow = static_cast<tt::MixRow>(std::clamp(static_cast<int>(t.mixRow) + by, 0, tt::LIVE_ROWS - 1));
-        else t.liveRow = static_cast<tt::LiveRow>(std::clamp(static_cast<int>(t.liveRow) + by, 0, tt::LIVE_ROWS - 1));
+        if (mix)
+            t.mixRow = static_cast<tt::MixRow>(
+                std::clamp(static_cast<int>(t.mixRow) + by, 0, static_cast<int>(tt::MixRow::FADER)));
+        else
+            t.liveRow = static_cast<tt::LiveRow>(
+                std::clamp(static_cast<int>(t.liveRow) + by, 0, static_cast<int>(tt::LiveRow::MUTE)));
     };
     switch (g) {
         case Gesture::DPAD_LEFT:  t.channel = step_wrapping(t.channel, -1, tt::CHANNELS + 1); break;
