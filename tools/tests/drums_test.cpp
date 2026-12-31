@@ -86,9 +86,12 @@ void step_edits() {
     const int seven = 0x7F;
     CHECK(songcore::drum_step_set(s, 0, seven));
     CHECK(songcore::drum_step_mask(s, 0) == seven && s.note.pitch == drums::SD);
-    const PhraseStep before = s;
-    CHECK(!songcore::drum_step_set(s, 0, 0xFF));
-    CHECK(songcore::drum_step_mask(s, 0) == seven && s.note.pitch == before.note.pitch);
+    // Every drum: those no column holds are kept on the step itself.
+    const int all = (1 << drums::VOICES) - 1;
+    CHECK(songcore::drum_step_set(s, 0, all));
+    CHECK(songcore::drum_step_mask(s, 0) == all && s.note.pitch == drums::SD && s.hits != 0);
+    CHECK(songcore::drum_step_set(s, 0, seven));
+    CHECK(songcore::drum_step_mask(s, 0) == seven && s.hits == 0);
 
     // The note's drum removed: another takes the note.
     CHECK(songcore::drum_step_set(s, 0, seven & ~(1 << drums::SD)));

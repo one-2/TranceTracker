@@ -46,6 +46,7 @@ struct NoteArgs {
     int64_t strumStep    = 0;   // …and how far apart; 0 = together
     int     legato       = -1;  // LEG's ticks, or -1: a plain note
     int     hits         = 0;   // HIT: BOOM voices beside the note's own, bit v
+    int     lane         = 0;   // PhraseStep::ownLane and ::more: the instrument's own voice
 };
 
 // ─── Consumer interface ─────────────────────────────────────────────────────────────────────────
@@ -165,6 +166,7 @@ struct MidiRouter {
         n.legato      = a.legato >= 0 ? 1 : 0;
         n.legatoTicks = static_cast<uint8_t>(a.legato >= 0 ? a.legato : 0);
         n.hits        = static_cast<uint16_t>(a.hits);
+        n.lane        = static_cast<uint8_t>(a.lane);
         emit(ev);
     }
 

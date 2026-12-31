@@ -17,11 +17,13 @@ inline constexpr int RACK_SLOTS = songcore::BUS_COUNT;   // by bus number: REV, 
 inline constexpr int RACK_COLUMNS = 4;
 
 // The boxes the shelf offers, and a few words on each.
-inline constexpr int BOX_KINDS = 6;
+inline constexpr int BOX_KINDS = 7;
 inline constexpr int BOX_TYPE[BOX_KINDS] = {songcore::BUS_FILTER,  songcore::BUS_COMP,   songcore::BUS_CHORUS,
-                                            songcore::BUS_FLANGER, songcore::BUS_PREAMP, songcore::BUS_MVERB};
+                                            songcore::BUS_FLANGER, songcore::BUS_PREAMP, songcore::BUS_MVERB,
+                                            songcore::BUS_BBD};
 inline constexpr const char* BOX_WORDS[BOX_KINDS] = {"LOW OR HIGH PASS", "EVENS THE LEVEL", "THICK AND WIDE",
-                                                     "A JET SWEEP",      "DRIVE AND TONE",  "MVERB: BIG REVERB"};
+                                                     "A JET SWEEP",      "DRIVE AND TONE",  "MVERB: BIG REVERB",
+                                                     "BBD: OLD ECHO"};
 
 inline std::string box_name(const songcore::Project& p, int bus) {
     if (bus == songcore::BUS_REV) return "REV";
@@ -91,6 +93,7 @@ inline std::string box_text(const songcore::Project& p, int bus, int knob) {
     if (!box_is_return(p, bus, knob)) {
         const songcore::BusFxParam& param = box_fx(p, bus)->param[knob];
         if (param.names) return param.names[songcore::bus_fx_clamp(param, v)];
+        if (box_fx(p, bus)->type == songcore::BUS_BBD && knob == 0) return songcore::bus_bbd_time_text(v);
     }
     return songcore::hex2(v);
 }

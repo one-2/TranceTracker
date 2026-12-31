@@ -47,6 +47,9 @@ if(EXISTS "${PT_NATIVE_DIR}/synths/va/va-voice.h")
     file(GLOB_RECURSE VA_TEST_SOURCES CONFIGURE_DEPENDS ${PT_NATIVE_DIR}/synths/va/*.cpp ${PT_NATIVE_DIR}/synths/va/*.cc)
     target_sources(va_tests PRIVATE ${VA_TEST_SOURCES})
 endif()
+if(EXISTS "${PT_NATIVE_DIR}/effects/modules/desk-drive.h")
+    pt_test_exe(drive_test)          # DESK DRIVE against the curve it is ported from
+endif()
 if(EXISTS "${PT_NATIVE_DIR}/synths/drums/drum-kit.h")
     pt_test_exe(send_test)           # what mute and PRE / POST let into the send buses
 endif()
@@ -58,6 +61,9 @@ if(EXISTS "${PT_NATIVE_DIR}/tabletop/rig.h")
     pt_test_exe(tabletop_test)       # TABLETOP: its buttons, and that it writes only what it shows
     target_include_directories(tabletop_test PRIVATE "${PT_NATIVE_DIR}")
     target_link_libraries(tabletop_test PRIVATE pt-ui)
+    pt_test_exe(onestep_test)        # TABLETOP: every voice of a full table on one step
+    target_include_directories(onestep_test PRIVATE "${PT_NATIVE_DIR}")
+    target_link_libraries(onestep_test PRIVATE pt-ui)
 endif()
 if(EXISTS "${PT_NATIVE_DIR}/ui/perf_log.h" AND UNIX)
     pt_test_exe(perf_test)           # the performance log, LOAD VIEW and the desktop's sender

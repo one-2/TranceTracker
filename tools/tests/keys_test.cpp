@@ -719,6 +719,16 @@ std::vector<Setup> candidates() {
                     r.s.currentScreen = ScreenType::EFFECTS;
                     if (line < rows.count && col < rows.line[line].count) r.s.effectsCursorRow = rows.line[line].cell[col];
                 });
+    // Six buses hold the types up to MVERB: BBD has a state of its own.
+    for (int line = 0; line < EFFECTS_LINE_LIMIT; ++line)
+        for (int col = 0; col < 3; ++col)
+            out.push_back([=](Rig& r) {
+                songcore::init_bus(r.p(), songcore::BUS_EXTRA_FIRST, songcore::BUS_BBD);
+                r.host.push_params();
+                const EffectsLines rows = effects_lines(r.s.project);
+                r.s.currentScreen = ScreenType::EFFECTS;
+                if (line < rows.count && col < rows.line[line].count) r.s.effectsCursorRow = rows.line[line].cell[col];
+            });
     for (int row = 0; row < 12; ++row)
         out.push_back([=](Rig& r) {
             r.s.currentScreen = ScreenType::MIXER;
@@ -2791,10 +2801,10 @@ void check_table(const Line& line) {
         r->tap(Button::DPAD_UP);
         EXPECT(d.cell == 0);
     } else if (t == "R+B mute, R+A solo device") {
-        d.cell = 0;   // BOOM: its three tracks
+        d.cell = 0;   // BOOM: its track
         int mine = 0;
         for (int i = 0; i < d.rig.device[0].trackCount; ++i) mine |= 1 << d.rig.device[0].tracks[i];
-        EXPECT(d.rig.device[0].trackCount == 3);
+        EXPECT(d.rig.device[0].trackCount == 1);
         r->latch(Button::B);
         EXPECT(muted_tracks(*r) == mine);
         r->latch(Button::B);
@@ -3342,7 +3352,7 @@ void check_live(const Line& line) {
         EXPECT(d.jack == 1);
         r->tap(Button::DPAD_UP);
         r->tap(Button::DPAD_UP);
-        EXPECT(d.jack == 4);   // the five tracks of the devices
+        EXPECT(d.jack == 2);   // the three tracks of the devices
     } else if (t == "\u2191/\u2193 pick a group") {
         const int was = d.target;
         r->tap(Button::DPAD_DOWN);
@@ -4520,9 +4530,9 @@ bool check_tabletop(const Line& line) {
         }
     } else if (t == "R+B mute, R+A solo track") {
         auto r = at(tp);
-        view(*r).pad = 1;   // the snare: the second track of the drum machine
+        view(*r).pad = 1;   // the snare: the drum machine's one track
         const tt::Device& d     = r->s.tabletop.rig.device[r->s.tabletop.device];
-        const int         track = d.tracks[d.kind == tt::DeviceKind::DRUM ? 1 : 0];
+        const int         track = d.tracks[0];
         r->latch(Button::B);
         EXPECT(muted_tracks(*r) == 1 << track);
         r->latch(Button::B);
@@ -4906,7 +4916,7 @@ bool check_line(const Line& line) {
     };
     if (const auto it = RESETS.find(t); it != RESETS.end()) { check_reset(line, it->second); return true; }
     if (t == "A+B reset to --" || t == "A+B reset to ----") { check_reset(line, -1, /*wantEmpty=*/true); return true; }
-    if (t == "A+B reset" && tp >= T::FX_BUS_FILTER && tp <= T::FX_BUS_MVERB) {   // every cell of the bus's type
+    if (t == "A+B reset" && ((tp >= T::FX_BUS_FILTER && tp <= T::FX_BUS_MVERB) || tp == T::FX_BUS_BBD)) {   // every cell of the bus's type
         const auto first_cell = at(tp);
         const int  bus   = effects_row_bus(first_cell->s.effectsCursorRow);
         const EffectsLines rows = effects_lines(first_cell->s.project);

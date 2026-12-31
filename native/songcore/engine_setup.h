@@ -149,6 +149,7 @@ void push_global_effects(Engine& engine, const Project& project, MixerHeld held 
 // The mixer and master bus, then the globals above.
 template <typename Engine>
 void push_mixer(Engine& engine, const Project& project, MixerHeld held = {}) {
+    engine.setTableVoices(project.tabletop.present);
     const int tracks = static_cast<int>(project.tracks.size());
     for (int i = 0; i < 8 && i < tracks; ++i) {
         if (!(held.faderTracks & (1 << i)))

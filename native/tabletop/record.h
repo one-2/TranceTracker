@@ -28,7 +28,8 @@ inline constexpr int MAX_TAKES = 32;
 inline constexpr int SONG_ROWS = 256;   // 00-FF, what SONG shows
 
 inline bool same_step(const songcore::PhraseStep& a, const songcore::PhraseStep& b) {
-    return a.note == b.note && a.instrument == b.instrument && a.volume == b.volume && a.fx == b.fx;
+    return a.note == b.note && a.instrument == b.instrument && a.volume == b.volume && a.fx == b.fx &&
+           a.more == b.more && a.hits == b.hits && a.ownLane == b.ownLane;
 }
 
 // The song's notes before a write.

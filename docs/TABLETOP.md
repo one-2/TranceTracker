@@ -15,7 +15,16 @@ This rule of the owner comes before the design below. Each mixer, box, instrumen
 TABLETOP does what the real unit does: the same controls, in the same signal order. Where a choice is
 open, do what the hardware does. Model on open projects of real units.
 
-The mixer follows it: the mix bus is one more channel strip, with the same controls as the other
+The controls imitate the hardware too: do what the hardware does. A function that no real unit has
+follows a common convention.
+
+The controls are as few and as simple as possible. The player builds muscle memory and forgets the
+screen.
+
+Every fact about a real unit has a citation to its manual or an official page. The part of this
+document that rests on search summaries does not meet this rule yet (ticket #84).
+
+The mixer follows the rule: the mix bus is one more channel strip, with the same controls as the other
 channels. It has no sends.
 
 The tracker screens keep their own way.
@@ -34,8 +43,9 @@ The tracker screens keep their own way.
 
 - The popup covers the whole 640×480 screen. The screen size does not change.
 - Only the buttons control it. There is no touch or mouse action on the screen.
-- A drum machine or an instrument (a **sound device**) owns tracks and instrument slots. Two sound devices
-  do not share them. Sequencers and mixers own none.
+- A drum machine or an instrument (a **sound device**) owns one track and its instrument slots. Two sound
+  devices do not share them. Sequencers and mixers own none.
+- Every voice of every device can play on one step. A device does not cut or block another device.
 - The two lines at the bottom say what the buttons do on the control under the cursor.
 
 ### Screens
@@ -63,9 +73,8 @@ canvas, fonts and themes of the tracker.
 ### Jam flow
 
 1. On PROJECT, move to the `TABLETOP` row and press A.
-2. On an empty place, press A. Choose a device. The tabletop refuses a device that needs more tracks
-   than are free.
-3. The tabletop cables the new device to the first free mixer inputs, one per track. Change cables on the
+2. On an empty place, press A. Choose a device. The tabletop refuses a device when no track is free.
+3. The tabletop cables the new device to the first free mixer input. Change cables on the
    cable screen.
 4. Press START. The song plays in LIVE mode.
 5. Open a device. Move to a step and press A.
@@ -129,9 +138,8 @@ ORBIT has one cable, to BOOM or CRATE. It has three rings. Each ring has one dru
 - PULSES, ROTATE and STEPS (1 to 16) make the ring. A turn writes that drum's hits over the whole pattern.
 - The song holds the hits only. ORBIT reads the ring back from them.
 - Hits that no ring makes show `--`. The first turn asks `OVERWRITE?`.
-- A step that another sound has stays as it is. The ring's hit goes on a further track (see Two sounds on
-  one step).
-- With no free track, the ring shows an empty circle there and says `SOME STEPS ARE TAKEN`.
+- A step where PHRASE put another instrument stays as it is. The ring shows an empty circle there and says
+  `SOME STEPS ARE TAKEN`.
 
 ### KNOB ROW
 
@@ -248,14 +256,11 @@ Every knob is a value of the instrument, so it is saved in the song:
 |---|---|---|---|
 | Type | Drum synth | Pad sampler | Break slicer |
 | Sounds | 8 voices: MACRO models `KICK`, `SNAR`, `CYMB`, `DRUM` | 8 pads, one sample each | 1 sample, 16 slices |
-| Tracks | 3 | 2 | 1 |
+| Tracks | 1 | 1 | 1 |
 | Knobs | PITCH, TIMB, COLR, DECAY, LEVEL, REV, DEL | TUNE, START, END, REV, DEL | TUNE, DECAY, REV, DEL |
 | Step extras | Accent (velocity) | Accent | Reverse (`BCK`), stutter (`RPT`) |
 | Files needed | None | Yours, or a set with a licence that allows it | The same |
 
-- A track plays one voice at a time (read). Voices on one track cut each other. THUMP groups them:
-  T1 `KICK`; T2 `SNAR` `CLAP` `RIM`; T3 `CHH` `OHH` `CRSH` `TOM`.
-- Set a voice on a step where its group has a voice, and the new voice replaces it.
 - Each step has its own instrument number (read), so one track holds several voices. The demo song plays
   its kit on 2 tracks this way (read, `tools/demo/make_demo.py`).
 - The demo song uses the MACRO drum models today (read). I infer that they are not "chip-like". The owner
@@ -263,27 +268,26 @@ Every knob is a value of the instrument, so it is saved in the song:
 - No 909 model. An 808-type voice comes in only if it is faithful.
 - LEVEL is the instrument volume. It does not lower the sends (read).
 
-### Two sounds on one step
+### All sounds on one step
 
-A step of a track plays one note. These cases put two drum sounds on one track:
+One track belongs to one device. A step of that track holds more than one hit.
 
-| Case | Without a further track |
-|---|---|
-| CRATE: two pads of 1-4, or two of 5-8 | The second pad replaces the first |
-| BOOM: closed and open hat | One circuit: the closed hat stops the open one |
-| BOOM: the step has no free FX slot for `HIT` | The drum is refused |
-| Another sound has the step | The drum is refused |
+| Case | Stored as | Played as |
+|---|---|---|
+| CRATE: a further pad | The step's `more` list: note, instrument, volume | A voice of its own for each pad |
+| BOOM: a drum beyond the `HIT` columns | The step's `hits` bits | As a `HIT` command |
+| BOOM: closed and open hat | The same | One circuit: the closed hat stops the open one |
+| Two devices | One track each | A device does not stop another device's voice |
 
-The machine then takes a free track and puts the second sound on it. The table shows the track. This holds
-for a button, a ring of ORBIT and a recorded hit.
-
-- A free track has no device and nothing in any SONG row.
-- The track starts with the fader, mute, PRE / POST and LIVE 4 cable of the machine's own track.
-- With no free track, the first sound stays. The status line says `NO FREE TRACK FOR 2 SOUNDS`.
-- When the last hit on the track goes, the machine gives the track back.
-- R+B and R+A on a drum panel also hold for the track that has hits of that drum's group.
-- The layout stores the track. An older build reads only the first tracks of the machine; the song plays
-  the same.
+- The engine has more voice slots while the song has a tabletop. A song without a tabletop renders the same
+  bytes as before (measured, `render_ptp`).
+- R+B and R+A on a drum panel mute or solo the whole machine.
+- PHRASE shows one note and the `HIT` columns. It does not show the further hits.
+- A step where PHRASE put another instrument on the device's track stays as it is. The status line says
+  `STEP HAS ANOTHER SOUND`.
+- A song from an older build keeps its tracks (BOOM up to 3, CRATE 2, and further tracks for second sounds).
+  When no track is free, an older drum machine gives an empty track to a new device.
+- An older build does not read the further hits. It plays the song without them.
 
 ### Sequencers: what the two models do
 
@@ -326,7 +330,7 @@ Differences from the models, forced by the tracker:
 
 - A chord is one of 16 shapes with up to 4 notes (read). Free chords of 8 notes are not possible.
 - Time shift only delays a step (`LAT`). It cannot move a step earlier.
-- Drum mode has 8 voices on 3 tracks, not 24 lanes.
+- Drum mode has 8 voices on 1 track, not 24 lanes.
 - Swing and time division are the track groove (`GRV`).
 
 ORBIT uses the same even-rhythm idea as the phrase fill of the tracker (read, `phrase_fill.h`).
@@ -358,7 +362,7 @@ MACRO, SAMPLER, SOUNDFONT and MIDI OUT. A sequencer cabled to such a device has 
 
 ### Boxes
 
-A box is a send bus: FILTER, COMP, CHORUS, FLANGER, PREAMP or MVERB, plus the fixed REV and DEL. Cable a
+A box is a send bus: FILTER, COMP, CHORUS, FLANGER, PREAMP, MVERB or BBD, plus the fixed REV and DEL. Cable a
 box to a mixer AUX to add the bus. Delete the box to remove it. The tabletop asks first, because this
 removes every send to the bus. The CPU budget of the tracker applies: a box can show `NO CPU FOR BUS`.
 
@@ -429,8 +433,8 @@ steps stay. The key changes no rendered byte.
 
 | Limit | Value | Where it binds | Change needed to lift it |
 |---|---|---|---|
-| Tracks | 8 | THUMP takes 3. Then 5 one-track instruments fit | 16 tracks: file format, SONG and MIXER screens, 8 engine voices, CPU, upstream compatibility |
-| Notes per track | 1, or one 4-note chord | A drum machine takes a further track | A new multi-note step |
+| Tracks | 8 | 8 sound devices fit | 16 tracks: file format, SONG and MIXER screens, 8 engine voices, CPU, upstream compatibility |
+| Notes per track | 1, or one 4-note chord. TABLETOP drum machines hold further hits in the step | A synth: one note or one chord a step | A multi-note step for synths |
 | Steps per phrase | 16 | Longer patterns use chains. Device steps page by 16 | None |
 | FX slots per step | 3 | Gate, shift and chance fill a step | A 4th slot: file format and PHRASE screen width |
 | Phrases | 256 | 8 tracks × 16 patterns × 1 phrase = 128. 8 × 8 × 4 = 256, the whole pool. 8 × 16 × 4 = 512 does not fit | A wider pool breaks the 2-digit hex numbers |

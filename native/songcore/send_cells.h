@@ -26,7 +26,8 @@ inline constexpr int BUS_CHORUS = 5;
 inline constexpr int BUS_FLANGER = 6;
 inline constexpr int BUS_PREAMP = 7;
 inline constexpr int BUS_MVERB = 8;
-inline constexpr int BUS_TYPE_LAST = BUS_MVERB;
+inline constexpr int BUS_BBD = 9;
+inline constexpr int BUS_TYPE_LAST = BUS_BBD;
 
 // The cells of the types after DELAY, in the order of the type's table (bus_fx.h).
 inline constexpr int BUS_FX_PARAMS = 5;

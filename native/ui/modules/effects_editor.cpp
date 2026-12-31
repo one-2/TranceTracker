@@ -263,6 +263,10 @@ void draw_cells(Canvas& c, int x, int line1_y, const EffectsLines& lines,
                                      t.textValue, t);
                     continue;
                 }
+                if (slot.type == songcore::BUS_BBD && f.index == 0) {   // TIME in time
+                    param(f.param->label, row, c.cased(songcore::bus_bbd_time_text(v)));
+                    continue;
+                }
                 param(f.param->label, row,
                       f.param->names ? c.cased(f.param->names[songcore::bus_fx_clamp(*f.param, v)])
                                      : hex2(v));
