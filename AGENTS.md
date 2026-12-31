@@ -15,7 +15,9 @@ It adds send buses, effects, synth engines, a web preview and a phone test chann
 4. Do not offer an instrument that is known to be unfaithful. Use a SoundFont or samples instead.
    No Oberheim, no 909 model, no instrument that needs a ROM.
 5. Where open projects already distribute a tool or its data files, use what they distribute.
-6. No premature optimisation. No optimisation of code outside the task.
+6. **Make our code as fast as it can be**, without code smells. Keep SOLID and the existing abstractions;
+   a middling but usable abstraction stays. Measure before and after. A gain over 4 % in third-party code
+   gets a draft ticket for its maintainers; a person reviews it before anything goes upstream.
 7. The owner tries a change before it goes to upstream or into `trance`.
 8. **The top of the screen names a held shortcut.** While L, R, B, A, SELECT or START is held, the top
    panel says what it does, on every TOP PANEL setting. A popup prints its own buttons. The file browser
@@ -23,8 +25,9 @@ It adds send buses, effects, synth engines, a web preview and a phone test chann
 9. **The screen keeps the same size at all times.** No screen, popup, theme, skin or line of text may
    grow, shrink or push it. SCALING and a controller plugged in change it, at the user's own request.
    Checks: `screen_test`, `shell/web/smoke.mjs`, `shell/web/stream/smoke.mjs`.
-10. **No touch or mouse input on the screen.** The only touch input is on the simulated buttons. No tap,
-    no drag. Checks: `screen_test`, `tools/ci/input_check.py`.
+10. **No touch or mouse input on the screen.** The only touch input is on the simulated hardware of the
+    case: its buttons and sliders. No tap or drag on the screen. Checks: `screen_test`,
+    `tools/ci/input_check.py`.
 11. **TABLETOP: we rebuild hardware.** Each mixer, box, instrument and control does what the real unit
     does: the same controls, in the same signal order. Where a choice is open, do what the hardware
     does. The mix bus is one more channel strip. The tracker screens keep their own way.
