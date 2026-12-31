@@ -794,8 +794,8 @@ void InputDispatcher::tabletop_desk_turn(int by, bool reset) {
     const tt::State& t   = s_.tabletop;
     const tt::DeskRow row = t.desk_row();
     if (row == tt::DeskRow::MUTE) return;
-    if (row == tt::DeskRow::SEND) {   // a switch: nothing to turn, and PRE is its default
-        if (reset) tabletop_set_send(1u << t.strip_track(), /*post=*/false);
+    if (row == tt::DeskRow::SEND) {   // a switch: nothing to turn, and POST is its default
+        if (reset) tabletop_set_send(1u << t.strip_track(), /*post=*/true);
         return;
     }
     Project& p = host_.edit_project();
@@ -959,7 +959,7 @@ void InputDispatcher::tabletop_live_turn(int by, bool reset) {
             break;
         }
         case tt::LiveRow::SEND:
-            if (reset) tabletop_set_send(tracks, /*post=*/false);
+            if (reset) tabletop_set_send(tracks, /*post=*/true);
             break;
         case tt::LiveRow::MUTE: break;
     }

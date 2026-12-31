@@ -90,7 +90,8 @@ See [tools/bench/README.md](tools/bench/README.md).
 - A synth engine instrument is mono per track unless the engine gives it chord voices. A chord command
   on such an instrument can be silent for all notes but the root: test it.
 - Sends are taken before the instrument volume, and before the track fader unless the track is POST
-  (`sendPost` in the file). MUTE stops them in both. Check: `send_test`.
+  (`sendPost` in the file). A new song
+  is POST on every track; a file without the key is PRE. MUTE stops them in both. Check: `send_test`.
 - There is no sidechain, no group bus, and no per-part width. The limiter has no fixed ceiling.
 
 ## Sounds and licences

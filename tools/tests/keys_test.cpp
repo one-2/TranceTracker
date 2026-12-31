@@ -3808,22 +3808,24 @@ void check_send(const Line& line) {
     const auto sends = [&] { return live ? (post(3) && post(4) ? 1 : post(3) || post(4) ? 2 : 0) : post(0) ? 1 : 0; };
     if (t == "A switch PRE or POST") {
         const auto version = r->s.projectVersion;
+        EXPECT(sends() == 1);   // a new song is POST
         r->a();
-        EXPECT(sends() == 1 && r->s.projectVersion != version && d.open && d.desk());
+        EXPECT(sends() == 0 && r->s.projectVersion != version && d.open && d.desk());
         r->a();
-        EXPECT(sends() == 0);
-        if (live) {   // one track of the group on POST: A brings the others along
-            songcore::set_track_send_post(r->p(), 4, true);
+        EXPECT(sends() == 1);
+        if (live) {   // one track of the group on PRE: A sets all of them to POST
+            songcore::set_track_send_post(r->p(), 4, false);
             EXPECT(sends() == 2);
             r->a();
             EXPECT(sends() == 1);
         }
-    } else if (t == "A+B back to PRE") {
+    } else if (t == "A+B back to POST") {
         r->a();
-        r->aB();
-        EXPECT(sends() == 0 && d.open && d.desk());
-        r->aB();   // already there
         EXPECT(sends() == 0);
+        r->aB();
+        EXPECT(sends() == 1 && d.open && d.desk());
+        r->aB();   // already there
+        EXPECT(sends() == 1);
     } else if (t == "\u2191/\u2193 pick a row") {
         const auto row = [&] { return live ? static_cast<int>(d.liveRow) : static_cast<int>(d.deskRow); };
         const int  was = row();
