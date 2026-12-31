@@ -107,7 +107,10 @@ void InputDispatcher::run_instrument_entry_push() {
 
 // ─── The crash-recovery autosave ─────────────────────────────────────────────────────────────────
 
-void InputDispatcher::flush_autosave() { autosave_.flush(s_.project_dirty()); }
+void InputDispatcher::flush_autosave() {
+    tabletop_remember();
+    autosave_.flush(s_.project_dirty());
+}
 
 // ─── The status lines' auto-dismiss ──────────────────────────────────────────────────────────────
 

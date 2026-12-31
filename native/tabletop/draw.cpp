@@ -32,6 +32,7 @@ constexpr int BKNOB_Y = 70, BKNOB_H = 28, BPAD_Y = 157, BPAD_H = 24, BPAD_W = 48
 constexpr int BINFO_Y = 201, BLANE_Y = 220, BLANE_H = 8;
 static_assert(BKNOB_Y + BOOM_KNOBS * BKNOB_H <= BPAD_Y - 3, "BOOM's knobs stand above its pads");
 static_assert(BPAD_X + (BOOM_COLUMNS - 1) * BPAD_STEP + BPAD_W <= PANEL_X + PANEL_W, "BOOM's columns fit");
+constexpr int RESET_X = 544, RESET_W = 84;   // on the title line, where no panel has the tempo
 // The synths: two rows of knobs, a line, the accent and slide lanes, the note names.
 constexpr int KNOB_Y = 92, KNOB_ROW_H = 72, KNOB_R = 16, KNOBS_X = 8, KNOBS_W = 624;
 constexpr int SYNTH_INFO_Y = 226, ACCENT_Y = 258, SLIDE_Y = 280, FLAG_H = 14, NAME_Y = 306;
@@ -152,6 +153,10 @@ void draw_title(Canvas& c, const DrawState& s) {
         if (d.instrument >= 0 && track >= 0 && (tracks_playing(s.project, d.instrument) & ~(1u << track)))
             c.text(c.cased("SHARED"), x, 7, t.textTitle);
     }
+    // RESET, at the right of the title on every panel.
+    centred(c, c.cased("RESET"), RESET_X + RESET_W / 2, 11, t.textValue, TextSize::SMALL);
+    c.stroke_rect(RESET_X, 4, RESET_W, 22, t.textParam, 2);
+    if (s.state.cursor().row == Row::RESET) c.stroke_rect(RESET_X - 3, 1, RESET_W + 6, 28, t.rowCursor, 3);
     draw_transport(c, s);
 }
 

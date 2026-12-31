@@ -88,6 +88,9 @@ struct Rig {
     uint64_t    now = 100000;
 
     Rig() {
+        // No device memory of the rigs before.
+        for (const auto& f : fsys::directory_iterator(g_dir))
+            if (f.path().filename().string().rfind("device-", 0) == 0) fsys::remove(f.path());
         host.stop();
         host.stop_preview(true);
         host.new_project();
@@ -435,6 +438,15 @@ void open_patch(Rig& r) {
     r.quiet();
 }
 // ACID's panel, a note on the first step, the cursor on macro knob 1.
+// POLY's panel, one knob turned, the cursor on RESET.
+void open_reset(Rig& r) {
+    open_patch(r);
+    r.s.tabletop.cursor().row  = pt::tabletop::Row::KNOBS;
+    r.s.tabletop.cursor().knob = 0;
+    r.chord(Button::A, Button::DPAD_UP);
+    r.s.tabletop.cursor().row = pt::tabletop::Row::RESET;
+    r.quiet();
+}
 void open_macro_knob(Rig& r) {
     open_panel(r, 1);
     r.a();
@@ -1032,6 +1044,9 @@ bool screen_place(HelpTopic t, Setup& out) {
             return true;
         case HelpTopic::TT_PATCH:
             out = [](Rig& r) { open_patch(r); };
+            return true;
+        case HelpTopic::TT_RESET:
+            out = [](Rig& r) { open_reset(r); };
             return true;
         case HelpTopic::TT_TABLE_LIVE:
             out = [](Rig& r) { place_live(r); };
@@ -3687,6 +3702,17 @@ void check_patch(const Line& line) {
         r->chord(Button::A, Button::DPAD_RIGHT);
         r->quiet();
         EXPECT(sounds_on_a_start(*r));
+    } else if (t == "\u2192 go to RESET") {
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(d.cursor().row == tt::Row::RESET && d.panel());
+    } else if (t == "A reset the sound") {
+        const int id  = d.rig.device[d.device].instrument;
+        const auto value = [&] { return tt::knob_at(r->p().instruments[static_cast<size_t>(id)], tt::DeviceKind::POLY, 0).value; };
+        const int turned = value();
+        r->a();
+        EXPECT(r->s.confirm.is_open() && value() == turned);
+        r->a();
+        EXPECT(!r->s.confirm.is_open() && value() != turned && d.panel());
     } else if (t == "\u2193 go to the patterns") {
         r->tap(Button::DPAD_DOWN);
         EXPECT(d.cursor().row == tt::Row::PATTERN);
@@ -4716,7 +4742,7 @@ bool check_tabletop(const Line& line) {
     const bool boom = tp >= T::TT_DRUM_ACCENT && tp <= T::TT_DRUM_SWITCH;
     const bool drive = tp >= T::TT_DESK_DRIVE && tp <= T::TT_BOX_DRIVE;
     if (tp == T::TT_CRATE_KIT) { check_kit(line); return true; }
-    if (tp == T::TT_PATCH) { check_patch(line); return true; }
+    if (tp == T::TT_PATCH || tp == T::TT_RESET) { check_patch(line); return true; }
     if (tp != T::PROJECT_TABLETOP && !boom && !drive && (tp < T::SCREEN_TT_DRUM || tp > T::TT_MACRO_ADD)) return false;
     if ((boom || tp == T::TT_DRUM_PAD) && check_tt_boom(line)) return true;
     if (tp == T::TT_DESK_SEND || tp == T::TT_LIVE_SEND) {

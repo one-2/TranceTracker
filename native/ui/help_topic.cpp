@@ -601,6 +601,7 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
                 return t.strip == tt::STRIP_MIX ? HelpTopic::TT_DESK_TAPE : HelpTopic::TT_DESK_MUTE;
         }
     }
+    if (t.cursor().row == tt::Row::RESET) return HelpTopic::TT_RESET;
     if (t.rig.device[t.device].kind == tt::DeviceKind::CRATE) {
         switch (t.cursor().row) {
             case tt::Row::PADS:   return HelpTopic::TT_CRATE_PAD;
@@ -617,6 +618,7 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
         }
     }
     switch (t.cursor().row) {
+        case tt::Row::RESET:  return HelpTopic::TT_RESET;
         case tt::Row::PATCH:  return HelpTopic::TT_PATCH;
         case tt::Row::PATTERN:
             if (t.cursor().slot == tt::SLOT_REC) return HelpTopic::TT_REC;

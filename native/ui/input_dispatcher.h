@@ -1127,6 +1127,14 @@ class InputDispatcher {
     int           tabletop_track() const;    // the track under the cursor, or -1
     int           tabletop_instrument(int device = -1);   // the device's, made on first use; -1: on screen
     void          tabletop_hear();           // the drum under the cursor
+    // The devices' memory (tabletop/memory.h).
+    std::string   tabletop_memory(tabletop::DeviceKind kind, int pad = -1);   // its file
+    void          tabletop_recall(int device);   // the instrument of a device with a memory
+    void          tabletop_recall_sound(int slot, tabletop::DeviceKind kind, const std::string& path);
+    void          tabletop_recall_macros(tabletop::Device& d);
+    void          tabletop_used(int device);     // its knobs changed
+    void          tabletop_remember();           // and go into the file
+    void          tabletop_reset();              // RESET, after the yes
     void          tabletop_toggle(bool remove);
     // BOOM's knobs, its AC column and accent track. True: the gesture was one of theirs.
     bool tabletop_boom_gesture(Gesture g);

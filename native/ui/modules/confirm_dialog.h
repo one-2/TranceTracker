@@ -33,6 +33,7 @@ struct ConfirmDialogState {
         // Once per install, at boot: should the top panel show the guide? B is NO.
         TOP_PANEL,
 
+        RESET_SOUND,  // a TABLETOP device's RESET
         ADD_BUS,      // MIXER `+`; the bus is in `step`
         REMOVE_BUS,   // a bus editor's REMOVE; the bus is in `step`
 
