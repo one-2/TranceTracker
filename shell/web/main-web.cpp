@@ -74,6 +74,15 @@ extern "C" {
 // app.cpp's background watcher writes the autosave and settings at once. A playing song goes on.
 EMSCRIPTEN_KEEPALIVE void ptweb_hide() { push_app_event(SDL_APP_WILLENTERBACKGROUND); }
 EMSCRIPTEN_KEEPALIVE void ptweb_show() { push_app_event(SDL_APP_DIDENTERFOREGROUND); }
+// A fader of the page moved: 0..255 from the bottom.
+EMSCRIPTEN_KEEPALIVE void ptweb_fader(int fader, int pos) {
+    SDL_Event e{};
+    e.type       = SDL_USEREVENT;
+    e.user.code  = ptshell::FADER_EVENT;
+    e.user.data1 = reinterpret_cast<void*>(static_cast<intptr_t>(fader));
+    e.user.data2 = reinterpret_cast<void*>(static_cast<intptr_t>(pos));
+    SDL_PushEvent(&e);
+}
 
 }  // extern "C"
 
@@ -130,6 +139,12 @@ int main(int, char**) {
     // A hidden tab keeps its audio, so the song goes on. The browser slows its timers to about 1 s.
     cfg.background.serviceStarted = [] { return true; };
     cfg.background.aheadMs        = 2000;
+
+    // The page draws the faders: what each moves, its value, and where to pick it up.
+    cfg.showFader = [](int fader, const pt::ui::SliderFace& f) {
+        EM_ASM({ window.ptFader($0, $1, UTF8ToString($2), UTF8ToString($3), $4); }, fader, f.mapped ? 1 : 0,
+               f.name.c_str(), f.value.c_str(), f.pickup);
+    };
 
     const int rc = ptshell::run(cfg);
 

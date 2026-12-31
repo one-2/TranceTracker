@@ -795,6 +795,34 @@ struct TableFilter {
     }
 };
 
+// One of the three faders on the case, and the parameter it moves (ui/dispatch/sliders.cpp).
+// ⚠️ A project file stores the numbers: append only. What a, b, c and key mean is each kind's own.
+enum class SliderKind {
+    NONE,
+    DEST,        // a: MapDestId, b: track or instrument
+    PANEL,       // a: instrument, key: the synth panel's control (param_lock.h)
+    INSTRUMENT,  // a: instrument, b: row, c: column of INSTRUMENT, key: the instrument's type
+    MIXER,       // a: row, b: column of MIXER
+    EFFECT,      // a: row of EFFECTS, b: instrument
+    MODS,        // a: instrument, b: row, c: modulator
+    EQ,          // a: preset, b: row of the EQ editor
+    DRUM,        // a: instrument, b: row, c: column of BOOM's panel
+    TT_KNOB,     // TABLETOP. a: device, b: knob (tabletop/front.h)
+    TT_DESK,     // a: track, or 8 for MIX; b: DeskRow
+    TT_LIVE,     // a: channel, or 4 for MIX; b: LiveRow, or MixRow
+    TT_BOX,      // a: bus, b: 0 knob or 1 send, c: knob or device
+};
+inline constexpr int SLIDERS = 3;
+struct SliderMap {
+    SliderKind  kind = SliderKind::NONE;
+    int         a = 0, b = 0, c = 0;
+    std::string key;
+    bool        operator==(const SliderMap& o) const {
+        return kind == o.kind && a == o.a && b == o.b && c == o.c && key == o.key;
+    }
+    bool operator!=(const SliderMap& o) const { return !(*this == o); }
+};
+
 struct TableLayout {
     bool present = false;          // false: the table is read from the song
     std::vector<TableDevice> devices;
@@ -804,12 +832,10 @@ struct TableLayout {
     std::vector<int> channels;     // LIVE 4: the channel each track is cabled to, -1 by its sound
     std::vector<int> filters;      // LIVE 4: its four FILTER knobs; empty: all in the middle
     std::vector<TableFilter> kept; // and the filters its instruments had before
-    std::vector<int> front;        // the front knobs: a device and a knob each, -1 none; empty: none
 
     bool operator==(const TableLayout& o) const {
         return present == o.present && devices == o.devices && inputs == o.inputs && seqs == o.seqs &&
-               mixer == o.mixer && channels == o.channels && filters == o.filters && kept == o.kept &&
-               front == o.front;
+               mixer == o.mixer && channels == o.channels && filters == o.filters && kept == o.kept;
     }
     bool operator!=(const TableLayout& o) const { return !(*this == o); }
 };
@@ -856,6 +882,7 @@ struct Project {
 
     // Which knob moves which parameter — song content; the knobs' channel is in settings.json.
     std::vector<MidiMapping> midiMappings;
+    SliderMap                sliders[SLIDERS];
 
     // HUMANISE: the most a note comes late by chance, in ms. 0 is off. It needs no rig.
     int      humanise = 0;

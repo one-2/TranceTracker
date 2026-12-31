@@ -73,6 +73,7 @@ void PortraitSkin::layout(int outW, int outH, bool enabled, bool fit) {
     active_ = enabled && outW > 0 && outH > 0 && outH > outW;
     if (!active_) {
         buttons_.count = 0;
+        faders_        = {};
         frame_         = SDL_Rect{0, 0, 0, 0};
         return;
     }
@@ -106,6 +107,7 @@ void PortraitSkin::layout(int outW, int outH, bool enabled, bool fit) {
 
     // The ten buttons in the cluster band, at least 100 px tall.
     buttons_ = tl::portrait2_rects(geom_.buttons.w, std::max(geom_.buttons.h, 100));
+    faders_  = tl::portrait2_faders(geom_.buttons.w, std::max(geom_.buttons.h, 100));
 }
 
 void PortraitSkin::draw_chrome(SDL_Renderer* r, const Skin& skin, uint32_t innerBezelArgb) const {
@@ -171,6 +173,9 @@ void PortraitSkin::draw_buttons(SDL_Renderer* r, const Skin& skin, Font& font,
 
         font.draw_text(lab.text, dst.x + offX, dst.y + offY, px, ink);
     }
+
+    // Chromeless: caps in the theme's ink. Chrome: light grey plastic, the names in the label colour.
+    draw_faders(r, faders_, ox, oy, faces_, useLabelFont ? &font : nullptr, tinted ? ink : 0xC4C8CCu, ink);
 }
 
 uint64_t PortraitSkin::signature(const SdlInput& input, const pt::ui::StickyButtons& sticky) const {
@@ -189,9 +194,11 @@ uint64_t PortraitSkin::signature(const SdlInput& input, const pt::ui::StickyButt
         bits ^= static_cast<uint64_t>(f & 0x3Fu) << 10;
     }
 
+    bits ^= fader_signature(faces_) & 0x3FFFFFFFFFFFFFFFull;
+
     // Geometry too; bit 62 marks portrait (SdlTouch uses 63), so a mode switch always changes it.
-    return bits | (static_cast<uint64_t>(outW_ & 0xFFFF) << 16) |
-           (static_cast<uint64_t>(outH_ & 0xFFFF) << 32) | (1ull << 62);
+    return (bits ^ (static_cast<uint64_t>(outW_ & 0xFFFF) << 16) ^
+            (static_cast<uint64_t>(outH_ & 0xFFFF) << 32)) | (1ull << 62);
 }
 
 }  // namespace ptshell

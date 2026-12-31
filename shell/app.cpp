@@ -458,7 +458,10 @@ class FrameLoop {
               Screen& window, BackgroundContext& background, ui::PerfMonitor& perfMonitor)
         : cfg(config), engineRef(*config.engine), audio(*config.audio), host(songHost),
           midiInConsole(console), state(appState), dispatch(dispatcher), input(sdlInput),
-          screen(window), sticky(window.sticky), bg(background), perf(perfMonitor), midiThru(songHost.midi_in_thru()) {}
+          screen(window), sticky(window.sticky), bg(background), perf(perfMonitor), midiThru(songHost.midi_in_thru()) {
+        // A finger on a case fader; applied after this pass's buttons (handle_input).
+        screen.touch.on_fader = [this](int fader, int pos) { faderMoves.emplace_back(fader, pos); };
+    }
 
     // Until a quit, F10, PROJECT > EXIT or `terminate_requested` (desktop's signal flag; the work is
     // saved after this returns). ⚠️ A kill during the synchronous export is seen only when it ends.
@@ -479,6 +482,7 @@ class FrameLoop {
     void lay_out_frame(Uint64 now);
     void update_skin(bool useTouch, bool padChoice);
     void update_overlay();
+    void show_faders();
     void sync_audio_output(Uint64 now);
     void handle_input(Uint64 now);
     void handle_sdl_event(const SDL_Event& e, Uint64 now);
@@ -529,6 +533,10 @@ class FrameLoop {
 
     // THRU as last printed; picking a loopback port mid-session changes it.
     bool midiThru;
+
+    std::vector<std::pair<int, int>> faderMoves;   // fader and place, for this pass
+    FaderFaces                       shownFaces{};
+    bool                             shownFaders = false;
 
     Uint64 lastStatus = 0;
     bool      loggedPlaying = false;   // what the last status line said
@@ -701,6 +709,22 @@ bool FrameLoop::pump_events() {
     return cancel;
 }
 
+// What the faders show, for the case's drawing and for a page's own.
+void FrameLoop::show_faders() {
+    FaderFaces faces;
+    for (int i = 0; i < songcore::SLIDERS; ++i) faces[static_cast<size_t>(i)] = dispatch.slider_face(i);
+    screen.touch.set_faders(faces);
+    screen.portrait.set_faders(faces);
+    if (cfg.showFader)
+        for (int i = 0; i < songcore::SLIDERS; ++i) {
+            const ui::SliderFace& f = faces[static_cast<size_t>(i)];
+            if (shownFaders && f == shownFaces[static_cast<size_t>(i)]) continue;
+            cfg.showFader(i, f);
+            shownFaces[static_cast<size_t>(i)] = f;
+        }
+    shownFaders = true;
+}
+
 void FrameLoop::lay_out_frame(Uint64 now) {
     SdlVideo&     video    = screen.video;
     SdlTouch&     touch    = screen.touch;
@@ -779,6 +803,7 @@ void FrameLoop::lay_out_frame(Uint64 now) {
 
     update_skin(useTouch, padChoice);
     update_overlay();
+    show_faders();
     sync_audio_output(now);
 
     // Portrait first: it decides which geometry `touch` hit-tests (the same rects it draws).
@@ -963,6 +988,10 @@ void FrameLoop::handle_input(Uint64 now) {
     }
     sticky.tick(now, to_mapper);
 
+    // After the buttons: a fader moved in the same pass as R or L went down is a map or a free.
+    for (const auto& [fader, pos] : faderMoves) dispatch.slider_move(fader, pos);
+    faderMoves.clear();
+
     // A question just opened: its answer wants bare buttons.
     const bool question = ui::modal_question_up(state);
     if (question && !questionWasUp) sticky.release_all(to_mapper);
@@ -1039,6 +1068,10 @@ void FrameLoop::handle_sdl_event(const SDL_Event& e, Uint64 now) {
     } else if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_F10) {
         // Dev-only quit; it does not ask, and keeps the autosave. Only PROJECT > EXIT discards it.
         running = false;
+    } else if (e.type == SDL_USEREVENT && e.user.code == FADER_EVENT) {
+        // A page's own fader (main-web.cpp).
+        faderMoves.emplace_back(static_cast<int>(reinterpret_cast<intptr_t>(e.user.data1)),
+                                static_cast<int>(reinterpret_cast<intptr_t>(e.user.data2)));
     } else if (e.type == SDL_FINGERDOWN || e.type == SDL_FINGERUP || e.type == SDL_FINGERMOTION) {
         // A virtual button feeds SdlInput's own press/release; a finger outside one is ignored.
         screen.touch.handle_finger(e, input, sticky, now);

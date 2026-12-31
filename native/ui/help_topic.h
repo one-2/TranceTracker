@@ -450,8 +450,6 @@ enum class HelpTopic {
     TT_DESK_SEND, TT_LIVE_SEND,
     // The CHORD control of a step, on a panel and on a sequencer.
     TT_CHORD, TT_SEQ_CHORD,
-    // The knobs on the table's front: not connected, connected, and while one is picked.
-    TT_FRONT_EMPTY, TT_FRONT_KNOB, TT_FRONT_PICK,
     // A panel's macro knob, and its screen: the knob, a knob it moves, FROM or TO, and ADD.
     TT_MACRO, TT_MACRO_TURN, TT_MACRO_KNOB, TT_MACRO_RANGE, TT_MACRO_ADD,
 

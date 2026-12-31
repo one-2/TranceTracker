@@ -149,25 +149,19 @@ KNOB ROW has one cable, to a synth. It has 16 knobs, one for each step of the pa
 - A step that is off keeps the note of its knob until you close the song. The song does not hold it.
 - A step that is off adds no note. The note before it plays on, as on the other sequencers.
 
-### Front knobs
+### Case sliders
 
-The table has 3 knobs below the devices. Each one turns one knob of one device. A table place is
-100 px high to make room. The screen size does not change.
+The case has 3 sliders next to the keys. They replace the 3 front knobs of the table.
 
-| Buttons | On a front knob |
+| Do this | Result |
 |---|---|
-| D-pad down from the lowest device | Go to the front knobs. D-pad up goes back |
-| A, on an empty knob | Connect. Left and right pick the knob. Up and down pick the device |
-| A again, B | Keep the connection, or cancel |
-| Hold A, press an arrow | Turn the knob of the device. The steps are those of the device panel |
-| A and B | Disconnect |
+| Put the cursor on a knob, hold R, move a slider | The slider turns that knob |
+| Hold L, move a slider | The slider is free |
 
-- A front knob shows the device, the knob name and the value. Two devices of one kind also show the
-  track.
-- The pick starts on the knob where the cursor is on the device panel.
-- A synth, a sampler, SOUNDFONT and MIDI OUT offer each knob of their panel. CRATE offers TUNE, START,
-  END, REV and DEL for each of its 8 pads. It does not offer SAMPLE. BOOM has no knob.
-- The `tabletop` key keeps the connections (`front`). A removed device takes its connection with it.
+- A slider uses pick-up. It writes nothing until it passes the value of the knob.
+- The song keeps the connections (`sliders`). A removed device takes its connections with it.
+- A song with front knobs loads. Its connections move to the sliders.
+- A build without on-screen buttons has no sliders.
 
 ### Macro knobs
 
@@ -195,7 +189,7 @@ The list has one row for each knob: the knob, FROM, TO and the value now.
   at the top gets TO at the bottom.
 - A turn writes the knob values on the instrument. The engine has no macro.
 - A CC knob with no CC stays as it is.
-- A front knob connects to `M1` or `M2` as to any knob.
+- A case slider connects to `M1` or `M2` as to any knob.
 - The `tabletop` key keeps the lists. A device that goes off the table loses its lists. Its knob values
   stay on the instrument.
 

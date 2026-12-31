@@ -577,6 +577,36 @@ inline void parse_midi_feel(const json& j, Project& p) {
 }
 
 // Optional. What does not fit the model is left out; the rest of the song is not touched.
+// The faders on the case. A song from before them had three knobs on the table's front, a device and a
+// knob each in tabletop.front: they are the sliders now.
+inline void parse_sliders(const json& j, Project& p) {
+    using detail::get_int;
+    using detail::get_str;
+    using detail::parse_int_array;
+    auto it = j.find("sliders");
+    if (it != j.end() && it->is_array()) {
+        for (size_t i = 0; i < it->size() && i < SLIDERS; ++i) {
+            const json& e = (*it)[i];
+            if (!e.is_object()) continue;
+            const int kind = get_int(e, "kind", 0);
+            if (kind <= 0 || kind > static_cast<int>(SliderKind::TT_BOX)) continue;
+            SliderMap& m = p.sliders[i];
+            m.kind = static_cast<SliderKind>(kind);
+            m.a    = get_int(e, "a", 0);
+            m.b    = get_int(e, "b", 0);
+            m.c    = get_int(e, "c", 0);
+            m.key  = get_str(e, "key", "");
+        }
+        return;
+    }
+    auto table = j.find("tabletop");
+    if (table == j.end() || !table->is_object()) return;
+    const std::vector<int> front = parse_int_array(*table, "front", {});
+    for (size_t i = 0; i < SLIDERS && 2 * i + 1 < front.size(); ++i)
+        if (front[2 * i] >= 0)
+            p.sliders[i] = SliderMap{SliderKind::TT_KNOB, front[2 * i], front[2 * i + 1], 0, ""};
+}
+
 inline void parse_tabletop(const json& j, Project& p) {
     using namespace detail;
     auto it = j.find("tabletop");
@@ -613,7 +643,6 @@ inline void parse_tabletop(const json& j, Project& p) {
     t.mixer    = get_str(*it, "mixer", t.mixer);
     t.channels = parse_int_array(*it, "channels", {});
     t.filters  = parse_int_array(*it, "filters", {});
-    t.front    = parse_int_array(*it, "front", {});
     auto kept = it->find("kept");
     if (kept != it->end() && kept->is_array())
         for (const auto& e : *kept) {
@@ -701,6 +730,7 @@ inline Project parse_project(const json& j) {
       p.humanise = ms < 0 ? 0 : (ms > HUMANISE_MS_MAX ? HUMANISE_MS_MAX : ms); }
     parse_midi_feel(j, p);
     parse_tabletop(j, p);
+    parse_sliders(j, p);
     cut_bus_loops(p);
     return p;
 }
@@ -1401,6 +1431,23 @@ inline std::string serialize_project(const Project& p) {
         }
         w.end_array();
     }
+    // Written only while a slider is mapped.
+    if (std::any_of(std::begin(p.sliders), std::end(p.sliders),
+                    [](const SliderMap& m) { return m.kind != SliderKind::NONE; })) {
+        w.key("sliders");
+        w.begin_array();
+        for (const SliderMap& m : p.sliders) {
+            w.element();
+            w.begin_object();
+            if (m.kind != SliderKind::NONE) w.field_int("kind", static_cast<int>(m.kind));
+            if (m.a != 0) w.field_int("a", m.a);
+            if (m.b != 0) w.field_int("b", m.b);
+            if (m.c != 0) w.field_int("c", m.c);
+            if (!m.key.empty()) w.field_string("key", m.key);
+            w.end_object();
+        }
+        w.end_array();
+    }
     if (p.humanise != 0) w.field_int("humanise", p.humanise);
     // Omitted whole while untouched, as the buses below. Fields guarded against their defaults.
     if (p.midiFeel != MidiFeel{}) {
@@ -1473,7 +1520,6 @@ inline std::string serialize_project(const Project& p) {
         if (!t.mixer.empty()) w.field_string("mixer", t.mixer);
         if (!t.channels.empty()) ints("channels", t.channels);
         if (!t.filters.empty()) ints("filters", t.filters);
-        if (!t.front.empty()) ints("front", t.front);
         if (!t.kept.empty()) {
             w.key("kept");
             w.begin_array();

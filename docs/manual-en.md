@@ -256,6 +256,21 @@ Both keyboard and gamepad work simultaneously.
 
 ---
 
+### Case sliders
+
+The touch skin and the web page have 3 sliders next to the keys. The touch screen area has no sliders.
+
+| Do this | Result |
+|---|---|
+| Put the cursor on a setting, hold R, move a slider | The slider changes that setting |
+| Hold L, move a slider | The slider is free |
+
+- A slider works with synth, macro, instrument, mixer and effect values.
+- It does not work with a choice from a list, such as a preset, a file or a note.
+- A slider uses pick-up. It writes nothing until it passes the value of the setting.
+- The song keeps the connections. It does not keep the slider positions.
+- A desktop without a touch screen, a handheld and a gamepad setup show no sliders.
+
 ### 5.2 Basic Actions
 
 | Input | Action |

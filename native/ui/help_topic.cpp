@@ -522,11 +522,6 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
                                                                        : HelpTopic::TT_SEQ_STEP;
         }
     }
-    if (t.screen == tt::Screen::TABLE && t.front >= 0) {
-        if (t.pick) return HelpTopic::TT_FRONT_PICK;
-        return tt::front_connected(t.rig, t.rig.front[t.front]) ? HelpTopic::TT_FRONT_KNOB
-                                                                : HelpTopic::TT_FRONT_EMPTY;
-    }
     if (t.screen == tt::Screen::TABLE || (t.screen == tt::Screen::DEVICE && !t.panel())) {
         switch (tt::table_item(t.rig, t.cell)) {
             case tt::Item::DEVICE: return HelpTopic::TT_TABLE_DEVICE;

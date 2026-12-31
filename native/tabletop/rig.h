@@ -82,17 +82,9 @@ inline constexpr int CHANNELS = 4;
 inline constexpr int FILTER_MID = 0x80;   // LIVE 4's FILTER knob does nothing here
 
 // The devices in the order they stand on the table, the sequencers and the mixer's cables.
-// One of the knobs on the table's front, and the knob of a device it turns (tabletop/front.h).
-inline constexpr int FRONT_KNOBS = 3;
-struct FrontKnob {
-    int device = -1;   // -1: not connected
-    int knob   = 0;
-};
-
 struct Rig {
     Device device[MAX_DEVICES];
     int    count = 0;
-    FrontKnob front[FRONT_KNOBS];
     int    input[INPUTS] = {0, 1, 2, 3, 4, 5, 6, 7};   // the track on each input, every track once
     Seq    seq[SEQ_KINDS];                             // by SeqKind
     MixerKind mixer = MixerKind::DESK;
@@ -545,8 +537,6 @@ inline void remove_device(Rig& rig, int index) {
     for (Seq& s : rig.seq)
         for (int& device : s.part)
             if (device >= index) device = device == index ? -1 : device - 1;
-    for (FrontKnob& f : rig.front)
-        if (f.device >= index) f.device = f.device == index ? -1 : f.device - 1;
 }
 
 // ─── The MIDI cables ─────────────────────────────────────────────────────────────────────────────
@@ -655,14 +645,6 @@ inline songcore::TableLayout to_layout(const Rig& rig) {
     for (const int f : rig.filter)
         if (f != FILTER_MID) { out.filters.assign(rig.filter, rig.filter + CHANNELS); break; }
     out.kept = rig.kept;
-    for (const FrontKnob& f : rig.front)
-        if (f.device >= 0) {
-            for (const FrontKnob& k : rig.front) {
-                out.front.push_back(k.device);
-                out.front.push_back(k.device < 0 ? 0 : k.knob);
-            }
-            break;
-        }
     return out;
 }
 
@@ -736,11 +718,6 @@ inline Rig layout_rig(const songcore::Project& p) {
         rig.filter[i] = std::clamp(p.tabletop.filters[i], 0, 0xFF);
     for (const songcore::TableFilter& f : p.tabletop.kept)
         if (f.instrument >= 0 && f.instrument < static_cast<int>(p.instruments.size())) rig.kept.push_back(f);
-    for (size_t i = 0; i < FRONT_KNOBS && 2 * i + 1 < p.tabletop.front.size(); ++i) {
-        const int saved = p.tabletop.front[2 * i];
-        if (saved >= 0 && saved < static_cast<int>(builtAs.size()) && builtAs[static_cast<size_t>(saved)] >= 0)
-            rig.front[i] = {builtAs[static_cast<size_t>(saved)], p.tabletop.front[2 * i + 1]};
-    }
     for (const songcore::TableSeq& t : p.tabletop.seqs) {
         int k = 0;
         while (k < SEQ_KINDS && t.type != SEQS[k].name) ++k;
