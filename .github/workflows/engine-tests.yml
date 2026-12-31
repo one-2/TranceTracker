@@ -100,6 +100,7 @@ jobs:
       - name: TABLETOP writes only what it shows
         run: |
           (cd build && head/tabletop_test ../sounds ../shell/web/demo.ptp ../tools/tests/fixtures/v2_basic.ptp)
+          (cd build && head/onestep_test ../sounds)
 
       - name: Every help line does what it says
         run: build/head/keys_test
