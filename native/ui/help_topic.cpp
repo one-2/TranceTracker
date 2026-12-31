@@ -518,6 +518,19 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
         }
         return HelpTopic::TT_TABLE_ADD;
     }
+    // A knob's place with no knob: most of its buttons would have nothing to turn.
+    if (t.desk() && project) {
+        const int row = t.live() ? static_cast<int>(t.liveRow) : static_cast<int>(t.desk_row());
+        if (t.live() && t.channel < tt::LIVE_MIX && row <= static_cast<int>(tt::LiveRow::FILTER)) {
+            const bool held = t.liveRow == tt::LiveRow::FILTER && t.rig.filter[t.channel] != tt::FILTER_MID;
+            if (!held && !tt::has_knob(*project, tt::channel_instruments(*project, t.rig, t.channel),
+                                       tt::live_knob(t.liveRow)))
+                return HelpTopic::TT_LIVE_NO_KNOB;
+        }
+        if (!t.live() && t.strip < tt::STRIPS && row < tt::KNOB_COUNT &&
+            !tt::has_knob(*project, tt::strip_sounds(*project, t.rig, t.strip_track()), tt::desk_knob(t.desk_row())))
+            return HelpTopic::TT_DESK_NO_KNOB;
+    }
     if (t.desk() && t.live()) {
         if (t.channel == tt::LIVE_MIX) {
             switch (t.mixRow) {
@@ -528,15 +541,30 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
             }
         }
         switch (t.liveRow) {
+            case tt::LiveRow::TRIM:   return HelpTopic::TT_LIVE_TRIM;
+            case tt::LiveRow::HI:
+            case tt::LiveRow::MID:
+            case tt::LiveRow::LOW:    return HelpTopic::TT_LIVE_EQ;
+            case tt::LiveRow::REV:
+            case tt::LiveRow::DEL:    return HelpTopic::TT_LIVE_REV;
             case tt::LiveRow::FILTER: return HelpTopic::TT_LIVE_FILTER;
-            case tt::LiveRow::REV:    return HelpTopic::TT_LIVE_REV;
             case tt::LiveRow::FADER:  return HelpTopic::TT_LIVE_FADER;
             case tt::LiveRow::MUTE:   return HelpTopic::TT_LIVE_MUTE;
         }
     }
     if (t.desk()) {
-        if (t.desk_row() == tt::DeskRow::MUTE) return HelpTopic::TT_DESK_MUTE;
-        return t.desk_row() == tt::DeskRow::FADER ? HelpTopic::TT_DESK_FADER : HelpTopic::TT_DESK_KNOB;
+        switch (t.desk_row()) {
+            case tt::DeskRow::TRIM:   return HelpTopic::TT_DESK_TRIM;
+            case tt::DeskRow::HI:
+            case tt::DeskRow::MID:
+            case tt::DeskRow::LOW:    return HelpTopic::TT_DESK_EQ;
+            case tt::DeskRow::REV:
+            case tt::DeskRow::DEL:
+            case tt::DeskRow::PAN:    return HelpTopic::TT_DESK_KNOB;
+            case tt::DeskRow::FILTER: return HelpTopic::TT_DESK_FILTER;
+            case tt::DeskRow::FADER:  return HelpTopic::TT_DESK_FADER;
+            case tt::DeskRow::MUTE:   return HelpTopic::TT_DESK_MUTE;
+        }
     }
     if (t.rig.device[t.device].kind == tt::DeviceKind::CRATE) {
         switch (t.cursor().row) {
