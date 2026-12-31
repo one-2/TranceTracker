@@ -24,22 +24,6 @@
 #include "songcore/engine_setup.h"
 #include "songcore/voice_derive.h"
 
-#if defined(__ANDROID__)
-// The NDK has no static liblog. The engine's log lines go to stderr here; only errors are kept.
-#include <android/log.h>
-#include <cstdarg>
-extern "C" int __android_log_print(int prio, const char* tag, const char* fmt, ...) {
-    if (prio < ANDROID_LOG_ERROR) return 0;
-    va_list args;
-    va_start(args, fmt);
-    std::fprintf(stderr, "[%s] ", tag);
-    std::vfprintf(stderr, fmt, args);
-    std::fputc('\n', stderr);
-    va_end(args);
-    return 0;
-}
-#endif
-
 namespace {
 
 constexpr int RATE     = 48000;

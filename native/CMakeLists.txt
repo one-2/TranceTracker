@@ -6,6 +6,14 @@ project("pockettracker")
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# The phone test builds are Debug builds, and Debug asks for no optimisation: SDL, Opus, FAAD2 and Ogg
+# ran unoptimised. Directory scope, above every add_subdirectory, so that no target is left out. The
+# build type stays Debug: with NDEBUG, android-main.cpp would drop its test build behaviour.
+# tools/ci/phone_flags.py checks it.
+if(ANDROID)
+    add_compile_options($<$<CONFIG:Debug>:-O2>)
+endif()
+
 # Android's audio backend. The desktop shells drive processLiveBlock() themselves.
 if(ANDROID)
     find_package(oboe REQUIRED CONFIG)
@@ -610,11 +618,4 @@ if(ANDROID)
     # pt-ui brings songcore and the engine. SDL2 is the vendored shared library SDLActivity loads by
     # name — one copy in the APK. `log` is android-main.cpp's logging before the console is up.
     target_link_libraries(pockettracker-sdl PRIVATE pt-ui pt-mp3 SDL2 log android)
-
-    # The phone test builds are Debug builds. The engine and Braids ask for -O2 themselves; these three
-    # need it too, or every frame is drawn unoptimised (on x86-64, 7 to 11 times slower). Their IEEE
-    # flags stay, so no sample changes. tools/ci/phone_flags.py checks it.
-    foreach(target songcore pt-ui pt-mp3 pockettracker-sdl)
-        target_compile_options(${target} PRIVATE $<$<CONFIG:Debug>:-O2>)
-    endforeach()
 endif()

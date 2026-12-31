@@ -34,6 +34,19 @@ with the largest minimum is the one it measures. The row name holds its number a
 
 The CPU guard's costs come from these rows: see `bus_cost` in `native/songcore/bus_fx.h`.
 
+## Compare two builds
+
+`compare.py` alternates two pt-bench programs and prints the median and the range of each. With
+`--render` it compares the audio bytes of two `render_ptp` programs.
+
+```sh
+python3 tools/bench/compare.py --bench BASE/pt-bench HEAD/pt-bench
+python3 tools/bench/compare.py --render BASE/render_ptp HEAD/render_ptp tools/tests/fixtures/*.ptp
+```
+
+The workflow `perf.yml` does this against `preview`, on branches `perf/**` and on demand. It never fails.
+On demand, GitHub offers it only after the file is on the default branch.
+
 ## Run on a Pixel 8 Pro
 
 1. Download the artifact `bench-android` from a CI run. Unzip it. It holds `pt-bench-arm64`.

@@ -152,7 +152,7 @@ jobs:
           build/head/screen_test
           python3 tools/ci/input_check.py
 
-      - name: The phone test build compiles the app with -O2
+      - name: The phone test build compiles with -O2
         run: python3 tools/ci/phone_flags.py
 
       - name: The demo song is what its script writes, loads whole, and renders
