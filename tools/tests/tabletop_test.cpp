@@ -559,6 +559,26 @@ void test_boxes() {
     a.s.caps.busBudget = 5;
     a.a();
     CHECK(a.p().fxSlots[7].type == songcore::BUS_EMPTY && a.s.statusMessage.find("NO CPU") != std::string::npos);
+
+    // MIDI OUT makes no sound here, so it sends none into a box, made or not.
+    {
+        App m;
+        m.open_table();
+        tt::Device& d = m.s.tabletop.rig.device[2];
+        d.kind       = tt::DeviceKind::MIDI;
+        d.instrument = 5;
+        m.p().instruments[5].instrumentType = InstrumentType::EXTERNAL;
+        m.chord(Button::R_SHIFT, Button::DPAD_LEFT);
+        m.a();   // REV
+        CHECK(m.s.tabletop.screen == tt::Screen::BOX);
+        m.tap(Button::DPAD_DOWN);
+        m.tap(Button::DPAD_RIGHT);
+        m.tap(Button::DPAD_RIGHT);
+        CHECK(m.s.tabletop.sendKnob == 2);
+        const std::string was = m.music();
+        m.chord(Button::A, Button::DPAD_UP);
+        CHECK(m.music() == was && m.s.statusMessage == "NO SOUND HERE");
+    }
     std::printf("ok: the rack adds, turns, sends into and takes off boxes, within AUX and CPU\n");
 }
 
