@@ -3,6 +3,7 @@
 #include "ui/dispatch/dispatch_common.h"
 
 #include "songcore/traversal.h"
+#include "tabletop/manual.h"
 #include "ui/song_pointer.h"
 
 namespace pt::ui {
@@ -27,6 +28,10 @@ void InputDispatcher::on_help_dismiss() {
     s_.helpFull = false;
     // Help opened from the FX list, and A let go while it was read: the list closes with it, unpicked.
     if (s_.fxHelper.isOpen && !s_.aHeld) s_.fxHelper = FxHelperState{};
+}
+
+void InputDispatcher::on_help_manual() {
+    if (s_.tabletop.open) s_.tabletop.manual = static_cast<int>(tabletop::page_of(s_.tabletop));
 }
 
 // Each screen that can start an audition stops its own — under the confirm and the FX picker too.

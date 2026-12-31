@@ -50,7 +50,7 @@ void TrackerLayout::draw(Canvas& c, const AppState& s) {
     if (s.settings.loadView && s.project) draw_load_view(c, s);
 
     // These two are outside `draw_frame`, which the full-screen modules return from early.
-    if (s.helpFull && s.project) helpOverlay_.draw(c, help_topic(s), s.theme);
+    if (s.helpFull && s.project) helpOverlay_.draw(c, help_topic(s), s.theme, s.tabletop.open);
     draw_loading_strip(c, s.loading, s.theme);
 }
 

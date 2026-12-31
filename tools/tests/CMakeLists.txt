@@ -68,6 +68,11 @@ if(EXISTS "${PT_NATIVE_DIR}/tabletop/rig.h")
     pt_test_exe(tabletop_test)       # TABLETOP: its buttons, and that it writes only what it shows
     target_include_directories(tabletop_test PRIVATE "${PT_NATIVE_DIR}")
     target_link_libraries(tabletop_test PRIVATE pt-ui)
+    if(EXISTS "${PT_NATIVE_DIR}/tabletop/manual.h")
+        pt_test_exe(manual_test)     # TABLETOP's starter table and manual
+        target_include_directories(manual_test PRIVATE "${PT_NATIVE_DIR}")
+        target_link_libraries(manual_test PRIVATE pt-ui)
+    endif()
     pt_test_exe(onestep_test)        # TABLETOP: every voice of a full table on one step
     target_include_directories(onestep_test PRIVATE "${PT_NATIVE_DIR}")
     target_link_libraries(onestep_test PRIVATE pt-ui)

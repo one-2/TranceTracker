@@ -6,6 +6,7 @@
 #include "songcore/drum_steps.h"
 #include "tabletop/crate.h"
 #include "tabletop/front.h"
+#include "tabletop/manual.h"
 #include "tabletop/step_edit.h"
 #include "tabletop/synth.h"
 #include "ui/helpers.h"
@@ -2114,6 +2115,10 @@ void draw_seq(Canvas& c, const DrawState& s) {
 
 void draw(Canvas& c, const DrawState& s) {
     const Theme& t = s.theme;
+    if (s.state.manual >= 0) {
+        draw_manual(c, s.state.manual);
+        return;
+    }
     // A panel with no device behind it is the table.
     const Screen screen = s.state.screen == Screen::DEVICE && !s.state.panel() ? Screen::TABLE : s.state.screen;
     c.fill_rect(0, 0, pt::ui::DESIGN_W, pt::ui::DESIGN_H, t.background);

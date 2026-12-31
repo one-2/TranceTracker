@@ -7,6 +7,7 @@
 #include "songcore/project_ops.h"   // the echo of a new song
 #include "tabletop/crate.h"
 #include "tabletop/front.h"
+#include "tabletop/manual.h"
 #include "tabletop/memory.h"
 #include "tabletop/pattern_view.h"
 #include "tabletop/rig.h"
@@ -23,6 +24,8 @@ void InputDispatcher::open_tabletop() {
     t.open       = true;
     t.used       = -1;
     t.screen     = tt::Screen::TABLE;
+    t.manual     = -1;
+    tabletop_first_steps();
     t.rig        = tt::song_rig(host_.project());
     tt::check_macros(t.rig);
     t.held       = -1;
@@ -2518,6 +2521,18 @@ void InputDispatcher::tabletop_seq_gesture(Gesture g) {
 }
 
 GestureResult InputDispatcher::tabletop_layer(Gesture g) {
+    // The manual covers the screen: it turns, plays and closes, and nothing under it moves.
+    if (int& page = s_.tabletop.manual; page >= 0) {
+        switch (g) {
+            case Gesture::DPAD_LEFT:  page = step_wrapping(page, -1, tt::PAGES); break;
+            case Gesture::DPAD_RIGHT: page = step_wrapping(page, +1, tt::PAGES); break;
+            case Gesture::START:      tabletop_start(); break;
+            case Gesture::B:
+            case Gesture::SELECT:     page = -1; break;
+            default:                  break;
+        }
+        return GestureResult::TAKEN;
+    }
     switch (s_.tabletop.screen) {
         case tt::Screen::TABLE: tabletop_table_gesture(g); break;
         case tt::Screen::SHELF: tabletop_shelf_gesture(g); break;
