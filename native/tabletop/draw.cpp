@@ -463,10 +463,10 @@ void draw_drums(Canvas& c, const DrawState& s) {
                 lit ? t.background : t.textValue);
     }
 
-    // Under each group, its track: MUTE while the track is muted.
-    for (int group = 0, left = 0; group < 3; ++group) {
-        int last = left;
-        while (last + 1 < PADS && drum_group(PAD_VOICE[last + 1]) == group) ++last;
+    // Under the pads, their track: MUTE while the track is muted.
+    for (int left = 0; left < PADS;) {
+        int last = left;   // the groups of one track are under one line
+        while (last + 1 < PADS && drum_track(d, PAD_VOICE[last + 1]) == drum_track(d, PAD_VOICE[left])) ++last;
         const int x = PAD_X + left * PAD_STEP, w = (last - left) * PAD_STEP + PAD_W;
         const int track = drum_track(d, PAD_VOICE[left]);
         const bool mute = track >= 0 && s.project.tracks[static_cast<size_t>(track)].mute;
@@ -541,10 +541,11 @@ void draw_crate(Canvas& c, const DrawState& s) {
         centred(c, c.cased(crate_label(s.project, d, i)), x + CPAD_W / 2, PAD_Y + 7,
                 lit ? t.background : t.textValue);
     }
-    // Under each half, its track: MUTE while the track is muted.
-    for (int half = 0; half < CRATE_PADS / CRATE_PER_TRACK; ++half) {
+    // Under each half, its track (one track: one line under all): MUTE while the track is muted.
+    const bool one = crate_track(d, 0) == crate_track(d, CRATE_PER_TRACK);
+    for (int half = 0; half < (one ? 1 : CRATE_PADS / CRATE_PER_TRACK); ++half) {
         const int  x     = CPAD_X + half * CRATE_PER_TRACK * CPAD_STEP;
-        const int  w     = (CRATE_PER_TRACK - 1) * CPAD_STEP + CPAD_W;
+        const int  w     = ((one ? CRATE_PADS : CRATE_PER_TRACK) - 1) * CPAD_STEP + CPAD_W;
         const int  track = crate_track(d, half * CRATE_PER_TRACK);
         const bool mute  = track >= 0 && s.project.tracks[static_cast<size_t>(track)].mute;
         c.fill_rect(x, PAD_Y + PAD_H + 4, w, 2, mute ? t.meterHigh : t.textParam);
@@ -592,10 +593,12 @@ void draw_crate(Canvas& c, const DrawState& s) {
     for (int i = 0; i < BLOCK; ++i)
         for (int k = 0; k < d.trackCount; ++k) {
             const songcore::PhraseStep* st = find_step(s.project, d.tracks[k], v.pattern, first + i);
-            const int pad = st ? crate_pad_on(d, *st) : -1;
-            if (pad >= 0) mask[i] |= 1 << pad;
-            if (pad == v.pad) accent[i] = st->volume >= CRATE_ACCENT;
-            if (st && d.tracks[k] == track && songcore::step_has_note(*st) && pad < 0) taken[i] = true;
+            if (!st) continue;
+            const int pads = crate_pads_on(d, *st);
+            mask[i] |= pads;
+            if (pads >> v.pad & 1)
+                accent[i] = (st->instrument == d.pads[v.pad] ? st->volume : more_volume(*st, d.pads[v.pad])) >= CRATE_ACCENT;
+            if (d.tracks[k] == track && songcore::step_has_note(*st) && !pads) taken[i] = true;
         }
     for (int lane = 0; lane < CRATE_PADS; ++lane) {
         const int y = CLANE_Y + lane * CLANE_H;
@@ -1619,7 +1622,7 @@ void draw_orbit(Canvas& c, const DrawState& s, const Device& d, int length) {
     for (int lane = 0; lane < ORBIT_LANES; ++lane) {
         const int  pad   = seq.voice[lane] % (crate ? CRATE_PADS : PADS);
         const int  voice = crate ? pad : PAD_VOICE[pad];
-        const LaneSteps now = lane_steps(s.project, s.state.rig, d, voice, v.pattern, length);
+        const LaneSteps now = lane_steps(s.project, d, voice, v.pattern, length);
         Ring       ring;
         const bool made = ring_of(now, s.state.ring[v.pattern][lane], ring);
         const bool here = lanes && sv.key == lane;

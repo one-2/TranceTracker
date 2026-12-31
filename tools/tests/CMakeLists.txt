@@ -58,6 +58,9 @@ if(EXISTS "${PT_NATIVE_DIR}/tabletop/rig.h")
     pt_test_exe(tabletop_test)       # TABLETOP: its buttons, and that it writes only what it shows
     target_include_directories(tabletop_test PRIVATE "${PT_NATIVE_DIR}")
     target_link_libraries(tabletop_test PRIVATE pt-ui)
+    pt_test_exe(onestep_test)        # TABLETOP: every voice of a full table on one step
+    target_include_directories(onestep_test PRIVATE "${PT_NATIVE_DIR}")
+    target_link_libraries(onestep_test PRIVATE pt-ui)
 endif()
 # The help screens' control lines, pressed on the button mapper.
 if(TARGET pt-ui AND EXISTS "${PT_NATIVE_DIR}/synths/va/va-voice.h")

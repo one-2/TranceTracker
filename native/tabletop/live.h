@@ -72,7 +72,9 @@ inline std::vector<int> channel_instruments(const songcore::Project& p, const Ri
         for (int pattern = 0; pattern < PATTERNS; ++pattern)
             for (int step = 0; step < ALL_STEPS; ++step) {
                 const songcore::PhraseStep* s = find_step(p, t, pattern, step);
-                if (s && songcore::step_has_note(*s)) add(s->instrument);
+                if (!s || !songcore::step_has_note(*s)) continue;
+                add(s->instrument);
+                for (const songcore::StepHit& hit : s->more) add(hit.instrument);
             }
     }
     return out;

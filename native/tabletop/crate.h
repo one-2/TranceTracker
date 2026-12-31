@@ -86,12 +86,12 @@ inline std::string crate_label(const songcore::Project& p, const Device& d, int 
     return name;
 }
 
-// The pad whose note is on the step, or -1.
-inline int crate_pad_on(const Device& d, const songcore::PhraseStep& s) {
-    if (!songcore::step_has_note(s)) return -1;
+// Bit n: pad n plays on the step.
+inline int crate_pads_on(const Device& d, const songcore::PhraseStep& s) {
+    int mask = 0;
     for (int pad = 0; pad < CRATE_PADS; ++pad)
-        if (d.pads[pad] == s.instrument) return pad;
-    return -1;
+        if (step_plays(s, d.pads[pad])) mask |= 1 << pad;
+    return mask;
 }
 
 }  // namespace pt::tabletop
