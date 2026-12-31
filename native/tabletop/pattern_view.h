@@ -18,7 +18,7 @@ inline constexpr int BLOCKS   = 4;    // phrases of one pattern
 inline constexpr int ALL_STEPS = BLOCK * BLOCKS;
 
 inline bool step_is_blank(const songcore::PhraseStep& s) {
-    if (s.note != songcore::Note::EMPTY()) return false;
+    if (s.note != songcore::Note::EMPTY() || s.hits != 0) return false;   // hits: a waiting accent
     for (const songcore::FxSlot& f : s.fx)
         if (f.type != songcore::FX_NONE) return false;
     return true;

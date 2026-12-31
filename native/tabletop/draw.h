@@ -29,6 +29,7 @@ struct DrawState {
     const float*                 masterPeaks  = nullptr;   // 2
     bool                         midi         = false;     // the shelf lists MIDI OUT
     int                          busBudget    = 0;         // the rack says which boxes run
+    int                          tapeSeconds  = -1;        // the tape's clock; -1: it is off
 };
 
 void draw(pt::ui::Canvas& c, const DrawState& s);

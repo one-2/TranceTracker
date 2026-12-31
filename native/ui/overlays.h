@@ -12,7 +12,7 @@
 namespace pt::ui {
 
 enum class Overlay {
-    LOADING, CONFIRM, SAMPLE_CLOSE, RENDER_DIALOG, HELP_FULL, QWERTY, THEME, EQ, SEND, STRETCH, FX_HELPER,
+    LOADING, CONFIRM, SAMPLE_CLOSE, TAKE, RENDER_DIALOG, HELP_FULL, QWERTY, THEME, EQ, SEND, STRETCH, FX_HELPER,
     MAP_PICKER, FOLDER_PICKER, INSTRUMENT_PICKER, SF_PRESET_PICKER, MACRO_MODEL_PICKER, ARP, TABLETOP,
 };
 
@@ -35,6 +35,7 @@ inline constexpr OverlayRow OVERLAYS[] = {
     {Overlay::SAMPLE_CLOSE,  [](const AppState& s) {
          return s.currentScreen == ScreenType::SAMPLE_EDITOR && s.sampleEditor.showConfirmClose;
      },                                                                                     false, true,  false},
+    {Overlay::TAKE,          [](const AppState& s) { return s.take.isOpen; },              true,  true,  false},
     {Overlay::RENDER_DIALOG, [](const AppState& s) { return s.renderDialog.isOpen; },      true,  true,  false},
     {Overlay::HELP_FULL,     [](const AppState& s) { return s.helpFull; },                 true,  false, false},
     {Overlay::QWERTY,        [](const AppState& s) { return s.qwerty.isOpen; },            true,  true,  false},

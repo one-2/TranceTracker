@@ -9,6 +9,7 @@
 #include "tabletop/record.h"
 #include "tabletop/rig.h"
 #include "tabletop/strip.h"
+#include "ui/modules/drum_panel.h"   // drum_knob_at
 
 namespace pt::tabletop {
 
@@ -16,7 +17,7 @@ namespace pt::tabletop {
 // cables, a sequencer, the rack of effect boxes, or one box.
 enum class Screen { TABLE, SHELF, DEVICE, DESK, CABLES, SEQ, RACK, BOX, MACRO };
 
-// The rows of a device panel, top to bottom.
+// The rows of a device panel, top to bottom (BOOM: its knobs stand above its pads, row_beside).
 enum class Row { PATTERN, PADS, KNOBS, MACRO, CHORD, STEPS, ACCENT, SLIDE };
 
 // Top to bottom on each kind: the drum machines have pads, the synths knobs, and lanes under the steps.
@@ -26,7 +27,7 @@ inline bool kind_has_row(DeviceKind kind, Row row) {
         case Row::PATTERN:
         case Row::STEPS:  return true;
         case Row::PADS:   return is_drum(kind);
-        case Row::KNOBS:  return kind != DeviceKind::DRUM;
+        case Row::KNOBS:  return true;
         case Row::MACRO:  return has_macros(kind);
         case Row::CHORD:  return plays_chords(kind);
         case Row::SLIDE:  return !is_drum(kind);
@@ -37,6 +38,12 @@ inline bool kind_has_row(DeviceKind kind, Row row) {
 
 // The next row of the panel above (-1) or below (+1) `row`; `row` itself at the end.
 inline Row row_beside(DeviceKind kind, Row row, int by) {
+    if (kind == DeviceKind::DRUM) {   // as on the TR-808: knobs, the instrument selector, the steps
+        constexpr Row DRUM_ROWS[] = {Row::PATTERN, Row::KNOBS, Row::PADS, Row::STEPS};
+        int i = 0;
+        while (i < 3 && DRUM_ROWS[i] != row) ++i;
+        return DRUM_ROWS[std::clamp(i + by, 0, 3)];
+    }
     for (int r = static_cast<int>(row) + by; r >= 0 && r <= static_cast<int>(Row::SLIDE); r += by)
         if (kind_has_row(kind, static_cast<Row>(r))) return static_cast<Row>(r);
     return row;
@@ -60,7 +67,7 @@ inline constexpr int STRIPS = 8, STRIP_MIX = STRIPS;
 
 // The rows of LIVE 4's channels, and of its MIX: top to bottom as they stand.
 enum class LiveRow { TRIM, HI, MID, LOW, REV, DEL, FILTER, FADER, SEND, MUTE };
-enum class MixRow { TYPE, DEPTH, ECHO, FADER };
+enum class MixRow { TYPE, DEPTH, ECHO, FADER, TAPE };
 inline constexpr int LIVE_MIX = CHANNELS;   // the strip after the four channels
 
 // The knob on a knob row of either mixer.
@@ -77,12 +84,35 @@ struct DeviceView {
     int pad     = 0;    // the drum being edited, an index into PAD_VOICE
     int page    = 0;    // which 16 steps are on the panel
     int step    = 0;    // 0..15, of the page
-    int knob    = 0;    // a synth: the knob under the cursor
+    int knob    = 0;    // a synth: the knob under the cursor; BOOM: the knob of the column, 0 = LEVEL
+    bool ac     = false;   // BOOM: the selector is on AC, the accent track; `pad` keeps the last drum
     int macro   = 0;    // and the macro knob
     int note    = 36;   // the MIDI note a new step takes: the last one used
 
     int at() const { return page * BLOCK + step; }   // the step of the pattern under the cursor
 };
+
+// ─── BOOM's columns ──────────────────────────────────────────────────────────────────────────────
+// As on the TR-808: a column for AC and one for each drum, its knobs above its selector button.
+inline constexpr int BOOM_COLUMNS = PADS + 1;   // 0 is AC
+inline constexpr int BOOM_KNOBS   = 3;          // LEVEL and two places below it
+
+inline int boom_column(const DeviceView& v) { return v.ac ? 0 : v.pad + 1; }
+
+// What stands at place `knob` of the column; `index` gets the drum knob's number.
+inline pt::ui::DrumKnob boom_knob(int column, int knob, int& index) {
+    index = 0;
+    if (knob == 0) return pt::ui::DrumKnob::LEVEL;   // on AC: ACCENT LEVEL
+    if (column == 0) return pt::ui::DrumKnob::NONE;
+    return pt::ui::drum_knob_at(PAD_VOICE[column - 1], pt::ui::DRUM_COL_KNOB + knob - 1, index);
+}
+
+// The lowest knob of the column that is at place `from` or above it.
+inline int boom_knob_at_or_above(int column, int from) {
+    int index = 0;
+    while (from > 0 && boom_knob(column, from, index) == pt::ui::DrumKnob::NONE) --from;
+    return from;
+}
 
 // ─── The sequencers ──────────────────────────────────────────────────────────────────────────────
 // A sequencer shows the device its part is cabled to: the pattern, the page and the step are that
@@ -278,8 +308,8 @@ struct State {
 
     DeviceView&       cursor() { return view[device]; }
     const DeviceView& cursor() const { return view[device]; }
-    // MIX has one row, whatever row the tracks are left on.
-    DeskRow desk_row() const { return strip == STRIP_MIX ? DeskRow::FADER : deskRow; }
+    // MIX has its fader, and TAPE where the tracks have MUTE: whatever other row they are left on, the fader.
+    DeskRow desk_row() const { return strip == STRIP_MIX && deskRow != DeskRow::MUTE ? DeskRow::FADER : deskRow; }
     bool    desk() const { return screen == Screen::DESK; }   // the mixer's screen, whichever mixer
     bool    live() const { return rig.mixer == MixerKind::LIVE; }
     // A panel with a device behind it.

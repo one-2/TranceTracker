@@ -80,6 +80,10 @@ void popup_lines(const AppState& s, const HelpEntry& cell, std::string& title, L
     const OverlayRow* top = top_overlay(s);
     if (top == nullptr) return;
     switch (top->id) {
+        case Overlay::TAKE:
+            title = s.take.recorded ? "RECORDED" : "RENDERED";
+            keys  = lines_of(s.take.converting ? GUIDE_TAKE_BUSY : GUIDE_TAKE);
+            break;
         case Overlay::RENDER_DIALOG:
             title = "RENDER";
             keys  = lines_of(s.aHeld ? GUIDE_RENDER_A : s.rHeld ? GUIDE_RENDER_R : GUIDE_RENDER);
@@ -165,6 +169,7 @@ bool guide_held(const AppState& s) {
             case Overlay::EQ:
             case Overlay::SEND:
             case Overlay::ARP:
+            case Overlay::TAKE:
             case Overlay::RENDER_DIALOG:
             case Overlay::STRETCH:
             case Overlay::FX_HELPER:

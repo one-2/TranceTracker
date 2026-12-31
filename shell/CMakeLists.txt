@@ -184,7 +184,7 @@ else()
 endif()
 
 # The portable UI, which brings songcore and the engine with it. No SDL and no POSIX below this line.
-target_link_libraries(pockettracker-sdl PRIVATE pt-ui)
+target_link_libraries(pockettracker-sdl PRIVATE pt-ui pt-mp3)
 
 # SDL2's target name depends on how it arrived; an older find module sets plain variables instead.
 if(TARGET SDL2::SDL2)

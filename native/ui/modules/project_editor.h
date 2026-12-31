@@ -26,6 +26,8 @@ struct ProjectState {
     bool  isRendering    = false;
     float renderProgress = 0.0f;
 
+    bool  tapeOn         = false;   // TAPE reads STOP
+
     // …and beside COLLECT while copying.
     bool  isCollecting    = false;
     float collectProgress = 0.0f;

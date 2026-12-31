@@ -59,6 +59,18 @@
             </intent-filter>
         </activity>
 
+        <!-- The share sheet's copy of a render or a take: nothing else is served, and only the one
+             file shared is granted. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.share"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/share_paths" />
+        </provider>
+
         <service
             android:name=".PlaybackService"
             android:exported="false"

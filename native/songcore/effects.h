@@ -15,8 +15,8 @@
 namespace songcore {
 
 /** Every NTH on the row must agree. */
-inline bool step_plays_on_pass(const PhraseStep& s, int pass) {
-    for (const FxSlot& f : s.fx)
+inline bool step_plays_on_pass(const FxSlots& played, int pass) {
+    for (const FxSlot& f : played)
         if (f.type == FX_NTH && !nth_plays(f.value, pass)) return false;
     return true;
 }

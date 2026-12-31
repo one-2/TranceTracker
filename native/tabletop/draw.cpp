@@ -25,9 +25,12 @@ constexpr int PANEL_X = 8, PANEL_Y = 36, PANEL_W = 624, PANEL_H = 392;
 constexpr int HINT_Y  = PANEL_Y + PANEL_H + 4;
 constexpr int PAT_Y = 44, PAT_H = 20, PAT_W = 40, PAT_X = 62, PAT_STEP = 46;
 constexpr int LEN_X = 434, LEN_W = 112, REC_X = 554, REC_W = 70;
-constexpr int PAD_Y = 72, PAD_H = 28, PAD_W = 52, PAD_X = 14, PAD_STEP = 56;
-constexpr int INFO_Y = 140;
-constexpr int LANE_Y = 222, LANE_H = 9;
+constexpr int PAD_Y = 72, PAD_H = 28;   // CRATE's pads
+// BOOM: a column for AC and each drum: three knob places, the selector button, then the steps' lanes.
+constexpr int BKNOB_Y = 70, BKNOB_H = 28, BPAD_Y = 157, BPAD_H = 24, BPAD_W = 48, BPAD_X = 14, BPAD_STEP = 51;
+constexpr int BINFO_Y = 201, BLANE_Y = 220, BLANE_H = 8;
+static_assert(BKNOB_Y + BOOM_KNOBS * BKNOB_H <= BPAD_Y - 3, "BOOM's knobs stand above its pads");
+static_assert(BPAD_X + (BOOM_COLUMNS - 1) * BPAD_STEP + BPAD_W <= PANEL_X + PANEL_W, "BOOM's columns fit");
 // The synths: two rows of knobs, a line, the accent and slide lanes, the note names.
 constexpr int KNOB_Y = 92, KNOB_ROW_H = 72, KNOB_R = 16, KNOBS_X = 8, KNOBS_W = 624;
 constexpr int SYNTH_INFO_Y = 226, ACCENT_Y = 258, SLIDE_Y = 280, FLAG_H = 14, NAME_Y = 306;
@@ -71,7 +74,6 @@ constexpr int step_x(int i) { return 20 + i * 37 + (i / 4) * 5; }
 static_assert(PAT_X + (PATTERNS - 1) * PAT_STEP + PAT_W < LEN_X, "LENGTH sits right of the patterns");
 static_assert(LEN_X + LEN_W < REC_X && REC_X + REC_W <= PANEL_X + PANEL_W, "and REC right of it");
 static_assert(step_x(15) + STEP_W <= PANEL_X + PANEL_W, "sixteen steps fit");
-static_assert(PAD_X + (PADS - 1) * PAD_STEP + PAD_W <= PANEL_X + PANEL_W, "the pads fit");
 static_assert(CELL_X + TABLE_COLUMNS * (CELL_W + CELL_GAP) - CELL_GAP <= PANEL_X + PANEL_W &&
                   CELL_Y + TABLE_PLACES / TABLE_COLUMNS * (PLACE_H + CELL_GAP) - CELL_GAP <= PANEL_Y + PANEL_H,
               "the table's places fit");
@@ -100,6 +102,11 @@ void disc(Canvas& c, int cx, int cy, int r, Argb ink) {
 // The right of every title: playing or not, and the tempo. Then the line under it.
 void draw_tempo(Canvas& c, const DrawState& s) {
     const Theme& t = s.theme;
+    if (s.tapeSeconds >= 0) {
+        const int sec = s.tapeSeconds % 60;
+        c.text(c.cased("TAPE ") + std::to_string(s.tapeSeconds / 60) + (sec < 10 ? ":0" : ":") + std::to_string(sec),
+               320, 7, t.meterHigh);
+    }
     if (s.playing) c.text(">", 470, 7, t.textPlayhead);
     c.text(std::to_string(s.tempo), 492, 7, t.textValue);
     c.label("BPM", 560, 7, t.textParam);
@@ -436,11 +443,40 @@ void draw_synth(Canvas& c, const DrawState& s) {
     }
 }
 
+void draw_small_knob(Canvas& c, const Theme& t, int cx, int cy, double turn, bool centre);
+
+// One place of BOOM's knob columns: a knob, or the switch to the drum's second sound.
+void draw_boom_knob(Canvas& c, const Theme& t, const synth::drums::Patch& patch, int column, int place, int cx,
+                    int y, bool cursor) {
+    int                   k    = 0;
+    const pt::ui::DrumKnob knob = boom_knob(column, place, k);
+    if (knob == pt::ui::DrumKnob::NONE) return;
+    const int   voice = column == 0 ? 0 : PAD_VOICE[column - 1];
+    std::string name  = "LEV";   // short: a column is six letters wide; the line below has the word
+    if (knob == pt::ui::DrumKnob::SWITCH) {
+        const bool other = patch.other >> voice & 1;   // up: the second sound, named below
+        c.stroke_rect(cx - 6, y, 12, 18, t.textParam, 2);
+        c.fill_rect(cx - 4, other ? y + 2 : y + 10, 8, 6, other ? t.textTitle : t.textValue);
+        name = synth::drums::DEFS[voice].other;
+    } else {
+        double turn = (column == 0 ? patch.accent : patch.level[voice]) / 255.0;
+        if (knob == pt::ui::DrumKnob::TONE) {
+            turn = patch.knob[voice][k] / static_cast<double>(synth::drums::STEPS - 1);
+            const std::string full = synth::drums::DEFS[voice].knob[k];
+            name = full == "TUNING" ? "TUNE" : full == "DECAY" ? "DEC" : full == "SNAPPY" ? "SNAP" : full;
+        }
+        draw_small_knob(c, t, cx, y + MIX_KNOB_R, turn, /*centre=*/false);
+    }
+    centred(c, c.cased(name), cx, y + 2 * MIX_KNOB_R + 1, cursor ? t.textValue : t.textParam, TextSize::SMALL);
+    if (cursor) c.stroke_rect(cx - BPAD_W / 2, y - 1, BPAD_W, BKNOB_H + 2, t.rowCursor, 2);
+}
+
 void draw_drums(Canvas& c, const DrawState& s) {
     const Theme&      t = s.theme;
     const Device&     d = s.state.rig.device[s.state.device];
     const DeviceView& v = s.state.cursor();
     const int         voice = PAD_VOICE[v.pad];
+    const int         column = boom_column(v);
     const synth::drums::Patch fresh;
     const synth::drums::Patch& patch =
         d.instrument >= 0 ? s.project.instruments[static_cast<size_t>(d.instrument)].drum : fresh;
@@ -449,13 +485,17 @@ void draw_drums(Canvas& c, const DrawState& s) {
     const int first  = v.page * BLOCK;   // the step on the left button
     draw_patterns(c, s, length, v.row == Row::PATTERN ? v.slot : -1);
 
-    for (int i = 0; i < PADS; ++i) {
-        const int  x   = PAD_X + i * PAD_STEP;
-        const bool lit = i == v.pad;
-        c.fill_rect(x, PAD_Y, PAD_W, PAD_H, lit ? t.rowSelection : t.background);
-        c.stroke_rect(x, PAD_Y, PAD_W, PAD_H, t.textParam, 2);
-        if (lit && v.row == Row::PADS) c.stroke_rect(x - 3, PAD_Y - 3, PAD_W + 6, PAD_H + 6, t.rowCursor, 3);
-        centred(c, synth::drums::voice_name(patch, PAD_VOICE[i]), x + PAD_W / 2, PAD_Y + 7,
+    for (int i = 0; i < BOOM_COLUMNS; ++i) {
+        const int  x   = BPAD_X + i * BPAD_STEP;
+        const bool lit = i == column;
+        for (int place = 0; place < BOOM_KNOBS; ++place)
+            draw_boom_knob(c, t, patch, i, place, x + BPAD_W / 2, BKNOB_Y + place * BKNOB_H,
+                           lit && v.row == Row::KNOBS && v.knob == place);
+        c.fill_rect(x, BPAD_Y, BPAD_W, BPAD_H, lit ? t.rowSelection : t.background);
+        c.stroke_rect(x, BPAD_Y, BPAD_W, BPAD_H, t.textParam, 2);
+        if (lit && v.row == Row::PADS)
+            c.stroke_rect(x - 3, BPAD_Y - 3, BPAD_W + 6, BPAD_H + 6, t.rowCursor, 3);
+        centred(c, i == 0 ? "AC" : synth::drums::voice_name(patch, PAD_VOICE[i - 1]), x + BPAD_W / 2, BPAD_Y + 5,
                 lit ? t.background : t.textValue);
     }
 
@@ -463,52 +503,74 @@ void draw_drums(Canvas& c, const DrawState& s) {
     for (int left = 0; left < PADS;) {
         int last = left;   // the groups of one track are under one line
         while (last + 1 < PADS && drum_track(d, PAD_VOICE[last + 1]) == drum_track(d, PAD_VOICE[left])) ++last;
-        const int x = PAD_X + left * PAD_STEP, w = (last - left) * PAD_STEP + PAD_W;
+        const int x = BPAD_X + (left + 1) * BPAD_STEP, w = (last - left) * BPAD_STEP + BPAD_W;
         const int track = drum_track(d, PAD_VOICE[left]);
         const bool mute = track >= 0 && s.project.tracks[static_cast<size_t>(track)].mute;
-        c.fill_rect(x, PAD_Y + PAD_H + 5, w, 2, mute ? t.meterHigh : t.textParam);
+        c.fill_rect(x, BPAD_Y + BPAD_H + 4, w, 2, mute ? t.meterHigh : t.textParam);
         centred(c, track < 0 ? std::string("---") : mute ? c.cased("MUTE") : "T" + std::to_string(track + 1),
-                x + w / 2, PAD_Y + PAD_H + 11, mute ? t.meterHigh : t.textParam, TextSize::SMALL);
+                x + w / 2, BPAD_Y + BPAD_H + 9, mute ? t.meterHigh : t.textParam, TextSize::SMALL);
         left = last + 1;
     }
 
-    // The line in the middle: a message, else the drum and the step.
+    // The line in the middle: a message, else the drum and the knob or the step.
     std::string info = s.status;
     if (info.empty()) {
         const bool other = (patch.other >> voice & 1) && LONG_NAMES[voice][1];
-        info = c.cased(LONG_NAMES[voice][other ? 1 : 0]);
+        info = c.cased(v.ac ? "ACCENT" : LONG_NAMES[voice][other ? 1 : 0]);
         if (v.row == Row::STEPS) info += c.cased(", STEP ") + std::to_string(v.at() + 1);
+        if (v.row == Row::KNOBS) {
+            int k = 0;
+            switch (boom_knob(column, v.knob, k)) {
+                case pt::ui::DrumKnob::LEVEL:
+                    info += c.cased(" LEVEL ") + songcore::hex2(v.ac ? patch.accent : patch.level[voice]);
+                    break;
+                case pt::ui::DrumKnob::TONE:
+                    info += " " + c.cased(synth::drums::DEFS[voice].knob[k]) + " " +
+                            std::to_string(patch.knob[voice][k] + 1) + c.cased(" OF 5");
+                    break;
+                case pt::ui::DrumKnob::SWITCH:
+                    info = c.cased("SWITCH: ") + info;
+                    break;
+                case pt::ui::DrumKnob::NONE: break;
+            }
+        }
     }
-    c.text(info, 20, INFO_Y, s.status.empty() ? t.textValue : t.textTitle);
-    draw_uses(c, s, drum_track(d, voice), INFO_Y);
+    c.text(info, 20, BINFO_Y, s.status.empty() ? t.textValue : t.textTitle);
+    if (!v.ac) draw_uses(c, s, drum_track(d, voice), BINFO_Y);
 
-    // Every drum's steps at once, the pad's lane framed.
-    bool taken[BLOCK] = {};
-    int  mask[BLOCK]  = {};
+    // The accent track and every drum's steps at once, the column's lane framed.
+    bool taken[BLOCK]  = {};
+    bool accent[BLOCK] = {};
+    int  mask[BLOCK]   = {};
     for (int i = 0; i < BLOCK; ++i) {
         for (int track = 0; track < d.trackCount; ++track)
-            if (const songcore::PhraseStep* st = find_step(s.project, d.tracks[track], v.pattern, first + i))
+            if (const songcore::PhraseStep* st = find_step(s.project, d.tracks[track], v.pattern, first + i)) {
                 mask[i] |= songcore::drum_step_mask(*st, d.instrument);
+                accent[i] = accent[i] || songcore::drum_step_accent(*st, d.instrument);
+            }
         const int track = drum_track(d, voice);
         if (const songcore::PhraseStep* st = track < 0 ? nullptr
                                                        : find_step(s.project, track, v.pattern, first + i))
             taken[i] = songcore::step_has_note(*st) && st->instrument != d.instrument;
     }
-    for (int lane = 0; lane < PADS; ++lane) {
-        const int y = LANE_Y + lane * LANE_H;
-        for (int i = 0; i < BLOCK; ++i)
-            c.fill_rect(step_x(i) + 4, y, 25, LANE_H - 2,
-                        !(mask[i] >> PAD_VOICE[lane] & 1) ? t.background
-                        : first + i >= length             ? t.textEmpty
-                        : lane == v.pad                   ? t.textValue
-                                                          : t.textParam);
+    for (int lane = 0; lane < BOOM_COLUMNS; ++lane) {   // AC on top
+        const int y = BLANE_Y + lane * BLANE_H;
+        for (int i = 0; i < BLOCK; ++i) {
+            const bool on = lane == 0 ? accent[i] : mask[i] >> PAD_VOICE[lane - 1] & 1;
+            c.fill_rect(step_x(i) + 4, y, 25, BLANE_H - 2,
+                        !on                   ? t.background
+                        : first + i >= length ? t.textEmpty
+                        : lane == column      ? t.textValue
+                        : lane == 0           ? t.textTitle
+                                              : t.textParam);
+        }
     }
-    c.stroke_rect(16, LANE_Y + v.pad * LANE_H - 2, 610, LANE_H + 2, t.rowCursor);
+    c.stroke_rect(16, BLANE_Y + column * BLANE_H - 2, 610, BLANE_H + 2, t.rowCursor);
 
     const int head = playing_step(s, drum_track(d, voice), v.pattern);
     for (int i = 0; i < BLOCK; ++i)
-        draw_step(c, t, i, first + i + 1, mask[i] >> voice & 1, taken[i], first + i >= length,
-                  v.row == Row::STEPS && v.step == i, head == first + i);
+        draw_step(c, t, i, first + i + 1, v.ac ? accent[i] : mask[i] >> voice & 1, !v.ac && taken[i],
+                  first + i >= length, v.row == Row::STEPS && v.step == i, head == first + i);
 }
 
 // CRATE: eight pads, the pad's six knobs, a lane for each pad, the accents and the steps.
@@ -785,8 +847,12 @@ void draw_desk(Canvas& c, const DrawState& s) {
     }
 
     centred(c, c.cased("MIX"), MIX_X, STRIP_NAME_Y, s.state.strip == STRIP_MIX ? t.textValue : t.textTitle);
+    const bool mix = s.state.strip == STRIP_MIX;
     draw_fader(c, t, MIX_X, FADER_TOP, FADER_H, s.project.masterVolume, s.masterPeaks, 2,
-               s.state.strip == STRIP_MIX);
+               mix && row == DeskRow::FADER);
+    // The tape on the master output, where a mixer's recorder has its REC.
+    draw_button(c, t, MIX_X - 26, MUTE_Y, 52, c.cased("TAPE"), s.tapeSeconds >= 0, t.meterHigh, MUTE_H);
+    if (mix && row == DeskRow::MUTE) c.stroke_rect(MIX_X - 29, MUTE_Y - 3, 58, MUTE_H + 6, t.rowCursor, 3);
 }
 
 // ─── LIVE 4 ──────────────────────────────────────────────────────────────────────────────────────
@@ -885,6 +951,8 @@ void draw_live(Canvas& c, const DrawState& s) {
     }
     draw_fader(c, t, x, LIVE_FADER_TOP, LIVE_FADER_H, s.project.masterVolume, s.masterPeaks, 2,
                here && row == MixRow::FADER);
+    draw_button(c, t, x - 36, MUTE_Y, 72, c.cased("TAPE"), s.tapeSeconds >= 0, t.meterHigh, MUTE_H);
+    if (here && row == MixRow::TAPE) c.stroke_rect(x - 39, MUTE_Y - 3, 78, MUTE_H + 6, t.rowCursor, 3);
 }
 
 // LIVE 4's title: a message, or SHARED while the channel's sound is also in another one.

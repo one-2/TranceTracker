@@ -18,6 +18,7 @@ function(pt_test_exe name)
 endfunction()
 
 pt_test_exe(render_ptp)          # uses only what upstream has, so it builds against either tree
+pt_test_exe(project_io_test)     # what a save writes, and the project id of a trace
 if(EXISTS "${PT_NATIVE_DIR}/songcore/bus_graph.h")
     pt_test_exe(bus_tests)
     pt_test_exe(alloc_test)
@@ -78,6 +79,10 @@ endif()
 if(TARGET pt-ui AND EXISTS "${PT_NATIVE_DIR}/synths/va/va-voice.h")
     pt_test_exe(keys_test)
     target_link_libraries(keys_test PRIVATE pt-ui)
+    if(EXISTS "${PT_NATIVE_DIR}/songcore/tape.h")
+        pt_test_exe(tape_test)       # TAPE, the MP3 size rule, the popup after a take or a render
+        target_link_libraries(tape_test PRIVATE pt-ui pt-mp3)
+    endif()
     pt_test_exe(chord_tests)         # CHD and CH5
     target_link_libraries(chord_tests PRIVATE pt-ui)
     if(EXISTS "${PT_NATIVE_DIR}/songcore/param_lock.h")

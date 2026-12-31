@@ -1,6 +1,7 @@
 #include "ui/modules/project_editor.h"
 
 #include <algorithm>
+#include <cstring>
 #include <initializer_list>
 
 #include "ui/helpers.h"
@@ -85,7 +86,8 @@ void ProjectModule::draw(Canvas& c, int x, int y, const ProjectState& s) const {
         for (const char* option : options) {
             draw_cursor_cell(c, c.cased(option), optionX, rowY(row) + TEXT_PADDING, on_cell(row, index),
                              t.textValue, t);
-            optionX += OPTION_W;
+            // A five-letter button (STEMS) needs more than the stride.
+            optionX += std::max(OPTION_W, static_cast<int>(std::strlen(option)) * CHAR_W + 12);
             ++index;
         }
     };
@@ -113,18 +115,23 @@ void ProjectModule::draw(Canvas& c, int x, int y, const ProjectState& s) const {
     button_row(ProjectRow::PROJECT, "PROJECT", {"SAVE", "LOAD", "NEW"});
 
     // A live percentage beside a row while its job runs.
-    const auto progress = [&](ProjectRow row, float done) {
+    const auto progress = [&](ProjectRow row, float done, int at) {
         const int percent = clamp(static_cast<int>(done * 100.0f), 0, 100);
-        c.text(std::to_string(percent) + "%", valueX + 170, rowY(row) + TEXT_PADDING, t.textTitle);
+        c.text(std::to_string(percent) + "%", at, rowY(row) + TEXT_PADDING, t.textTitle);
     };
 
     // ── COLLECT — under PROJECT's buttons, as one of them ────────────────────────────────────────
     door_row(ProjectRow::COLLECT, "COLLECT");
-    if (s.isCollecting) progress(ProjectRow::COLLECT, s.collectProgress);
+    if (s.isCollecting) progress(ProjectRow::COLLECT, s.collectProgress, valueX + 170);
 
-    // ── EXPORT — MIX / STEMS ─────────────────────────────────────────────────────────────────────
-    button_row(ProjectRow::EXPORT, "EXPORT", {"MIX", "STEMS"});
-    if (s.isRendering) progress(ProjectRow::EXPORT, s.renderProgress);
+    // ── EXPORT — MIX / STEMS / TAPE ─────────────────────────────────────────────────────────────────────
+    // A render's percentage takes TAPE's place: the right bar leaves no room for both.
+    if (s.isRendering) {
+        button_row(ProjectRow::EXPORT, "EXPORT", {"MIX", "STEMS"});
+        progress(ProjectRow::EXPORT, s.renderProgress, valueX + 190);
+    } else {
+        button_row(ProjectRow::EXPORT, "EXPORT", {"MIX", "STEMS", s.tapeOn ? "STOP" : "TAPE"});
+    }
 
     button_row(ProjectRow::COMPACT, "COMPACT", {"SEQ", "INST"});
 

@@ -147,7 +147,19 @@ KNOB ROW has one cable, to a synth. It has 16 knobs, one for each step of the pa
 
 - A turns a step on or off. A with a direction turns the knob: by a semitone, or by an octave.
 - A step that is off keeps the note of its knob until you close the song. The song does not hold it.
-- A step that is off adds no note. The note before it plays on, as on the other sequencers.
+- A step that is off adds no note. A step you turn off is a rest: the note before it ends there.
+
+### Rests
+
+This applies to ACID, MONO and every sound that KNOB ROW plays (ticket #87, facts in `TABLETOP-AUDIT.md`).
+
+- A new note is one step long. The tabletop writes an OFF on the next empty step.
+- A step you turn off is a rest. A note that rings into it gets an OFF there.
+- An empty step holds the note before it on: a tie. Delete an OFF to make one.
+- GATE on QUADKEY starts at one step for ACID and MONO. A+B gives that default.
+- The song plays as written. A song saved before sounds the same.
+- POLY, SUCKER and the others stay as before: the manuals do not give them a rest.
+- SLIDE on a note after a rest does not slide, as on the TB-303.
 
 ### Case sliders
 
@@ -261,6 +273,30 @@ Every knob is a value of the instrument, so it is saved in the song:
   decides that. I did not listen to `DRUM` as `RIM` or `TOM`.
 - No 909 model. An 808-type voice comes in only if it is faithful.
 - LEVEL is the instrument volume. It does not lower the sends (read).
+
+### BOOM on the table
+
+BOOM has a column for AC and one for each drum, as the TR-808 has [808 p5, p6, p13]. The sources are in
+[TABLETOP-AUDIT.md](TABLETOP-AUDIT.md). `LEV` is LEVEL, `DEC` DECAY, `SNAP` SNAPPY, `TUNE` TUNING.
+
+| Row, top to bottom | What it does |
+|---|---|
+| Knobs | LEVEL, then TONE, DECAY, SNAPPY or TUNING. A switch: LC, MC, HC, CL, MA. On AC: ACCENT LEVEL |
+| Pads | The instrument selector. AC is the first place |
+| Steps | The hits of the picked drum. On AC: the accent track |
+
+| Press | Does |
+|---|---|
+| ↑ on the pads | to the knobs of this column |
+| A+←/→ on a knob | turns it by 1 (LEVEL) or one place (of 5). A switch: → the named sound, ← the first |
+| A+↑/↓ on LEVEL | turns it by 16 |
+| A+B on a knob | default: LEVEL C0, ACCENT LEVEL 80, other knobs 3, switch down |
+| A on a step with AC picked | accent on or off, for all drums of the step |
+
+- The knobs are saved in the instrument (`drum`), as the tracker's BOOM panel writes them.
+- An accent is V `7F` on a step with drums. On a step with no drum it is bit 11 of `hits`, and V `7F` when
+  the first drum comes. An older build does not read that bit.
+- The tracker's BOOM panel does not show an accent that has no drum yet.
 
 ### All sounds on one step
 

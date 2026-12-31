@@ -197,7 +197,9 @@ HelpTopic project_cell_topic(int row, int column) {
                    : column == 2 ? HelpTopic::PROJECT_LOAD
                                  : HelpTopic::PROJECT_NEW;
         case ProjectRow::EXPORT:
-            return column == 1 ? HelpTopic::PROJECT_EXPORT_MIX : HelpTopic::PROJECT_EXPORT_STEMS;
+            return column == 1   ? HelpTopic::PROJECT_EXPORT_MIX
+                   : column == 2 ? HelpTopic::PROJECT_EXPORT_STEMS
+                                 : HelpTopic::PROJECT_EXPORT_TAPE;
         case ProjectRow::COMPACT:
             return column == 1 ? HelpTopic::PROJECT_COMPACT_SEQ : HelpTopic::PROJECT_COMPACT_INST;
         case ProjectRow::SYSTEM:    return HelpTopic::PROJECT_SYSTEM;
@@ -551,6 +553,7 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
                 case tt::MixRow::DEPTH: return HelpTopic::TT_LIVE_DEPTH;
                 case tt::MixRow::ECHO:  return HelpTopic::TT_LIVE_ECHO;
                 case tt::MixRow::FADER: return HelpTopic::TT_LIVE_MASTER;
+                case tt::MixRow::TAPE:  return HelpTopic::TT_LIVE_TAPE;
             }
         }
         switch (t.liveRow) {
@@ -578,7 +581,8 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
             case tt::DeskRow::FILTER: return HelpTopic::TT_DESK_FILTER;
             case tt::DeskRow::FADER:  return HelpTopic::TT_DESK_FADER;
             case tt::DeskRow::SEND:   return HelpTopic::TT_DESK_SEND;
-            case tt::DeskRow::MUTE:   return HelpTopic::TT_DESK_MUTE;
+            case tt::DeskRow::MUTE:
+                return t.strip == tt::STRIP_MIX ? HelpTopic::TT_DESK_TAPE : HelpTopic::TT_DESK_MUTE;
         }
     }
     if (t.rig.device[t.device].kind == tt::DeviceKind::CRATE) {
@@ -599,15 +603,24 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
         case tt::Row::PATTERN:
             if (t.cursor().slot == tt::SLOT_REC) return HelpTopic::TT_REC;
             return t.cursor().slot == tt::SLOT_LENGTH ? HelpTopic::TT_LENGTH : HelpTopic::TT_PATTERN;
-        case tt::Row::PADS:   return HelpTopic::TT_DRUM_PAD;
-        case tt::Row::KNOBS:  return HelpTopic::TT_KNOB;
+        case tt::Row::PADS:   return t.cursor().ac ? HelpTopic::TT_DRUM_ACCENT : HelpTopic::TT_DRUM_PAD;
+        case tt::Row::KNOBS: {
+            if (t.rig.device[t.device].kind != tt::DeviceKind::DRUM) return HelpTopic::TT_KNOB;
+            int index = 0;
+            switch (tt::boom_knob(tt::boom_column(t.cursor()), t.cursor().knob, index)) {
+                case DrumKnob::TONE:   return HelpTopic::TT_DRUM_TONE;
+                case DrumKnob::SWITCH: return HelpTopic::TT_DRUM_SWITCH;
+                default:               return t.cursor().ac ? HelpTopic::TT_DRUM_ACCENT_LEVEL : HelpTopic::TT_DRUM_LEVEL;
+            }
+        }
         case tt::Row::MACRO:  return HelpTopic::TT_MACRO;
         case tt::Row::CHORD:  return HelpTopic::TT_CHORD;
         case tt::Row::ACCENT: return HelpTopic::TT_ACCENT;
         case tt::Row::SLIDE:  return HelpTopic::TT_SLIDE;
         case tt::Row::STEPS:  break;
     }
-    return t.rig.device[t.device].kind == tt::DeviceKind::DRUM ? HelpTopic::TT_DRUM_STEP : HelpTopic::TT_NOTE_STEP;
+    if (t.rig.device[t.device].kind != tt::DeviceKind::DRUM) return HelpTopic::TT_NOTE_STEP;
+    return t.cursor().ac ? HelpTopic::TT_DRUM_ACCENT_STEP : HelpTopic::TT_DRUM_STEP;
 }
 
 HelpTopic tabletop_screen(const pt::tabletop::State& t) {

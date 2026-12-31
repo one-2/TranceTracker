@@ -352,14 +352,177 @@ void InputDispatcher::tabletop_toggle(bool remove) {
         set_status(s_, "NO FREE INSTRUMENT", false);
         return;
     }
+    const bool accent = tabletop_drum_accent(s_.tabletop.device, v.pattern, at);
     songcore::PhraseStep* step = tabletop_hit_step(s_.tabletop.device, id, voice, v.pattern, at, length);
     if (!step) return;
     // Before the step names the slot: from then on it is not free.
     tabletop_instrument();
     songcore::drum_step_set(*step, id, songcore::drum_step_mask(*step, id) | 1 << voice);
+    if (accent) songcore::drum_step_set_accent(*step, id, true);
     mark_modified();
     // A new hit is heard, unless the song already plays.
     if (!host_.is_playing()) tabletop_hear();
+}
+
+// ─── BOOM's knobs and accent ─────────────────────────────────────────────────────────────────────
+
+// The accent track is one for the whole machine; an older song's machine has more than one track.
+bool InputDispatcher::tabletop_drum_accent(int device, int pattern, int at) const {
+    const tt::Device& d = s_.tabletop.rig.device[device];
+    for (int i = 0; i < d.trackCount; ++i)
+        if (const songcore::PhraseStep* s = tt::find_step(host_.project(), d.tracks[i], pattern, at))
+            if (songcore::drum_step_accent(*s, d.instrument)) return true;
+    return false;
+}
+
+// AC on the step under the cursor: on, or off. `remove` only takes it off.
+void InputDispatcher::tabletop_boom_accent(bool remove) {
+    tt::Device&           d  = s_.tabletop.rig.device[s_.tabletop.device];
+    const tt::DeviceView& v  = s_.tabletop.cursor();
+    const int             at = v.at();
+    Project&              p  = host_.edit_project();
+    const bool            on = tabletop_drum_accent(s_.tabletop.device, v.pattern, at);
+    if (remove && !on) return;
+
+    const int length = tt::pattern_length(p, d, v.pattern);
+    if (!on && at >= length) {
+        set_status(s_, "STEP IS PAST THE END", false);
+        return;
+    }
+    // Every step of the machine that has drums, and off: the waiting ones too.
+    bool wrote = false;
+    for (int i = 0; i < d.trackCount; ++i) {
+        const songcore::PhraseStep* has = tt::find_step(p, d.tracks[i], v.pattern, at);
+        if (!has || !(on ? songcore::drum_step_accent(*has, d.instrument)
+                         : d.instrument >= 0 && songcore::drum_step_mask(*has, d.instrument) != 0))
+            continue;
+        if (songcore::PhraseStep* step = tt::make_step(p, d.tracks[i], v.pattern, at)) {
+            songcore::drum_step_set_accent(*step, d.instrument, !on);
+            wrote = true;
+        }
+    }
+    if (!wrote && !on) {   // no drum there yet: the accent waits on the step
+        const int id = d.instrument >= 0 ? d.instrument : tt::free_instrument(p, s_.tabletop.rig);
+        if (id < 0) {
+            set_status(s_, "NO FREE INSTRUMENT", false);
+            return;
+        }
+        songcore::PhraseStep* step =
+            tabletop_hit_step(s_.tabletop.device, id, tt::PAD_VOICE[v.pad], v.pattern, at, length);
+        if (!step) return;
+        tabletop_instrument();
+        songcore::drum_step_set_accent(*step, id, true);
+        wrote = true;
+    }
+    if (wrote) mark_modified();
+}
+
+// The knob under the cursor. LEVEL and ACCENT LEVEL by 1 or 16; a recorded knob has five places; the
+// switch goes where the arrow points.
+void InputDispatcher::tabletop_boom_turn(int small, int big, bool reset) {
+    const tt::Device&     d = s_.tabletop.rig.device[s_.tabletop.device];
+    const tt::DeviceView& v = s_.tabletop.cursor();
+    const synth::drums::Patch fresh;
+    synth::drums::Patch patch =
+        d.instrument >= 0 ? host_.project().instruments[static_cast<size_t>(d.instrument)].drum : fresh;
+    const synth::drums::Patch before = patch;
+
+    const int  voice = tt::PAD_VOICE[v.pad];
+    const int  by    = big ? big : small;   // one place, or one way
+    const auto byte  = [&](uint8_t& value, uint8_t dflt) {
+        value = static_cast<uint8_t>(reset ? dflt : std::clamp(value + (big ? big * 16 : small), 0, 0xFF));
+    };
+    int k = 0;
+    if (v.ac) {
+        byte(patch.accent, fresh.accent);
+    } else {
+        switch (tt::boom_knob(tt::boom_column(v), v.knob, k)) {
+            case DrumKnob::LEVEL: byte(patch.level[voice], fresh.level[voice]); break;
+            case DrumKnob::TONE:
+                patch.knob[voice][k] = static_cast<uint8_t>(
+                    reset ? fresh.knob[voice][k] : std::clamp(patch.knob[voice][k] + by, 0, synth::drums::STEPS - 1));
+                break;
+            case DrumKnob::SWITCH:
+                patch.other = static_cast<uint16_t>(!reset && by > 0 ? patch.other | 1u << voice
+                                                                     : patch.other & ~(1u << voice));
+                break;
+            case DrumKnob::NONE: break;
+        }
+    }
+    if (patch == before) return;
+    const int id = tabletop_instrument();   // the first turn makes the instrument
+    if (id < 0) return;
+    host_.edit_project().instruments[static_cast<size_t>(id)].drum = patch;
+    host_.push_instrument(id);
+    mark_modified();
+}
+
+bool InputDispatcher::tabletop_boom_gesture(Gesture g) {
+    tt::DeviceView& v = s_.tabletop.cursor();
+    const auto select = [&](int by) {
+        const int column = step_wrapping(tt::boom_column(v), by, tt::BOOM_COLUMNS);
+        v.ac = column == 0;
+        if (column > 0) v.pad = column - 1;
+    };
+    if (v.row == tt::Row::PATTERN) {
+        if (g != Gesture::DPAD_DOWN) return false;
+        v.row  = tt::Row::KNOBS;
+        v.knob = 0;   // LEVEL, the top one
+        return true;
+    }
+    if (v.row == tt::Row::PADS) {
+        switch (g) {
+            case Gesture::DPAD_LEFT:  select(-1); return true;
+            case Gesture::DPAD_RIGHT: select(+1); return true;
+            case Gesture::DPAD_UP:
+                v.row  = tt::Row::KNOBS;
+                v.knob = tt::boom_knob_at_or_above(tt::boom_column(v), tt::BOOM_KNOBS - 1);
+                return true;
+            case Gesture::A:
+            case Gesture::A_A:
+            case Gesture::A_START:    return v.ac;   // AC is a track, not a sound
+            default:                  return false;
+        }
+    }
+    if (v.row == tt::Row::STEPS) {
+        if (!v.ac) return false;
+        switch (g) {
+            case Gesture::A:
+            case Gesture::A_A:     tabletop_boom_accent(/*remove=*/false); return true;
+            case Gesture::A_B:     tabletop_boom_accent(/*remove=*/true); return true;
+            case Gesture::A_START: return true;
+            default:               return false;
+        }
+    }
+    if (v.row != tt::Row::KNOBS) return false;
+    int index = 0;
+    switch (g) {
+        case Gesture::DPAD_LEFT:
+        case Gesture::DPAD_RIGHT:
+            select(g == Gesture::DPAD_LEFT ? -1 : +1);
+            v.knob = tt::boom_knob_at_or_above(tt::boom_column(v), v.knob);
+            return true;
+        case Gesture::DPAD_UP:
+            if (v.knob > 0) --v.knob;
+            else v.row = tt::Row::PATTERN;
+            return true;
+        case Gesture::DPAD_DOWN:
+            if (v.knob + 1 < tt::BOOM_KNOBS && tt::boom_knob(tt::boom_column(v), v.knob + 1, index) != DrumKnob::NONE)
+                ++v.knob;
+            else v.row = tt::Row::PADS;
+            return true;
+        case Gesture::A:
+        case Gesture::A_A:     return true;
+        case Gesture::A_LEFT:  tabletop_boom_turn(-1, 0, false); return true;
+        case Gesture::A_RIGHT: tabletop_boom_turn(+1, 0, false); return true;
+        case Gesture::A_DOWN:  tabletop_boom_turn(0, -1, false); return true;
+        case Gesture::A_UP:    tabletop_boom_turn(0, +1, false); return true;
+        case Gesture::A_B:     tabletop_boom_turn(0, 0, true); return true;
+        case Gesture::A_START:
+            if (!v.ac) tabletop_hear();
+            return true;
+        default: return false;
+    }
 }
 
 // ─── CRATE ───────────────────────────────────────────────────────────────────────────────────────
@@ -541,6 +704,13 @@ songcore::PhraseStep* InputDispatcher::tabletop_own_note() {
     return tt::make_step(host_.edit_project(), d.tracks[0], v.pattern, v.at());   // it is there
 }
 
+// Does a rest end the note here? On ACID and MONO, and for every sound KNOB ROW plays.
+bool InputDispatcher::tabletop_rests() const {
+    const tt::State& t = s_.tabletop;
+    if (t.screen == tt::Screen::SEQ && t.seq == static_cast<int>(tt::SeqKind::KNOB_ROW)) return true;
+    return tt::kind_rests(t.rig.device[t.device].kind);
+}
+
 // A: the step's note off, else a note on it.
 void InputDispatcher::tabletop_note() {
     tt::Device&     d = s_.tabletop.rig.device[s_.tabletop.device];
@@ -552,6 +722,9 @@ void InputDispatcher::tabletop_note() {
         own->volume       = songcore::PhraseStep{}.volume;
         tt::set_slide(*own, false);
         tt::clear_fx(*own, songcore::FX_CHD);
+        if (tabletop_rests())
+            tt::rest_at(host_.edit_project(), d.tracks[0], v.pattern, v.at(),
+                        tt::pattern_length(host_.project(), d, v.pattern));
         mark_modified();
         return;
     }
@@ -581,6 +754,7 @@ void InputDispatcher::tabletop_note() {
     step->note       = songcore::note_from_midi(v.note);
     step->instrument = id;
     songcore::new_note_volume(host_.project().instruments[static_cast<size_t>(id)], *step);
+    if (tabletop_rests()) tt::rest_after(host_.edit_project(), track, v.pattern, v.at(), length);
     mark_modified();
     if (!host_.is_playing()) tabletop_hear();
 }
@@ -764,16 +938,20 @@ void InputDispatcher::tabletop_desk_gesture(Gesture g) {
         case Gesture::DPAD_LEFT:  t.strip = step_wrapping(t.strip, -1, tt::STRIPS + 1); break;
         case Gesture::DPAD_RIGHT: t.strip = step_wrapping(t.strip, +1, tt::STRIPS + 1); break;
         case Gesture::DPAD_UP:
-            if (t.strip != tt::STRIP_MIX) t.deskRow = static_cast<tt::DeskRow>(std::max(row - 1, 0));
+            t.deskRow = t.strip == tt::STRIP_MIX ? tt::DeskRow::FADER
+                                                 : static_cast<tt::DeskRow>(std::max(row - 1, 0));
             break;
-        case Gesture::DPAD_DOWN:
-            if (t.strip != tt::STRIP_MIX)
-                t.deskRow = static_cast<tt::DeskRow>(std::min(row + 1, static_cast<int>(tt::DeskRow::MUTE)));
+        case Gesture::DPAD_DOWN:   // MIX: from the fader straight down to TAPE
+            t.deskRow = t.strip == tt::STRIP_MIX
+                            ? tt::DeskRow::MUTE
+                            : static_cast<tt::DeskRow>(std::min(row + 1, static_cast<int>(tt::DeskRow::MUTE)));
             break;
 
         case Gesture::A:
         case Gesture::A_A:
-            if (t.desk_row() == tt::DeskRow::MUTE) {
+            if (t.strip == tt::STRIP_MIX && t.desk_row() == tt::DeskRow::MUTE) {
+                toggle_tape();
+            } else if (t.desk_row() == tt::DeskRow::MUTE) {
                 toggle_mute_solo(/*solo=*/false);
                 on_r_combo_commit();   // not part of an R chord: nothing to take back
             } else if (t.desk_row() == tt::DeskRow::SEND) {
@@ -830,6 +1008,7 @@ void InputDispatcher::tabletop_live_turn(int by, bool reset) {
             case tt::MixRow::DEPTH: value = p.masterBusFx == 0 ? &p.ottDepth : &p.dustDepth; break;
             case tt::MixRow::ECHO:  value = &p.delay.feedback; def = ::kDelayPresets[0].cells.feedback; break;
             case tt::MixRow::FADER: value = &p.masterVolume; def = 0xFF; break;
+            case tt::MixRow::TAPE:  return;   // a button: nothing to turn
         }
         if (value) {
             const int now = reset ? def : std::clamp(*value + by, 0, 255);
@@ -894,7 +1073,7 @@ void InputDispatcher::tabletop_live_gesture(Gesture g) {
     const auto up_down = [&](int by) {
         if (mix)
             t.mixRow = static_cast<tt::MixRow>(
-                std::clamp(static_cast<int>(t.mixRow) + by, 0, static_cast<int>(tt::MixRow::FADER)));
+                std::clamp(static_cast<int>(t.mixRow) + by, 0, static_cast<int>(tt::MixRow::TAPE)));
         else
             t.liveRow = static_cast<tt::LiveRow>(
                 std::clamp(static_cast<int>(t.liveRow) + by, 0, static_cast<int>(tt::LiveRow::MUTE)));
@@ -908,6 +1087,7 @@ void InputDispatcher::tabletop_live_gesture(Gesture g) {
         case Gesture::A:
         case Gesture::A_A:
             if (mix && t.mixRow == tt::MixRow::TYPE) tabletop_live_turn(1, false);
+            else if (mix && t.mixRow == tt::MixRow::TAPE) toggle_tape();
             else if (!mix && t.liveRow == tt::LiveRow::SEND) {
                 // The whole group after the fader, or, when it all is, before it.
                 const unsigned tracks = tt::channel_tracks(host_.project(), t.rig, t.channel);
@@ -1496,6 +1676,7 @@ void InputDispatcher::tabletop_seq_note() {
     own->note       = songcore::Note::EMPTY();
     own->instrument = 0;
     own->volume     = songcore::PhraseStep{}.volume;
+    if (tabletop_rests()) tt::rest_at(p, d.tracks[0], v.pattern, v.at(), tt::pattern_length(p, d, v.pattern));
     mark_modified();
 }
 
@@ -1520,7 +1701,8 @@ void InputDispatcher::tabletop_step_knob(tt::StepKnob knob, int by, bool reset) 
             const int track = d.tracks[0], length = tt::pattern_length(p, d, v.pattern);
             const int steps = tt::gate_steps(p, track, v.pattern, v.at(), length);
             const int was   = tt::gate_of(p, track, v.pattern, v.at(), length);
-            int       now   = reset ? tt::GATE_HOLD : was;
+            // A new note's gate: one step where a rest is silent, else HOLD.
+            int       now   = !reset ? was : tabletop_rests() && steps > 0 ? tt::STEP_TICS : tt::GATE_HOLD;
             for (int i = 0; !reset && i < (by < -1 || by > 1 ? 4 : 1); ++i) now = tt::gate_next(now, by, steps);
             if (now == was) return;
             if (!tt::set_gate(p, track, v.pattern, v.at(), length, now))
@@ -1971,6 +2153,8 @@ void InputDispatcher::tabletop_panel_gesture(Gesture g) {
         tabletop_rec_gesture(g);
         return;
     }
+
+    if (drum && tabletop_boom_gesture(g)) return;
 
     switch (g) {
         case Gesture::DPAD_LEFT:  move(-1); break;

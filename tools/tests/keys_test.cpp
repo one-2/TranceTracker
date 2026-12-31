@@ -634,6 +634,26 @@ std::vector<Setup> candidates() {
             open_panel(r, 0);
             r.s.tabletop.cursor().row = row;
         });
+    // BOOM's AC column and knobs: the accent's pad and steps, then each kind of knob.
+    struct BoomPlace {
+        pt::tabletop::Row row;
+        bool              ac;
+        int               pad, knob;
+    };
+    for (const BoomPlace& at : {BoomPlace{pt::tabletop::Row::PADS, true, 0, 0},
+                                BoomPlace{pt::tabletop::Row::STEPS, true, 0, 0},
+                                BoomPlace{pt::tabletop::Row::KNOBS, true, 0, 0},
+                                BoomPlace{pt::tabletop::Row::KNOBS, false, 0, 0},    // BD LEVEL
+                                BoomPlace{pt::tabletop::Row::KNOBS, false, 0, 1},    // BD TONE
+                                BoomPlace{pt::tabletop::Row::KNOBS, false, 7, 2}})   // LT's switch
+        out.push_back([=](Rig& r) {
+            open_panel(r, 0);
+            pt::tabletop::DeviceView& v = r.s.tabletop.cursor();
+            v.row  = at.row;
+            v.ac   = at.ac;
+            v.pad  = at.pad;
+            v.knob = at.knob;
+        });
     for (const int slot : {0, pt::tabletop::SLOT_LENGTH, pt::tabletop::SLOT_REC})
         out.push_back([=](Rig& r) {
             open_panel(r, 0);
@@ -1057,6 +1077,16 @@ bool screen_place(HelpTopic t, Setup& out) {
             return true;
         case HelpTopic::TT_LIVE_MUTE:
             out = [](Rig& r) { open_live_row(r, pt::tabletop::LiveRow::MUTE); };
+            return true;
+        case HelpTopic::TT_DESK_TAPE:
+            out = [](Rig& r) {
+                open_desk(r);
+                r.s.tabletop.strip   = pt::tabletop::STRIP_MIX;
+                r.s.tabletop.deskRow = pt::tabletop::DeskRow::MUTE;
+            };
+            return true;
+        case HelpTopic::TT_LIVE_TAPE:
+            out = [](Rig& r) { open_live_mix(r, pt::tabletop::MixRow::TAPE); };
             return true;
         case HelpTopic::TT_LIVE_TYPE:
             out = [](Rig& r) { open_live_mix(r, pt::tabletop::MixRow::TYPE); };
@@ -4279,11 +4309,115 @@ void check_chord(const Line& line) {
     }
 }
 
+// BOOM's AC column, accent track and knobs, as on the TR-808. False: a line every panel has.
+bool check_tt_boom(const Line& line) {
+    const std::string& t    = line.text;
+    auto               r    = at(line.topic);
+    const auto         view = [&]() -> tt::DeviceView& { return r->s.tabletop.cursor(); };
+    const auto         drum = [&] {
+        const int id = r->s.tabletop.rig.device[0].instrument;
+        return id < 0 ? synth::drums::Patch{} : r->p().instruments[static_cast<size_t>(id)].drum;
+    };
+    const auto accented = [&](int i) {
+        const tt::Device&           d = r->s.tabletop.rig.device[0];
+        const songcore::PhraseStep* s = tt::find_step(r->p(), d.tracks[0], view().pattern, i);
+        return s && songcore::drum_step_accent(*s, d.instrument);
+    };
+    const auto value = [&] { return static_cast<int>(view().ac ? drum().accent : drum().level[0]); };
+    const int  column = tt::boom_column(view());
+
+    if (t == "\u2190/\u2192 pick a drum or AC") {
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(tt::boom_column(view()) == (column + 1) % tt::BOOM_COLUMNS);
+        r->tap(Button::DPAD_LEFT);
+        r->tap(Button::DPAD_LEFT);
+        EXPECT(tt::boom_column(view()) == (column + tt::BOOM_COLUMNS - 1) % tt::BOOM_COLUMNS);
+    } else if (t == "\u2191 go to ACCENT LEVEL" || t == "\u2191 go to its knobs") {
+        r->tap(Button::DPAD_UP);
+        EXPECT(view().row == tt::Row::KNOBS && tt::boom_column(view()) == column);
+    } else if (t == "\u2193 go to the drums") {
+        r->tap(Button::DPAD_DOWN);
+        EXPECT(view().row == tt::Row::PADS && view().ac);
+    } else if (t == "\u2191 go to the patterns") {
+        r->tap(Button::DPAD_UP);
+        EXPECT(view().row == tt::Row::PATTERN);
+    } else if (t == "\u2191 pick AC or a drum") {
+        r->tap(Button::DPAD_UP);
+        EXPECT(view().row == tt::Row::PADS && view().ac);
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(!view().ac && view().pad == 0);
+    } else if (t == "A accent on or off") {
+        view().step = 4;
+        r->a();
+        EXPECT(accented(4) && tt_drums(*r, 4) == 0);
+        r->a();
+        EXPECT(!accented(4));
+    } else if (t == "A+B take the accent off") {
+        view().step = 4;
+        const std::string before = songcore::serialize_project(r->p());
+        r->aB();   // nothing there: nothing happens
+        EXPECT(songcore::serialize_project(r->p()) == before);
+        r->a();
+        EXPECT(accented(4));
+        r->aB();
+        EXPECT(!accented(4));
+    } else if (t == "A+\u2190/\u2192 by 1, A+\u2191/\u2193 by 16") {
+        const int was = value();
+        r->aRight();
+        EXPECT(value() == was + 1);
+        r->aLeft();
+        EXPECT(value() == was);
+        r->aDown();
+        EXPECT(value() == was - 16);
+        r->aUp();
+        EXPECT(value() == was);
+    } else if (t == "A+B reset to default") {
+        const int was = value();
+        r->aDown();
+        EXPECT(value() != was);
+        r->aB();
+        EXPECT(value() == was);
+    } else if (t == "\u2191/\u2193 pick a knob or row") {
+        const tt::DeviceView was = view();
+        r->tap(Button::DPAD_DOWN);
+        EXPECT(view().row != was.row || view().knob != was.knob);
+        r->tap(Button::DPAD_UP);
+        EXPECT(view().row == was.row && view().knob == was.knob);
+        r->tap(Button::DPAD_UP);
+        EXPECT(view().row != was.row || view().knob != was.knob);
+    } else if (t == "A+START play drum") {
+        sounds_on_a_start(*r);   // the first one may make the instrument
+        const std::string before = songcore::serialize_project(r->p());
+        EXPECT(sounds_on_a_start(*r));
+        EXPECT(songcore::serialize_project(r->p()) == before);
+    } else if (t == "A+\u2190/\u2192 turn one step" || t == "A+B reset to 3") {
+        r->aRight();
+        EXPECT(drum().knob[0][0] == 3);   // the panel counts from 1: 4
+        if (t == "A+B reset to 3") r->aB();
+        else r->aLeft();
+        EXPECT(drum().knob[0][0] == 2);
+    } else if (t == "A+\u2190/\u2192 pick the sound" || t == "A+B reset to the first sound") {
+        constexpr int LT = 1 << synth::drums::LT;
+        r->aRight();
+        EXPECT(drum().other == LT);
+        r->aRight();
+        EXPECT(drum().other == LT);
+        if (t == "A+B reset to the first sound") r->aB();
+        else r->aLeft();
+        EXPECT(drum().other == 0);
+    } else {
+        return false;
+    }
+    return true;
+}
+
 bool check_tabletop(const Line& line) {
     const std::string& t  = line.text;
     const HelpTopic    tp = line.topic;
     using T = HelpTopic;
-    if (tp != T::PROJECT_TABLETOP && (tp < T::SCREEN_TT_DRUM || tp > T::TT_MACRO_ADD)) return false;
+    const bool boom = tp >= T::TT_DRUM_ACCENT && tp <= T::TT_DRUM_SWITCH;
+    if (tp != T::PROJECT_TABLETOP && !boom && (tp < T::SCREEN_TT_DRUM || tp > T::TT_MACRO_ADD)) return false;
+    if ((boom || tp == T::TT_DRUM_PAD) && check_tt_boom(line)) return true;
     if (tp == T::TT_DESK_SEND || tp == T::TT_LIVE_SEND) {
         check_send(line);
         return true;
@@ -4393,7 +4527,7 @@ bool check_tabletop(const Line& line) {
             r->b();
             r->b();
             r->host.set_live_mode(live);
-            open_panel(*r, tp == T::SCREEN_TT_DRUM || tp == T::TT_DRUM_PAD || tp == T::TT_DRUM_STEP ||
+            open_panel(*r, boom || tp == T::SCREEN_TT_DRUM || tp == T::TT_DRUM_PAD || tp == T::TT_DRUM_STEP ||
                                    tp == T::TT_PATTERN || tp == T::TT_LENGTH
                                ? 0 : 1);
             step(*r, 0);
@@ -4607,7 +4741,7 @@ bool check_tabletop(const Line& line) {
         EXPECT(here(*r) && here(*r)->note == songcore::Note::EMPTY());
         r->a();
         r->aB();
-        EXPECT(here(*r) && here(*r)->note == songcore::Note::EMPTY());
+        EXPECT(here(*r) && midi(*r) < 0);   // gone: an OFF where a note before it rang
     } else if (t == "A accent on or off") {
         auto r = at(tp);
         noted(*r);
@@ -4760,7 +4894,51 @@ void check_slider(const Line& line) {
     }
 }
 
+// TAPE: on PROJECT's EXPORT row, and on either mixer's MIX strip.
+bool check_tape(const Line& line) {
+    const std::string& t  = line.text;
+    const HelpTopic    tp = line.topic;
+    if (tp != HelpTopic::PROJECT_EXPORT_TAPE && tp != HelpTopic::TT_DESK_TAPE && tp != HelpTopic::TT_LIVE_TAPE)
+        return false;
+    auto       r    = at(tp);
+    tt::State& d    = r->s.tabletop;
+    const bool live = tp == HelpTopic::TT_LIVE_TAPE;
+    EXPECT(r->topic() == tp);
+    if (t == "A tape on or off") {
+        r->a();
+        EXPECT(r->s.tapeOn && !r->s.take.isOpen);
+        r->run(20);
+        r->a();
+        EXPECT(!r->s.tapeOn && r->s.take.isOpen && r->s.take.recorded);
+    } else if (t == "\u2191 go to the MIX fader") {
+        r->tap(Button::DPAD_UP);
+        EXPECT(live ? d.mixRow == tt::MixRow::FADER : d.desk_row() == tt::DeskRow::FADER);
+    } else if (t == "\u2190/\u2192 pick a track" || t == "\u2190/\u2192 pick a group") {
+        const auto where = [&] { return live ? d.channel : d.strip; };
+        const int  mix   = where();
+        r->tap(Button::DPAD_LEFT);
+        EXPECT(where() == mix - 1);
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(where() == mix);
+    } else if (t == "START play, again stop") {
+        r->start();
+        EXPECT(r->host.is_playing() && !r->s.tapeOn);
+        r->start();
+        EXPECT(!r->host.is_playing());
+    } else if (t == "B or R+\u2191 go back") {
+        r->b();
+        EXPECT(d.open && !d.desk());
+        r = at(tp);
+        r->chord(Button::R_SHIFT, Button::DPAD_UP);
+        EXPECT(r->s.tabletop.open && !r->s.tabletop.desk());
+    } else {
+        return false;
+    }
+    return true;
+}
+
 bool check_line(const Line& line) {
+    if (check_tape(line)) return true;
     if (line.text == "hold R, move a slider: map it" || line.text == "hold L, move a slider: free it") {
         check_slider(line);
         return true;

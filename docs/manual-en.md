@@ -1151,6 +1151,7 @@ The note picks the drum:
 
 - `HIT XY` adds drums to the step. See section 23.
 - The V column sets the accent. V `7F` is an accented hit. A new BOOM note gets V `40`.
+- On TABLETOP, BOOM has its knobs and the accent track on its own panel ([TABLETOP.md](TABLETOP.md)).
 - A drum rings on under the next note of the track. A closed hat (CH) stops the open hat (OH).
 - TSP and scales do not move BOOM notes. Pitch commands do nothing.
 
@@ -2100,6 +2101,7 @@ Navigate here: **R+UP** from SONG or CHAIN.
 | COLLECT | Copy the song and every sample and SoundFont it plays into `<home>/Songs/ProjectName/`. Move or share that folder and the song opens anywhere. If the folder is already there, choose REPLACE, NEW COPY (`ProjectName_2`) or CANCEL. |
 | EXPORT — MIX | Open the RENDER panel, set to a stereo WAV (offline, faster than real-time). |
 | EXPORT — STEMS | Open the RENDER panel, set to one stereo WAV stem per active track, plus reverb and delay send returns. |
+| EXPORT — TAPE | Record what you hear to a WAV while you play, knob moves included. Press A again (the button reads STOP) to end it. See **TAPE** below. |
 | CLEAN SEQ | Remove unused chains and phrases (with confirmation dialog). |
 | CLEAN INST | Remove unused instruments (with confirmation dialog). |
 | SETTINGS | Open the SETTINGS screen (press A). |
@@ -2109,6 +2111,21 @@ Navigate here: **R+UP** from SONG or CHAIN.
 A song whose files have gone missing from their own folders plays the copies in its `Songs/` folder, and a collected song whose copies are gone plays the originals.
 
 WAV exports are saved to `<home>/Renders/` — `<home>` being PocketTracker's home folder (section 2) — with auto-incremented filenames (`ProjectName_0001.wav`). Stems are written to a per-project subfolder — `Renders/ProjectName/ProjectName_1.wav`, `_2.wav`, … — plus `_reverb.wav` / `_delay.wav` when those sends are in use.
+
+### TAPE
+
+TAPE records the master output, the metronome included, to `<home>/Renders/ProjectName_TAPE_0001.wav`.
+It goes on while you change screens; a red `TAPE 0:12` shows its time. On TABLETOP the same button
+is under MIX on both mixers. It is not the note record (REC). Stop it before a render.
+
+If the disk fills up, the tape stops and keeps what fitted. If the disk is too slow, the sound goes on
+and the file has gaps. The popup says which.
+
+### After a render or a take
+
+A popup offers **WAV** or **MP3**. The MP3 takes the highest standard bit rate (32–320 kbit/s) that
+keeps the file below 10 MB; over about 41 minutes none fits. The LAME library writes it. A phone opens its share sheet, the web build downloads the file,
+and elsewhere it stays in `Renders/`.
 
 ### The RENDER panel
 

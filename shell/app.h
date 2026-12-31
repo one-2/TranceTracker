@@ -64,6 +64,10 @@ struct AppConfig {
     // Null where the platform has only one output; when set, it is the same object as `audio`.
     AudioOutputSelector* audioOutputs = nullptr;
 
+    // Hands the files of a take or a render to another app (a phone's share sheet, a browser's
+    // download); unset where they simply stay on disk.
+    std::function<void(const std::vector<std::string>&)> shareFiles;
+
     // The data root (Projects/, Samples/, …): the host takes it as a string to re-root projects from
     // another install, the UI reaches disk only through `filesystem`.
     std::string         appRoot;

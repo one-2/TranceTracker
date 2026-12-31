@@ -1,6 +1,7 @@
 package com.conanizer.pockettracker
 
 import android.Manifest
+import android.content.ClipData
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
@@ -8,6 +9,7 @@ import android.content.res.Configuration
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
@@ -21,6 +23,7 @@ import android.view.WindowInsetsController
 import android.view.WindowManager
 import androidx.annotation.Keep
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import com.conanizer.pockettracker.input.PadClassifier
@@ -505,6 +508,50 @@ class MainActivity : SDLActivity() {
     // to [SafStorage]. ⚠️ `@Keep` AND a `proguard-rules.pro` rule each.
 
     private val safStorage: SafStorage by lazy { SafStorage(this) }
+
+    /**
+     * The system share sheet for a render or a take. [list] is a line per file, `<source>\t<name>`,
+     * the source a document URI or a path. Each is copied into the cache, which is all the
+     * FileProvider serves, and the receiving app is granted those copies only.
+     */
+    @Keep
+    fun shareFiles(list: String) {
+        val files = list.split('\n').filter { it.contains('\t') }.map { it.split('\t', limit = 2) }
+        if (files.isEmpty()) return
+        // A long WAV takes seconds to copy: off the native thread, which draws.
+        Thread {
+            runCatching {
+                val dir = File(cacheDir, "share").apply { mkdirs() }
+                // Yesterday's copies; a newer one may still be on its way out.
+                val old = System.currentTimeMillis() - 24L * 60 * 60 * 1000
+                dir.listFiles()?.filter { it.lastModified() < old }?.forEach { it.delete() }
+
+                val uris = ArrayList(files.map { (source, name) ->
+                    val copy = File(dir, name)
+                    val input = if (source.startsWith("content:")) {
+                        contentResolver.openInputStream(Uri.parse(source))!!
+                    } else {
+                        File(source).inputStream()
+                    }
+                    input.use { from -> copy.outputStream().use { from.copyTo(it) } }
+                    FileProvider.getUriForFile(this, "$packageName.share", copy)
+                })
+                val send = Intent(if (uris.size == 1) Intent.ACTION_SEND else Intent.ACTION_SEND_MULTIPLE)
+                send.type = if (files[0][1].endsWith(".mp3")) "audio/mpeg" else "audio/wav"
+                if (uris.size == 1) {
+                    send.putExtra(Intent.EXTRA_STREAM, uris[0])
+                } else {
+                    send.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                }
+                // The ClipData carries the read grant to the chooser and on to the app picked.
+                val clip = ClipData.newRawUri(files[0][1], uris[0])
+                uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
+                send.clipData = clip
+                send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                runOnUiThread { startActivity(Intent.createChooser(send, null)) }
+            }.onFailure { Log.w(TAG, "share failed: $it") }
+        }.start()
+    }
 
     /** How many folders the user has granted. Zero is the fresh-install state, not an error. */
     @Keep

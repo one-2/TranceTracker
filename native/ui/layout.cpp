@@ -31,6 +31,16 @@ namespace {
 constexpr int STATUS_MAX_CHARS = 34;   // one line
 }  // namespace
 
+// Where the status line and the tape's clock go, on the scope strip.
+static constexpr int STRIP_MID   = SCREEN_SPACER + OscilloscopeModule::HEIGHT / 2;
+static constexpr int STRIP_ROW_1 = STRIP_MID - 18;
+static constexpr int STRIP_ROW_2 = STRIP_MID + 4;
+
+static std::string tape_words(const Canvas& c, int seconds) {
+    const int s = seconds % 60;
+    return c.cased("TAPE ") + std::to_string(seconds / 60) + (s < 10 ? ":0" : ":") + std::to_string(s);
+}
+
 void TrackerLayout::draw(Canvas& c, const AppState& s) {
     c.set_font(ui_font_named(s.settings.fontName));
     c.set_case(static_cast<TextCase>(clamp(s.settings.textCase, 0, 2)));
@@ -67,6 +77,7 @@ void TrackerLayout::draw_frame(Canvas& c, const AppState& s) {
             if (!guide_up(s)) {
                 draw_status_line(c, s);
                 draw_selection_clipboard(c, s);
+                if (s.tapeOn) c.text(tape_words(c, s.tapeSeconds), SIDE_SPACER + 10, STRIP_ROW_2, 0xFFFF0000);
             }
         }
     }
@@ -356,6 +367,7 @@ ProjectState project_state(const AppState& s) {
     prs.cursorColumn   = s.projectCursor.column;
     prs.isRendering    = s.isRendering;
     prs.renderProgress = s.renderProgress;
+    prs.tapeOn         = s.tapeOn;
     prs.isCollecting    = s.isCollecting;
     prs.collectProgress = s.collectProgress;
     prs.sampleRamBytes = s.sampleRamBytes;
@@ -523,12 +535,17 @@ void TrackerLayout::draw_overlays(Canvas& c, const AppState& s) {
                 draw_render_dialog(c, s.renderDialog, *s.project, s.isRendering, s.renderProgress, t);
                 draw_popup_guide(c, s);
                 break;
+            case Overlay::TAKE:
+                draw_take_dialog(c, s.take, t);
+                draw_popup_guide(c, s);
+                break;
             case Overlay::CONFIRM: draw_confirm_dialog(c, s.confirm, t); break;
             case Overlay::TABLETOP:
                 tabletop::draw(c, {*s.project, s.tabletop, t, s.playheads, s.isPlaying,
                                    songcore::tempo_in_force(*s.project),
                                    status_text(c, s.statusMessage, s.statusNameAt), guide_lines(c, s), s.liveQueue, s.blinkPhaseMs,
-                              s.trackPeaks, s.masterPeaks, s.caps.midi, s.caps.busBudget});
+                              s.trackPeaks, s.masterPeaks, s.caps.midi, s.caps.busBudget,
+                              s.tapeOn ? s.tapeSeconds : -1});
                 break;
             default: break;
         }
@@ -568,10 +585,6 @@ bool TrackerLayout::has_falling_meters(const AppState& s) const {
 // ─── The status line, top-left of the scope strip ────────────────────────────────────────────────
 // The strip's two text rows sit either side of its centre line, 3 px clear of it: a 15 px capital
 // ends 3 px above the line on the first, starts 3 px below it on the second.
-static constexpr int STRIP_MID   = SCREEN_SPACER + OscilloscopeModule::HEIGHT / 2;
-static constexpr int STRIP_ROW_1 = STRIP_MID - 18;
-static constexpr int STRIP_ROW_2 = STRIP_MID + 4;
-
 void TrackerLayout::draw_status_line(Canvas& c, const AppState& s) const {
     if (s.statusMessage.empty()) return;
 

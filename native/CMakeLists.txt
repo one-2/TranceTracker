@@ -378,6 +378,38 @@ else()
     target_compile_options(songcore PRIVATE -Wall -Wextra -Wshadow $<$<BOOL:${PT_WERROR}>:-Werror>)
 endif()
 
+# ─── MP3: the vendored libmp3lame and the app's encoder on it ──────────────────────────────────
+# The encoder sources only (no frontend, no mpglib, no SIMD), with mp3/config.h in place of ./configure.
+# See vendor/lame/README.md. Linked by the app and the tape test, not by pt-ui.
+file(GLOB LAME_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/vendor/lame/libmp3lame/*.c)
+add_library(mp3lame STATIC ${LAME_SOURCES})
+target_include_directories(mp3lame
+        SYSTEM PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/vendor/lame/include
+        PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/mp3 ${CMAKE_CURRENT_SOURCE_DIR}/vendor/lame/libmp3lame
+)
+target_compile_definitions(mp3lame PRIVATE HAVE_CONFIG_H)
+# Vendored: warnings off, and its own target, so no -ffast-math. -O2 in Debug: a phone test build
+# converts a take too.
+if(MSVC)
+    target_compile_options(mp3lame PRIVATE /w)
+else()
+    target_compile_options(mp3lame PRIVATE -w $<IF:$<CONFIG:Debug>,-O2,-O3>)
+    if(NOT WIN32)
+        target_link_libraries(mp3lame PUBLIC m)
+    endif()
+endif()
+
+add_library(pt-mp3 STATIC mp3/lame-encoder.cpp)
+target_link_libraries(pt-mp3 PUBLIC songcore PRIVATE mp3lame)
+# IEEE-exact and -Werror as songcore, whose headers it includes.
+if(MSVC)
+    target_compile_options(pt-mp3 PRIVATE /fp:precise /W4 $<$<BOOL:${PT_WERROR}>:/WX>)
+    target_compile_definitions(pt-mp3 PRIVATE _CRT_SECURE_NO_WARNINGS _CRT_NONSTDC_NO_WARNINGS)
+else()
+    target_compile_options(pt-mp3 PRIVATE -fno-fast-math -ffp-contract=off)
+    target_compile_options(pt-mp3 PRIVATE -Wall -Wextra -Wshadow $<$<BOOL:${PT_WERROR}>:-Werror>)
+endif()
+
 # ─── pt-ui: the portable UI ────────────────────────────────────────────────────────────────────
 # The screens, canvas, font, theme and input, drawn into a 640×480 ARGB framebuffer. No SDL, POSIX,
 # window or audio device: the shell owns those and scales the frame (ui/canvas.h), so a screen can
@@ -410,6 +442,7 @@ add_library(pt-ui STATIC
         ui/dispatch/buttons.cpp
         ui/dispatch/chords.cpp
         ui/dispatch/route.cpp
+        ui/dispatch/layers/take.cpp
         ui/dispatch/sliders.cpp
         ui/dispatch/layers/arp.cpp
         ui/dispatch/layers/confirm.cpp
@@ -485,6 +518,7 @@ add_library(pt-ui STATIC
         ui/modules/qwerty_keyboard.cpp
         ui/modules/arp_editor.cpp
         ui/modules/render_dialog.cpp
+        ui/modules/take_dialog.cpp
         ui/modules/scale_editor.cpp
         ui/modules/sample_editor.cpp
         ui/modules/settings_editor.cpp
@@ -583,5 +617,5 @@ if(ANDROID)
 
     # pt-ui brings songcore and the engine. SDL2 is the vendored shared library SDLActivity loads by
     # name — one copy in the APK. `log` is android-main.cpp's logging before the console is up.
-    target_link_libraries(pockettracker-sdl PRIVATE pt-ui SDL2 log android)
+    target_link_libraries(pockettracker-sdl PRIVATE pt-ui pt-mp3 SDL2 log android)
 endif()

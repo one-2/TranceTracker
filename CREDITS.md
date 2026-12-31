@@ -24,6 +24,7 @@ PocketTracker stands on a lot of excellent open-source work. Thank you to everyo
 | [Dragonfly Reverb](https://github.com/michaelwillis/dragonfly-reverb) | GPL-3.0 | The HALL, ROOM, PLATE and FOIL reverbs |
 | [Freeverb3](https://www.nongnu.org/freeverb3/) | GPL-2.0-or-later | The reverb building blocks under Dragonfly Reverb |
 | [skoomaDust](https://github.com/skoomabwoy/skoomaDust) | GPL-3.0 | Lo-fi effect chain; includes APComp FET compressor by Alain Paul (BSD-3-Clause) |
+| [LAME](https://lame.sf.net) (libmp3lame 3.100) | LGPL-2.0-or-later | MP3 export of a take or a render |
 | [dr_libs](https://github.com/mackron/dr_libs) (dr_mp3 / dr_flac) | Public domain (MIT-0) | Native MP3 / FLAC decoding |
 | [stb_vorbis](https://github.com/nothings/stb) | Public domain (MIT) | Native OGG Vorbis decoding |
 | [libogg / libopus / opusfile](https://opus-codec.org/) | BSD-3-Clause | Native Opus decoding |

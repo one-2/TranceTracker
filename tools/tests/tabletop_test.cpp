@@ -442,6 +442,10 @@ void test_record_midi() {
     run_to(a, track, 7);
     midi(a, 60, 0);
     CHECK(note(7) == "OFF");
+    run_to(a, track, 10);   // let go on the same step: the note is one step
+    midi(a, 62, 90);
+    midi(a, 62, 0);
+    CHECK(note(10) == "62" && note(11) == "OFF");
     run_to(a, track, 14);
     run_to(a, track, 2);
     CHECK(!a.s.tabletop.rec.armed);
@@ -1069,6 +1073,12 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
         } else if (was.instrumentType != is.instrumentType) {
             fail("a slot in use", d.instrument, 0);
         }
+        // BOOM's knobs, switches and ACCENT LEVEL. The panel has no mute of one drum.
+        if (d.kind == tt::DeviceKind::DRUM) {
+            if (is.drum.mute != was.drum.mute) fail("a drum muted", d.instrument, is.drum.mute);
+            expected.instruments[i].drum = is.drum;
+            continue;
+        }
         if (const synth::va::Engine* e = tt::engine_of(d.kind)) {
             const std::string key = e->key();
             const auto patch = is.va.find(key);
@@ -1605,6 +1615,81 @@ void test_knob_row() {
     CHECK(b.s.tabletop.rig.seq[static_cast<int>(tt::SeqKind::KNOB_ROW)].placed &&
           b.s.tabletop.rig.seq[static_cast<int>(tt::SeqKind::KNOB_ROW)].part[0] == 1);
     std::printf("ok: KNOB ROW turns and switches the synth's notes\n");
+}
+
+void shot(App&, const std::string&);
+
+// A rest is silent on ACID, MONO and KNOB ROW (ticket #87): the OFF that starts it is written with the note.
+void test_rests() {
+    const auto note = [](App& a, int track, int i) {
+        const PhraseStep* s = tt::find_step(a.p(), track, a.view().pattern, i);
+        return !s || s->note == songcore::Note::EMPTY() ? std::string("--")
+               : songcore::note_is_off(s->note)         ? std::string("OFF")
+                                                        : std::string("note");
+    };
+    for (const tt::DeviceKind kind : {tt::DeviceKind::ACID, tt::DeviceKind::MONO, tt::DeviceKind::POLY}) {
+        App a;
+        a.open_table();
+        a.place(kind);
+        int at = 0;
+        while (a.s.tabletop.rig.device[at].kind != kind) ++at;
+        a.s.tabletop.cell = at;
+        a.a();
+        CHECK(a.s.tabletop.panel() && a.s.tabletop.device == at);
+        const auto press = [&](int i) {
+            a.view().row  = tt::Row::STEPS;
+            a.view().step = i;
+            a.a();
+        };
+        const bool rests = kind != tt::DeviceKind::POLY;   // POLY: no manual says, so it holds as before
+        press(2);
+        const int track = a.s.tabletop.rig.device[at].tracks[0];
+        CHECK(note(a, track, 3) == (rests ? "OFF" : "--"));
+        if (!rests) continue;
+        press(2);   // taken away: its OFF goes too
+        CHECK(note(a, track, 2) == "--" && note(a, track, 3) == "--");
+        press(2);
+        press(3);   // the next step: over the OFF, and no OFF between the two, so a slide can join them
+        CHECK(note(a, track, 2) == "note" && note(a, track, 3) == "note" && note(a, track, 4) == "OFF");
+        press(3);   // a rest again: the first note ends there
+        CHECK(note(a, track, 3) == "OFF" && note(a, track, 4) == "--");
+        a.chord(Button::A, Button::B);   // the OFF taken out: a tie
+        CHECK(note(a, track, 3) == "--");
+        press(5);
+        press(5);   // taken away behind a tie: the tied note ends there
+        CHECK(note(a, track, 5) == "OFF" && note(a, track, 6) == "--");
+        press(15);   // the pattern loops
+        CHECK(note(a, track, 0) == "OFF");
+        if (kind == tt::DeviceKind::ACID) {
+            shot(a, "84-acid-rest");
+            a.s.helpFull = true;
+            shot(a, "85-acid-step-help");
+            a.s.helpFull = false;
+        }
+    }
+    // KNOB ROW on a synth with no rest of its own: an off step still ends the note before it.
+    App a;
+    a.open_table();
+    CHECK(a.place_seq(tt::SeqKind::KNOB_ROW));
+    tt::Rig& rig = a.s.tabletop.rig;
+    a.place(tt::DeviceKind::POLY);
+    int poly = 0;
+    while (rig.device[poly].kind != tt::DeviceKind::POLY) ++poly;
+    tt::cable_part(rig, static_cast<tt::SeqKind>(static_cast<int>(tt::SeqKind::KNOB_ROW)), 0, poly);
+    a.open_seq(tt::SeqKind::KNOB_ROW);
+    a.a();
+    const int track = rig.device[poly].tracks[0];
+    CHECK(note(a, track, 0) == "note" && note(a, track, 1) == "OFF");
+    a.tap(Button::DPAD_RIGHT);
+    a.a();
+    CHECK(note(a, track, 1) == "note" && note(a, track, 2) == "OFF");
+    a.a();
+    CHECK(note(a, track, 1) == "OFF" && note(a, track, 2) == "--");
+    shot(a, "86-knobrow-rest");
+    a.s.helpFull = true;
+    shot(a, "87-knobrow-step-help");
+    a.s.helpFull = false;
+    std::printf("ok: a rest is silent on ACID, MONO and KNOB ROW\n");
 }
 
 // The sequencers' writes seen in random runs, so that the check of them is not empty.
@@ -3071,9 +3156,14 @@ void test_sequencers() {
     knob(tt::StepKnob::VEL, Button::B);
     CHECK(at(acid, 0).volume == songcore::ACID_NEW_NOTE_VOLUME);
 
-    // GATE: HOLD, then whole steps as an OFF, then parts of a step as KIL.
+    // GATE: HOLD, then whole steps as an OFF, then parts of a step as KIL. ACID's new note is one step.
+    const auto hold = [&] {
+        for (int i = 0; i < 8; ++i) knob(tt::StepKnob::GATE, Button::DPAD_UP);
+    };
     step(13);
     a.a();
+    CHECK(songcore::note_is_off(at(acid, 14).note) && tt::gate_of(a.p(), acid, 0, 13, 16) == 12);
+    hold();
     CHECK(tt::gate_of(a.p(), acid, 0, 13, 16) == tt::GATE_HOLD);
     knob(tt::StepKnob::GATE, Button::DPAD_LEFT);
     CHECK(songcore::note_is_off(at(acid, 15).note) && tt::gate_of(a.p(), acid, 0, 13, 16) == 24);
@@ -3085,10 +3175,10 @@ void test_sequencers() {
     knob(tt::StepKnob::GATE, Button::DPAD_RIGHT);
     CHECK(songcore::note_is_off(at(acid, 14).note) && at(acid, 13).fx[0].type == songcore::FX_NONE);
     knob(tt::StepKnob::GATE, Button::B);
-    CHECK(at(acid, 14).note == songcore::Note::EMPTY() &&
-          tt::gate_of(a.p(), acid, 0, 13, 16) == tt::GATE_HOLD);
+    CHECK(songcore::note_is_off(at(acid, 14).note) && tt::gate_of(a.p(), acid, 0, 13, 16) == 12);
     // The OFF stays before the next note.
     step(0);
+    hold();
     knob(tt::StepKnob::GATE, Button::DPAD_LEFT);
     CHECK(songcore::note_is_off(at(acid, 12).note) && songcore::step_has_note(at(acid, 13)));
     knob(tt::StepKnob::GATE, Button::B);
@@ -3109,6 +3199,7 @@ void test_sequencers() {
     CHECK(tt::fx_count(at(acid, 0)) == 0);
 
     // A full step, and one whose first column is taken: nothing is written.
+    hold();
     PhraseStep& full = a.p().phrases[static_cast<size_t>(tt::step_phrase(a.p(), acid, 0, 0))].steps[0];
     for (songcore::FxSlot& f : full.fx) f = songcore::FxSlot{songcore::FX_VOLUME, 0x40, false};
     std::string was = a.blob();
@@ -3118,7 +3209,7 @@ void test_sequencers() {
     CHECK(a.blob() == was && a.s.statusMessage == "FX1 IS TAKEN");
     knob(tt::StepKnob::GATE, Button::DPAD_LEFT);   // HOLD to an OFF needs no column
     CHECK(songcore::note_is_off(at(acid, 12).note));
-    knob(tt::StepKnob::GATE, Button::B);
+    hold();
     for (songcore::FxSlot& f : full.fx) f = songcore::FxSlot{};
     full.fx[0] = songcore::FxSlot{songcore::FX_KILL, 3, true};   // switched off: not read, not written over
     CHECK(tt::gate_of(a.p(), acid, 0, 0, 13) == tt::GATE_HOLD);
@@ -4034,6 +4125,81 @@ void chord_shots() {
 
 }  // namespace
 
+
+// BOOM's AC column and knobs through the buttons, into the song and back.
+void boom_accent_and_knobs() {
+    App a;
+    a.open();
+    tt::DeviceView& v = a.view();
+    const auto step4 = [&]() -> const PhraseStep* {
+        return tt::find_step(a.p(), a.drum().tracks[0], a.view().pattern, 4);
+    };
+    // AC first, the drum later, as on the TR-808.
+    v.row  = tt::Row::PADS;
+    a.tap(Button::DPAD_LEFT);   // from BD to AC
+    CHECK(v.ac);
+    a.tap(Button::DPAD_DOWN);
+    v.step = 4;
+    a.a();
+    CHECK(step4() && songcore::drum_step_accent(*step4(), a.drum().instrument) && !songcore::step_has_note(*step4()));
+    a.tap(Button::DPAD_UP);
+    a.tap(Button::DPAD_RIGHT);
+    a.tap(Button::DPAD_DOWN);
+    a.a();
+    CHECK(step4()->volume == songcore::BOOM_ACCENT_VOLUME && songcore::step_has_note(*step4()));
+    // UP, UP: the pads, the bottom knob of BD (DECAY). A turn each on it and on ACCENT LEVEL.
+    a.tap(Button::DPAD_UP);
+    a.tap(Button::DPAD_UP);
+    CHECK(v.row == tt::Row::KNOBS && v.knob == 2);
+    a.chord(Button::A, Button::DPAD_RIGHT);
+    shot(a, "boom-knob");
+    a.tap(Button::DPAD_LEFT);
+    CHECK(v.ac && v.knob == 0);
+    a.chord(Button::A, Button::DPAD_DOWN);
+    shot(a, "boom-accent-level");
+    a.tap(Button::DPAD_DOWN);
+    a.tap(Button::DPAD_DOWN);
+    shot(a, "boom-accent-steps");
+    // A tom's switch thrown, on a copy of the view: the screen with the second sound's name lit.
+    v.row = tt::Row::KNOBS;
+    v.ac  = false;
+    v.pad = 7;
+    v.knob = 2;
+    if (!g_shots.empty()) {
+        a.chord(Button::A, Button::DPAD_RIGHT);
+        shot(a, "boom-switch");
+        a.chord(Button::A, Button::DPAD_LEFT);
+    }
+    v.ac = true;
+    v.row = tt::Row::STEPS;
+    const int id = a.drum().instrument;
+    const drums::Patch patch = a.p().instruments[static_cast<size_t>(id)].drum;
+    CHECK(patch.knob[drums::BD][1] == 3 && patch.accent == 0x70);
+
+    Rig back;
+    back.load(a.p());
+    CHECK(back.host.project().instruments[static_cast<size_t>(id)].drum == patch);
+    // A case slider takes a knob (R held), also before the first turn has made the instrument.
+    for (const bool ac : {false, true}) {
+        App b;
+        b.open();
+        b.view().row  = tt::Row::KNOBS;
+        b.view().ac   = ac;
+        b.view().knob = 0;
+        b.event(Button::R_SHIFT, true);
+        b.d->slider_move(0, 100);
+        b.event(Button::R_SHIFT, false);
+        const songcore::SliderMap m = b.p().sliders[0];
+        CHECK(m.kind == songcore::SliderKind::DRUM && m.a == b.drum().instrument && m.b == (ac ? 0 : 1));
+        for (const int pos : {0, 4095}) {   // across the knob: it takes hold, then turns it
+            b.d->slider_move(0, pos);
+        }
+        const drums::Patch& turned = b.p().instruments[static_cast<size_t>(m.a)].drum;
+        CHECK((ac ? turned.accent : turned.level[drums::BD]) == 0xFF);
+    }
+    std::printf("ok: BOOM: the accent track and the knobs, by the buttons, saved in the song\n");
+}
+
 int main(int argc, char** argv) {
     if (argc > 2 && std::strcmp(argv[1], "--shots") == 0) {
         g_shots = argv[2];
@@ -4050,6 +4216,7 @@ int main(int argc, char** argv) {
     std::filesystem::create_directories(g_dir);
     test_checker();
     test_new_song();
+    boom_accent_and_knobs();
     test_groups();
     test_refusals();
     test_playing();
@@ -4078,6 +4245,7 @@ int main(int argc, char** argv) {
     test_macros();
     test_orbit();
     test_knob_row();
+    test_rests();
     test_sequencers();
     test_minikey();
     test_sequencer_sound();

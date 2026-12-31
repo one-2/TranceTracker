@@ -509,6 +509,15 @@ int main(int argc, char** argv) {
     cfg.audio      = &audio;
     cfg.appRoot    = mediaRoot;
     cfg.filesystem = &filesystem;
+    // One line a file, "<document URI or path>\t<name>": Kotlin copies them and opens the share sheet.
+    cfg.shareFiles = [&filesystem](const std::vector<std::string>& paths) {
+        std::string list;
+        for (const std::string& path : paths) {
+            const std::string source = filesystem.shareable(path);
+            if (!source.empty()) list += source + "\t" + path.substr(path.find_last_of('/') + 1) + "\n";
+        }
+        ptshell::call_activity<void>("shareFiles", "(Ljava/lang/String;)V", "nothing is shared", list);
+    };
 
     // ⚠️ The tree the samples are in, or a portable project loads fine and plays silence.
     cfg.mediaBaseDir = mediaRoot;

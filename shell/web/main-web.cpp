@@ -24,6 +24,17 @@
 
 namespace ui = pt::ui;
 
+// A take or a render, out of the page's files and into the browser's downloads.
+EM_JS(void, ptweb_download, (const char* path), {
+    const file = UTF8ToString(path);
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([FS.readFile(file)],
+        {type: file.endsWith('.mp3') ? 'audio/mpeg' : 'audio/wav'}));
+    link.download = file.slice(file.lastIndexOf('/') + 1);
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+});
+
 // The performance log's POST (ui/perf_log.h). text/plain keeps it a request the browser sends without
 // asking first; the server must still answer with CORS headers, or the batch counts as not sent.
 EM_JS(void, ptweb_perf_post, (const char* url, const char* body), {
@@ -114,6 +125,9 @@ int main(int, char**) {
     cfg.audioOpen  = audioOpen;
     cfg.appRoot    = kAppRoot;
     cfg.filesystem = &filesystem;
+    cfg.shareFiles = [](const std::vector<std::string>& paths) {
+        for (const std::string& path : paths) ptweb_download(path.c_str());
+    };
     cfg.factorySoundsDir = "/factory-sounds";   // preloaded by web.cmake
 
     WebPerfSender perfSender;
