@@ -31,6 +31,8 @@ struct DrawState {
     int                          busBudget    = 0;         // the rack says which boxes run
     int                          tapeSeconds  = -1;        // the tape's clock; -1: it is off
     bool                         click        = false;     // the metronome is on
+    const float*                 sendPeaks    = nullptr;   // 4: REV and DEL, L and R
+    const float*                 busPeaks     = nullptr;   // 12: AUX 1..6
 };
 
 void draw(pt::ui::Canvas& c, const DrawState& s);

@@ -791,6 +791,42 @@ int channel_eq_lock(const DrawState& s, const std::vector<int>& sounds) {
     return eq_locked(s.project, knob_sounds(s.project, sounds, StripKnob::HI));
 }
 
+Face locked_face(Canvas& c, int slot) {
+    Face f;
+    f.text = c.cased("EQ") + songcore::hex2(slot);
+    return f;
+}
+
+// An EQ band's gain, 0..240, in dB.
+Face eq_face(int value) {
+    const int gain = value - EQ_FLAT;
+    const int db   = (gain + (gain < 0 ? -EQ_PER_DB / 2 : EQ_PER_DB / 2)) / EQ_PER_DB;
+    Face      f;
+    f.turn   = static_cast<double>(value) / EQ_TOP;
+    f.centre = true;
+    f.text   = (db > 0 ? "+" : "") + std::to_string(db);
+    return f;
+}
+
+Face filter_face(Canvas& c, int knob) {
+    Face f;
+    f.turn   = knob / 255.0;
+    f.centre = true;
+    f.text   = knob == FILTER_MID ? c.cased("OFF")
+                                  : c.cased(knob < FILTER_MID ? "L" : "H") + songcore::hex2(filter_cut_of(knob));
+    f.dim    = knob == FILTER_MID ? 0 : 1;
+    return f;
+}
+
+// A knob of 00..FF with its value.
+Face plain_face(int value, bool centre) {
+    Face f;
+    f.turn   = std::clamp(value, 0, 255) / 255.0;
+    f.centre = centre;
+    f.text   = songcore::hex2(value);
+    return f;
+}
+
 // The knob `k` of the channel's instruments, the first one's value. `locked`: channel_eq_lock's.
 // `filter`: LIVE 4's knob, else -1.
 Face knob_face(Canvas& c, const DrawState& s, const std::vector<int>& sounds, StripKnob k, int locked,
@@ -799,22 +835,9 @@ Face knob_face(Canvas& c, const DrawState& s, const std::vector<int>& sounds, St
     Face                   f;
     if (ids.empty() && filter < 0) return f;
     if (is_eq_knob(k)) {
-        if (locked >= 0) {
-            f.text = c.cased("EQ") + songcore::hex2(locked);
-            return f;
-        }
-        const int gain = eq_gain(s.project, ids.front(), eq_band_of(k)) - EQ_FLAT;
-        const int db   = (gain + (gain < 0 ? -EQ_PER_DB / 2 : EQ_PER_DB / 2)) / EQ_PER_DB;
-        f.turn   = static_cast<double>(gain + EQ_FLAT) / EQ_TOP;
-        f.centre = true;
-        f.text   = (db > 0 ? "+" : "") + std::to_string(db);
+        return locked >= 0 ? locked_face(c, locked) : eq_face(eq_gain(s.project, ids.front(), eq_band_of(k)));
     } else if (k == StripKnob::FILTER) {
-        const int knob = filter >= 0 ? filter : filter_knob(s.project, s.state.rig, ids.front());
-        f.turn   = knob / 255.0;
-        f.centre = true;
-        f.text   = knob == FILTER_MID ? c.cased("OFF")
-                                      : c.cased(knob < FILTER_MID ? "L" : "H") + songcore::hex2(filter_cut_of(knob));
-        f.dim    = knob == FILTER_MID ? 0 : 1;
+        return filter_face(c, filter >= 0 ? filter : filter_knob(s.project, s.state.rig, ids.front()));
     } else {
         const int value = *knob_cell(s.project.instruments[static_cast<size_t>(ids.front())], k);
         f.turn   = std::clamp(value, 0, 255) / 255.0;
@@ -857,6 +880,101 @@ void draw_drive(Canvas& c, const Theme& t, int left, int drive, bool cursor) {
     if (cursor) draw_cell_cursor(c, t, left, knob_y(1));
 }
 
+// The strip of a return (`bus`) or of MIX (-1) in the column at `cx`; `here`: the cursor is on it.
+void draw_bus_strip(Canvas& c, const DrawState& s, int bus, int cx, bool here) {
+    const Theme&  t    = s.theme;
+    const DeskRow row  = s.state.desk_row();
+    const int     left = cx - CELL_HALF;
+    songcore::Project& p = const_cast<songcore::Project&>(s.project);   // the accessors are read here only
+
+    const int* slot   = strip_eq_ref(s.project, bus);
+    const int  locked = eq_locked(s.project, EqRefs{slot});
+    const auto cell   = [&](DeskRow r, const Face& f) {
+        const int cy = knob_y(knob_slot(static_cast<int>(r)));
+        draw_cell(c, t, left, cy, f);
+        if (here && row == r) draw_cell_cursor(c, t, left, cy);
+    };
+    for (const DeskRow r : {DeskRow::HI, DeskRow::MID, DeskRow::LOW})
+        cell(r, locked >= 0 ? locked_face(c, locked)
+                            : eq_face(eq_slot_gain(s.project, *slot, eq_band_of(desk_knob(r)))));
+    if (bus >= 0) {
+        for (const DeskRow r : {DeskRow::REV, DeskRow::DEL}) {
+            const int send = strip_send(s.project, bus, r == DeskRow::REV ? songcore::BUS_REV : songcore::BUS_DEL);
+            cell(r, send < 0 ? Face{} : plain_face(send, false));
+        }
+    }
+    cell(DeskRow::PAN, plain_face(strip_pan(p, bus), true));
+    cell(DeskRow::FILTER, filter_face(c, strip_filter(p, bus)));
+    draw_drive(c, t, left, strip_drive(p, bus), here && row == DeskRow::DRIVE);
+}
+
+// MIX: one more strip, with no sends; its MUTE's place has TAPE.
+void draw_mix_strip(Canvas& c, const DrawState& s) {
+    const Theme&  t    = s.theme;
+    const bool    here = is_mix_strip(s.state.strip);
+    const DeskRow row  = s.state.desk_row();
+    centred(c, c.cased("MIX"), MIX_X, STRIP_NAME_Y, here ? t.textValue : t.textTitle);
+    draw_bus_strip(c, s, -1, MIX_X, here);
+    draw_fader(c, t, MIX_X, FADER_TOP, FADER_H, s.project.masterVolume, s.masterPeaks, 2,
+               here && row == DeskRow::FADER);
+    // The tape on the master output, where a mixer's recorder has its REC.
+    draw_button(c, t, MIX_X - 26, MUTE_Y, 52, c.cased("TAPE"), s.tapeSeconds >= 0, t.meterHigh, MUTE_H);
+    if (here && row == DeskRow::MUTE) c.stroke_rect(MIX_X - 29, MUTE_Y - 3, 58, MUTE_H + 6, t.rowCursor, 3);
+}
+
+// The page of the returns, for both mixers: REV, DEL, the boxes on the AUX, and MIX.
+void draw_returns(Canvas& c, const DrawState& s) {
+    const Theme&  t   = s.theme;
+    const DeskRow row = s.state.desk_row();
+    for (int k = 1; k < KNOB_COUNT; ++k)   // no TRIM
+        draw_knob_name(c, t, knob_slot(k), KNOB_NAMES[k],
+                       !is_mix_strip(s.state.strip) && static_cast<int>(row) == k);
+    draw_knob_name(c, t, 1, "DRIV", row == DeskRow::DRIVE);
+    for (int i = 1; i < STRIPS; ++i)
+        c.fill_rect(STRIP_LEFT + i * STRIP_W - 1, PANEL_Y + 6, 2, PANEL_H - 12, t.textEmpty);
+    c.fill_rect(STRIP_LEFT + STRIPS * STRIP_W + 2, PANEL_Y + 6, 4, PANEL_H - 12, t.textEmpty);
+
+    int column = 0;
+    for (int bus = 0; bus < songcore::BUS_COUNT; ++bus) {
+        if (!songcore::bus_exists(s.project, bus)) continue;
+        const int  cx   = STRIP_LEFT + column++ * STRIP_W + CELL_HALF;
+        const bool here = strip_bus(s.state.strip) == bus;
+        const int  aux  = bus - songcore::BUS_EXTRA_FIRST;
+        const std::string name = strip_box_name(s.project, bus);   // past 3 letters the large font meets the next strip
+        centred(c, c.cased(name), cx, STRIP_NAME_Y, here ? t.textValue : t.textParam,
+                name.size() > 3 ? TextSize::SMALL : TextSize::NORMAL);
+        centred(c, c.cased(aux < 0 ? std::string("RET") : "AUX" + std::to_string(aux + 1)), cx, STRIP_NAME_Y + 19,
+                t.textParam, TextSize::SMALL);
+        draw_bus_strip(c, s, bus, cx, here);
+
+        const float* peaks = aux < 0 ? (s.sendPeaks ? s.sendPeaks + bus * 2 : nullptr)
+                                     : (s.busPeaks ? s.busPeaks + aux * 2 : nullptr);
+        const float peak = peaks ? std::max(peaks[0], peaks[1]) : 0.0f;
+        songcore::Project& p = const_cast<songcore::Project&>(s.project);
+        draw_fader(c, t, cx, FADER_TOP, FADER_H, strip_fader(p, bus), &peak, 1, here && row == DeskRow::FADER);
+        const bool post = s.project.fxSlots[static_cast<size_t>(bus)].sendPost;
+        draw_button(c, t, cx - 26, SEND_Y, 52, c.cased(post ? "POST" : "PRE"), post, t.textValue, SEND_H);
+        if (here && row == DeskRow::SEND) c.stroke_rect(cx - 29, SEND_Y - 3, 58, SEND_H + 6, t.rowCursor, 3);
+        draw_button(c, t, cx - 26, MUTE_Y, 52, c.cased("MUTE"), *strip_mute(p, bus), t.meterHigh, MUTE_H);
+        if (here && row == DeskRow::MUTE) c.stroke_rect(cx - 29, MUTE_Y - 3, 58, MUTE_H + 6, t.rowCursor, 3);
+    }
+    draw_mix_strip(c, s);
+}
+
+// The title's word for an EQ knob under the cursor: where its band is, as the knob's switch would show.
+std::string eq_point_words(const songcore::Project& p, int slot, StripKnob k) {
+    const int band  = eq_band_of(k);
+    const int point = eq_point(band, eq_slot_freq(p, slot, band));
+    return point < 0 ? std::string() : std::string(KNOB_NAMES[static_cast<int>(k)]) + " " + EQ_FREQ_NAMES[band][point];
+}
+
+// The same for a channel: its first sound's preset.
+std::string channel_eq_words(const songcore::Project& p, const std::vector<int>& sounds, StripKnob k) {
+    const std::vector<int> ids = knob_sounds(p, sounds, k);
+    if (ids.empty() || eq_locked(p, ids) >= 0) return "";
+    return eq_point_words(p, p.instruments[static_cast<size_t>(ids.front())].eqSlot, k);
+}
+
 void draw_desk(Canvas& c, const DrawState& s) {
     const Theme&  t   = s.theme;
     const DeskRow row = s.state.desk_row();
@@ -897,14 +1015,7 @@ void draw_desk(Canvas& c, const DrawState& s) {
         if (here && row == DeskRow::MUTE) c.stroke_rect(cx - 29, MUTE_Y - 3, 58, MUTE_H + 6, t.rowCursor, 3);
     }
 
-    centred(c, c.cased("MIX"), MIX_X, STRIP_NAME_Y, s.state.strip == STRIP_MIX ? t.textValue : t.textTitle);
-    const bool mix = s.state.strip == STRIP_MIX;
-    draw_drive(c, t, MIX_X - CELL_HALF, s.project.masterDrive, mix && row == DeskRow::DRIVE);
-    draw_fader(c, t, MIX_X, FADER_TOP, FADER_H, s.project.masterVolume, s.masterPeaks, 2,
-               mix && row == DeskRow::FADER);
-    // The tape on the master output, where a mixer's recorder has its REC.
-    draw_button(c, t, MIX_X - 26, MUTE_Y, 52, c.cased("TAPE"), s.tapeSeconds >= 0, t.meterHigh, MUTE_H);
-    if (mix && row == DeskRow::MUTE) c.stroke_rect(MIX_X - 29, MUTE_Y - 3, 58, MUTE_H + 6, t.rowCursor, 3);
+    draw_mix_strip(c, s);
 }
 
 // ─── LIVE 4 ──────────────────────────────────────────────────────────────────────────────────────
@@ -1026,6 +1137,9 @@ void draw_live_title(Canvas& c, const DrawState& s) {
                 if (std::find(mine.begin(), mine.end(), id) != mine.end()) note = c.cased("SHARED");
         }
     }
+    if (note.empty() && s.state.channel < CHANNELS && s.state.liveRow >= LiveRow::HI && s.state.liveRow <= LiveRow::LOW)
+        note = c.cased(channel_eq_words(s.project, channel_instruments(s.project, s.state.rig, s.state.channel),
+                                        live_knob(s.state.liveRow)));
     c.text(note, 140, 7, t.textTitle);
     draw_transport(c, s);
 }
@@ -1033,13 +1147,20 @@ void draw_live_title(Canvas& c, const DrawState& s) {
 // The desk's title: a message, or SHARED while the knob under the cursor moves more than its strip.
 void draw_desk_title(Canvas& c, const DrawState& s) {
     const Theme& t = s.theme;
-    c.text(c.cased("DESK 8"), 10, 7, t.textTitle);
-    std::string note = s.status;
+    c.text(c.cased(MIXER_NAMES[static_cast<int>(s.state.rig.mixer)]), 10, 7, t.textTitle);
+    std::string   note = s.status;
+    const DeskRow row  = s.state.desk_row();
+    if (note.empty() && row >= DeskRow::HI && row <= DeskRow::LOW && s.state.strip >= STRIPS) {
+        const int* slot = strip_eq_ref(s.project, strip_bus(s.state.strip));
+        if (eq_locked(s.project, EqRefs{slot}) < 0) note = c.cased(eq_point_words(s.project, *slot, desk_knob(row)));
+    }
     if (note.empty() && static_cast<int>(s.state.desk_row()) < KNOB_COUNT) {
         const int mine = s.state.strip_track();
         const int id   = mine < 0 ? -1 : strip_instrument(s.project, s.state.rig, mine);
         for (int i = 0; id >= 0 && i < STRIPS; ++i)
             if (i != mine && strip_instrument(s.project, s.state.rig, i) == id) note = c.cased("SHARED");
+        if (note.empty() && mine >= 0 && row >= DeskRow::HI && row <= DeskRow::LOW)
+            note = c.cased(channel_eq_words(s.project, strip_sounds(s.project, s.state.rig, mine), desk_knob(row)));
     }
     c.text(note, 140, 7, t.textTitle);
     draw_transport(c, s);
@@ -1914,7 +2035,7 @@ void draw(Canvas& c, const DrawState& s) {
         case Screen::TABLE:  draw_table_title(c, s, "TABLETOP"); break;
         case Screen::SHELF:  draw_table_title(c, s, "ADD DEVICE"); break;
         case Screen::DESK:
-            if (s.state.live()) draw_live_title(c, s);
+            if (s.state.live() && !on_returns_page(s.state.strip)) draw_live_title(c, s);
             else draw_desk_title(c, s);
             break;
         case Screen::CABLES:
@@ -1934,7 +2055,8 @@ void draw(Canvas& c, const DrawState& s) {
             break;
         case Screen::SHELF: draw_shelf(c, s); break;
         case Screen::DESK:
-            if (s.state.live()) draw_live(c, s);
+            if (on_returns_page(s.state.strip)) draw_returns(c, s);
+            else if (s.state.live()) draw_live(c, s);
             else draw_desk(c, s);
             break;
         case Screen::CABLES: draw_cables(c, s); break;

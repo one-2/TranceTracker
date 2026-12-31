@@ -1173,7 +1173,9 @@ class InputDispatcher {
     void          tabletop_desk_turn(int by, bool reset);   // the knob or fader under the cursor
     // A mixer's knob on `sounds`, into the song and the engine; `together`: tabletop/strip.h.
     void          tabletop_strip_knob(const std::vector<int>& sounds, tabletop::StripKnob knob, int by, bool reset,
-                                      bool together);
+                                      bool together, bool step = false);
+    // The knob, fader or switch under the cursor on a return's strip or MIX; `step`: A on it.
+    void          tabletop_return_turn(int by, bool reset, bool step);
     void          tabletop_desk_gesture(Gesture g);
     void          tabletop_set_send(unsigned tracks, bool post);   // PRE / POST of these tracks
     // CRATE's, made on first use with `file`, else the first kit's sample.

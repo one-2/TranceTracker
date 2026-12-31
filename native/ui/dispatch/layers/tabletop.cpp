@@ -82,7 +82,7 @@ int InputDispatcher::tabletop_focus() const {
 
 int InputDispatcher::tabletop_track() const {
     const tt::State& t = s_.tabletop;
-    if (t.desk()) return t.live() ? -1 : t.strip_track();   // LIVE 4 mutes whole groups
+    if (t.desk()) return t.live() ? -1 : t.strip_track();   // LIVE 4 mutes whole groups; a return: -1
     if (t.screen == tt::Screen::TABLE) {
         if (tt::table_item(t.rig, t.cell) != tt::Item::DEVICE) return -1;
         return t.rig.device[t.cell].trackCount > 0 ? t.rig.device[t.cell].tracks[0] : -1;
@@ -122,6 +122,9 @@ void InputDispatcher::tabletop_seq_sync() {
 }
 
 void InputDispatcher::tabletop_open_desk() {
+    // A box taken off takes its strip with it.
+    const int bus = tt::strip_bus(s_.tabletop.strip);
+    if (bus >= 0 && !songcore::bus_exists(host_.project(), bus)) s_.tabletop.strip = tt::STRIP_RETURN;
     s_.tabletop.deskFrom = s_.tabletop.screen;
     s_.tabletop.screen   = tt::Screen::DESK;
 }
@@ -1122,10 +1125,11 @@ void InputDispatcher::tabletop_turn_knob(int device, int knob, int by, bool rese
 // ─── The desk ────────────────────────────────────────────────────────────────────────────────────
 
 // A knob of a channel, written into the song and sent to the engine. `together`: tabletop/strip.h.
-void InputDispatcher::tabletop_strip_knob(const std::vector<int>& sounds, tt::StripKnob knob, int by, bool reset, bool together) {
+void InputDispatcher::tabletop_strip_knob(const std::vector<int>& sounds, tt::StripKnob knob, int by, bool reset,
+                                          bool together, bool step) {
     Project&         p      = host_.edit_project();
     const auto       kept   = s_.tabletop.rig.kept;
-    const tt::Turned turned = tt::turn_knob(p, s_.tabletop.rig, sounds, knob, by, reset, together);
+    const tt::Turned turned = tt::turn_knob(p, s_.tabletop.rig, sounds, knob, by, reset, together, step);
     if (!turned.refused.empty()) {
         set_status(s_, turned.refused, false);
         return;
@@ -1140,11 +1144,16 @@ void InputDispatcher::tabletop_strip_knob(const std::vector<int>& sounds, tt::St
     if (turned.any()) mark_modified();
 }
 
-// The knobs are the instrument's own values; the faders are the track's and the song's volume.
+// The knobs are the instrument's own values; the faders are the track's and the song's volume. A
+// return's strip and MIX are tabletop/returns.h.
 void InputDispatcher::tabletop_desk_turn(int by, bool reset) {
     const tt::State& t   = s_.tabletop;
     const tt::DeskRow row = t.desk_row();
     if (row == tt::DeskRow::MUTE) return;
+    if (t.strip >= tt::STRIPS) {
+        tabletop_return_turn(by, reset, /*step=*/false);
+        return;
+    }
     if (row == tt::DeskRow::SEND) {   // a switch: nothing to turn, and POST is its default
         if (reset) tabletop_set_send(1u << t.strip_track(), /*post=*/true);
         return;
@@ -1152,12 +1161,11 @@ void InputDispatcher::tabletop_desk_turn(int by, bool reset) {
     Project& p = host_.edit_project();
 
     if (row == tt::DeskRow::DRIVE) {   // the channel's own knob, with or without a sound
-        songcore::Track* track = t.strip == tt::STRIP_MIX ? nullptr : &p.tracks[static_cast<size_t>(t.strip_track())];
-        int&             drive = track ? track->drive : p.masterDrive;
-        const int        now   = reset ? 0 : std::clamp(drive + by, 0, 255);
-        if (now == drive) return;
-        drive = now;
-        if (track) track->driveGroup = 0;   // DESK 8: a stage a track
+        songcore::Track& track = p.tracks[static_cast<size_t>(t.strip_track())];
+        const int        now   = reset ? 0 : std::clamp(track.drive + by, 0, 255);
+        if (now == track.drive) return;
+        track.drive      = now;
+        track.driveGroup = 0;   // DESK 8: a stage a track
         host_.push_globals();
         mark_modified();
         return;
@@ -1169,12 +1177,40 @@ void InputDispatcher::tabletop_desk_turn(int by, bool reset) {
         tabletop_strip_knob(tt::strip_sounds(p, t.rig, t.strip_track()), knob, by, reset, together);
         return;
     }
-    int&      value = t.strip == tt::STRIP_MIX ? p.masterVolume
-                                              : p.tracks[static_cast<size_t>(t.strip_track())].volume;
+    int&      value = p.tracks[static_cast<size_t>(t.strip_track())].volume;
     const int now   = reset ? 0xFF : std::clamp(value + by, 0, 255);
     if (now == value) return;
     value = now;
     host_.push_globals();
+    mark_modified();
+}
+
+// The knob, fader or switch under the cursor on a return's strip or on MIX. `step`: A on it.
+void InputDispatcher::tabletop_return_turn(int by, bool reset, bool step) {
+    const tt::State&  t   = s_.tabletop;
+    const tt::DeskRow row = t.desk_row();
+    const int         bus = tt::strip_bus(t.strip);   // -1: MIX
+    if (row == tt::DeskRow::MUTE) return;
+    Project& p = host_.edit_project();
+
+    if (row == tt::DeskRow::SEND) {   // a switch: A flips it, and PRE is its default
+        bool& post = p.fxSlots[static_cast<size_t>(bus)].sendPost;
+        const bool now = step ? !post : !reset && post;
+        if (now == post) return;
+        post = now;
+    } else if (row == tt::DeskRow::DRIVE) {
+        if (step) return;
+        int&      drive = tt::strip_drive(p, bus);
+        const int now   = reset ? 0 : std::clamp(drive + by, 0, 255);
+        if (now == drive) return;
+        drive = now;
+    } else {
+        const int k = row == tt::DeskRow::FADER ? tt::KNOB_COUNT : static_cast<int>(row);
+        const tt::StripTurned turned = tt::turn_strip(p, bus, k, by, reset, step);
+        if (!turned.refused.empty()) set_status(s_, turned.refused, false);
+        if (!turned.changed) return;
+    }
+    host_.push_globals();   // the EQ presets go with it
     mark_modified();
 }
 
@@ -1194,29 +1230,47 @@ void InputDispatcher::tabletop_set_send(unsigned tracks, bool post) {
 
 void InputDispatcher::tabletop_desk_gesture(Gesture g) {
     tt::State& t = s_.tabletop;
-    if (t.live()) {
+    // LIVE 4's returns are DESK 8's page of them.
+    if (t.live() && !tt::on_returns_page(t.strip)) {
         tabletop_live_gesture(g);
         return;
     }
     const auto up_down = [&](int by) {
-        t.deskRow = t.strip == tt::STRIP_MIX ? tt::row_step(tt::DESK_MIX_ROWS, t.desk_row(), by)
-                                             : tt::row_step(tt::DESK_ROWS, t.desk_row(), by);
+        t.deskRow = tt::is_mix_strip(t.strip)    ? tt::row_step(tt::DESK_MIX_ROWS, t.desk_row(), by)
+                    : tt::on_returns_page(t.strip) ? tt::row_step(tt::DESK_RETURN_ROWS, t.desk_row(), by)
+                                                   : tt::row_step(tt::DESK_ROWS, t.desk_row(), by);
+    };
+    const auto across = [&](int by) {
+        t.strip = tt::strip_step(host_.project(), t.strip, by);
+        // Off the returns' page, LIVE 4 goes on at its own: its MIX on the left, DRUMS on the right.
+        if (t.live() && !tt::on_returns_page(t.strip)) {
+            t.channel = by < 0 ? tt::LIVE_MIX : 0;
+            t.strip   = 0;
+        }
     };
     switch (g) {
-        case Gesture::DPAD_LEFT:  t.strip = step_wrapping(t.strip, -1, tt::STRIPS + 1); break;
-        case Gesture::DPAD_RIGHT: t.strip = step_wrapping(t.strip, +1, tt::STRIPS + 1); break;
+        case Gesture::DPAD_LEFT:  across(-1); break;
+        case Gesture::DPAD_RIGHT: across(+1); break;
         case Gesture::DPAD_UP:   up_down(-1); break;
-        case Gesture::DPAD_DOWN: up_down(+1); break;   // MIX: from the fader straight down to TAPE
+        case Gesture::DPAD_DOWN: up_down(+1); break;
 
         case Gesture::A:
         case Gesture::A_A:
-            if (t.strip == tt::STRIP_MIX && t.desk_row() == tt::DeskRow::MUTE) {
+            if (tt::is_mix_strip(t.strip) && t.desk_row() == tt::DeskRow::MUTE) {
                 toggle_tape();
             } else if (t.desk_row() == tt::DeskRow::MUTE) {
                 toggle_mute_solo(/*solo=*/false);
                 on_r_combo_commit();   // not part of an R chord: nothing to take back
-            } else if (t.desk_row() == tt::DeskRow::SEND) {
+            } else if (t.desk_row() == tt::DeskRow::SEND && t.strip < tt::STRIPS) {
                 tabletop_set_send(1u << t.strip_track(), !songcore::track_send_post(host_.project(), t.strip_track()));
+            } else if (t.strip >= tt::STRIPS) {
+                const tt::DeskRow row = t.desk_row();   // A presses the switches: PRE / POST and the EQ's points
+                if (row == tt::DeskRow::SEND || row == tt::DeskRow::HI || row == tt::DeskRow::MID ||
+                    row == tt::DeskRow::LOW)
+                    tabletop_return_turn(0, false, /*step=*/true);
+            } else if (static_cast<int>(t.desk_row()) < tt::KNOB_COUNT && tt::is_eq_knob(tt::desk_knob(t.desk_row()))) {
+                tabletop_strip_knob(tt::strip_sounds(host_.project(), t.rig, t.strip_track()),
+                                    tt::desk_knob(t.desk_row()), 0, false, /*together=*/false, /*step=*/true);
             }
             break;
         case Gesture::A_LEFT:  tabletop_desk_turn(-1, false); break;
@@ -1354,8 +1408,15 @@ void InputDispatcher::tabletop_live_gesture(Gesture g) {
         else t.liveRow = tt::row_step(tt::LIVE_ROWS, t.liveRow, by);
     };
     switch (g) {
-        case Gesture::DPAD_LEFT:  t.channel = step_wrapping(t.channel, -1, tt::CHANNELS + 1); break;
-        case Gesture::DPAD_RIGHT: t.channel = step_wrapping(t.channel, +1, tt::CHANNELS + 1); break;
+        // The channels and MIX, then the page of the returns.
+        case Gesture::DPAD_LEFT:
+            if (t.channel == 0) t.strip = tt::STRIP_MIX_RETURNS;
+            else --t.channel;
+            break;
+        case Gesture::DPAD_RIGHT:
+            if (t.channel == tt::LIVE_MIX) t.strip = tt::STRIP_RETURN;
+            else ++t.channel;
+            break;
         case Gesture::DPAD_UP:    up_down(-1); break;
         case Gesture::DPAD_DOWN:  up_down(+1); break;
 
@@ -1368,6 +1429,11 @@ void InputDispatcher::tabletop_live_gesture(Gesture g) {
                 const unsigned tracks = tt::channel_tracks(host_.project(), t.rig, t.channel);
                 if (tracks == 0) set_status(s_, "NO SOUND HERE", false);
                 else tabletop_set_send(tracks, tt::group_send(host_.project(), tracks) != tt::GroupSend::POST);
+            }
+            else if (!mix && static_cast<int>(t.liveRow) <= static_cast<int>(tt::LiveRow::LOW) &&
+                     tt::is_eq_knob(tt::live_knob(t.liveRow))) {
+                tabletop_strip_knob(tt::channel_instruments(host_.project(), t.rig, t.channel), tt::live_knob(t.liveRow),
+                                    0, false, /*together=*/false, /*step=*/true);
             }
             else if (!mix && t.liveRow == tt::LiveRow::MUTE) {
                 // The whole group off, or, when it all is, on.

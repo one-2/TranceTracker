@@ -868,6 +868,27 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
         expected.tracks[t].driveGroup = after.tracks[t].driveGroup;
     }
     expected.masterDrive = after.masterDrive;
+    // The strips of MIX and of the returns (tabletop/returns.h): level, FILT, PAN, EQ, PRE / POST and the
+    // sends to REV and DEL.
+    expected.masterFilter     = after.masterFilter;
+    expected.masterPan        = after.masterPan;
+    expected.reverbWet        = after.reverbWet;
+    expected.delayWet         = after.delayWet;
+    expected.delay.reverbSend = after.delay.reverbSend;
+    const auto strip_eq = [&](int was, int is, int& out) {
+        if (was == is) return;
+        if (is >= 0 && !tt::eq_is_mixers(after.eqPresets[static_cast<size_t>(is)])) fail("an EQ of no shape", -1, is);
+        out = is;
+    };
+    strip_eq(before.masterEqSlot, after.masterEqSlot, expected.masterEqSlot);
+    for (size_t bus = 0; bus < after.fxSlots.size(); ++bus) {
+        songcore::BusSlot& e = expected.fxSlots[bus];
+        const songcore::BusSlot& is = after.fxSlots[bus];
+        e.wet = is.wet, e.drive = is.drive, e.filter = is.filter, e.pan = is.pan, e.sendPost = is.sendPost;
+        e.mute = is.mute, e.send[songcore::BUS_REV] = is.send[songcore::BUS_REV];
+        e.send[songcore::BUS_DEL] = is.send[songcore::BUS_DEL];
+        strip_eq(before.fxSlots[bus].eqSlot, is.eqSlot, e.eqSlot);
+    }
     std::vector<int> strips;
     for (int t = 0; t < tt::STRIPS; ++t)
         for (const Project* song : {&before, &after})
@@ -904,7 +925,7 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
     }
     for (int slot = 0; slot < static_cast<int>(after.eqPresets.size()); ++slot) {
         if (!mixers(preset(before, slot)) || !mixers(preset(after, slot))) continue;
-        if (before.masterEqSlot == slot || before.reverbInputEq == slot || before.delayInputEq == slot) continue;
+        if (before.reverbInputEq == slot || before.delayInputEq == slot) continue;
         expected.eqPresets[static_cast<size_t>(slot)] = preset(after, slot);
     }
     // A mixer's FILT: the instrument's filter, and the old one kept in the table. A device's own FILT and
@@ -2680,6 +2701,56 @@ void test_strip_groups() {
     std::printf("ok: LIVE 4 moves a group's knobs together, and leaves a group with the user's EQ\n");
 }
 
+// The page of the returns, by the buttons: where ←/→ go on both mixers, a box taken off, its mute, and a
+// case slider on a return's knob.
+void test_return_strips() {
+    for (const bool live : {false, true}) {
+        App a;
+        a.open();
+        a.hit(PAD_BD, 0);
+        if (live) a.place_mixer(tt::MixerKind::LIVE);
+        songcore::init_bus(a.p(), 4, songcore::BUS_COMP);   // AUX 3: the two before it stay empty
+        while (a.s.tabletop.screen != tt::Screen::TABLE) a.tap(Button::B);
+        a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
+        tt::State& t = a.s.tabletop;
+        CHECK(t.desk() && !tt::on_returns_page(t.strip));
+        const int last = live ? tt::LIVE_MIX : tt::STRIP_MIX;
+        for (int i = 0; i < last; ++i) a.tap(Button::DPAD_RIGHT);
+        CHECK((live ? t.channel : t.strip) == last);
+        for (const int want : {tt::STRIP_RETURN, tt::STRIP_RETURN + 1, tt::STRIP_RETURN + 4, tt::STRIP_MIX_RETURNS}) {
+            a.tap(Button::DPAD_RIGHT);
+            CHECK(t.strip == want);
+        }
+        a.tap(Button::DPAD_RIGHT);
+        CHECK(!tt::on_returns_page(t.strip) && (live ? t.channel : t.strip) == 0);
+        for (int i = 0; i < 2; ++i) a.tap(Button::DPAD_LEFT);
+        CHECK(t.strip == tt::STRIP_RETURN + 4);
+        a.a();   // the fader: A does nothing
+        t.deskRow = tt::DeskRow::MUTE;
+        a.a();
+        CHECK(a.p().fxSlots[4].mute && !a.p().reverbMute);
+        t.deskRow = tt::DeskRow::DRIVE;
+        a.chord(Button::A, Button::DPAD_UP);
+        CHECK(a.p().fxSlots[4].drive == 16);
+        // A slider moves the return's knob, on either mixer.
+        t.deskRow = tt::DeskRow::PAN;
+        a.event(Button::R_SHIFT, true);
+        a.d->slider_move(0, 1);
+        a.event(Button::R_SHIFT, false);
+        const songcore::SliderMap& m = a.p().sliders[0];
+        CHECK(m.kind == songcore::SliderKind::TT_DESK && m.a == tt::STRIP_RETURN + 4);
+        a.d->slider_move(0, 0);
+        a.d->slider_move(0, pt::ui::SLIDER_TOP);
+        CHECK(a.p().fxSlots[4].pan == 0xFF);
+        // The box off the rack: the cursor goes to REV.
+        songcore::remove_bus(a.p(), 4);
+        a.tap(Button::B);
+        a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
+        CHECK(t.strip == tt::STRIP_RETURN);
+    }
+    std::printf("ok: the returns have a page on both mixers, past MIX\n");
+}
+
 // Random turns on both mixers beside an EQ of the user's: it and its instrument stay as they were.
 void test_strip_random() {
     int wrote = 0;
@@ -3646,6 +3717,40 @@ void shots() {
 }
 
 // The desk under a playing song.
+void return_shots() {
+    for (const bool live : {false, true}) {
+        App a;
+        a.open();
+        beat(a);
+        if (live) a.place_mixer(tt::MixerKind::LIVE);
+        songcore::init_bus(a.p(), 2, songcore::BUS_COMP);
+        songcore::init_bus(a.p(), 3, songcore::BUS_CHORUS);
+        songcore::init_bus(a.p(), 5, songcore::BUS_MVERB);
+        while (a.s.tabletop.screen != tt::Screen::TABLE) a.tap(Button::B);
+        a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
+        const std::string name = live ? "live" : "desk";
+        if (live) {
+            shot(a, "90-" + name + "-channels");
+            a.s.tabletop.channel = 0;
+            a.s.tabletop.liveRow = tt::LiveRow::HI;
+            a.a();
+            shot(a, "91-" + name + "-eq-switch");
+        }
+        a.s.tabletop.strip   = tt::STRIP_RETURN;
+        a.s.tabletop.deskRow = tt::DeskRow::HI;
+        for (int i = 0; i < 6; ++i) a.chord(Button::A, Button::DPAD_LEFT);
+        a.a();
+        shot(a, "92-" + name + "-returns");
+        a.s.helpFull = true;
+        shot(a, "93-" + name + "-returns-help");
+        a.s.helpFull = false;
+        a.s.tabletop.strip   = tt::STRIP_MIX_RETURNS;
+        a.s.tabletop.deskRow = tt::DeskRow::FILTER;
+        for (int i = 0; i < 3; ++i) a.chord(Button::A, Button::DPAD_DOWN);
+        shot(a, "94-" + name + "-mix");
+    }
+}
+
 void desk_shots() {
     App a;
     a.open();
@@ -4795,6 +4900,7 @@ int main(int argc, char** argv) {
     test_chords();
     test_strip_guards();
     test_strip_groups();
+    test_return_strips();
     test_strip_random();
     test_table();
     test_every_kind();
@@ -4830,6 +4936,7 @@ int main(int argc, char** argv) {
         shots();
         synth_shots();
         desk_shots();
+        return_shots();
         table_shots();
         seq_shots();
         live_shots();

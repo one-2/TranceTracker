@@ -469,6 +469,9 @@ enum class HelpTopic {
     TT_DESK_DRIVE, TT_LIVE_DRIVE, TT_DESK_MIX_DRIVE, TT_LIVE_MIX_DRIVE, TT_BOX_DRIVE,
     TT_PATCH, TT_CRATE_KIT,   // POLY's PATCH and CRATE's KIT: appended
     TT_RESET,                 // a device panel's RESET
+    // The mixers' page of the returns, and the MIX strip: appended.
+    SCREEN_TT_RETURNS, TT_STRIP_DRIVE, TT_STRIP_EQ, TT_STRIP_SEND, TT_STRIP_PAN, TT_STRIP_FILTER, TT_STRIP_FADER,
+    TT_STRIP_POST, TT_STRIP_MUTE, TT_STRIP_MIX_FADER, TT_STRIP_NONE,
     COUNT
 };
 

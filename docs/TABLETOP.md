@@ -338,6 +338,35 @@ It is a value of the track, the send bus or the song.
 - DRIV on MIX drives the sum before the master fader. Stems do not have it.
 - A change of mixer sets the channel drives to `00`.
 
+#### Return and MIX strips
+
+Both mixers have a second page. Go right past MIX. It has a strip for REV, DEL and each box on an AUX,
+and the MIX strip. The EFFECTS screen keeps the setup of the sends.
+
+| Strip | Controls, top to bottom |
+|---|---|
+| Return | DRIV, HI, MID, LOW, REV, DEL, PAN, FILT, meter and fader (RET level), PRE / POST, MUTE |
+| MIX | DRIV, HI, MID, LOW, PAN, FILT, meter and fader, TAPE |
+
+- Signal order of a return: the box, drive, EQ, filter, PRE send, fader, pan, POST send.
+- A return starts at PRE. PRE sends ignore the fader, MUTE and PAN. POST sends follow them.
+- REV has no REV knob. DEL has no DEL knob. A send that makes a loop is refused.
+- PAN is a balance: it lowers the far side.
+- MIX EQ is the master EQ of the song. MIX has no sends. OTT and DUST stay after the EQ.
+- A neutral knob does nothing and leaves the audio as it was.
+- A rack box as an insert on a strip is not built.
+
+A on an EQ knob moves its band, on each strip. The top of the screen names the point. The 80 Hz,
+2.5 kHz and 12 kHz points are the bands of the Mackie 1402VLZ4 (manual, page 14,
+<https://mackie.com/img/file_resources/1402VLZ4_OM.pdf>). That desk has fixed bands. The other points
+and the switch are our design.
+
+| Band | Points |
+|---|---|
+| HI | 6, 12, 4 kHz |
+| MID | 1, 2.5 kHz, 500 Hz |
+| LOW | 150, 300, 80 Hz |
+
 ### Drum machines
 
 | | THUMP | CRATE | CHOPPER |

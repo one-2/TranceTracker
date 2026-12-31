@@ -545,7 +545,8 @@ void TrackerLayout::draw_overlays(Canvas& c, const AppState& s) {
                                    songcore::tempo_in_force(*s.project),
                                    status_text(c, s.statusMessage, s.statusNameAt), guide_lines(c, s), s.liveQueue, s.blinkPhaseMs,
                               s.trackPeaks, s.masterPeaks, s.caps.midi, s.caps.busBudget,
-                              s.tapeOn ? s.tapeSeconds : -1, s.settings.metronomeEnabled});
+                              s.tapeOn ? s.tapeSeconds : -1, s.settings.metronomeEnabled,
+                              s.sendPeaks, s.busPeaks});
                 break;
             default: break;
         }
@@ -573,6 +574,10 @@ bool TrackerLayout::has_falling_meters(const AppState& s) const {
         for (const float peak : s.trackPeaks)
             if (peak > 0.01f) return true;
         if (s.masterPeaks[0] > 0.01f || s.masterPeaks[1] > 0.01f) return true;
+        for (const float peak : s.sendPeaks)
+            if (peak > 0.01f) return true;
+        for (const float peak : s.busPeaks)
+            if (peak > 0.01f) return true;
     }
 
     // The SPECTRUM bars, likewise only while drawn.

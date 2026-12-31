@@ -8,6 +8,11 @@
 
 namespace songcore {
 
+// A mixer strip's FILTER and PAN knobs, 00-FF: the middle does nothing. Left of it FILTER is a low-pass,
+// right of it a high-pass; the further, the more it cuts.
+inline constexpr int KNOB_MID = 0x80;
+inline int filter_knob_cut(int knob) { return knob < KNOB_MID ? knob * 2 : (knob - KNOB_MID) * 2; }
+
 // The send buses. 0 is REV and 1 is DEL, always there; 2..7 are optional. A removed bus leaves a
 // hole: numbers do not move.
 inline constexpr int BUS_COUNT       = 8;

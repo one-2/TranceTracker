@@ -176,6 +176,19 @@ void AudioEngine::setBusDrive(int bus, int drive) {
 
 void AudioEngine::setMasterDrive(int drive) { masterDrive.store(drive, std::memory_order_relaxed); }
 
+void AudioEngine::setBusStrip(int bus, int eqSlot, int filterKnob, int panKnob, bool post) {
+    if (bus < 0 || bus >= songcore::BUS_COUNT) return;
+    stripEqSlot_[bus].store(eqSlot < 0 ? 0 : eqSlot + 1, std::memory_order_relaxed);
+    stripFilterKnob_[bus].store(filterKnob - songcore::KNOB_MID, std::memory_order_relaxed);
+    stripPanKnob_[bus].store(panKnob - songcore::KNOB_MID, std::memory_order_relaxed);
+    stripPost_[bus].store(post, std::memory_order_relaxed);
+}
+
+void AudioEngine::setMasterStrip(int filterKnob, int panKnob) {
+    stripFilterKnob_[STRIP_MIX].store(filterKnob - songcore::KNOB_MID, std::memory_order_relaxed);
+    stripPanKnob_[STRIP_MIX].store(panKnob - songcore::KNOB_MID, std::memory_order_relaxed);
+}
+
 void AudioEngine::setBusMutes(bool revMuted, bool dlyMuted, bool dryBusMuted) {
     revReturnMuted.store(revMuted, std::memory_order_relaxed);
     delayReturnMuted.store(dlyMuted, std::memory_order_relaxed);

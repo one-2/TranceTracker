@@ -499,7 +499,8 @@ inline std::vector<T> parse_pool(const json& j, const char* k, F&& parse_elem) {
 // A key every bus type has; `emit_fx_bus` writes these itself.
 inline bool is_fx_bus_key(const std::string& key) {
     for (const char* k : {"type", "algo", "size", "decay", "damp", "pre", "width", "mod", "pong", "sync",
-                          "time", "feedback", "tone", "wobble", "wet", "inputEq", "mute", "preset", "send", "deskDrive"})
+                          "time", "feedback", "tone", "wobble", "wet", "inputEq", "mute", "preset", "send", "deskDrive",
+                          "deskEq", "deskFilter", "deskPan", "deskPost"})
         if (key == k) return true;
     return false;
 }
@@ -538,6 +539,10 @@ inline void parse_fx_buses(const json& j, Project& p) {
         s.delay.wobble   = get_int(e, "wobble", s.delay.wobble);
         s.wet     = get_int(e, "wet", s.wet);
         s.drive   = std::clamp(get_int(e, "deskDrive", s.drive), 0, 0xFF);
+        s.eqSlot   = get_int(e, "deskEq", s.eqSlot);
+        s.filter   = std::clamp(get_int(e, "deskFilter", s.filter), 0, 0xFF);
+        s.pan      = std::clamp(get_int(e, "deskPan", s.pan), 0, 0xFF);
+        s.sendPost = get_bool(e, "deskPost", s.sendPost);
         s.inputEq = get_int(e, "inputEq", s.inputEq);
         s.mute    = get_bool(e, "mute", s.mute);
         s.preset  = get_str(e, "preset", s.preset);
@@ -682,6 +687,8 @@ inline Project parse_project(const json& j) {
     p.transpose       = get_int(j, "transpose", p.transpose);
     p.masterVolume    = get_int(j, "masterVolume", p.masterVolume);
     p.masterDrive     = std::clamp(get_int(j, "masterDrive", 0), 0, 0xFF);
+    p.masterFilter    = std::clamp(get_int(j, "masterFilter", KNOB_MID), 0, 0xFF);
+    p.masterPan       = std::clamp(get_int(j, "masterPan", KNOB_MID), 0, 0xFF);
     p.ottDepth        = get_int(j, "ottDepth", p.ottDepth);
     p.masterBusFx     = get_int(j, "masterBusFx", p.masterBusFx);
     p.dustDepth       = get_int(j, "dustDepth", p.dustDepth);
@@ -1349,6 +1356,10 @@ inline void emit_fx_bus(JsonWriter& w, const BusSlot& s) {
     if (s.delay.wobble != d.delay.wobble)     w.field_int("wobble", s.delay.wobble);
     if (s.wet != d.wet)                       w.field_int("wet", s.wet);
     if (s.drive != d.drive)                   w.field_int("deskDrive", s.drive);
+    if (s.eqSlot != d.eqSlot)                 w.field_int("deskEq", s.eqSlot);
+    if (s.filter != d.filter)                 w.field_int("deskFilter", s.filter);
+    if (s.pan != d.pan)                       w.field_int("deskPan", s.pan);
+    if (s.sendPost)                           w.field_bool("deskPost", s.sendPost);
     if (s.inputEq != d.inputEq)               w.field_int("inputEq", s.inputEq);
     if (s.mute)                               w.field_bool("mute", s.mute);
     if (!s.preset.empty())                    w.field_string("preset", s.preset);
@@ -1383,6 +1394,8 @@ inline std::string serialize_project(const Project& p) {
     if (p.transpose != 0)       w.field_int("transpose", p.transpose);
     if (p.masterVolume != 0xFF) w.field_int("masterVolume", p.masterVolume);
     if (p.masterDrive != 0)     w.field_int("masterDrive", p.masterDrive);
+    if (p.masterFilter != KNOB_MID) w.field_int("masterFilter", p.masterFilter);
+    if (p.masterPan != KNOB_MID)    w.field_int("masterPan", p.masterPan);
     if (p.ottDepth != 0)        w.field_int("ottDepth", p.ottDepth);
     if (p.masterBusFx != 0)     w.field_int("masterBusFx", p.masterBusFx);
     if (p.dustDepth != 0)       w.field_int("dustDepth", p.dustDepth);

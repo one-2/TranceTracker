@@ -101,7 +101,7 @@ inline int cable_outputs(const songcore::Project& p, const Rig& rig, int (&out)[
 // Left of the middle is a low-pass, right a high-pass; the further, the more it cuts.
 
 inline const char* filter_type_of(int knob) { return knob < FILTER_MID ? "lp" : "hp"; }
-inline int filter_cut_of(int knob) { return knob < FILTER_MID ? knob * 2 : (knob - FILTER_MID) * 2; }
+inline int filter_cut_of(int knob) { return songcore::filter_knob_cut(knob); }
 
 // The knob turned by `by`; a turn across the middle stops there.
 inline int filter_turn(int knob, int by) {

@@ -79,7 +79,7 @@ inline constexpr int MIXERS = 2;
 inline constexpr const char* MIXER_NAMES[MIXERS] = {"DESK 8", "LIVE 4"};
 inline constexpr const char* MIXER_WORDS[MIXERS] = {"A STRIP FOR EACH TRACK", "4 GROUPS, FILTER, ECHO"};
 inline constexpr int CHANNELS = 4;
-inline constexpr int FILTER_MID = 0x80;   // LIVE 4's FILTER knob does nothing here
+inline constexpr int FILTER_MID = songcore::KNOB_MID;   // LIVE 4's FILTER knob does nothing here
 
 // The devices in the order they stand on the table, the sequencers and the mixer's cables.
 struct Rig {

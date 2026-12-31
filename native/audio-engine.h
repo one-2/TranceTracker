@@ -410,6 +410,10 @@ public:
     void setTrackDrive(int trackId, int drive, int group);
     void setBusDrive(int bus, int drive);   // on a send bus's output, above its WET
     void setMasterDrive(int drive);         // on the mix sum, above the master fader
+    // A send return's mixer strip, below its DRIVE: EQ preset (-1 none), FILTER and PAN knobs (the middle
+    // does nothing), and its bus sends after the fader. MIX's EQ is setMasterEqSlot.
+    void setBusStrip(int bus, int eqSlot, int filterKnob, int panKnob, bool post);
+    void setMasterStrip(int filterKnob, int panKnob);
 
     // Route the preview lane through a track's fader (0..7), or -1 for unity.
     void setPreviewTrack(int trackId);
@@ -604,6 +608,9 @@ private:
         float   revReturnStart, revReturnEnd, dlyReturnStart, dlyReturnEnd;   // the returns' WET
         float   dlyToRevStart, dlyToRevEnd;                                   // the delay's feed into the reverb
         float   masterVolStart, masterVolEnd;
+        // The strips' PAN (returns and MIX) and the returns' send taps.
+        float   panCutStart[songcore::BUS_COUNT + 1][2], panCutEnd[songcore::BUS_COUNT + 1][2];
+        float   busPostStart[songcore::BUS_COUNT], busPostEnd[songcore::BUS_COUNT];
         // The optional buses' mute gates and WET, and every bus-to-bus send but DEL → REV.
         float   fxGateStart[songcore::BUS_EXTRA_COUNT],   fxGateEnd[songcore::BUS_EXTRA_COUNT];
         float   fxReturnStart[songcore::BUS_EXTRA_COUNT], fxReturnEnd[songcore::BUS_EXTRA_COUNT];
@@ -1172,6 +1179,20 @@ private:
     DeskDrive   deskBus[songcore::BUS_COUNT];
     DeskDrive   deskMaster;
     float       deskScratch[PROCESS_SUBBLOCK * 2];   // one voice of a driven lane, before it joins
+
+    // The strips of the returns (by bus) and of MIX. Targets, as offsets from "does nothing", so that
+    // zero is neutral; then the audio thread's filters and where each ramp has got to.
+    static constexpr int STRIP_MIX = songcore::BUS_COUNT;
+    std::atomic<int>  stripEqSlot_[songcore::BUS_COUNT] = {};   // the preset + 1
+    std::atomic<int>  stripFilterKnob_[songcore::BUS_COUNT + 1] = {}, stripPanKnob_[songcore::BUS_COUNT + 1] = {};
+    std::atomic<bool> stripPost_[songcore::BUS_COUNT] = {};
+    EqModule     stripEq_[songcore::BUS_COUNT];
+    FilterModule stripFilter_[songcore::BUS_COUNT + 1];
+    float stripPanCut_[songcore::BUS_COUNT + 1][2] = {};   // how much PAN takes off the left, the right
+    float stripPostRamp_[songcore::BUS_COUNT] = {};        // the send tap: 0 PRE, 1 POST
+    float stripPostL_[PROCESS_SUBBLOCK], stripPostR_[PROCESS_SUBBLOCK];
+    void stripFilter(int strip, float* l, float* r, int numFrames, float sampleRate);
+    void stripTone(int bus, float* l, float* r, int numFrames, float sampleRate);   // EQ, then FILTER
     void resetDeskDrives(float sampleRate);
     // A VTR/VMV glide is under way: an export snaps a fader, but not one the song is moving.
     bool trackVolSongMove[8] = {};

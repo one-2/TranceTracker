@@ -192,7 +192,9 @@ void InputDispatcher::mute_solo_targets(int (&out)[8], int& count) const {
             for (int track = 0; track < 8; ++track)
                 if (mask >> track & 1) out[count++] = track;
         // A channel of LIVE 4: its group.
-        } else if (t.desk() && t.live() && t.channel < tabletop::CHANNELS) {
+        } else if (t.desk() && tabletop::strip_bus(t.strip) >= 0) {   // a return: MIXER's own channel
+            out[count++] = songcore::MIX_CH_REVERB + tabletop::strip_bus(t.strip);
+        } else if (t.desk() && t.live() && !tabletop::on_returns_page(t.strip) && t.channel < tabletop::CHANNELS) {
             const unsigned mask = tabletop::channel_tracks(host_.project(), t.rig, t.channel);
             for (int track = 0; track < 8; ++track)
                 if (mask >> track & 1) out[count++] = track;
