@@ -14,6 +14,7 @@
 #include "../vendor/nlohmann/json.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <string>
 #include <vector>
 #include <optional>
@@ -870,7 +871,10 @@ public:
     // In an array: emit the separator before an element value.
     void element() { separator(); }
 
-    void value_int(long long v)          { out += std::to_string(v); }
+    void value_int(long long v) {
+        char digits[24];
+        out.append(digits, std::to_chars(digits, digits + sizeof digits, v).ptr);
+    }
     void value_bool(bool b)              { out += b ? "true" : "false"; }
     void value_string(const std::string& s) { out += '"'; escape_into(s.c_str(), s.size()); out += '"'; }
 
@@ -906,8 +910,11 @@ private:
 
     void escape_into(const char* s) { escape_into(s, std::char_traits<char>::length(s)); }
     void escape_into(const char* s, size_t n) {
+        size_t plain = 0;   // where the bytes not yet written begin; they go in as they are
         for (size_t i = 0; i < n; ++i) {
             unsigned char c = (unsigned char)s[i];
+            if (c >= 0x20 && c < 0x80 && c != '"' && c != '\\') continue;
+            out.append(s + plain, i - plain);
             switch (c) {
                 case '"':  out += "\\\""; break;
                 case '\\': out += "\\\\"; break;
@@ -918,7 +925,6 @@ private:
                 case '\r': out += "\\r";  break;
                 default:
                     if (c < 0x20) { char buf[8]; std::snprintf(buf, sizeof buf, "\\u%04x", c); out += buf; }
-                    else if (c < 0x80) out += (char)c;
                     else if (const size_t len = utf8_sequence_length(s + i, n - i)) {
                         out.append(s + i, len);
                         i += len - 1;
@@ -926,7 +932,9 @@ private:
                         out += "\xEF\xBF\xBD";   // U+FFFD for a byte that is not whole UTF-8
                     }
             }
+            plain = i + 1;
         }
+        out.append(s + plain, n - plain);
     }
 };
 
