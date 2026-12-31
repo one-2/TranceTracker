@@ -15,7 +15,10 @@ This rule of the owner comes before the design below. Each mixer, box, instrumen
 TABLETOP does what the real unit does: the same controls, in the same signal order. Where a choice is
 open, do what the hardware does. Model on open projects of real units.
 
-The mixer follows it: the mix bus is one more channel strip, with the same controls as the other
+The controls imitate the hardware too: do what the hardware does. A function that no real unit has
+follows a common convention.
+
+The mixer follows the rule: the mix bus is one more channel strip, with the same controls as the other
 channels. It has no sends.
 
 The tracker screens keep their own way.
