@@ -147,7 +147,19 @@ KNOB ROW has one cable, to a synth. It has 16 knobs, one for each step of the pa
 
 - A turns a step on or off. A with a direction turns the knob: by a semitone, or by an octave.
 - A step that is off keeps the note of its knob until you close the song. The song does not hold it.
-- A step that is off adds no note. The note before it plays on, as on the other sequencers.
+- A step that is off adds no note. A step you turn off is a rest: the note before it ends there.
+
+### Rests
+
+This applies to ACID, MONO and every sound that KNOB ROW plays (ticket #87, facts in `TABLETOP-AUDIT.md`).
+
+- A new note is one step long. The tabletop writes an OFF on the next empty step.
+- A step you turn off is a rest. A note that rings into it gets an OFF there.
+- An empty step holds the note before it on: a tie. Delete an OFF to make one.
+- GATE on QUADKEY starts at one step for ACID and MONO. A+B gives that default.
+- The song plays as written. A song saved before sounds the same.
+- POLY, SUCKER and the others stay as before: the manuals do not give them a rest.
+- SLIDE on a note after a rest does not slide, as on the TB-303.
 
 ### Case sliders
 

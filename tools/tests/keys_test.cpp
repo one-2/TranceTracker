@@ -4617,7 +4617,7 @@ bool check_tabletop(const Line& line) {
         EXPECT(here(*r) && here(*r)->note == songcore::Note::EMPTY());
         r->a();
         r->aB();
-        EXPECT(here(*r) && here(*r)->note == songcore::Note::EMPTY());
+        EXPECT(here(*r) && midi(*r) < 0);   // gone: an OFF where a note before it rang
     } else if (t == "A accent on or off") {
         auto r = at(tp);
         noted(*r);

@@ -442,6 +442,10 @@ void test_record_midi() {
     run_to(a, track, 7);
     midi(a, 60, 0);
     CHECK(note(7) == "OFF");
+    run_to(a, track, 10);   // let go on the same step: the note is one step
+    midi(a, 62, 90);
+    midi(a, 62, 0);
+    CHECK(note(10) == "62" && note(11) == "OFF");
     run_to(a, track, 14);
     run_to(a, track, 2);
     CHECK(!a.s.tabletop.rec.armed);
@@ -1605,6 +1609,81 @@ void test_knob_row() {
     CHECK(b.s.tabletop.rig.seq[static_cast<int>(tt::SeqKind::KNOB_ROW)].placed &&
           b.s.tabletop.rig.seq[static_cast<int>(tt::SeqKind::KNOB_ROW)].part[0] == 1);
     std::printf("ok: KNOB ROW turns and switches the synth's notes\n");
+}
+
+void shot(App&, const std::string&);
+
+// A rest is silent on ACID, MONO and KNOB ROW (ticket #87): the OFF that starts it is written with the note.
+void test_rests() {
+    const auto note = [](App& a, int track, int i) {
+        const PhraseStep* s = tt::find_step(a.p(), track, a.view().pattern, i);
+        return !s || s->note == songcore::Note::EMPTY() ? std::string("--")
+               : songcore::note_is_off(s->note)         ? std::string("OFF")
+                                                        : std::string("note");
+    };
+    for (const tt::DeviceKind kind : {tt::DeviceKind::ACID, tt::DeviceKind::MONO, tt::DeviceKind::POLY}) {
+        App a;
+        a.open_table();
+        a.place(kind);
+        int at = 0;
+        while (a.s.tabletop.rig.device[at].kind != kind) ++at;
+        a.s.tabletop.cell = at;
+        a.a();
+        CHECK(a.s.tabletop.panel() && a.s.tabletop.device == at);
+        const auto press = [&](int i) {
+            a.view().row  = tt::Row::STEPS;
+            a.view().step = i;
+            a.a();
+        };
+        const bool rests = kind != tt::DeviceKind::POLY;   // POLY: no manual says, so it holds as before
+        press(2);
+        const int track = a.s.tabletop.rig.device[at].tracks[0];
+        CHECK(note(a, track, 3) == (rests ? "OFF" : "--"));
+        if (!rests) continue;
+        press(2);   // taken away: its OFF goes too
+        CHECK(note(a, track, 2) == "--" && note(a, track, 3) == "--");
+        press(2);
+        press(3);   // the next step: over the OFF, and no OFF between the two, so a slide can join them
+        CHECK(note(a, track, 2) == "note" && note(a, track, 3) == "note" && note(a, track, 4) == "OFF");
+        press(3);   // a rest again: the first note ends there
+        CHECK(note(a, track, 3) == "OFF" && note(a, track, 4) == "--");
+        a.chord(Button::A, Button::B);   // the OFF taken out: a tie
+        CHECK(note(a, track, 3) == "--");
+        press(5);
+        press(5);   // taken away behind a tie: the tied note ends there
+        CHECK(note(a, track, 5) == "OFF" && note(a, track, 6) == "--");
+        press(15);   // the pattern loops
+        CHECK(note(a, track, 0) == "OFF");
+        if (kind == tt::DeviceKind::ACID) {
+            shot(a, "84-acid-rest");
+            a.s.helpFull = true;
+            shot(a, "85-acid-step-help");
+            a.s.helpFull = false;
+        }
+    }
+    // KNOB ROW on a synth with no rest of its own: an off step still ends the note before it.
+    App a;
+    a.open_table();
+    CHECK(a.place_seq(tt::SeqKind::KNOB_ROW));
+    tt::Rig& rig = a.s.tabletop.rig;
+    a.place(tt::DeviceKind::POLY);
+    int poly = 0;
+    while (rig.device[poly].kind != tt::DeviceKind::POLY) ++poly;
+    tt::cable_part(rig, static_cast<tt::SeqKind>(static_cast<int>(tt::SeqKind::KNOB_ROW)), 0, poly);
+    a.open_seq(tt::SeqKind::KNOB_ROW);
+    a.a();
+    const int track = rig.device[poly].tracks[0];
+    CHECK(note(a, track, 0) == "note" && note(a, track, 1) == "OFF");
+    a.tap(Button::DPAD_RIGHT);
+    a.a();
+    CHECK(note(a, track, 1) == "note" && note(a, track, 2) == "OFF");
+    a.a();
+    CHECK(note(a, track, 1) == "OFF" && note(a, track, 2) == "--");
+    shot(a, "86-knobrow-rest");
+    a.s.helpFull = true;
+    shot(a, "87-knobrow-step-help");
+    a.s.helpFull = false;
+    std::printf("ok: a rest is silent on ACID, MONO and KNOB ROW\n");
 }
 
 // The sequencers' writes seen in random runs, so that the check of them is not empty.
@@ -3071,9 +3150,14 @@ void test_sequencers() {
     knob(tt::StepKnob::VEL, Button::B);
     CHECK(at(acid, 0).volume == songcore::ACID_NEW_NOTE_VOLUME);
 
-    // GATE: HOLD, then whole steps as an OFF, then parts of a step as KIL.
+    // GATE: HOLD, then whole steps as an OFF, then parts of a step as KIL. ACID's new note is one step.
+    const auto hold = [&] {
+        for (int i = 0; i < 8; ++i) knob(tt::StepKnob::GATE, Button::DPAD_UP);
+    };
     step(13);
     a.a();
+    CHECK(songcore::note_is_off(at(acid, 14).note) && tt::gate_of(a.p(), acid, 0, 13, 16) == 12);
+    hold();
     CHECK(tt::gate_of(a.p(), acid, 0, 13, 16) == tt::GATE_HOLD);
     knob(tt::StepKnob::GATE, Button::DPAD_LEFT);
     CHECK(songcore::note_is_off(at(acid, 15).note) && tt::gate_of(a.p(), acid, 0, 13, 16) == 24);
@@ -3085,10 +3169,10 @@ void test_sequencers() {
     knob(tt::StepKnob::GATE, Button::DPAD_RIGHT);
     CHECK(songcore::note_is_off(at(acid, 14).note) && at(acid, 13).fx[0].type == songcore::FX_NONE);
     knob(tt::StepKnob::GATE, Button::B);
-    CHECK(at(acid, 14).note == songcore::Note::EMPTY() &&
-          tt::gate_of(a.p(), acid, 0, 13, 16) == tt::GATE_HOLD);
+    CHECK(songcore::note_is_off(at(acid, 14).note) && tt::gate_of(a.p(), acid, 0, 13, 16) == 12);
     // The OFF stays before the next note.
     step(0);
+    hold();
     knob(tt::StepKnob::GATE, Button::DPAD_LEFT);
     CHECK(songcore::note_is_off(at(acid, 12).note) && songcore::step_has_note(at(acid, 13)));
     knob(tt::StepKnob::GATE, Button::B);
@@ -3109,6 +3193,7 @@ void test_sequencers() {
     CHECK(tt::fx_count(at(acid, 0)) == 0);
 
     // A full step, and one whose first column is taken: nothing is written.
+    hold();
     PhraseStep& full = a.p().phrases[static_cast<size_t>(tt::step_phrase(a.p(), acid, 0, 0))].steps[0];
     for (songcore::FxSlot& f : full.fx) f = songcore::FxSlot{songcore::FX_VOLUME, 0x40, false};
     std::string was = a.blob();
@@ -3118,7 +3203,7 @@ void test_sequencers() {
     CHECK(a.blob() == was && a.s.statusMessage == "FX1 IS TAKEN");
     knob(tt::StepKnob::GATE, Button::DPAD_LEFT);   // HOLD to an OFF needs no column
     CHECK(songcore::note_is_off(at(acid, 12).note));
-    knob(tt::StepKnob::GATE, Button::B);
+    hold();
     for (songcore::FxSlot& f : full.fx) f = songcore::FxSlot{};
     full.fx[0] = songcore::FxSlot{songcore::FX_KILL, 3, true};   // switched off: not read, not written over
     CHECK(tt::gate_of(a.p(), acid, 0, 0, 13) == tt::GATE_HOLD);
@@ -4078,6 +4163,7 @@ int main(int argc, char** argv) {
     test_macros();
     test_orbit();
     test_knob_row();
+    test_rests();
     test_sequencers();
     test_minikey();
     test_sequencer_sound();
