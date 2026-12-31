@@ -36,7 +36,7 @@ inline std::vector<int> knob_sounds(const songcore::Project& p, const std::vecto
 // What DESK 8's strip of `track` turns: its device's sounds there, else the track's first one.
 inline std::vector<int> strip_sounds(const songcore::Project& p, const Rig& rig, int track) {
     const int k = track_device(rig, track);
-    if (k >= 0) return track_sounds(rig.device[k], track);
+    if (k >= 0) return track_sounds(p, rig.device[k], track);
     const int id = strip_instrument(p, rig, track);
     return id < 0 ? std::vector<int>() : std::vector<int>{id};
 }

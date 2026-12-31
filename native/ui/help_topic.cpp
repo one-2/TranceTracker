@@ -1,4 +1,6 @@
 #include "ui/help_topic.h"
+
+#include "tabletop/front.h"
 #include "ui/modules/rack.h"
 
 #include <cstddef>
@@ -478,6 +480,12 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
                                                                  : HelpTopic::TT_RACK_EMPTY;
     }
     if (t.screen == tt::Screen::BOX) return t.boxRow == 0 ? HelpTopic::TT_BOX_KNOB : HelpTopic::TT_BOX_SEND;
+    if (t.screen == tt::Screen::MACRO && t.device < t.rig.count) {
+        const int count = t.rig.device[t.device].macro[t.view[t.device].macro].count;
+        if (t.macroRow == 0) return HelpTopic::TT_MACRO_TURN;
+        if (t.macroRow > count) return HelpTopic::TT_MACRO_ADD;
+        return t.macroCol == 0 ? HelpTopic::TT_MACRO_KNOB : HelpTopic::TT_MACRO_RANGE;
+    }
     if (t.screen == tt::Screen::SHELF) return HelpTopic::SCREEN_TT_SHELF;
     if (const HelpTopic unwired = tabletop_unwired(t); unwired != HelpTopic::NONE) return unwired;
     if (t.screen == tt::Screen::CABLES && t.cablePage == 1)
@@ -504,10 +512,16 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
             case tt::SeqRow::KEYS:
                 if (!t.arp) return HelpTopic::TT_MINI_KEY;
                 return sv.key == tt::KEY_WRITE ? HelpTopic::TT_ARP_WRITE : HelpTopic::TT_ARP_KEY;
+            case tt::SeqRow::CHORD: return HelpTopic::TT_SEQ_CHORD;
             case tt::SeqRow::STEPS:
                 return t.seq == static_cast<int>(tt::SeqKind::KNOB_ROW) ? HelpTopic::TT_KNOBROW_STEP
                                                                        : HelpTopic::TT_SEQ_STEP;
         }
+    }
+    if (t.screen == tt::Screen::TABLE && t.front >= 0) {
+        if (t.pick) return HelpTopic::TT_FRONT_PICK;
+        return tt::front_connected(t.rig, t.rig.front[t.front]) ? HelpTopic::TT_FRONT_KNOB
+                                                                : HelpTopic::TT_FRONT_EMPTY;
     }
     if (t.screen == tt::Screen::TABLE || (t.screen == tt::Screen::DEVICE && !t.panel())) {
         switch (tt::table_item(t.rig, t.cell)) {
@@ -549,6 +563,7 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
             case tt::LiveRow::DEL:    return HelpTopic::TT_LIVE_REV;
             case tt::LiveRow::FILTER: return HelpTopic::TT_LIVE_FILTER;
             case tt::LiveRow::FADER:  return HelpTopic::TT_LIVE_FADER;
+            case tt::LiveRow::SEND:   return HelpTopic::TT_LIVE_SEND;
             case tt::LiveRow::MUTE:   return HelpTopic::TT_LIVE_MUTE;
         }
     }
@@ -563,6 +578,7 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
             case tt::DeskRow::PAN:    return HelpTopic::TT_DESK_KNOB;
             case tt::DeskRow::FILTER: return HelpTopic::TT_DESK_FILTER;
             case tt::DeskRow::FADER:  return HelpTopic::TT_DESK_FADER;
+            case tt::DeskRow::SEND:   return HelpTopic::TT_DESK_SEND;
             case tt::DeskRow::MUTE:   return HelpTopic::TT_DESK_MUTE;
         }
     }
@@ -586,6 +602,8 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
             return t.cursor().slot == tt::SLOT_LENGTH ? HelpTopic::TT_LENGTH : HelpTopic::TT_PATTERN;
         case tt::Row::PADS:   return HelpTopic::TT_DRUM_PAD;
         case tt::Row::KNOBS:  return HelpTopic::TT_KNOB;
+        case tt::Row::MACRO:  return HelpTopic::TT_MACRO;
+        case tt::Row::CHORD:  return HelpTopic::TT_CHORD;
         case tt::Row::ACCENT: return HelpTopic::TT_ACCENT;
         case tt::Row::SLIDE:  return HelpTopic::TT_SLIDE;
         case tt::Row::STEPS:  break;

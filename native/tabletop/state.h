@@ -14,10 +14,10 @@ namespace pt::tabletop {
 
 // What fills the screen: the table, the shelf of devices to add, one device's panel, the mixer, the
 // cables, a sequencer, the rack of effect boxes, or one box.
-enum class Screen { TABLE, SHELF, DEVICE, DESK, CABLES, SEQ, RACK, BOX };
+enum class Screen { TABLE, SHELF, DEVICE, DESK, CABLES, SEQ, RACK, BOX, MACRO };
 
 // The rows of a device panel, top to bottom.
-enum class Row { PATTERN, PADS, KNOBS, STEPS, ACCENT, SLIDE };
+enum class Row { PATTERN, PADS, KNOBS, MACRO, CHORD, STEPS, ACCENT, SLIDE };
 
 // Top to bottom on each kind: the drum machines have pads, the synths knobs, and lanes under the steps.
 // CRATE has both.
@@ -27,6 +27,8 @@ inline bool kind_has_row(DeviceKind kind, Row row) {
         case Row::STEPS:  return true;
         case Row::PADS:   return is_drum(kind);
         case Row::KNOBS:  return kind != DeviceKind::DRUM;
+        case Row::MACRO:  return has_macros(kind);
+        case Row::CHORD:  return plays_chords(kind);
         case Row::SLIDE:  return !is_drum(kind);
         case Row::ACCENT: return kind == DeviceKind::ACID || kind == DeviceKind::CRATE;
     }
@@ -51,13 +53,13 @@ inline constexpr int PAD_VOICE[PADS] = {
     synth::drums::BD, synth::drums::SD, synth::drums::CP, synth::drums::RS, synth::drums::CH, synth::drums::OH,
     synth::drums::CY, synth::drums::LT, synth::drums::MT, synth::drums::HT, synth::drums::CB};
 
-// The rows of the desk, top to bottom: the knobs as StripKnob numbers them, then the fader and MUTE. Its ninth
-// strip, MIX, has the fader only.
-enum class DeskRow { TRIM, HI, MID, LOW, REV, DEL, PAN, FILTER, FADER, MUTE };
+// The rows of the desk, top to bottom: the knobs as StripKnob numbers them, then the fader, the PRE / POST
+// switch of the sends and MUTE. Its ninth strip, MIX, has the fader only.
+enum class DeskRow { TRIM, HI, MID, LOW, REV, DEL, PAN, FILTER, FADER, SEND, MUTE };
 inline constexpr int STRIPS = 8, STRIP_MIX = STRIPS;
 
 // The rows of LIVE 4's channels, and of its MIX: top to bottom as they stand.
-enum class LiveRow { TRIM, HI, MID, LOW, REV, DEL, FILTER, FADER, MUTE };
+enum class LiveRow { TRIM, HI, MID, LOW, REV, DEL, FILTER, FADER, SEND, MUTE };
 enum class MixRow { TYPE, DEPTH, ECHO, FADER };
 inline constexpr int LIVE_MIX = CHANNELS;   // the strip after the four channels
 
@@ -76,6 +78,7 @@ struct DeviceView {
     int page    = 0;    // which 16 steps are on the panel
     int step    = 0;    // 0..15, of the page
     int knob    = 0;    // a synth: the knob under the cursor
+    int macro   = 0;    // and the macro knob
     int note    = 36;   // the MIDI note a new step takes: the last one used
 
     int at() const { return page * BLOCK + step; }   // the step of the pattern under the cursor
@@ -85,13 +88,14 @@ struct DeviceView {
 // A sequencer shows the device its part is cabled to: the pattern, the page and the step are that
 // device's view. Only the row, the knob and the key are its own.
 
-enum class SeqRow { PATTERN, PARTS, KNOBS, KEYS, STEPS };
+enum class SeqRow { PATTERN, PARTS, KNOBS, KEYS, CHORD, STEPS };
 
 // QUADKEY has parts, MINIKEY keys. ORBIT's lanes are its knobs, and it has no step row. On KNOB ROW a
-// knob and its step are one place.
+// knob and its step are one place. CHORD is there only when the part's device plays chords: the caller
+// knows which device that is.
 inline bool seq_has_row(SeqKind kind, SeqRow row) {
     if (kind == SeqKind::ORBIT) return row == SeqRow::PATTERN || row == SeqRow::KNOBS;
-    if (kind == SeqKind::KNOB_ROW) return row == SeqRow::PATTERN || row == SeqRow::STEPS;
+    if (kind == SeqKind::KNOB_ROW) return row == SeqRow::PATTERN || row == SeqRow::CHORD || row == SeqRow::STEPS;
     if (row == SeqRow::PARTS) return kind == SeqKind::QUADKEY;
     if (row == SeqRow::KEYS) return kind == SeqKind::MINIKEY;
     return true;
@@ -227,16 +231,31 @@ inline int shelf_count(int tab, bool midi) {
            : tab == SHELF_BOXES ? BOX_KINDS : shelf_list(tab, midi, list);
 }
 
+// The mixer values a free track had before a drum machine took it, to give back with the track.
+struct SpareWas {
+    bool known = false;
+    int  volume = 0, channel = -1;
+    bool mute = false, post = false;
+};
+
 struct State {
     bool       open   = false;
     Screen     screen = Screen::TABLE;
     Rig        rig;                // read when the popup opens
     int        cell   = 0;         // the table's cursor
+    int        front  = -1;        // or the front knob it is on, below the places; -1: a place
+    bool       pick   = false;     // that knob is being connected, to `picked`
+    FrontKnob  picked;
+    // A macro knob's screen, of `device` and its view's `macro`: the row (0 the knob, then the knobs it
+    // moves, then ADD) and the column (the knob's name, FROM, TO).
+    int        macroRow = 0;
+    int        macroCol = 0;
     int        tab    = 0;         // the shelf: DRUMS, SYNTHS, SEQS, MIXERS or BOXES
     int        item   = 0;         // and the row under its cursor
     int        device = 0;         // the panel on screen, and the one START plays the pattern of
     DeviceView view[MAX_DEVICES];
     Stash      stash;              // phrases a shorter length took off
+    SpareWas   spare[INPUTS];      // by track
     int        strip = 0;          // the desk's cursor: an input, or STRIP_MIX
     int        jack  = 0;          // the cables' cursor: a mixer input
     int        held  = -1;         // the input whose cable is in the hand, or -1

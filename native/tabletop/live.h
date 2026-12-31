@@ -66,7 +66,7 @@ inline std::vector<int> channel_instruments(const songcore::Project& p, const Ri
         if (!(tracks >> t & 1)) continue;
         const int k = track_device(rig, t);
         if (k >= 0) {
-            for (const int id : track_sounds(rig.device[k], t)) add(id);
+            for (const int id : track_sounds(p, rig.device[k], t)) add(id);
             continue;
         }
         for (int pattern = 0; pattern < PATTERNS; ++pattern)
@@ -149,6 +149,18 @@ inline std::vector<int> apply_filters(songcore::Project& p, Rig& rig) {
 inline std::vector<int> release_filters(songcore::Project& p, Rig& rig) {
     for (int& f : rig.filter) f = FILTER_MID;
     return apply_filters(p, rig);
+}
+
+// ─── PRE / POST ──────────────────────────────────────────────────────────────────────────────────
+
+// Where the sends of a group of tracks are taken: all before the fader, all after it, or both.
+enum class GroupSend { PRE, POST, BOTH };
+
+inline GroupSend group_send(const songcore::Project& p, unsigned tracks) {
+    int count = 0, post = 0;
+    for (int t = 0; t < INPUTS; ++t)
+        if (tracks >> t & 1) ++count, post += songcore::track_send_post(p, t);
+    return post == 0 ? GroupSend::PRE : post == count ? GroupSend::POST : GroupSend::BOTH;
 }
 
 // ─── The group fader ─────────────────────────────────────────────────────────────────────────────

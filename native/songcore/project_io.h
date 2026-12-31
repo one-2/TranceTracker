@@ -579,12 +579,26 @@ inline void parse_tabletop(const json& j, Project& p) {
             d.tracks     = parse_int_array(e, "tracks", {});
             d.pads       = parse_int_array(e, "pads", {});
             if (static_cast<int>(d.pads.size()) > TABLE_PADS) d.pads.resize(TABLE_PADS);
+            auto macros = e.find("macros");
+            if (macros != e.end() && macros->is_array())
+                for (const auto& m : *macros) {
+                    if (static_cast<int>(d.macros.size()) >= TABLE_MACROS) break;
+                    TableMacro made;
+                    if (m.is_object()) {
+                        made.value = std::clamp(get_int(m, "value", 0), 0, 0xFF);
+                        made.knobs = parse_int_array(m, "knobs", {});
+                        if (static_cast<int>(made.knobs.size()) > 3 * TABLE_MACRO_KNOBS)
+                            made.knobs.resize(3 * TABLE_MACRO_KNOBS);
+                    }
+                    d.macros.push_back(made);
+                }
             t.devices.push_back(d);
         }
     t.inputs   = parse_int_array(*it, "inputs", {});
     t.mixer    = get_str(*it, "mixer", t.mixer);
     t.channels = parse_int_array(*it, "channels", {});
     t.filters  = parse_int_array(*it, "filters", {});
+    t.front    = parse_int_array(*it, "front", {});
     auto kept = it->find("kept");
     if (kept != it->end() && kept->is_array())
         for (const auto& e : *kept) {
@@ -1401,6 +1415,18 @@ inline std::string serialize_project(const Project& p) {
             if (d.instrument >= 0) w.field_int("instrument", d.instrument);
             ints("tracks", d.tracks);
             if (!d.pads.empty()) ints("pads", d.pads);
+            if (!d.macros.empty()) {
+                w.key("macros");
+                w.begin_array();
+                for (const TableMacro& m : d.macros) {
+                    w.element();
+                    w.begin_object();
+                    w.field_int("value", m.value);
+                    ints("knobs", m.knobs);
+                    w.end_object();
+                }
+                w.end_array();
+            }
             w.end_object();
         }
         w.end_array();
@@ -1408,6 +1434,7 @@ inline std::string serialize_project(const Project& p) {
         if (!t.mixer.empty()) w.field_string("mixer", t.mixer);
         if (!t.channels.empty()) ints("channels", t.channels);
         if (!t.filters.empty()) ints("filters", t.filters);
+        if (!t.front.empty()) ints("front", t.front);
         if (!t.kept.empty()) {
             w.key("kept");
             w.begin_array();

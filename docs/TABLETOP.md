@@ -118,8 +118,9 @@ ORBIT has one cable, to BOOM or CRATE. It has three rings. Each ring has one dru
 - PULSES, ROTATE and STEPS (1 to 16) make the ring. A turn writes that drum's hits over the whole pattern.
 - The song holds the hits only. ORBIT reads the ring back from them.
 - Hits that no ring makes show `--`. The first turn asks `OVERWRITE?`.
-- A step that another sound has stays as it is. The ring shows an empty circle there.
-- CRATE plays one pad at a time on each of its 2 tracks. Two rings on one track cannot share a step.
+- A step that another sound has stays as it is. The ring's hit goes on a further track (see Two sounds on
+  one step).
+- With no free track, the ring shows an empty circle there and says `SOME STEPS ARE TAKEN`.
 
 ### KNOB ROW
 
@@ -128,6 +129,56 @@ KNOB ROW has one cable, to a synth. It has 16 knobs, one for each step of the pa
 - A turns a step on or off. A with a direction turns the knob: by a semitone, or by an octave.
 - A step that is off keeps the note of its knob until you close the song. The song does not hold it.
 - A step that is off adds no note. The note before it plays on, as on the other sequencers.
+
+### Front knobs
+
+The table has 3 knobs below the devices. Each one turns one knob of one device. A table place is
+100 px high to make room. The screen size does not change.
+
+| Buttons | On a front knob |
+|---|---|
+| D-pad down from the lowest device | Go to the front knobs. D-pad up goes back |
+| A, on an empty knob | Connect. Left and right pick the knob. Up and down pick the device |
+| A again, B | Keep the connection, or cancel |
+| Hold A, press an arrow | Turn the knob of the device. The steps are those of the device panel |
+| A and B | Disconnect |
+
+- A front knob shows the device, the knob name and the value. Two devices of one kind also show the
+  track.
+- The pick starts on the knob where the cursor is on the device panel.
+- A synth, a sampler, SOUNDFONT and MIDI OUT offer each knob of their panel. CRATE offers TUNE, START,
+  END, REV and DEL for each of its 8 pads. It does not offer SAMPLE. BOOM has no knob.
+- The `tabletop` key keeps the connections (`front`). A removed device takes its connection with it.
+
+### Macro knobs
+
+Each synth, SAMPLER, SOUNDFONT and MIDI OUT panel has 2 macro knobs, `M1` and `M2`, on the step line.
+BOOM and CRATE have none. A macro knob moves up to 8 knobs of its device.
+
+| Buttons | On `M1` or `M2` |
+|---|---|
+| A | Open its list |
+| Hold A, press an arrow | Turn it. Left and right: 1. Up and down: 16 |
+| A and B | Turn it to 00 |
+
+The list has one row for each knob: the knob, FROM, TO and the value now.
+
+| Buttons | In the list |
+|---|---|
+| A on `+ ADD A KNOB` | Add the knob under the panel cursor, or the next one |
+| Hold A, press an arrow | Change the knob, FROM or TO |
+| A and B | Take the knob out. The knob keeps its value |
+| Hold R, press left or right | `M1` or `M2` |
+| B | Back to the panel |
+
+- A turn from 00 to FF moves each knob from FROM to TO. TO below FROM turns the knob the other way.
+- A new knob has FROM at its value and TO at the top, so it does not move until the macro turns. A knob
+  at the top gets TO at the bottom.
+- A turn writes the knob values on the instrument. The engine has no macro.
+- A CC knob with no CC stays as it is.
+- A front knob connects to `M1` or `M2` as to any knob.
+- The `tabletop` key keeps the lists. A device that goes off the table loses its lists. Its knob values
+  stay on the instrument.
 
 ### Related branches
 
@@ -151,10 +202,14 @@ All names are ours. No maker logo or brand lettering appears.
 |---|---|---|
 | Type | Line desk | Performance mixer |
 | Channels | 8, one per track | 4, each a group of tracks |
-| Channel controls, top to bottom | TRIM, HI, MID, LOW, REV, DEL, PAN, FILT, meter and fader, MUTE | TRIM, HI, MID, LOW, REV, DEL, FILT, meter and fader, MUTE |
+| Channel controls, top to bottom | TRIM, HI, MID, LOW, REV, DEL, PAN, FILT, meter and fader, PRE / POST, MUTE | TRIM, HI, MID, LOW, REV, DEL, FILT, meter and fader, PRE / POST, MUTE |
 | Master | Fader, meters | OTT or DUST with DEPTH, ECHO feedback, fader, meters |
-| Behaviour | Sends come before the fader (read). A muted channel stops its sends (read) | A knob moves every sound of the group by the same amount. The group fader keeps the balance of its tracks |
-| Writes | Track volume and mute; the instrument values below | The same, and the song master values |
+| Behaviour | PRE: the fader leaves the sends as they are. POST: the fader turns them. A muted channel stops its sends | A knob moves every sound of the group by the same amount. The group fader keeps the balance of its tracks |
+| Writes | Track volume, mute and PRE / POST; the instrument values below | The same, and the song master values |
+
+PRE / POST is a value of the track, so it is saved in the song. It starts at PRE. A switches it. A+B sets
+PRE. It holds for REV, DEL and the boxes. On LIVE 4 it holds for all tracks of the channel. A channel whose
+tracks differ shows `BOTH`, and A sets all of them to POST.
 
 Every knob is a value of the instrument, so it is saved in the song:
 
@@ -195,6 +250,28 @@ Every knob is a value of the instrument, so it is saved in the song:
   decides that. I did not listen to `DRUM` as `RIM` or `TOM`.
 - No 909 model. An 808-type voice comes in only if it is faithful.
 - LEVEL is the instrument volume. It does not lower the sends (read).
+
+### Two sounds on one step
+
+A step of a track plays one note. These cases put two drum sounds on one track:
+
+| Case | Without a further track |
+|---|---|
+| CRATE: two pads of 1-4, or two of 5-8 | The second pad replaces the first |
+| BOOM: closed and open hat | One circuit: the closed hat stops the open one |
+| BOOM: the step has no free FX slot for `HIT` | The drum is refused |
+| Another sound has the step | The drum is refused |
+
+The machine then takes a free track and puts the second sound on it. The table shows the track. This holds
+for a button, a ring of ORBIT and a recorded hit.
+
+- A free track has no device and nothing in any SONG row.
+- The track starts with the fader, mute, PRE / POST and LIVE 4 cable of the machine's own track.
+- With no free track, the first sound stays. The status line says `NO FREE TRACK FOR 2 SOUNDS`.
+- When the last hit on the track goes, the machine gives the track back.
+- R+B and R+A on a drum panel also hold for the track that has hits of that drum's group.
+- The layout stores the track. An older build reads only the first tracks of the machine; the song plays
+  the same.
 
 ### Sequencers: what the two models do
 
@@ -257,6 +334,16 @@ Each instrument type is one device with knobs and its own 16 steps.
 | SOUNDFONT | ATK, DEC, SUS, REL, CUT, RES | A 4-note chord |
 | MIDI OUT | CC A–D | Depends on the gear |
 
+**CHORD.** A device that plays chords has a CHORD control for the step under the cursor: POLY, SUCKER, FM,
+MACRO, SAMPLER, SOUNDFONT and MIDI OUT. A sequencer cabled to such a device has it too.
+
+- Press up from the step to reach it. Hold A and press left or right: none, or one of the 16 `CHD` shapes.
+  A+B takes the chord off. Left and right alone move the step.
+- It writes `CHD` in a free FX slot of the step. A step with three commands shows `CHORD: FX FULL`.
+- A step with no note has no chord. A note that is taken off takes its `CHD` with it.
+- An inversion set on PHRASE stays when the shape changes.
+- ACID and MONO play one note. Their screens say so. BOOM and CRATE have no CHORD.
+
 ### Boxes
 
 A box is a send bus: FILTER, COMP, CHORUS, FLANGER, PREAMP or MVERB, plus the fixed REV and DEL. Cable a
@@ -302,7 +389,7 @@ the same phrases. A moved cable moves no notes.
 | Length 1–15, or a shorter last phrase | `HOP 00` on the first row after the end | 1 FX slot on that row |
 | Time division, swing | `GRV` on the first row | 1 FX slot on that row |
 | Knob | Instrument parameter | Saved in the song |
-| Fader, MUTE | Track volume, track mute | — |
+| Fader, MUTE, PRE / POST | Track volume, track mute, send tap | — |
 | REV, DEL, PAN | Instrument sends and pan | — |
 
 ### Safe editing
@@ -331,14 +418,14 @@ steps stay. The key changes no rendered byte.
 | Limit | Value | Where it binds | Change needed to lift it |
 |---|---|---|---|
 | Tracks | 8 | THUMP takes 3. Then 5 one-track instruments fit | 16 tracks: file format, SONG and MIXER screens, 8 engine voices, CPU, upstream compatibility |
-| Notes per track | 1, or one 4-note chord | 2 voices of a drum group on one step | A new multi-note step |
+| Notes per track | 1, or one 4-note chord | A drum machine takes a further track | A new multi-note step |
 | Steps per phrase | 16 | Longer patterns use chains. Device steps page by 16 | None |
 | FX slots per step | 3 | Gate, shift and chance fill a step | A 4th slot: file format and PHRASE screen width |
 | Phrases | 256 | 8 tracks × 16 patterns × 1 phrase = 128. 8 × 8 × 4 = 256, the whole pool. 8 × 16 × 4 = 512 does not fit | A wider pool breaks the 2-digit hex numbers |
 | Chains | 256 | 8 × 16 = 128 | None |
 | Instruments | 128 | Does not bind | None |
 | Send buses | 8, with a CPU budget | Boxes on the table | None |
-| Track strip | Volume and mute only | DESK REV, DEL and PAN are instrument values. One device per instrument keeps this correct | A track strip in the engine and the file |
+| Track strip | Volume, mute and send tap only | DESK REV, DEL and PAN are instrument values. One device per instrument keeps this correct | A track strip in the engine and the file |
 | Master effect | OTT or DUST | LIVE 4 offers one at a time | A second master slot |
 
 ## 4. Platforms

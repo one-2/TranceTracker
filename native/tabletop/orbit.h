@@ -42,9 +42,11 @@ inline Ring ring_turned(Ring r, OrbitColumn column, int by) {
 // Does the step play the lane's voice?
 inline bool orbit_hit(const songcore::Project& p, const Device& d, int voice, int pattern, int step) {
     if (d.kind == DeviceKind::CRATE) {
-        const int track = crate_track(d, voice);
-        const songcore::PhraseStep* s = track < 0 ? nullptr : find_step(p, track, pattern, step);
-        return s && d.pads[voice] >= 0 && songcore::step_has_note(*s) && s->instrument == d.pads[voice];
+        for (int i = 0; d.pads[voice] >= 0 && i < d.trackCount; ++i) {
+            const songcore::PhraseStep* s = find_step(p, d.tracks[i], pattern, step);
+            if (s && songcore::step_has_note(*s) && s->instrument == d.pads[voice]) return true;
+        }
+        return false;
     }
     for (int i = 0; d.instrument >= 0 && i < d.trackCount; ++i) {
         const songcore::PhraseStep* s = find_step(p, d.tracks[i], pattern, step);
@@ -54,17 +56,9 @@ inline bool orbit_hit(const songcore::Project& p, const Device& d, int voice, in
 }
 
 // Is there no room for the voice on a step that does not play it? A ring leaves such a step alone.
-inline bool orbit_blocked(const songcore::Project& p, const Device& d, int voice, int pattern, int step) {
-    const int track = d.kind == DeviceKind::CRATE ? crate_track(d, voice) : drum_track(d, voice);
-    if (track < 0) return true;
-    const songcore::PhraseStep* s = find_step(p, track, pattern, step);
-    if (!s) return false;
-    // A CRATE track plays one pad at a time, and a ring replaces none.
-    if (d.kind == DeviceKind::CRATE) return songcore::step_has_note(*s) && !orbit_hit(p, d, voice, pattern, step);
-    if (d.instrument < 0) return songcore::step_has_note(*s);
-    if (songcore::drum_step_taken(*s, d.instrument)) return true;
-    songcore::PhraseStep next = *s;
-    return !songcore::drum_step_set(next, d.instrument, songcore::drum_step_mask(next, d.instrument) | 1 << voice);
+inline bool orbit_blocked(const songcore::Project& p, const Rig& rig, const Device& d, int voice,
+                          int pattern, int step) {
+    return hit_track(p, rig, d, d.instrument, voice, pattern, step).track < 0;
 }
 
 // What the song holds of one lane, over the pattern's steps.
@@ -75,12 +69,13 @@ struct LaneSteps {
     int  hits   = 0;
 };
 
-inline LaneSteps lane_steps(const songcore::Project& p, const Device& d, int voice, int pattern, int length) {
+inline LaneSteps lane_steps(const songcore::Project& p, const Rig& rig, const Device& d, int voice, int pattern,
+                            int length) {
     LaneSteps out;
     out.length = std::clamp(length, 0, ALL_STEPS);
     for (int s = 0; s < out.length; ++s) {
         out.hit[s]     = orbit_hit(p, d, voice, pattern, s);
-        out.blocked[s] = !out.hit[s] && orbit_blocked(p, d, voice, pattern, s);
+        out.blocked[s] = !out.hit[s] && orbit_blocked(p, rig, d, voice, pattern, s);
         out.hits += out.hit[s];
     }
     return out;

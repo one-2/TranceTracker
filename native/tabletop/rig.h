@@ -16,17 +16,30 @@ namespace pt::tabletop {
 enum class DeviceKind { DRUM, ACID, MONO, POLY, SUCKER, FM, MACRO, SAMPLER, SOUNDFONT, MIDI, CRATE };
 inline constexpr int KIND_COUNT        = 11;
 inline constexpr int MAX_DEVICES       = 8;   // one a track
-inline constexpr int MAX_DEVICE_TRACKS = 3;
+inline constexpr int MAX_DEVICE_TRACKS = 8;   // a drum machine takes more for a second sound on a step
 // CRATE: eight pads, a sample instrument each, four to a track.
 inline constexpr int CRATE_PADS = 8, CRATE_PER_TRACK = 4;
 inline constexpr const char* CRATE_TYPE = "CRATE";   // in the file, and the start of a pad's name
 
+// A macro knob: turned from 00 to FF, it sets each of its knobs from `from` to `to`, in the knob's own
+// values. `to` below `from` turns it the other way.
+struct MacroTarget {
+    int knob = 0, from = 0, to = 0;
+};
+inline constexpr int MACROS = songcore::TABLE_MACROS, MACRO_KNOBS_MOST = songcore::TABLE_MACRO_KNOBS;
+struct Macro {
+    int         value = 0;
+    int         count = 0;
+    MacroTarget target[MACRO_KNOBS_MOST];
+};
+
 struct Device {
     DeviceKind kind       = DeviceKind::DRUM;
     int        instrument = -1;   // -1: none yet; the first step takes a free one
-    int        tracks[MAX_DEVICE_TRACKS] = {-1, -1, -1};
+    int        tracks[MAX_DEVICE_TRACKS] = {-1, -1, -1, -1, -1, -1, -1, -1};
     int        trackCount = 0;    // 0: the song had no free track
     int        pads[CRATE_PADS] = {-1, -1, -1, -1, -1, -1, -1, -1};   // CRATE's; `instrument` stays -1
+    Macro      macro[MACROS];   // the synths'; the drum machines have none
 };
 
 static_assert(MAX_DEVICES == songcore::TABLE_DEVICES, "the file holds a whole table");
@@ -69,9 +82,17 @@ inline constexpr int CHANNELS = 4;
 inline constexpr int FILTER_MID = 0x80;   // LIVE 4's FILTER knob does nothing here
 
 // The devices in the order they stand on the table, the sequencers and the mixer's cables.
+// One of the knobs on the table's front, and the knob of a device it turns (tabletop/front.h).
+inline constexpr int FRONT_KNOBS = 3;
+struct FrontKnob {
+    int device = -1;   // -1: not connected
+    int knob   = 0;
+};
+
 struct Rig {
     Device device[MAX_DEVICES];
     int    count = 0;
+    FrontKnob front[FRONT_KNOBS];
     int    input[INPUTS] = {0, 1, 2, 3, 4, 5, 6, 7};   // the track on each input, every track once
     Seq    seq[SEQ_KINDS];                             // by SeqKind
     MixerKind mixer = MixerKind::DESK;
@@ -127,6 +148,14 @@ inline const KindDef& kind_def(DeviceKind kind) { return KINDS[static_cast<int>(
 
 inline bool is_drum(DeviceKind kind) { return kind == DeviceKind::DRUM || kind == DeviceKind::CRATE; }
 
+// Can a step of this kind play a chord (`CHD`)? ACID and MONO play one note; a drum pad is a hit.
+inline bool plays_chords(DeviceKind kind) {
+    return !is_drum(kind) && kind != DeviceKind::ACID && kind != DeviceKind::MONO;
+}
+
+// The synths have two macro knobs each.
+inline bool has_macros(DeviceKind kind) { return !is_drum(kind); }
+
 // The kind as the file names it: by its instrument type, but CRATE plays samplers too.
 inline std::string stored_name(DeviceKind kind) {
     return kind == DeviceKind::CRATE ? std::string(CRATE_TYPE)
@@ -166,6 +195,20 @@ inline int drum_track(const Device& d, int voice) {
     return d.trackCount > 0 ? d.tracks[std::min(drum_group(voice), d.trackCount - 1)] : -1;
 }
 
+// The tracks a drum or pad machine has for its drum groups; one it takes for a second sound comes
+// after them.
+inline int home_tracks(const Device& d) { return std::min(d.trackCount, kind_def(d.kind).tracks); }
+
+// Is `instrument` on a step of `track`, in one of the patterns?
+inline bool track_names(const songcore::Project& p, int track, int instrument) {
+    for (int pattern = 0; pattern < PATTERNS; ++pattern)
+        for (int step = 0; step < ALL_STEPS; ++step) {
+            const songcore::PhraseStep* s = find_step(p, track, pattern, step);
+            if (s && songcore::step_has_note(*s) && s->instrument == instrument) return true;
+        }
+    return false;
+}
+
 // Bit t: track t has a note of `instrument` in one of the patterns.
 inline unsigned tracks_playing(const songcore::Project& p, int instrument) {
     unsigned mask = 0;
@@ -188,6 +231,20 @@ inline bool track_is_free(const songcore::Project& p, int track) {
     return true;
 }
 
+// Does no SONG cell of the track, in any row, lead to a step that passes `busy`?
+template <typename Busy>
+inline bool song_column_is_free(const songcore::Project& p, int track, Busy busy) {
+    for (const int chain : p.tracks[static_cast<size_t>(track)].chainRefs) {
+        if (chain < 0 || chain >= static_cast<int>(p.chains.size())) continue;
+        for (const int id : p.chains[static_cast<size_t>(chain)].phraseRefs) {
+            if (id < 0 || id >= static_cast<int>(p.phrases.size())) continue;
+            for (const songcore::PhraseStep& s : p.phrases[static_cast<size_t>(id)].steps)
+                if (busy(s)) return false;
+        }
+    }
+    return true;
+}
+
 // Bit t: a device of the table owns track t.
 inline unsigned owned_tracks(const Rig& rig) {
     unsigned mask = 0;
@@ -203,6 +260,103 @@ inline int free_tracks(const songcore::Project& p, const Rig& rig) {
     for (int t = 0; t < static_cast<int>(p.tracks.size()); ++t)
         if (!(owned >> t & 1) && track_is_free(p, t)) ++n;
     return n;
+}
+
+// A track a drum machine can take for a second sound on a step: no device owns it, and the song has
+// nothing on it, in the patterns or below them. The last such one; -1: none.
+inline int spare_track(const songcore::Project& p, const Rig& rig) {
+    const unsigned owned = owned_tracks(rig);
+    for (int t = std::min(INPUTS, static_cast<int>(p.tracks.size())) - 1; t >= 0; --t)
+        if (!(owned >> t & 1) &&
+            song_column_is_free(p, t, [](const songcore::PhraseStep& s) { return !step_is_blank(s); }))
+            return t;
+    return -1;
+}
+
+// ─── Where a hit goes ────────────────────────────────────────────────────────────────────────────
+// A step of a track plays one note. BOOM names more drums in HIT commands; CRATE cannot, and BOOM's
+// two hats are one circuit, where the closed one stops the open one. So a hit that cannot join its
+// track's step goes to a further track of the machine, which takes one when it needs it.
+
+// Can the drum (BOOM) or the pad (CRATE) join what the step has? `slot` is BOOM's instrument.
+inline bool step_takes(const Device& d, const songcore::PhraseStep* s, int slot, int voice) {
+    if (!s) return true;
+    if (d.kind == DeviceKind::CRATE) return !songcore::step_has_note(*s);
+    if (songcore::drum_step_taken(*s, slot)) return false;
+    const int mask = songcore::drum_step_mask(*s, slot);
+    using namespace synth::drums;
+    if ((voice == CH && (mask >> OH & 1)) || (voice == OH && (mask >> CH & 1))) return false;
+    songcore::PhraseStep next = *s;
+    return songcore::drum_step_set(next, slot, mask | 1 << voice);
+}
+
+// Does the further track hold hits of the voice's own group only? Then the group's mute covers it.
+inline bool holds_group_only(const songcore::Project& p, const Device& d, int track, int slot, int voice) {
+    for (int pattern = 0; pattern < PATTERNS; ++pattern)
+        for (int step = 0; step < ALL_STEPS; ++step) {
+            const songcore::PhraseStep* s = find_step(p, track, pattern, step);
+            if (!s || !songcore::step_has_note(*s)) continue;
+            if (d.kind == DeviceKind::CRATE) {
+                for (int pad = 0; pad < CRATE_PADS; ++pad)
+                    if (d.pads[pad] == s->instrument && pad / CRATE_PER_TRACK != voice / CRATE_PER_TRACK)
+                        return false;
+            } else {
+                const int mask = songcore::drum_step_mask(*s, slot);
+                for (int v = 0; v < synth::drums::VOICES; ++v)
+                    if ((mask >> v & 1) && drum_group(v) != drum_group(voice)) return false;
+            }
+        }
+    return true;
+}
+
+// Does the track hold a hit of the group of `voice`?
+inline bool holds_group(const songcore::Project& p, const Device& d, int track, int voice) {
+    for (int pattern = 0; pattern < PATTERNS; ++pattern)
+        for (int step = 0; step < ALL_STEPS; ++step) {
+            const songcore::PhraseStep* s = find_step(p, track, pattern, step);
+            if (!s || !songcore::step_has_note(*s)) continue;
+            if (d.kind == DeviceKind::CRATE) {
+                for (int pad = 0; pad < CRATE_PADS; ++pad)
+                    if (d.pads[pad] == s->instrument && pad / CRATE_PER_TRACK == voice / CRATE_PER_TRACK) return true;
+            } else {
+                const int mask = songcore::drum_step_mask(*s, d.instrument);
+                for (int v = 0; v < synth::drums::VOICES; ++v)
+                    if ((mask >> v & 1) && drum_group(v) == drum_group(voice)) return true;
+            }
+        }
+    return false;
+}
+
+// A track a machine took that has nothing left to play: no note, and no command but a length's HOP 00.
+inline bool spare_is_empty(const songcore::Project& p, int track) {
+    return song_column_is_free(p, track, [](const songcore::PhraseStep& s) {
+        if (s.note != songcore::Note::EMPTY()) return true;
+        for (const songcore::FxSlot& f : s.fx)
+            if (f.type != songcore::FX_NONE && !(f.type == songcore::FX_HOP && f.value == 0)) return true;
+        return false;
+    });
+}
+
+struct HitTrack {
+    int  track = -1;      // -1: the hit has no place
+    bool take  = false;   // the machine does not have the track yet
+};
+
+// The track for a hit of `voice` (a BOOM drum, or a CRATE pad) on a step: its group's, else a further
+// one with room, else one the song has free, else any further one with room.
+inline HitTrack hit_track(const songcore::Project& p, const Rig& rig, const Device& d, int slot, int voice,
+                          int pattern, int step) {
+    const int home = d.kind == DeviceKind::CRATE ? crate_track(d, voice) : drum_track(d, voice);
+    if (home < 0) return {};
+    const auto takes = [&](int track) { return step_takes(d, find_step(p, track, pattern, step), slot, voice); };
+    if (takes(home)) return {home, false};
+    for (int i = home_tracks(d); i < d.trackCount; ++i)
+        if (takes(d.tracks[i]) && holds_group_only(p, d, d.tracks[i], slot, voice)) return {d.tracks[i], false};
+    const int spare = spare_track(p, rig);
+    if (spare >= 0 && d.trackCount < MAX_DEVICE_TRACKS) return {spare, true};
+    for (int i = home_tracks(d); i < d.trackCount; ++i)
+        if (takes(d.tracks[i])) return {d.tracks[i], false};
+    return {};
 }
 
 inline bool device_has_instrument(const Rig& rig, int instrument) {
@@ -251,11 +405,13 @@ inline int pattern_length(const songcore::Project& p, const Device& d, int patte
     return length < 0 ? BLOCK : length;
 }
 
-// The sounds a device plays on `track`: its instrument, or the pads of CRATE's group there.
-inline std::vector<int> track_sounds(const Device& d, int track) {
+// The sounds a device plays on `track`: its instrument, or the pads of CRATE's group there and those
+// with a hit on it.
+inline std::vector<int> track_sounds(const songcore::Project& p, const Device& d, int track) {
     std::vector<int> out;
     for (int pad = 0; d.kind == DeviceKind::CRATE && pad < CRATE_PADS; ++pad)
-        if (d.pads[pad] >= 0 && crate_track(d, pad) == track) out.push_back(d.pads[pad]);
+        if (d.pads[pad] >= 0 && (crate_track(d, pad) == track || track_names(p, track, d.pads[pad])))
+            out.push_back(d.pads[pad]);
     if (d.kind != DeviceKind::CRATE && d.instrument >= 0) out.push_back(d.instrument);
     return out;
 }
@@ -266,7 +422,7 @@ inline int strip_instrument(const songcore::Project& p, const Rig& rig, int trac
     for (int k = 0; k < rig.count; ++k)
         for (int i = 0; i < rig.device[k].trackCount; ++i)
             if (rig.device[k].tracks[i] == track) {
-                const std::vector<int> sounds = track_sounds(rig.device[k], track);
+                const std::vector<int> sounds = track_sounds(p, rig.device[k], track);
                 return sounds.empty() ? -1 : sounds.front();
             }
     for (int pattern = 0; pattern < PATTERNS; ++pattern)
@@ -289,7 +445,8 @@ inline void take_playing_tracks(const songcore::Project& p, Rig& rig, Device& d)
     for (const int pad : d.pads)
         if (pad >= 0) playing |= tracks_playing(p, pad);
     playing &= ~owned_tracks(rig);
-    for (int t = 0; t < static_cast<int>(p.tracks.size()) && d.trackCount < kind_def(d.kind).tracks; ++t)
+    const int most = is_drum(d.kind) ? MAX_DEVICE_TRACKS : kind_def(d.kind).tracks;
+    for (int t = 0; t < static_cast<int>(p.tracks.size()) && d.trackCount < most; ++t)
         if (playing >> t & 1) take_track(d, t);
 }
 
@@ -342,6 +499,8 @@ inline void remove_device(Rig& rig, int index) {
     for (Seq& s : rig.seq)
         for (int& device : s.part)
             if (device >= index) device = device == index ? -1 : device - 1;
+    for (FrontKnob& f : rig.front)
+        if (f.device >= index) f.device = f.device == index ? -1 : f.device - 1;
 }
 
 // ─── The MIDI cables ─────────────────────────────────────────────────────────────────────────────
@@ -417,6 +576,18 @@ inline songcore::TableLayout to_layout(const Rig& rig) {
         t.instrument = d.instrument;
         t.tracks.assign(d.tracks, d.tracks + d.trackCount);
         if (d.kind == DeviceKind::CRATE) t.pads.assign(d.pads, d.pads + CRATE_PADS);
+        for (const Macro& m : d.macro)
+            if (m.count > 0 || m.value != 0) {
+                for (const Macro& made : d.macro) {
+                    songcore::TableMacro saved;
+                    saved.value = made.value;
+                    for (int i = 0; i < made.count; ++i)
+                        saved.knobs.insert(saved.knobs.end(),
+                                           {made.target[i].knob, made.target[i].from, made.target[i].to});
+                    t.macros.push_back(saved);
+                }
+                break;
+            }
         out.devices.push_back(t);
     }
     bool own = true;   // every track on its own input
@@ -438,6 +609,14 @@ inline songcore::TableLayout to_layout(const Rig& rig) {
     for (const int f : rig.filter)
         if (f != FILTER_MID) { out.filters.assign(rig.filter, rig.filter + CHANNELS); break; }
     out.kept = rig.kept;
+    for (const FrontKnob& f : rig.front)
+        if (f.device >= 0) {
+            for (const FrontKnob& k : rig.front) {
+                out.front.push_back(k.device);
+                out.front.push_back(k.device < 0 ? 0 : k.knob);
+            }
+            break;
+        }
     return out;
 }
 
@@ -456,11 +635,18 @@ inline Rig layout_rig(const songcore::Project& p) {
         builtAs.push_back(rig.count);
         Device d;
         d.kind = static_cast<DeviceKind>(k);
+        for (size_t m = 0; has_macros(d.kind) && m < t.macros.size() && m < MACROS; ++m) {
+            d.macro[m].value = t.macros[m].value;
+            const std::vector<int>& knobs = t.macros[m].knobs;
+            for (size_t i = 0; i + 2 < knobs.size() && d.macro[m].count < MACRO_KNOBS_MOST; i += 3)
+                d.macro[m].target[d.macro[m].count++] = {knobs[i], knobs[i + 1], knobs[i + 2]};
+        }
         const unsigned owned = owned_tracks(rig);
         unsigned       mine  = 0;
+        const int most = is_drum(d.kind) ? MAX_DEVICE_TRACKS : KINDS[k].tracks;
         for (const int track : t.tracks)
             if (track >= 0 && track < tracks && track < INPUTS && !((owned | mine) >> track & 1) &&
-                d.trackCount < KINDS[k].tracks) {
+                d.trackCount < most) {
                 take_track(d, track);
                 mine |= 1u << track;
             }
@@ -504,6 +690,11 @@ inline Rig layout_rig(const songcore::Project& p) {
         rig.filter[i] = std::clamp(p.tabletop.filters[i], 0, 0xFF);
     for (const songcore::TableFilter& f : p.tabletop.kept)
         if (f.instrument >= 0 && f.instrument < static_cast<int>(p.instruments.size())) rig.kept.push_back(f);
+    for (size_t i = 0; i < FRONT_KNOBS && 2 * i + 1 < p.tabletop.front.size(); ++i) {
+        const int saved = p.tabletop.front[2 * i];
+        if (saved >= 0 && saved < static_cast<int>(builtAs.size()) && builtAs[static_cast<size_t>(saved)] >= 0)
+            rig.front[i] = {builtAs[static_cast<size_t>(saved)], p.tabletop.front[2 * i + 1]};
+    }
     for (const songcore::TableSeq& t : p.tabletop.seqs) {
         int k = 0;
         while (k < SEQ_KINDS && t.type != SEQS[k].name) ++k;
