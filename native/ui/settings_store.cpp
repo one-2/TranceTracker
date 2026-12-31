@@ -118,6 +118,31 @@ json save_arp(const songcore::ArpSettings& arp) {
     return j;
 }
 
+// The user's own synths, under "units": {"acid": {"seed": n, "age": n}, …}.
+constexpr const char* UNIT_KEYS[] = {"acid", "poly", "mono", "sucker", "boom"};   // synth::unit::Unit
+static_assert(std::size(UNIT_KEYS) == synth::unit::UNITS, "a key a unit");
+
+void load_units(const json& j, V& values) {
+    const auto it = j.find("units");
+    if (it == j.end() || !it->is_object()) return;
+    for (int u = 0; u < synth::unit::UNITS; ++u) {
+        const auto unit = it->find(UNIT_KEYS[u]);
+        if (unit == it->end() || !unit->is_object()) continue;
+        values.unitSeed[u] = std::clamp(get_int(*unit, "seed", values.unitSeed[u]), 0, 0x00FFFFFF);
+        values.unitAge[u]  = std::clamp(get_int(*unit, "age", values.unitAge[u]), 0, synth::unit::AGES - 1);
+        if (u == synth::unit::ACID)
+            values.acidBattery = std::clamp(get_int(*unit, "battery", values.acidBattery), 0, 1);
+    }
+}
+
+json save_units(const V& values) {
+    json j;
+    for (int u = 0; u < synth::unit::UNITS; ++u)
+        j[UNIT_KEYS[u]] = {{"seed", values.unitSeed[u]}, {"age", values.unitAge[u]}};
+    j[UNIT_KEYS[synth::unit::ACID]]["battery"] = values.acidBattery;
+    return j;
+}
+
 }  // namespace
 
 // ⚠️ Every key is read and written on every platform, even where its row is not shown: Android's prefs
@@ -134,6 +159,7 @@ bool load_settings(FileSystem& fs, SettingsValues& values, Theme& theme) {
     for (const auto& s : STRINGS) values.*s.field = get_string(j, s.key, values.*s.field);
 
     load_arp(j, values.arp);
+    load_units(j, values);
 
     // ⚠️ After the offset, which its fallback reads: an older file is AUTO only if its offset was 0.
     values.midiOffsetAuto = get_bool(j, "midi_offset_auto", values.midiOffsetMs == 0);
@@ -168,6 +194,7 @@ std::string serialize_settings(const SettingsValues& values, const Theme& theme)
     for (const auto& s : INTS)    j[s.key] = values.*s.field;
     for (const auto& s : STRINGS) j[s.key] = values.*s.field;
     j["arp"]                  = save_arp(values.arp);
+    j["units"]                = save_units(values);
     j["midi_offset_auto"]     = values.midiOffsetAuto;
     j["midi_control_channel"] = values.midiControlChannel;   // 0-15 (shown 01-16), or MIDI_CTL_CH_ALL
     j["midi_in_voices"]       = values.midiInVoices;         // 1 = MONO, 2-8 = POLY

@@ -205,6 +205,44 @@ The list has one row for each knob: the knob, FROM, TO and the value now.
 - The `tabletop` key keeps the lists. A device that goes off the table loses its lists. Its knob values
   stay on the instrument.
 
+### Condition of a synth
+
+Your synths are yours. Each has an age on SETTINGS: NEW (the start value), PRE-LOVED, BEAT-UP or BUSTED. Each
+has its own character, a number in `settings.json`. It is the same in every song and after a restart.
+
+- Units: BOOM, ACID, POLY, MONO, SUCKER. FM, MACRO, SAMPLER, SOUNDFONT, MIDI OUT and CRATE are digital: they
+  have none.
+- It works on a song with a tabletop only. Other songs render the same bytes as before (measured,
+  `condition_test`).
+- A change works from the next note. A RENDER uses the same condition.
+- NEW is in factory adjustment. Only ACID and MONO move, by at most 1 cent.
+
+**What the manuals say** (archive.org scans of Roland documents, read 2026-12-31):
+
+| Unit | Statement | Source |
+|---|---|---|
+| ACID (TB-303) | Pitch adjustment: 1 octave of CV is 1.000 V ±3 mV (±3.6 cent) | [service notes](https://archive.org/details/synthmanual-roland-tb-303-service-notes), adjustment |
+| ACID (TB-303) | Replace the batteries when BATTERY CHECK flashes or the sound "becomes inferior" | [owner's manual](https://archive.org/details/synthmanual-roland-tb-303-owners-manual), PDF page 3 |
+| MONO (SH-101) | D/A adjustment: ±1 mV (±1.2 cent). TUNE control ±50 cent | [service notes](https://archive.org/details/synthmanual-roland-sh-101-service-notes) |
+| POLY (Juno-106) | The DCO "guarantees an extremely stable pitch". TUNE ±50 cent | [owner's manual](https://archive.org/details/synthmanual-roland-juno-106-owners-manual), [service notes](https://archive.org/details/synthmanual-roland-juno-106-service-notes) |
+| POLY (Juno-106) | VCF adjustment: within ±10 cent. Allow at least 10 minutes of warm-up | [service notes](https://archive.org/details/synthmanual-roland-juno-106-service-notes), adjustment |
+
+**Our design values, not hardware facts.** No manual we read says how far a unit drifts with age. These are
+the most a unit is off. Its character sets each value between. BUSTED stays inside the ±50 cent of TUNE.
+
+| Age | VCO pitch: ACID, MONO | DCO pitch: POLY, SUCKER | BOOM drum pitch | CUTOFF, of 255 | Level loss |
+|---|---|---|---|---|---|
+| NEW | 1 cent | 0 | 0 | 0 | 0 dB |
+| PRE-LOVED | 8 cent | 2 cent | 12 cent | 5 | 0.5 dB |
+| BEAT-UP | 20 cent | 5 cent | 30 cent | 12 | 1.5 dB |
+| BUSTED | 45 cent | 10 cent | 60 cent | 24 | 3.1 dB |
+
+- A DCO unit has one tune for all notes (our design). Each note of a chord has its own filter and level.
+- There is no slow drift and no warm-up.
+
+**Maintenance.** One fault: ACID, `BAT LOW`. The manual gives the cause (above). What it does to the sound is
+our design: 30 cent flat, CUTOFF 12 lower, level 3.1 dB down. The other units have no fault option.
+
 ### Related branches
 
 I did not read these branches. They are not in this clone. The notes on the board name them.
