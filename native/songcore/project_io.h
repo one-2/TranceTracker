@@ -236,6 +236,7 @@ inline Track parse_track(const json& j, int index) {
     }
     t.volume = get_int(j, "volume", t.volume);
     t.mute   = get_bool(j, "mute",  t.mute);
+    t.sendPost = get_bool(j, "sendPost", t.sendPost);
     return t;
 }
 
@@ -1034,6 +1035,7 @@ inline void emit_track(JsonWriter& w, const Track& t) {
     }
     if (t.volume != 0xFF) w.field_int("volume", t.volume);
     if (t.mute)           w.field_bool("mute", t.mute);
+    if (t.sendPost)       w.field_bool("sendPost", t.sendPost);
     w.end_object();
 }
 

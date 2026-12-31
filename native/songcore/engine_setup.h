@@ -155,6 +155,7 @@ void push_mixer(Engine& engine, const Project& project, MixerHeld held = {}) {
             engine.setTrackVolume(i, hex_to_float(project.tracks[i].volume));
         // ⚠️ All eight, ungated: R+A changes the other seven, and this line IS the press.
         engine.setTrackMuted(i, !track_audible(project, i));
+        engine.setTrackSendPost(i, track_send_post(project, i));
     }
     // The other channels the chords can name; ungated for the same reason.
     engine.setBusMutes(project.reverbMute, project.delayMute, project.dryMute);

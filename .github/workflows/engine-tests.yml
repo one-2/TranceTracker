@@ -94,6 +94,9 @@ jobs:
         run: |
           (cd build && head/drums_test ../sounds)
 
+      - name: What mute and PRE / POST let into the send buses
+        run: cd build && head/send_test ../sounds
+
       - name: TABLETOP writes only what it shows
         run: |
           (cd build && head/tabletop_test ../sounds ../shell/web/demo.ptp ../tools/tests/fixtures/v2_basic.ptp)
