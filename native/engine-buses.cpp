@@ -69,6 +69,12 @@ const float* AudioEngine::busInput(int bus, int channel) const {
     return channel ? blockBus_[k]->inR : blockBus_[k]->inL;
 }
 
+void AudioEngine::busInputs(int bus, float*& l, float*& r) {
+    if (bus == songcore::BUS_REV)      { l = revSendBufL; r = revSendBufR; }
+    else if (bus == songcore::BUS_DEL) { l = dlySendBufL; r = dlySendBufR; }
+    else if (FxBus* dest = blockBus_[bus - songcore::BUS_EXTRA_FIRST]) { l = dest->inL; r = dest->inR; }
+}
+
 void AudioEngine::setFxBusMute(int bus, bool muted) {
     const int k = bus - songcore::BUS_EXTRA_FIRST;
     if (k < 0 || k >= songcore::BUS_EXTRA_COUNT) return;
@@ -250,9 +256,7 @@ void AudioEngine::processBuses(const BlockMix& b) {
             if (ran[to] || (start <= 0.0f && end <= 0.0f)) continue;
             float* inL = nullptr;
             float* inR = nullptr;
-            if (to == songcore::BUS_REV)      { inL = revSendBufL; inR = revSendBufR; }
-            else if (to == songcore::BUS_DEL) { inL = dlySendBufL; inR = dlySendBufR; }
-            else if (FxBus* dest = blockBus_[to - songcore::BUS_EXTRA_FIRST]) { inL = dest->inL; inR = dest->inR; }
+            busInputs(to, inL, inR);
             if (!inL) continue;
             for (int i = 0; i < numFrames; i++) {
                 const float level = ramp_at(start, end, i, numFrames);
