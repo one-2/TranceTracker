@@ -290,6 +290,14 @@ I did not read these branches. They are not in this clone. The notes on the boar
 | Drum machines from open-source code | Voices for THUMP |
 | Arpeggio generator | The ARP mode of MINIKEY and QUADKEY |
 
+### Starter table and manual
+
+- The first opening of TABLETOP on a new install, on a blank song, lays a table: BOOM, ACID, MONO, DESK 8,
+  the LIMIT box on MIX and a one-bar loop at 138 BPM (`ui/dispatch/layers/tabletop_starter.cpp`). The
+  manual opens on its first page. `starter.seen`, beside the settings, stops a second time.
+- The manual has a page for each major screen (`tabletop/manual.cpp`). SELECT shows the help, SELECT
+  again the page. ←/→ turns, START plays, B or SELECT closes.
+
 ## 2. Devices
 
 All names are ours. No maker logo or brand lettering appears.

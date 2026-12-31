@@ -98,6 +98,7 @@ Chord handle_button(const ButtonEvent& e, Dispatcher& d, MapperState& ms, uint64
     if (d.help_full_open()) {
         ms.selectPressedAlone = false;
         d.on_help_dismiss();
+        if (e.button == Button::SELECT) d.on_help_manual();
         if (e.button != Button::START && !m.a) d.on_stop_preview();
         return {};
     }

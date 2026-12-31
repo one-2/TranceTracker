@@ -1499,6 +1499,7 @@ int run(const AppConfig& cfg) {
     // Export and resample are synchronous. ⚠️ The audio device is paused, not just the transport, so
     // the callback cannot touch the engine mid-render.
     dispatch.shareFiles = cfg.shareFiles;
+    dispatch.offerStarter = true;
     dispatch.makeMp3Encoder = ptmp3::make_lame_encoder;
     ui::InputDispatcher::RenderHooks hooks;
     hooks.suspend_audio = [&audio](bool suspend) { audio.setPaused(suspend); };

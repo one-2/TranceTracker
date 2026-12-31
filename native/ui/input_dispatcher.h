@@ -106,6 +106,7 @@ class InputDispatcher {
     // Hands the files to another app (a phone's share sheet, a browser's download); unset where the
     // files simply stay on disk.
     std::function<void(const std::vector<std::string>&)> shareFiles;
+    bool offerStarter = false;   // the app: TABLETOP's first opening lays a ready table
     // The host's MP3 encoder; unset in a build that has none.
     std::function<std::unique_ptr<songcore::Mp3Encoder>()> makeMp3Encoder;
 
@@ -245,6 +246,7 @@ class InputDispatcher {
     void on_help_dismiss();
 
     bool help_full_open() const { return s_.helpFull; }
+    void on_help_manual();   // SELECT on TABLETOP's help: the manual's page
     // The mapper closes the overlay on any press and consumes it, so nothing reaches this.
     GestureResult help_layer(Gesture) { return GestureResult::TAKEN; }
     // START: play/stop; what it plays depends on the screen.
@@ -1123,6 +1125,7 @@ class InputDispatcher {
     // ── TABLETOP (ui/dispatch/layers/tabletop.cpp) ───────────────────────────────────────────────
     void          open_tabletop();    // PROJECT's TABLETOP button
     void          close_tabletop();
+    void          tabletop_first_steps();
     GestureResult tabletop_layer(Gesture g);
     int           tabletop_track() const;    // the track under the cursor, or -1
     int           tabletop_instrument(int device = -1);   // the device's, made on first use; -1: on screen

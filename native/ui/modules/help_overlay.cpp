@@ -48,7 +48,7 @@ void draw_prose_word(Canvas& c, const char* word, int bytes, int x, int y, bool 
 
 }  // namespace
 
-void HelpOverlayModule::draw(Canvas& c, HelpTopic topic, const Theme& t) const {
+void HelpOverlayModule::draw(Canvas& c, HelpTopic topic, const Theme& t, bool manual) const {
     const HelpEntry& e = help_entry(topic);
 
     const int boxH = box_h(help_overlay_flow(e, detail::HelpFlowNoEmit{}));
@@ -71,7 +71,7 @@ void HelpOverlayModule::draw(Canvas& c, HelpTopic topic, const Theme& t) const {
         else draw_prose_word(c, word, bytes, wx, wy, marked, t.textValue, t.vizWave);
     });
 
-    const std::string hint  = c.cased("ANY BUTTON CLOSES");
+    const std::string hint  = c.cased(manual ? "SELECT: MANUAL, B: CLOSE" : "ANY BUTTON CLOSES");
     const int         hintW = static_cast<int>(hint.size()) * CHAR_W - CHAR_SPACING;
     c.text(hint, BOX_X + (BOX_W - hintW) / 2, boxY + hint_dy(boxH) + TEXT_PADDING, t.textEmpty);
 }

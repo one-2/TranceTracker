@@ -161,6 +161,7 @@ const GuideScreenLines* l_lines_for(HelpTopic screen) {
 }  // namespace
 
 bool guide_held(const AppState& s) {
+    if (s.tabletop.open && s.tabletop.manual >= 0) return false;   // the manual prints its buttons
     const OverlayRow* top = top_overlay(s);
     // These popups name a held button here; the others print their buttons themselves.
     if (top != nullptr) {
@@ -187,6 +188,7 @@ bool guide_held(const AppState& s) {
 }
 
 bool guide_up(const AppState& s) {
+    if (s.tabletop.open && s.tabletop.manual >= 0) return false;
     return s.theme.visualizerType == VisualizerType::GUIDE || guide_held(s);
 }
 
