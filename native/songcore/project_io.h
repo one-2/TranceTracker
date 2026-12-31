@@ -253,6 +253,8 @@ inline Track parse_track(const json& j, int index) {
     t.volume = get_int(j, "volume", t.volume);
     t.mute   = get_bool(j, "mute",  t.mute);
     t.sendPost = get_bool(j, "sendPost", false);   // no key: PRE, as the file has always sounded
+    t.drive      = std::clamp(get_int(j, "drive", 0), 0, 0xFF);
+    t.driveGroup = std::clamp(get_int(j, "driveGroup", 0), 0, 8);
     return t;
 }
 
@@ -497,7 +499,7 @@ inline std::vector<T> parse_pool(const json& j, const char* k, F&& parse_elem) {
 // A key every bus type has; `emit_fx_bus` writes these itself.
 inline bool is_fx_bus_key(const std::string& key) {
     for (const char* k : {"type", "algo", "size", "decay", "damp", "pre", "width", "mod", "pong", "sync",
-                          "time", "feedback", "tone", "wobble", "wet", "inputEq", "mute", "preset", "send"})
+                          "time", "feedback", "tone", "wobble", "wet", "inputEq", "mute", "preset", "send", "deskDrive"})
         if (key == k) return true;
     return false;
 }
@@ -535,6 +537,7 @@ inline void parse_fx_buses(const json& j, Project& p) {
         s.delay.tone     = get_int(e, "tone", s.delay.tone);
         s.delay.wobble   = get_int(e, "wobble", s.delay.wobble);
         s.wet     = get_int(e, "wet", s.wet);
+        s.drive   = std::clamp(get_int(e, "deskDrive", s.drive), 0, 0xFF);
         s.inputEq = get_int(e, "inputEq", s.inputEq);
         s.mute    = get_bool(e, "mute", s.mute);
         s.preset  = get_str(e, "preset", s.preset);
@@ -644,6 +647,7 @@ inline void parse_tabletop(const json& j, Project& p) {
     t.mixer    = get_str(*it, "mixer", t.mixer);
     t.channels = parse_int_array(*it, "channels", {});
     t.filters  = parse_int_array(*it, "filters", {});
+    t.drives   = parse_int_array(*it, "drives", {});
     auto kept = it->find("kept");
     if (kept != it->end() && kept->is_array())
         for (const auto& e : *kept) {
@@ -677,6 +681,7 @@ inline Project parse_project(const json& j) {
     p.tempo           = get_int(j, "tempo", p.tempo);
     p.transpose       = get_int(j, "transpose", p.transpose);
     p.masterVolume    = get_int(j, "masterVolume", p.masterVolume);
+    p.masterDrive     = std::clamp(get_int(j, "masterDrive", 0), 0, 0xFF);
     p.ottDepth        = get_int(j, "ottDepth", p.ottDepth);
     p.masterBusFx     = get_int(j, "masterBusFx", p.masterBusFx);
     p.dustDepth       = get_int(j, "dustDepth", p.dustDepth);
@@ -1127,6 +1132,8 @@ inline void emit_track(JsonWriter& w, const Track& t) {
     if (t.volume != 0xFF) w.field_int("volume", t.volume);
     if (t.mute)           w.field_bool("mute", t.mute);
     if (t.sendPost)       w.field_bool("sendPost", t.sendPost);
+    if (t.drive != 0)      w.field_int("drive", t.drive);
+    if (t.driveGroup != 0) w.field_int("driveGroup", t.driveGroup);
     w.end_object();
 }
 
@@ -1341,6 +1348,7 @@ inline void emit_fx_bus(JsonWriter& w, const BusSlot& s) {
     if (s.delay.tone != d.delay.tone)         w.field_int("tone", s.delay.tone);
     if (s.delay.wobble != d.delay.wobble)     w.field_int("wobble", s.delay.wobble);
     if (s.wet != d.wet)                       w.field_int("wet", s.wet);
+    if (s.drive != d.drive)                   w.field_int("deskDrive", s.drive);
     if (s.inputEq != d.inputEq)               w.field_int("inputEq", s.inputEq);
     if (s.mute)                               w.field_bool("mute", s.mute);
     if (!s.preset.empty())                    w.field_string("preset", s.preset);
@@ -1374,6 +1382,7 @@ inline std::string serialize_project(const Project& p) {
     if (p.tempo != 128)         w.field_int("tempo", p.tempo);
     if (p.transpose != 0)       w.field_int("transpose", p.transpose);
     if (p.masterVolume != 0xFF) w.field_int("masterVolume", p.masterVolume);
+    if (p.masterDrive != 0)     w.field_int("masterDrive", p.masterDrive);
     if (p.ottDepth != 0)        w.field_int("ottDepth", p.ottDepth);
     if (p.masterBusFx != 0)     w.field_int("masterBusFx", p.masterBusFx);
     if (p.dustDepth != 0)       w.field_int("dustDepth", p.dustDepth);
@@ -1528,6 +1537,7 @@ inline std::string serialize_project(const Project& p) {
         if (!t.mixer.empty()) w.field_string("mixer", t.mixer);
         if (!t.channels.empty()) ints("channels", t.channels);
         if (!t.filters.empty()) ints("filters", t.filters);
+        if (!t.drives.empty()) ints("drives", t.drives);
         if (!t.kept.empty()) {
             w.key("kept");
             w.begin_array();

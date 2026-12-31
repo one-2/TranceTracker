@@ -78,6 +78,9 @@ struct DeskDrive {
         drive_ = drive;
     }
 
+    // Above 00, or still gliding off.
+    bool active() const { return drive_ != 0 || wet_.moving(); }
+
     // In place. At DRIVE 00 the buffers are not touched.
     void process(float* l, float* r, int n) {
         fresh_ = false;

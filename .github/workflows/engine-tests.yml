@@ -124,6 +124,10 @@ jobs:
 
       - name: A worn synth sounds different, the same twice, and only on a TABLETOP song
         run: cd build && head/condition_test ../sounds
+
+      - name: DRIVE on the mixer
+        run: cd build && head/desk_test ../sounds
+
       - name: TABLETOP writes only what it shows
         run: |
           (cd build && head/tabletop_test ../sounds ../shell/web/demo.ptp ../tools/tests/fixtures/v2_basic.ptp)

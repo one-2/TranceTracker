@@ -490,7 +490,12 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
         return project && songcore::bus_exists(*project, t.rack) ? HelpTopic::TT_RACK_BOX
                                                                  : HelpTopic::TT_RACK_EMPTY;
     }
-    if (t.screen == tt::Screen::BOX) return t.boxRow == 0 ? HelpTopic::TT_BOX_KNOB : HelpTopic::TT_BOX_SEND;
+    if (t.screen == tt::Screen::BOX) {
+        if (t.boxRow != 0) return HelpTopic::TT_BOX_SEND;
+        return project && songcore::bus_exists(*project, t.rack) && tt::box_is_drive(*project, t.rack, t.boxKnob)
+                   ? HelpTopic::TT_BOX_DRIVE
+                   : HelpTopic::TT_BOX_KNOB;
+    }
     if (t.screen == tt::Screen::MACRO && t.device < t.rig.count) {
         const int count = t.rig.device[t.device].macro[t.view[t.device].macro].count;
         if (t.macroRow == 0) return HelpTopic::TT_MACRO_TURN;
@@ -561,6 +566,7 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
                 case tt::MixRow::ECHO:  return HelpTopic::TT_LIVE_ECHO;
                 case tt::MixRow::FADER: return HelpTopic::TT_LIVE_MASTER;
                 case tt::MixRow::TAPE:  return HelpTopic::TT_LIVE_TAPE;
+                case tt::MixRow::DRIVE: return HelpTopic::TT_LIVE_MIX_DRIVE;
             }
         }
         switch (t.liveRow) {
@@ -574,6 +580,7 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
             case tt::LiveRow::FADER:  return HelpTopic::TT_LIVE_FADER;
             case tt::LiveRow::SEND:   return HelpTopic::TT_LIVE_SEND;
             case tt::LiveRow::MUTE:   return HelpTopic::TT_LIVE_MUTE;
+            case tt::LiveRow::DRIVE:  return HelpTopic::TT_LIVE_DRIVE;
         }
     }
     if (t.desk()) {
@@ -588,6 +595,8 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
             case tt::DeskRow::FILTER: return HelpTopic::TT_DESK_FILTER;
             case tt::DeskRow::FADER:  return HelpTopic::TT_DESK_FADER;
             case tt::DeskRow::SEND:   return HelpTopic::TT_DESK_SEND;
+            case tt::DeskRow::DRIVE:
+                return t.strip == tt::STRIP_MIX ? HelpTopic::TT_DESK_MIX_DRIVE : HelpTopic::TT_DESK_DRIVE;
             case tt::DeskRow::MUTE:
                 return t.strip == tt::STRIP_MIX ? HelpTopic::TT_DESK_TAPE : HelpTopic::TT_DESK_MUTE;
         }
