@@ -444,7 +444,10 @@ class FrameLoop {
               Screen& window, BackgroundContext& background)
         : cfg(config), engineRef(*config.engine), audio(*config.audio), host(songHost),
           midiInConsole(console), state(appState), dispatch(dispatcher), input(sdlInput),
-          screen(window), sticky(window.sticky), bg(background), midiThru(songHost.midi_in_thru()) {}
+          screen(window), sticky(window.sticky), bg(background), midiThru(songHost.midi_in_thru()) {
+        // A finger on a case fader; applied after this pass's buttons (handle_input).
+        screen.touch.on_fader = [this](int fader, int pos) { faderMoves.emplace_back(fader, pos); };
+    }
 
     // Until a quit, F10, PROJECT > EXIT or `terminate_requested` (desktop's signal flag; the work is
     // saved after this returns). ⚠️ A kill during the synchronous export is seen only when it ends.

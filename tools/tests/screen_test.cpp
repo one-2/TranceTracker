@@ -13,6 +13,8 @@
 #include "sdl/sdl-video.h"
 #include "skin/device_skin.h"
 #include "skin/portrait2.h"
+#include "skin/font.h"
+#include "skin/skin.h"
 #include "ui/guide.h"
 #include "ui/layout.h"
 #include "ui/overlays.h"
@@ -473,6 +475,126 @@ void test_touch_landscape() {
     std::printf("ok: landscape: no touch or click on the screen does anything (%d points)\n", points);
 }
 
+// ─── The faders on the case ──────────────────────────────────────────────────────────────────────
+
+bool overlap(const tl::LayoutRect& a, const tl::ButtonRect& b) {
+    return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}
+
+// The faders stand clear of the buttons, inside their box; a finger takes a cap and drags it from
+// where it was; nothing else moves one.
+void check_faders(Pointer& p, const tl::FaderRects& faders, const tl::BoxRects& buttons, int ox, int oy, int boxW,
+                  int boxH) {
+    std::vector<std::pair<int, int>> moves;
+    p.touch.on_fader = [&](int i, int pos) { moves.emplace_back(i, pos); };
+    ptshell::FaderFaces faces{};
+    faces[1].pos = 100;
+    p.touch.set_faders(faces);
+    for (int i = 0; i < tl::FADERS; ++i) {
+        const tl::LayoutRect& r = faders.fader[i];
+        CHECK(r.w >= 8 && r.h >= 3 * r.w && r.x >= 0 && r.y >= 0 && r.x + r.w <= boxW && r.y + r.h <= boxH);
+        for (int b = 0; b < buttons.count; ++b) CHECK(!overlap(r, buttons.r[b]));
+    }
+    const tl::LayoutRect& r = faders.fader[1];
+    const int x = ox + r.x + r.w / 2, y = oy + r.y + r.h - 2, travel = tl::fader_travel(r);
+    moves.clear();
+    p.finger(SDL_FINGERDOWN, x, y);
+    CHECK(moves.empty() && p.silent());   // a touch alone moves nothing
+    p.finger(SDL_FINGERMOTION, x, y - travel / 4);
+    CHECK(moves.size() == 1 && moves[0].first == 1 && moves[0].second > 150 && moves[0].second < 175);
+    p.finger(SDL_FINGERMOTION, x, y - 2 * travel);
+    CHECK(moves.back().second == ui::SLIDER_TOP);
+    p.finger(SDL_FINGERUP, x, y - 2 * travel);
+    moves.clear();
+    p.finger(SDL_FINGERMOTION, x, y);
+    CHECK(moves.empty() && p.silent());
+    p.touch.on_fader = [](int, int) { CHECK(false && "the screen moved a fader"); };
+}
+
+void shot_case(const std::string& name, int w, int h, const char* skinId, const ui::AppState& state) {
+    if (g_shots.empty()) return;
+    SDL_Surface*  surface = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
+    SDL_Renderer* r       = SDL_CreateSoftwareRenderer(surface);
+    CHECK(surface && r);
+    {
+        const ptshell::DeviceSkinDef& d = ptshell::kDeviceSkins[ptshell::device_skin_index(skinId)];
+        ptshell::Skin skin;
+        ptshell::Font font;
+        skin.load(r, d.id, false, d.art);
+        font.load(r, "fonts/LiberationSans-Regular.ttf", false);
+        ptshell::PortraitSkin portrait;
+        set_skin(portrait, d);
+        portrait.set_theme(state.theme.background, state.theme.textValue);
+        portrait.layout(w, h, true, false);
+        ptshell::FaderFaces faces{};
+        faces[0] = {200, true, "T3 VOL", "C8", -1};
+        faces[1] = {60, true, "00 CUTOFF", "90", 144};
+        portrait.set_faders(faces);
+        Frame frame;
+        frame.draw(state);
+        const uint32_t clear = portrait.casing_argb();
+        SDL_SetRenderDrawColor(r, (clear >> 16) & 0xFF, (clear >> 8) & 0xFF, clear & 0xFF, 255);
+        SDL_RenderClear(r);
+        portrait.draw_chrome(r, skin, state.theme.background);
+        SDL_Texture* tex = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, 640, 480);
+        SDL_UpdateTexture(tex, nullptr, frame.canvas.pixels(), frame.canvas.pitch_bytes());
+        const SDL_Rect fr = portrait.frame_rect();
+        SDL_RenderCopy(r, tex, nullptr, &fr);
+        SdlInput           input;
+        ui::StickyButtons sticky;
+        portrait.draw_buttons(r, skin, font, input, sticky);
+        SDL_RenderPresent(r);
+        SDL_DestroyTexture(tex);
+        font.unload();
+        skin.unload();
+    }
+    std::ofstream f(g_shots + "/" + name + ".ppm", std::ios::binary);
+    f << "P6\n" << w << " " << h << "\n255\n";
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            const uint32_t c = static_cast<const uint32_t*>(surface->pixels)[y * surface->pitch / 4 + x];
+            const char rgb[3] = {static_cast<char>(c >> 16), static_cast<char>(c >> 8), static_cast<char>(c)};
+            f.write(rgb, 3);
+        }
+    SDL_DestroyRenderer(r);
+    SDL_FreeSurface(surface);
+}
+
+void test_faders(const songcore::Project& project) {
+    for (const Size out : PHONES) {
+        ptshell::PortraitSkin portrait;
+        set_skin(portrait, ptshell::kDeviceSkins[0]);
+        portrait.layout(out.w, out.h, true, false);
+        Pointer p;
+        p.w = out.w;
+        p.h = out.h;
+        p.touch.set_enabled(true);
+        p.touch.layout_portrait2(portrait.cluster_rect(), portrait.button_rects(), out.w, out.h);
+        const SDL_Rect c = portrait.cluster_rect();
+        check_faders(p, portrait.fader_rects(), portrait.button_rects(), c.x, c.y, c.w, std::max(c.h, 100));
+        p.poke(portrait.frame_rect());
+    }
+    for (const Size out : {Size{2400, 1080}, Size{2340, 1080}, Size{1920, 720}}) {
+        const int scale = std::max(1, std::min(out.w / 640, out.h / 480));
+        const SDL_Rect frame{(out.w - 640 * scale) / 2, (out.h - 480 * scale) / 2, 640 * scale, 480 * scale};
+        Pointer p;
+        p.w = out.w;
+        p.h = out.h;
+        p.touch.set_enabled(true);
+        p.touch.layout(frame, out.w, out.h);
+        const int x = frame.x + frame.w, width = out.w - x;
+        check_faders(p, tl::right_faders(width, out.h), tl::right_rects(width, out.h), x, 0, width, out.h);
+        p.poke(frame);
+    }
+    ui::AppState s;
+    songcore::Project copy = project;
+    s.project = &copy;
+    for (const char* skin : {"amiga-2", "amiga", "oled", "amiga-transparent"})
+        shot_case(std::string("case-") + skin, 1080, 2340, skin, s);
+    shot_case("case-short-phone", 800, 1280, "amiga-2", s);
+    std::printf("ok: three faders clear of the buttons; only a finger on a cap moves one\n");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -488,6 +610,7 @@ int main(int argc, char** argv) {
     test_window(project);
     test_touch_portrait();
     test_touch_landscape();
+    test_faders(project);
     SDL_Quit();
     return 0;
 }

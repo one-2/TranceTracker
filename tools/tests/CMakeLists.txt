@@ -58,6 +58,9 @@ if(EXISTS "${PT_NATIVE_DIR}/tabletop/rig.h")
     pt_test_exe(tabletop_test)       # TABLETOP: its buttons, and that it writes only what it shows
     target_include_directories(tabletop_test PRIVATE "${PT_NATIVE_DIR}")
     target_link_libraries(tabletop_test PRIVATE pt-ui)
+    pt_test_exe(slider_test)         # the three faders on the case
+    target_include_directories(slider_test PRIVATE "${PT_NATIVE_DIR}")
+    target_link_libraries(slider_test PRIVATE pt-ui)
 endif()
 # The help screens' control lines, pressed on the button mapper.
 if(TARGET pt-ui AND EXISTS "${PT_NATIVE_DIR}/synths/va/va-voice.h")
