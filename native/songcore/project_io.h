@@ -251,7 +251,7 @@ inline Track parse_track(const json& j, int index) {
     }
     t.volume = get_int(j, "volume", t.volume);
     t.mute   = get_bool(j, "mute",  t.mute);
-    t.sendPost = get_bool(j, "sendPost", t.sendPost);
+    t.sendPost = get_bool(j, "sendPost", false);   // no key: PRE, as the file has always sounded
     return t;
 }
 
@@ -741,6 +741,7 @@ inline bool normalize_project(Project& p) {
         return false;
     }
     Project d = make_default_project();
+    for (Track& t : d.tracks) t.sendPost = false;   // a track the file leaves out is PRE, as one without the key
     auto fix = [](auto& pool, auto& def, int n) {
         std::decay_t<decltype(pool)> out;
         out.reserve(n);

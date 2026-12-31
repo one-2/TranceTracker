@@ -76,14 +76,14 @@ class TraceWriter : public IMidiConsumer {
                 s += " vibDep=";    s += fbits(n.vibDepBits);
                 if (n.chordCount > 0) {
                     s += " chord=";
-                    for (int i = 0; i < n.chordCount && i < 4; ++i) {
+                    for (int i = 0; i < n.chordCount && i < CHORD_MAX_NOTES; ++i) {
                         if (i > 0) s += ',';
                         s += std::to_string(static_cast<int>(n.chord[i]));
                     }
                     if (n.strumStep > 0) {
                         s += " strum=";
                         s += std::to_string(n.strumStep);
-                        for (int i = 0; i < n.chordCount && i < 4; ++i) {
+                        for (int i = 0; i < n.chordCount && i < CHORD_MAX_NOTES; ++i) {
                             s += i == 0 ? ':' : ',';
                             s += std::to_string(static_cast<int>(n.strumOrder[i]));
                         }
@@ -151,7 +151,7 @@ class TraceWriter : public IMidiConsumer {
                 break;
             }
             case EV_EXT_CHORD_GLIDE:
-                for (int i = 0; i < 4; ++i) {
+                for (int i = 0; i < ev.extChordGlide.count && i < CHORD_MAX_NOTES; ++i) {
                     s += " cents"; s += std::to_string(i);
                     s += "="; s += std::to_string(static_cast<int>(ev.extChordGlide.cents[i]));
                 }

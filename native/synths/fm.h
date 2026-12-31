@@ -142,9 +142,9 @@ private:
     void    chip_output_stage(const int32_t* buf);
 };
 
-// One voice: up to four notes (a chord).
+// One voice: up to five notes (a chord).
 struct FmVoice {
-    static constexpr int NOTES = 4;
+    static constexpr int NOTES = 5;
     static constexpr int VELOCITY = 100;   // the DX7's neutral: velocity scaling adds nothing there
 
     FmNote note[NOTES];

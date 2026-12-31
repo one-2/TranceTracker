@@ -25,6 +25,11 @@ It adds send buses, effects, synth engines, a web preview and a phone test chann
    Checks: `screen_test`, `shell/web/smoke.mjs`, `shell/web/stream/smoke.mjs`.
 10. **No touch or mouse input on the screen.** The only touch input is on the simulated buttons. No tap,
     no drag. Checks: `screen_test`, `tools/ci/input_check.py`.
+11. **TABLETOP: we rebuild hardware.** Each mixer, box, instrument and control does what the real unit
+    does: the same controls, in the same signal order. Where a choice is open, do what the hardware
+    does. The mix bus is one more channel strip. The tracker screens keep their own way.
+12. **TABLETOP: imitate the hardware controls.** A control works as it does on the real unit (knob,
+    button, hold, combination). A function that no real unit has follows a common convention.
 
 ## Branches
 
@@ -87,7 +92,8 @@ See [tools/bench/README.md](tools/bench/README.md).
 - A synth engine instrument is mono per track unless the engine gives it chord voices. A chord command
   on such an instrument can be silent for all notes but the root: test it.
 - Sends are taken before the instrument volume, and before the track fader unless the track is POST
-  (`sendPost` in the file). MUTE stops them in both. Check: `send_test`.
+  (`sendPost` in the file). A new song
+  is POST on every track; a file without the key is PRE. MUTE stops them in both. Check: `send_test`.
 - There is no sidechain, no group bus, and no per-part width. The limiter has no fixed ceiling.
 
 ## Sounds and licences

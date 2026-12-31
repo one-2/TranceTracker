@@ -315,9 +315,9 @@ class ExternalConsumer : public IMidiConsumer {
         uint8_t channel  = 0;
         uint8_t note     = 0;            // a chord's lowest
         uint8_t root     = 0;            // the key the note was struck with, before a chord's offsets
-        uint8_t chord[3] = {};           // a chord's other notes, each with its own note-off
+        uint8_t chord[CHORD_MAX_NOTES - 1] = {};   // a chord's other notes, each with its own note-off
         uint8_t chordCount = 0;
-        int64_t keyOn[4] = {};           // when `note`, then each of `chord`, goes on (a strum)
+        int64_t keyOn[CHORD_MAX_NOTES] = {};         // when `note`, then each of `chord`, goes on (a strum)
         int64_t onFrame  = 0;
         int64_t offFrame = INT64_MAX;   // INT64_MAX = gate-to-next (midiLen 0): no timed off
     };
@@ -357,8 +357,8 @@ class ExternalConsumer : public IMidiConsumer {
         }
 
         // Ahead of the note, so a PSL's attack starts on the old pitch.
-        int keys[4];
-        int64_t wait[4];
+        int keys[CHORD_MAX_NOTES];
+        int64_t wait[CHORD_MAX_NOTES];
         int keyCount = midi_keys(ev.noteOn, keys, wait);
         // LEG with no CHD on a sounding chord: the same chord on the new note.
         if (legato && ev.noteOn.chordCount == 0 && held.chordCount > 0)
@@ -450,7 +450,7 @@ class ExternalConsumer : public IMidiConsumer {
 
     // Every key the note plays: itself, or a chord's notes — clamped, and two clamped onto one are one,
     // at the earlier turn. `wait` = frames after the note-on, ascending: the first key is the first heard.
-    static int midi_keys(const NoteOnPayload& n, int out[4], int64_t wait[4]) {
+    static int midi_keys(const NoteOnPayload& n, int out[CHORD_MAX_NOTES], int64_t wait[CHORD_MAX_NOTES]) {
         if (n.chordCount == 0) {
             out[0]  = midi_note(n);
             wait[0] = 0;
@@ -458,7 +458,7 @@ class ExternalConsumer : public IMidiConsumer {
         }
         const int base = static_cast<int>(n.note) + n.pit + n.arp;
         int count = 0;
-        for (int k = 0; k < n.chordCount && k < 4; ++k) {
+        for (int k = 0; k < n.chordCount && k < CHORD_MAX_NOTES; ++k) {
             const int v = base + n.chord[k];
             const int key = v < 0 ? 0 : (v > 127 ? 127 : v);
             const int64_t w = static_cast<int64_t>(n.strumOrder[k]) * n.strumStep;
@@ -478,9 +478,10 @@ class ExternalConsumer : public IMidiConsumer {
     }
 
     // A held chord's keys `by` semitones away, all at once — clamped, two clamped onto one kept once.
-    static int moved_keys(const ActiveNote& held, int by, int out[4], int64_t wait[4]) {
+    static int moved_keys(const ActiveNote& held, int by, int out[CHORD_MAX_NOTES],
+                          int64_t wait[CHORD_MAX_NOTES]) {
         int count = 0;
-        for (int k = 0; k <= held.chordCount && k < 4; ++k) {
+        for (int k = 0; k <= held.chordCount && k < CHORD_MAX_NOTES; ++k) {
             const int v   = (k == 0 ? held.note : held.chord[k - 1]) + by;
             const int key = v < 0 ? 0 : (v > 127 ? 127 : v);
             bool again = false;

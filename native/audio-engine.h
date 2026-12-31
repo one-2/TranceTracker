@@ -338,7 +338,8 @@ public:
     void scheduleMasterEqSlot(int64_t targetFrame, int slot);                          // EQM xx
     // An AUS/AUF morph tick carries band values, not a slot: a point between two presets.
     void scheduleVoiceEqBands(int64_t targetFrame, int trackId, const EqBandsHex& bands);
-    void scheduleVoiceChordGlide(int64_t targetFrame, int trackId, const float semis[4], uint32_t frames);
+    void scheduleVoiceChordGlide(int64_t targetFrame, int trackId,
+                                 const float semis[songcore::CHORD_MAX_NOTES], uint32_t frames);
     void scheduleMasterEqBands(int64_t targetFrame, const EqBandsHex& bands);
     void scheduleTrackVolume(int64_t targetFrame, int trackId, float volume);          // VTR xx
     void scheduleMasterVolume(int64_t targetFrame, float volume);                      // VMV xx
@@ -825,7 +826,7 @@ private:
             double   position  = 0.0;
             int      lanes[TABLE_LANES] = {-1, -1, -1};
             // A virtual-analog voice's MIDI notes, a chord's several; −1 none.
-            int8_t   vaNotes[1 + Voice::CHORD_EXTRA] = {-1, -1, -1, -1};
+            int8_t   vaNotes[1 + Voice::CHORD_EXTRA] = {-1, -1, -1, -1, -1};
         } sampler[MAX_VOICES];
         struct Sf {
             bool active = false;

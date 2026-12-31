@@ -9,6 +9,20 @@ This is a design. No app code changes. The images are drawings, not screenshots 
 Labels in this document: **measured** (I ran it), **read** (in the code or manual of this tree),
 **reported** (search result summaries of web pages), **inferred**, **assumed**.
 
+## Principle: we rebuild hardware
+
+This rule of the owner comes before the design below. Each mixer, box, instrument and control of
+TABLETOP does what the real unit does: the same controls, in the same signal order. Where a choice is
+open, do what the hardware does. Model on open projects of real units.
+
+The controls imitate the hardware too: do what the hardware does. A function that no real unit has
+follows a common convention.
+
+The mixer follows the rule: the mix bus is one more channel strip, with the same controls as the other
+channels. It has no sends.
+
+The tracker screens keep their own way.
+
 ## Contents
 
 1. [Screens and jam flow](#1-screens-and-jam-flow)
@@ -206,8 +220,9 @@ All names are ours. No maker logo or brand lettering appears.
 | Behaviour | PRE: the fader leaves the sends as they are. POST: the fader turns them. A muted channel stops its sends | A knob moves every sound of the group by the same amount. The group fader keeps the balance of its tracks |
 | Writes | Track volume, mute and PRE / POST; the instrument values below | The same, and the song master values |
 
-PRE / POST is a value of the track, so it is saved in the song. It starts at PRE. A switches it. A+B sets
-PRE. It holds for REV, DEL and the boxes. On LIVE 4 it holds for all tracks of the channel. A channel whose
+PRE / POST is a value of the track, so it is saved in the song. A new song starts at POST. A song saved
+without this value stays at PRE. A switches it. A+B sets
+POST. It holds for REV, DEL and the boxes. On LIVE 4 it holds for all tracks of the channel. A channel whose
 tracks differ shows `BOTH`, and A sets all of them to POST.
 
 Every knob is a value of the instrument, so it is saved in the song:
