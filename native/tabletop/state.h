@@ -241,6 +241,9 @@ struct State {
     Screen     screen = Screen::TABLE;
     Rig        rig;                // read when the popup opens
     int        cell   = 0;         // the table's cursor
+    int        front  = -1;        // or the front knob it is on, below the places; -1: a place
+    bool       pick   = false;     // that knob is being connected, to `picked`
+    FrontKnob  picked;
     int        tab    = 0;         // the shelf: DRUMS, SYNTHS, SEQS, MIXERS or BOXES
     int        item   = 0;         // and the row under its cursor
     int        device = 0;         // the panel on screen, and the one START plays the pattern of

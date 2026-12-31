@@ -4,6 +4,7 @@
 
 #include "songcore/drum_steps.h"
 #include "tabletop/crate.h"
+#include "tabletop/front.h"
 #include "tabletop/step_edit.h"
 #include "tabletop/synth.h"
 #include "ui/helpers.h"
@@ -52,6 +53,8 @@ static_assert(VALUE_Y + 13 <= SEND_Y - 3 && SEND_Y + SEND_H + 3 <= MUTE_Y && MUT
               "PRE / POST and MUTE fit");
 // The table: twelve places, four across.
 constexpr int CELL_X = 14, CELL_Y = 42, CELL_W = 148, CELL_H = 122, CELL_GAP = 6;
+// The table's places are lower than the rack's: its front knobs stand under them.
+constexpr int PLACE_H = 100, FRONT_Y = 360, FRONT_W = 199, FRONT_H = 64, FRONT_STEP = 205;
 // The shelf: two tabs, then a row for each device.
 constexpr int TAB_Y = 44, TAB_W = 112, SHELF_Y = 74, SHELF_ROW = 38;
 // The cables: a row for each output and each input.
@@ -66,8 +69,11 @@ static_assert(LEN_X + LEN_W < REC_X && REC_X + REC_W <= PANEL_X + PANEL_W, "and 
 static_assert(step_x(15) + STEP_W <= PANEL_X + PANEL_W, "sixteen steps fit");
 static_assert(PAD_X + (PADS - 1) * PAD_STEP + PAD_W <= PANEL_X + PANEL_W, "the pads fit");
 static_assert(CELL_X + TABLE_COLUMNS * (CELL_W + CELL_GAP) - CELL_GAP <= PANEL_X + PANEL_W &&
-                  CELL_Y + TABLE_PLACES / TABLE_COLUMNS * (CELL_H + CELL_GAP) - CELL_GAP <= PANEL_Y + PANEL_H,
-              "the table's places fit");
+                  CELL_Y + TABLE_PLACES / TABLE_COLUMNS * (PLACE_H + CELL_GAP) - CELL_GAP <= FRONT_Y - 4,
+              "the table's places fit over the front knobs");
+static_assert(CELL_X + (FRONT_KNOBS - 1) * FRONT_STEP + FRONT_W <= PANEL_X + PANEL_W &&
+                  FRONT_Y + FRONT_H <= PANEL_Y + PANEL_H,
+              "the front knobs fit");
 // The synths' tab is the longest: every kind but the two drum machines.
 static_assert(SHELF_Y + (KIND_COUNT - 2) * SHELF_ROW <= PANEL_Y + PANEL_H, "the shelf's rows fit");
 static_assert(JACK_Y + INPUTS * JACK_ROW <= PANEL_Y + PANEL_H + 8, "the jacks fit");
@@ -870,7 +876,7 @@ void draw_cell_knobs(Canvas& c, const DrawState& s, const Device& d, int x, int 
     const Theme& t = s.theme;
     if (d.kind == DeviceKind::DRUM) {
         for (int i = 0; i < PADS; ++i)
-            c.stroke_rect(x + 12 + (i % 6) * 21, y - 12 + (i / 6) * 14, 16, 10, t.textParam, 2);
+            c.stroke_rect(x + 12 + (i % 6) * 21, y - 11 + (i / 6) * 13, 16, 9, t.textParam, 2);
         return;
     }
     if (d.kind == DeviceKind::CRATE) {
@@ -922,33 +928,33 @@ void draw_cell_seq(Canvas& c, const DrawState& s, SeqKind kind, int x, int y, bo
     const Theme& t   = s.theme;
     const Seq&   seq = s.state.rig.seq[static_cast<int>(kind)];
     const std::string name = c.cased(seq_def(kind).name);
-    c.text(name, x + 14, y + 10, cursor ? t.textValue : t.textTitle,
+    c.text(name, x + 14, y + 8, cursor ? t.textValue : t.textTitle,
            c.text_width(name) > CELL_W - 24 ? TextSize::SMALL : TextSize::NORMAL);
     const int parts = seq_def(kind).parts;
     // MINIKEY has one cable and its keys; four cables take the keys' room.
     for (int part = 0; part < parts; ++part) {
         const std::string label = (parts > 1 ? std::to_string(part + 1) + " " : std::string("> ")) +
                                   cable_name(c, s, seq.part[part]);
-        c.text(label, x + 14, y + 34 + part * 14, t.textParam, TextSize::SMALL);
+        c.text(label, x + 14, y + 29 + part * 12, t.textParam, TextSize::SMALL);
     }
-    if (kind == SeqKind::MINIKEY) draw_keys_icon(c, t, x + 26, y + 66);
+    if (kind == SeqKind::MINIKEY) draw_keys_icon(c, t, x + 26, y + 50);
     if (kind == SeqKind::KNOB_ROW)
-        for (int i = 0; i < 8; ++i) disc(c, x + 23 + i % 4 * 34, y + 58 + i / 4 * 24, 8, t.textParam);
+        for (int i = 0; i < 8; ++i) disc(c, x + 23 + i % 4 * 34, y + 49 + i / 4 * 20, 7, t.textParam);
     if (kind == SeqKind::ORBIT)
         for (int i = 0; i < 12; ++i) {   // a ring of dots
             const double a = i * 6.283185307179586 / 12;
             disc(c, x + CELL_W / 2 + static_cast<int>(std::lround(std::cos(a) * 24)),
-                 y + 74 + static_cast<int>(std::lround(std::sin(a) * 18)), i % 3 ? 2 : 4, t.textParam);
+                 y + 60 + static_cast<int>(std::lround(std::sin(a) * 15)), i % 3 ? 2 : 4, t.textParam);
         }
     const int device = seq.part[s.state.seqView[static_cast<int>(kind)].part];
-    if (device >= 0) draw_cell_steps(c, s, device, x, y + 98);
+    if (device >= 0) draw_cell_steps(c, s, device, x, y + 80);
 }
 
 void draw_cell_device(Canvas& c, const DrawState& s, int index, int x, int y, bool cursor) {
     const Theme&      t = s.theme;
     const Device&     d = s.state.rig.device[index];
     const std::string name = c.cased(kind_def(d.kind).name);
-    c.text(name, x + 14, y + 10, cursor ? t.textValue : t.textTitle,
+    c.text(name, x + 14, y + 8, cursor ? t.textValue : t.textTitle,
            c.text_width(name) > CELL_W - 24 ? TextSize::SMALL : TextSize::NORMAL);
 
     unsigned tracks = 0;
@@ -957,32 +963,57 @@ void draw_cell_device(Canvas& c, const DrawState& s, int index, int x, int y, bo
         tracks |= 1u << d.tracks[i];
         mute = mute && s.project.tracks[static_cast<size_t>(d.tracks[i])].mute;
     }
-    c.text(track_words(tracks), x + 14, y + 34, t.textParam, TextSize::SMALL);
-    if (mute) c.text(c.cased("MUTE"), x + CELL_W - 56, y + 34, t.meterHigh, TextSize::SMALL);
-    draw_cell_knobs(c, s, d, x, y + 70);
+    c.text(track_words(tracks), x + 14, y + 30, t.textParam, TextSize::SMALL);
+    if (mute) c.text(c.cased("MUTE"), x + CELL_W - 56, y + 30, t.meterHigh, TextSize::SMALL);
+    draw_cell_knobs(c, s, d, x, y + 58);
 
-    draw_cell_steps(c, s, index, x, y + 98);   // the first sixteen steps of its page
+    draw_cell_steps(c, s, index, x, y + 80);   // the first sixteen steps of its page
 }
 
 void draw_cell_mixer(Canvas& c, const DrawState& s, int x, int y, bool cursor) {
     const Theme& t = s.theme;
-    c.text(c.cased(MIXER_NAMES[static_cast<int>(s.state.rig.mixer)]), x + 14, y + 10,
+    c.text(c.cased(MIXER_NAMES[static_cast<int>(s.state.rig.mixer)]), x + 14, y + 8,
            cursor ? t.textValue : t.textTitle);
-    c.text(c.cased("MIXER"), x + 14, y + 34, t.textParam, TextSize::SMALL);
+    c.text(c.cased("MIXER"), x + 14, y + 29, t.textParam, TextSize::SMALL);
     if (s.state.live()) {   // a knob and a fader for each channel
         for (int ch = 0; ch < CHANNELS; ++ch) {
             const int fx = x + 24 + ch * 33;
-            pt::ui::draw_knob(c, fx + 4, y + 60, 9, s.state.rig.filter[ch] / 255.0, true, t);
-            draw_slide(c, t, fx + 4, y + 76, 36, group_level(s.project, channel_tracks(s.project, s.state.rig, ch)));
+            pt::ui::draw_knob(c, fx + 4, y + 51, 9, s.state.rig.filter[ch] / 255.0, true, t);
+            draw_slide(c, t, fx + 4, y + 65, 28, group_level(s.project, channel_tracks(s.project, s.state.rig, ch)));
         }
         return;
     }
     for (int i = 0; i < STRIPS; ++i) {
         const songcore::Track& track = s.project.tracks[static_cast<size_t>(s.state.rig.input[i])];
         const int fx = x + 16 + i * 16;
-        c.fill_rect(fx + 3, y + 54, 2, 56, t.textEmpty);
-        c.fill_rect(fx, y + 54 + 50 * (255 - std::clamp(track.volume, 0, 255)) / 255, 9, 6,
+        c.fill_rect(fx + 3, y + 46, 2, 46, t.textEmpty);
+        c.fill_rect(fx, y + 46 + 40 * (255 - std::clamp(track.volume, 0, 255)) / 255, 9, 6,
                     track.mute ? t.meterHigh : t.textValue);
+    }
+}
+
+// The knobs on the front: the device, the knob and its value; or the pick in progress.
+void draw_front(Canvas& c, const DrawState& s) {
+    const Theme& t = s.theme;
+    for (int i = 0; i < FRONT_KNOBS; ++i) {
+        const int  x       = CELL_X + i * FRONT_STEP;
+        const bool cursor  = s.state.front == i;
+        const bool picking = cursor && s.state.pick;
+        draw_face(c, t, x, FRONT_Y, FRONT_W, FRONT_H, cursor);
+        const FrontKnob f  = picking ? s.state.picked : s.state.rig.front[i];
+        const int       cx = x + 29, cy = FRONT_Y + FRONT_H / 2, tx = x + 54;
+        if (!front_connected(s.state.rig, f)) {
+            c.stroke_rect(cx - 14, cy - 14, 28, 28, t.textEmpty, 2);
+            c.text(c.cased("KNOB ") + std::to_string(i + 1), tx, FRONT_Y + 14, t.textParam, TextSize::SMALL);
+            c.text(c.cased("EMPTY"), tx, FRONT_Y + 39, t.textParam, TextSize::SMALL);
+            continue;
+        }
+        const KnobFace face = knob_face_of(s.project, s.state.rig, f);
+        pt::ui::draw_knob(c, cx, cy, 15, face.turn, false, t);
+        c.text(c.cased(face.owner), tx, FRONT_Y + 14, picking ? t.textTitle : t.textParam, TextSize::SMALL);
+        c.text(c.cased(face.name + " " + face.value), tx, FRONT_Y + 39, picking ? t.textTitle : t.textValue,
+               TextSize::SMALL);
+        if (picking) c.stroke_rect(x + 3, FRONT_Y + 3, FRONT_W - 6, FRONT_H - 6, t.textTitle, 2);
     }
 }
 
@@ -990,16 +1021,16 @@ void draw_table(Canvas& c, const DrawState& s) {
     const Theme& t = s.theme;
     for (int cell = 0; cell < table_count(s.state.rig); ++cell) {
         const int  x      = CELL_X + (cell % TABLE_COLUMNS) * (CELL_W + CELL_GAP);
-        const int  y      = CELL_Y + (cell / TABLE_COLUMNS) * (CELL_H + CELL_GAP);
-        const bool cursor = cell == s.state.cell;
-        draw_face(c, t, x, y, CELL_W, CELL_H, cursor);
+        const int  y      = CELL_Y + (cell / TABLE_COLUMNS) * (PLACE_H + CELL_GAP);
+        const bool cursor = cell == s.state.cell && s.state.front < 0;
+        draw_face(c, t, x, y, CELL_W, PLACE_H, cursor);
         switch (table_item(s.state.rig, cell)) {
             case Item::DEVICE: draw_cell_device(c, s, cell, x, y, cursor); break;
             case Item::SEQ:    draw_cell_seq(c, s, table_seq(s.state.rig, cell), x, y, cursor); break;
             case Item::MIXER:  draw_cell_mixer(c, s, x, y, cursor); break;
             case Item::ADD:
-                centred(c, "+", x + CELL_W / 2, y + 36, cursor ? t.textValue : t.textParam, TextSize::LARGE);
-                centred(c, c.cased("ADD"), x + CELL_W / 2, y + 80, cursor ? t.textValue : t.textParam);
+                centred(c, "+", x + CELL_W / 2, y + 24, cursor ? t.textValue : t.textParam, TextSize::LARGE);
+                centred(c, c.cased("ADD"), x + CELL_W / 2, y + 62, cursor ? t.textValue : t.textParam);
                 break;
         }
     }
@@ -1736,7 +1767,10 @@ void draw(Canvas& c, const DrawState& s) {
     c.fill_rect(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, t.rowEvery4th);
     c.stroke_rect(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, t.textEmpty, 2);
     switch (screen) {
-        case Screen::TABLE: draw_table(c, s); break;
+        case Screen::TABLE:
+            draw_table(c, s);
+            draw_front(c, s);
+            break;
         case Screen::SHELF: draw_shelf(c, s); break;
         case Screen::DESK:
             if (s.state.live()) draw_live(c, s);

@@ -778,10 +778,12 @@ struct TableLayout {
     std::vector<int> channels;     // LIVE 4: the channel each track is cabled to, -1 by its sound
     std::vector<int> filters;      // LIVE 4: its four FILTER knobs; empty: all in the middle
     std::vector<TableFilter> kept; // and the filters its instruments had before
+    std::vector<int> front;        // the front knobs: a device and a knob each, -1 none; empty: none
 
     bool operator==(const TableLayout& o) const {
         return present == o.present && devices == o.devices && inputs == o.inputs && seqs == o.seqs &&
-               mixer == o.mixer && channels == o.channels && filters == o.filters && kept == o.kept;
+               mixer == o.mixer && channels == o.channels && filters == o.filters && kept == o.kept &&
+               front == o.front;
     }
     bool operator!=(const TableLayout& o) const { return !(*this == o); }
 };

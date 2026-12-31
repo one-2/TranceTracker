@@ -130,6 +130,26 @@ KNOB ROW has one cable, to a synth. It has 16 knobs, one for each step of the pa
 - A step that is off keeps the note of its knob until you close the song. The song does not hold it.
 - A step that is off adds no note. The note before it plays on, as on the other sequencers.
 
+### Front knobs
+
+The table has 3 knobs below the devices. Each one turns one knob of one device. A table place is
+100 px high to make room. The screen size does not change.
+
+| Buttons | On a front knob |
+|---|---|
+| D-pad down from the lowest device | Go to the front knobs. D-pad up goes back |
+| A, on an empty knob | Connect. Left and right pick the knob. Up and down pick the device |
+| A again, B | Keep the connection, or cancel |
+| Hold A, press an arrow | Turn the knob of the device. The steps are those of the device panel |
+| A and B | Disconnect |
+
+- A front knob shows the device, the knob name and the value. Two devices of one kind also show the
+  track.
+- The pick starts on the knob where the cursor is on the device panel.
+- A synth, a sampler, SOUNDFONT and MIDI OUT offer each knob of their panel. CRATE offers TUNE, START,
+  END, REV and DEL for each of its 8 pads. It does not offer SAMPLE. BOOM has no knob.
+- The `tabletop` key keeps the connections (`front`). A removed device takes its connection with it.
+
 ### Related branches
 
 I did not read these branches. They are not in this clone. The notes on the board name them.

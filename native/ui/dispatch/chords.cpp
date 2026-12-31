@@ -178,11 +178,12 @@ void InputDispatcher::mute_solo_targets(int (&out)[8], int& count) const {
     if (s_.tabletop.open) {
         const tabletop::State& t = s_.tabletop;
         // A device on the table: all of its tracks.
-        if (t.screen == tabletop::Screen::TABLE && tabletop::table_item(t.rig, t.cell) == tabletop::Item::DEVICE) {
+        const bool onPlace = t.screen == tabletop::Screen::TABLE && t.front < 0;
+        if (onPlace && tabletop::table_item(t.rig, t.cell) == tabletop::Item::DEVICE) {
             const tabletop::Device& d = t.rig.device[t.cell];
             for (int i = 0; i < d.trackCount; ++i) out[count++] = d.tracks[i];
         // A sequencer on the table: the tracks its cables reach.
-        } else if (t.screen == tabletop::Screen::TABLE && tabletop::table_item(t.rig, t.cell) == tabletop::Item::SEQ) {
+        } else if (onPlace && tabletop::table_item(t.rig, t.cell) == tabletop::Item::SEQ) {
             const tabletop::Seq& seq = t.rig.seq[static_cast<int>(tabletop::table_seq(t.rig, t.cell))];
             unsigned mask = 0;
             for (const int device : seq.part)

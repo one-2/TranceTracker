@@ -585,6 +585,7 @@ inline void parse_tabletop(const json& j, Project& p) {
     t.mixer    = get_str(*it, "mixer", t.mixer);
     t.channels = parse_int_array(*it, "channels", {});
     t.filters  = parse_int_array(*it, "filters", {});
+    t.front    = parse_int_array(*it, "front", {});
     auto kept = it->find("kept");
     if (kept != it->end() && kept->is_array())
         for (const auto& e : *kept) {
@@ -1408,6 +1409,7 @@ inline std::string serialize_project(const Project& p) {
         if (!t.mixer.empty()) w.field_string("mixer", t.mixer);
         if (!t.channels.empty()) ints("channels", t.channels);
         if (!t.filters.empty()) ints("filters", t.filters);
+        if (!t.front.empty()) ints("front", t.front);
         if (!t.kept.empty()) {
             w.key("kept");
             w.begin_array();
