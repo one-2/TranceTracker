@@ -6,10 +6,10 @@
 // and no logos, in the theme's colours. SETTINGS > SYNTH ART switches it off.
 //
 // It stands upright beside the parameter rows: the panel on the left, the keys down the right side,
-// low notes at the bottom. Its controls show the instrument's parameters, roughly in the list's order
-// from the top, left to right (the fourth: its display shows the envelope, its dial CUTOFF); its keys
-// show the notes that sound. It has no clock of its own: the picture changes only with a parameter or a
-// key.
+// low notes at the bottom. Its sliders and switches show instrument parameters, roughly in the list's
+// order from the top, left to right (the fourth: its display shows the envelope); its keys show the notes
+// that sound. It has no knobs: a parameter that is a knob on the machine shows in its row and on the rack
+// panel only. It has no clock of its own: the picture changes only with a parameter or a key.
 
 #include <cstdint>
 
