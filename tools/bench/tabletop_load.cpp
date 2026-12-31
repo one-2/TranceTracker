@@ -2,14 +2,14 @@
 // with each block timed. Each TABLETOP feature can be on or off, to measure what it costs.
 //
 //   pt-tabletop-load <sounds dir> [--on LIST] [--box TYPE] [--seconds S] [--stop-after S]
-//                    [--playing N] [--out FILE] [--save FILE.ptp]
+//                    [--again S] [--playing N] [--out FILE] [--save FILE.ptp]
 //
 // LIST: all (the default), none, or names with commas: condition swing click drive patch strips inserts.
 // The song itself (in all cases): BOOM, ACID, MONO, POLY, SUCKER, FM, MACRO and CRATE, chords where
 // the synth plays them, every channel feeding REV, DEL and six AUX boxes.
 // --box puts one box type (1..6) in every jack; else the jacks take the six types in turn.
 // --playing N: only the first N tracks have notes; the other strips get silence.
-// --stop-after stops the transport after S seconds: the tails ring on. --out takes the raw float blocks.
+// --stop-after stops the transport after S seconds: the tails ring on. --again starts it after S. --out takes the raw float blocks.
 
 #include <algorithm>
 #include <chrono>
@@ -180,18 +180,19 @@ bool parse_features(const std::string& list, Load& load) {
 int main(int argc, char** argv) {
     if (argc < 2) {
         std::fprintf(stderr, "usage: pt-tabletop-load <sounds dir> [--on LIST] [--box N] [--seconds S]\n"
-                             "       [--stop-after S] [--playing N] [--out FILE] [--save FILE.ptp]\n");
+                             "       [--stop-after S] [--again S] [--playing N] [--out FILE] [--save FILE.ptp]\n");
         return 64;
     }
     const std::string sounds = argv[1];
     std::string       features = "all", out, save;
-    double            seconds = 20, stopAfter = -1;
+    double            seconds = 20, stopAfter = -1, again = -1;
     Load              load;
     for (int i = 2; i + 1 < argc; i += 2) {
         const std::string a = argv[i];
         if (a == "--on") features = argv[i + 1];
         else if (a == "--box") load.box = std::atoi(argv[i + 1]);
         else if (a == "--seconds") seconds = std::atof(argv[i + 1]);
+        else if (a == "--again") again = std::atof(argv[i + 1]);
         else if (a == "--playing") load.playing = std::atoi(argv[i + 1]);
         else if (a == "--stop-after") stopAfter = std::atof(argv[i + 1]);
         else if (a == "--out") out = argv[i + 1];
@@ -228,11 +229,13 @@ int main(int argc, char** argv) {
     const int  blocks = std::max(1, static_cast<int>(seconds * RATE / FRAMES));
     const int  warm = std::min(blocks / 4, 2 * RATE / FRAMES);
     const int  stopAt = stopAfter < 0 ? -1 : static_cast<int>(stopAfter * RATE / FRAMES);
+    const int  againAt = again < 0 ? -1 : static_cast<int>(again * RATE / FRAMES);
     std::vector<double> times;
     double energy = 0, voices = 0;
     float  block[FRAMES * 2];
     for (int i = 0; i < blocks; ++i) {
         if (i == stopAt) host.stop();
+        if (i == againAt) host.play_song(0);
         if (i % 3 == 0) host.poll();
         const auto a = std::chrono::steady_clock::now();
         engine->processLiveBlock(block, FRAMES, 2, static_cast<float>(RATE));
