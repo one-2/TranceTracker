@@ -995,18 +995,16 @@ in a `.pti` file.
 #### The synth drawings
 
 These tables say which control of each drawing shows which parameter. A name such as `SWITCH` is a
-parameter row. A two-digit value has a first digit (left) and a second digit (right). Sliders and knobs
-go left to right. A knob has 13 positions and a slider has 4 to 16, so a small change can leave the
-picture as it is. A lamp is a small square. The keys show notes, not parameters. The lever on SUCKER
-and the wheel on MONO show nothing.
+parameter row. A two-digit value has a first digit (left) and a second digit (right). Sliders go left to
+right. A slider has 4 to 16 positions, so a small change can leave the picture as it is. A lamp is a
+small square. The keys show notes, not parameters.
+
+The drawings have no knobs. A parameter that is not in the tables shows in its row and on the panel. The
+vents, name plate, run button, grip and lever, and the buttons at the bottom of SUCKER, show nothing.
 
 | ACID control | Shows |
 |---|---|
 | switch at the top: left saw, right square | `WAVE` |
-| knobs, row 1 | `CUTOFF`, `RESO` |
-| knobs, row 2 | `ENVMOD`, `DECAY` |
-| knobs, row 3 | `ACCENT`, `SLIDE` |
-| knobs, row 4 | `TUNE`, `DIST` |
 
 | POLY control | Shows |
 |---|---|
@@ -1028,7 +1026,6 @@ and the wheel on MONO show nothing.
 | four lamps, bottom left | `SW` first digit: LFO wave TRI, SQR, RND, NSE |
 | three lamps, bottom middle | `SW` second digit: TRIG G+T, GATE, LFO |
 | one lamp, bottom right | `SW` second digit 3 to 5: VCA is GATE |
-| knob on the grip | `PORTA` |
 
 The MONO `PW` and `SUB` sliders show the whole byte. So the `PW` slider also moves when you change what
 moves the pulse width, and the `SUB` slider also moves when you change the SUB TYPE.
@@ -1040,7 +1037,6 @@ moves the pulse width, and the `SUB` slider also moves when you change the SUB T
 | lamp 2, under the display | `SUB` first digit 6 to B: VCA is GATE |
 | sliders, row 1 | `WAVE` first digit (PULSE), `WAVE` second digit (SAW), `SUB` first digit (which wave), `SUB` second digit (level), `HPF.NS` first digit (noise), `HPF.NS` second digit (HPF) |
 | sliders, row 2 | `PW`, `PWM`, `RESO`, `DEPTH` first digit (filter), `DEPTH` second digit (pitch), `LFO` first digit (speed), `LFO` second digit (pitch) |
-| big dial | `CUTOFF` |
 
 **Drawing cost.** This is the time of one call of the draw function, not of a whole frame. Before, the
 drawing had moving poses on a clock. Since the drawings follow the parameters (commit `bb608d09`), the
@@ -2128,7 +2124,7 @@ All value rows are edited with **A + D-pad**. A single **A** press is reserved f
 | TOP PANEL | OCTA / OCTA.F / SPCT.P / EMPTY / HINTS | What the strip across the top shows: a visualizer, nothing, or hints (see §3 for descriptions). |
 | FONT | 5X5 / UNSCII / SLIM, then UPPER / lower / Title | The font every screen is drawn in, and how the app's own words are written: all capitals, all small letters, or a capital at the start of each word. Names you typed, numbers and notes are shown as they are. |
 | THEME | theme name > | Shows the current theme name. Press A to open the THEME EDITOR. |
-| SYNTH ART | ON / OFF | ON (the default): on the INSTRUMENT screen, ACID, POLY, MONO and SUCKER show an upright drawing of the synth they copy, in the theme's colours, beside the parameters. Its knobs, sliders and switches show the values: see **The synth drawings** in section 10. Its keys light with the notes that sound, the release included; a note off the keyboard (C-3 to B-5) shows an octave up or down. ACID's buttons are one octave |
+| SYNTH ART | ON / OFF | ON (the default): on the INSTRUMENT screen, ACID, POLY, MONO and SUCKER show an upright drawing of the synth they copy, in the theme's colours, beside the parameters. Its sliders and switches show values: see **The synth drawings** in section 10. Its keys light with the notes that sound, the release included; a note off the keyboard (C-3 to B-5) shows an octave up or down. ACID's buttons are one octave |
 | TEMPLATE | SAVE / CLEAR | SAVE stores the current project as a template for new projects. CLEAR removes the saved template. |
 | ABXY | AUTO / XBOX / NINTENDO | Which face button your controller has **printed** A. Appears only while a controller is attached. **AUTO** trusts the controller and is right for a handheld's built-in pad and for a real Switch pad. Use **NINTENDO** if A is the right-hand button but the app reads it as B - common with 8BitDo pads in XInput mode, which report themselves as Xbox controllers. **XBOX** = A is the bottom button. Keyboard keys are never affected. |
 | RESUME | ASK / AUTO | What happens to unsaved work after the app is killed in the background. **ASK** shows a "RECOVER WORK?" prompt on the next launch; **AUTO** silently restores the autosave (use on ROMs that kill the app when backgrounded, e.g. Miyoo Flip / Ayaneo). |

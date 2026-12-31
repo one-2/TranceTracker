@@ -2387,7 +2387,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
      {"A+←/→ change a cell",
       "A+B reset"}},
     /* SET_SYNTH_ART */    {"SYNTH ART", "A drawing of the old synth,", "on the INSTRUMENT screen.",
-     {"Knobs and sliders show the",
+     {"Sliders and switches show",
       "values. Keys light up to show",
       "the notes that sound."},
      {"A+D-PAD on/off"}},
