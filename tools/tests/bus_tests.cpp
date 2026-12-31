@@ -330,6 +330,53 @@ static void test_rates_sound_alike() {
     }
 }
 
+// BBD: the echo comes at TIME, and FDBK FF repeats die, at TIME 00 and TONE FF too, where the line
+// gains most.
+static void test_bbd() {
+    CHECK(bus_bbd_time_text(0) == "80MS" && bus_bbd_time_text(bus_fx_defaults(BUS_BBD)[0]) == "359MS" &&
+          bus_bbd_time_text(0xFF) == "2.00S");
+    for (const float sampleRate : {44100.0f, 48000.0f}) {
+        for (const int time : {0x00, 0x60, 0x77}) {
+            BusFxCells cells = bus_fx_defaults(BUS_BBD);
+            cells[0] = time; cells[1] = 0x00; cells[2] = 0xFF;
+            auto bus = std::make_unique<FxBus>(BUS_BBD, sampleRate);
+            bus->fx->setParams(cells);
+            int   loudestAt = 0;
+            float loudest   = 0.0f;
+            for (int block = 0; block * FxBus::BLOCK < static_cast<int>(sampleRate); ++block) {
+                for (int i = 0; i < FxBus::BLOCK; ++i) bus->inL[i] = bus->inR[i] = block == 0 && i == 0 ? 1.0f : 0.0f;
+                bus->process(FxBus::BLOCK);
+                for (int i = 0; i < FxBus::BLOCK; ++i)
+                    if (std::fabs(bus->wetL[i]) > loudest) {
+                        loudest   = std::fabs(bus->wetL[i]);
+                        loudestAt = block * FxBus::BLOCK + i;
+                    }
+            }
+            const float ms = 1000.0f * static_cast<float>(loudestAt) / sampleRate;
+            CHECK(loudest > 0.01f && std::fabs(ms - bus_bbd_ms(time)) < 0.5f + 0.01f * bus_bbd_ms(time));
+        }
+        for (const int time : {0x00, 0x40, 0x77}) {
+            BusFxCells cells = bus_fx_defaults(BUS_BBD);
+            cells[0] = time; cells[1] = 0xFF; cells[2] = 0xFF;
+            auto bus = std::make_unique<FxBus>(BUS_BBD, sampleRate);
+            bus->fx->setParams(cells);
+            float peak = 0.0f, late = 0.0f;
+            const int blocks = static_cast<int>(12.0f * sampleRate) / FxBus::BLOCK;
+            for (int block = 0; block < blocks; ++block) {
+                for (int i = 0; i < FxBus::BLOCK; ++i)   // one second at full scale, then nothing
+                    bus->inL[i] = bus->inR[i] = block * FxBus::BLOCK < static_cast<int>(sampleRate) ? 1.0f : 0.0f;
+                bus->process(FxBus::BLOCK);
+                for (int i = 0; i < FxBus::BLOCK; ++i) {
+                    CHECK(std::isfinite(bus->wetL[i]));
+                    peak = std::fmax(peak, std::fabs(bus->wetL[i]));
+                    if (block > blocks * 3 / 4) late = std::fmax(late, std::fabs(bus->wetL[i]));
+                }
+            }
+            CHECK(peak < 4.0f && late < 0.01f);
+        }
+    }
+}
+
 // MVERB: every program of every unit sounds (DEFEAT alone does not), on its own and through the bus.
 static void test_mverb() {
     MverbMachine machine;
@@ -605,6 +652,8 @@ int main(int argc, char** argv) {
     std::puts("flanger reach ok");
     test_rates_sound_alike();
     std::puts("rates alike ok");
+    test_bbd();
+    std::puts("bbd ok");
     test_mverb();
     std::puts("mverb ok");
     test_fx_types(base);

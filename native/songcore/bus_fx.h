@@ -3,7 +3,9 @@
 // The send bus types after DELAY: one table drives their `.ptp` keys, editor cells and names.
 // ⚠️ A cell's place in its row is its identity in the engine and the editor: append, never insert.
 
+#include <cmath>
 #include <cstddef>
+#include <string>
 
 #include "send_cells.h"
 
@@ -57,6 +59,18 @@ inline const char* bus_mverb_name(int unit, int index) {
     return u == 0 ? BUS_MVERB_NAMES_I[i] : u == 1 ? BUS_MVERB_NAMES_II[i] : BUS_MVERB_NAMES_FEX[i];
 }
 
+// BBD's TIME cell: 80 to 2000 ms in equal ratios. ⚠️ BYOD's knob starts at 20. The line's CPU cost goes
+// up as TIME goes down (bus_cost), and under 30 ms BYOD's clock limit moves the echo off its time.
+inline float bus_bbd_ms(int cell) { return 80.0f * std::pow(25.0f, static_cast<float>(cell) / 255.0f); }
+/** The same in at most five characters: `361MS`, `1.25S`. */
+inline std::string bus_bbd_time_text(int cell) {
+    const int ms = static_cast<int>(std::lround(bus_bbd_ms(cell)));
+    if (ms < 1000) return std::to_string(ms) + "MS";
+    const int hundredths = (ms + 5) / 10;
+    return std::to_string(hundredths / 100) + "." + std::to_string(hundredths / 10 % 10) +
+           std::to_string(hundredths % 10) + "S";
+}
+
 inline constexpr BusFxType BUS_FX_TYPES[] = {
     {BUS_FILTER, "FILTER", 'F', 4,
      {{"MODE", "filterMode", 0, BUS_FILTER_MODES, 2},
@@ -84,6 +98,11 @@ inline constexpr BusFxType BUS_FX_TYPES[] = {
      {{"UNIT", "mverbUnit", 1, BUS_MVERB_UNITS, 3},
       {"PROG", "mverbProgram", 5, nullptr, 100},   // counts from the unit's first program
       {"IN", "mverbInput", 0x80, nullptr, 256}}},
+    {BUS_BBD, "BBD", 'B', 4,
+     {{"TIME", "bbdTime", 0x77, nullptr, 256},
+      {"FDBK", "bbdFeedback", 0x80, nullptr, 256},
+      {"TONE", "bbdTone", 0xB0, nullptr, 256},
+      {"LVL", "bbdLevel", 0x80, nullptr, 256}}},
 };
 
 /** The table row of a type, or null for empty, reverb, delay and a type this build does not know. */
@@ -111,6 +130,8 @@ inline int bus_fx_clamp(const BusFxParam& p, int v) {
 // scaled to a Pixel 8 Pro by an assumed factor. No device was measured. Largest part, us per block:
 // REVERB ROOM 57.1, DELAY 5.9, FILTER HP 11.0, COMP 7.5, CHORUS 39.4, FLANGER 6.4, PREAMP 28.3,
 // MVERB II 51.1.
+// ⚠️ BBD was not in that run. On an x86-64 PC (n = 2250 blocks, 3 runs, 2 times) its TIME 00 took
+// 67 us above the source and PREAMP 13 us, so it is priced at 67 x 28.3 / 13 = 144 us on the VM.
 //
 // From bench numbers to units (tools/bench, the "Parts" table of a CI run):
 //   share  = (block mean of the part - block mean of base-source) on the VM, in us,
@@ -128,6 +149,7 @@ inline constexpr int bus_cost(int type) {
         case BUS_FLANGER: return 1;
         case BUS_PREAMP:  return 2;
         case BUS_MVERB:   return 4;
+        case BUS_BBD:     return 10;   // TIME 00; at the default TIME it takes under a third of that
         default:          return 0;
     }
 }

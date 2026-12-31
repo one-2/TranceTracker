@@ -14,7 +14,7 @@ namespace pt::ui {
 //   budget = floor((50 - fixed x slow) / (0.25 x slow)), not below 0
 // 50 = the largest mean block time the guard aims for, in % of the deadline (a choice).
 // ⚠️ Android: `slow` of the average phone, 2.163 / 0.917 = 2.36 (tools/bench/devices.json, assumed).
-// Desktop: `slow` 1 is assumed. Six buses cost 24 units at most, so these two budgets do not limit.
+// Desktop: `slow` 1 is assumed. Six buses cost 60 units at most, so these two budgets do not limit.
 // ⚠️ Miyoo, PortMaster and NextUI: ASSUMED. The bench has no factor for them, and none was measured.
 constexpr int platform_bus_budget() {
 #if defined(__ANDROID__)
