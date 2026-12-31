@@ -451,6 +451,20 @@ void InstrumentEditorModule::draw_section_source_row(Canvas& c, int x, int y, in
 // ─── Cursor context ──────────────────────────────────────────────────────────────────────────────
 
 // A MIDI byte that can be OFF (−1): A on empty inserts 0, A+B deletes back to −1.
+const char* instrument_cell_name(InstrumentCell cell) {
+    if (const FieldCell* f = field_cell(cell)) return f->label;
+    switch (cell) {
+        case Cell::FILTER: return "FILTER";
+        case Cell::SLICE: return "SLICE";
+        case Cell::LOOP: return "LOOP";
+        case Cell::FM_BRIGHT: return "BRIGHT";
+        case Cell::FM_ENV: return "ENV";
+        case Cell::CC_VALUE: return "CC";
+        case Cell::MIDI_CHANNEL: return "CHANNEL";
+        default: return "VALUE";
+    }
+}
+
 static CursorContext midi_opt_context(int current, int max) {
     return cc::hex_byte(current, /*min=*/0, /*max=*/max, /*empty_value=*/-1,
                         /*can_delete=*/current >= 0, /*can_insert=*/current < 0);

@@ -4,6 +4,7 @@
 // items are being looked at, the playheads read each frame.
 // ⚠️ The draw path takes this struct and nothing else; a new screen adds its fields here.
 
+#include "ui/slider_state.h"
 #include "screen.h"
 #include "table-lanes.h"
 #include "songcore/model.h"
@@ -390,6 +391,8 @@ struct AppState {
     bool bHeld = false;
     bool lHeld = false;
     bool rHeld = false;
+
+    SliderState sliders;   // the three faders on the case
     // SELECT and START, likewise.
     bool selectHeld = false;
     bool startHeld  = false;

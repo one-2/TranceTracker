@@ -239,6 +239,12 @@ class InputDispatcher {
     void on_l_start();
     void on_r_start();
 
+    // ── The faders on the case (dispatch/sliders.cpp) ────────────────────────────────────────────
+    // Fader `i` moved to `pos`, 0..SLIDER_TOP. R held: it takes the parameter under the cursor.
+    // L held: it is free. Else it writes, once it has picked the value up.
+    void       slider_move(int i, int pos);
+    SliderFace slider_face(int i);
+
   private:
     // The gate every LIVE gesture asks: LIVE mode, on SONG, nothing on top.
     // ⚠️ The mapper's L+START / R+START are global; ungated they would queue from the sample editor.
@@ -338,6 +344,24 @@ class InputDispatcher {
   private:
     AppState&               s_;
     songcore::SongcoreHost& host_;
+
+    // What a fader is on: the value, its range and a name for it. `ok` false: it is gone.
+    struct SliderCell {
+        bool        ok    = false;
+        int         value = 0, lo = 0, hi = 255;
+        std::string name;
+    };
+    SliderCell          slider_cell(const songcore::SliderMap& m);
+    void                strip_cell(const tabletop::Rig& rig, const std::vector<int>& sounds, tabletop::StripKnob knob,
+                                   const std::string& name, SliderCell& out) const;
+    void                slider_write(const songcore::SliderMap& m, const SliderCell& cell, int value);
+    void                slider_write_table(const songcore::SliderMap& m, const SliderCell& cell, int value, int by);
+    songcore::SliderMap slider_target_here() const;
+    tabletop::Rig       slider_rig() const;
+    void                sliders_drop_device(int device);
+    static int          slider_place(const SliderCell& cell);
+    static std::string  slider_text(int value);
+
     FactoryFileSystem       files_;
     FileSystem&             fs_ = files_;   // ⚠️ before everything below built on it
     long long               now_ms_ = 0;
@@ -1091,14 +1115,9 @@ class InputDispatcher {
     int           tabletop_focus() const;   // the device of the panel or the cabled part, or -1
     void          tabletop_knob(int by, bool reset);
     void          tabletop_turn_knob(int device, int knob, int by, bool reset);
-    // The knobs on the table's front. False: the press is the table's.
-    bool          tabletop_front_gesture(Gesture g);
-    void          tabletop_pick_gesture(Gesture g);
-    void          tabletop_front_turn(int small, int big);
     // A device's macro knob: turned, or put at 00; and its screen's buttons.
     void          tabletop_macro_turn(int device, int macro, int by, bool reset);
     void          tabletop_macro_gesture(Gesture g);
-    int           tabletop_pick_start(int device) const;   // the knob a pick of the device starts on
     songcore::PhraseStep* tabletop_own_note();     // the cursor's step when it has the device's note
     void          tabletop_device(int by);
     void          tabletop_place(tabletop::DeviceKind kind);   // from the shelf onto the table

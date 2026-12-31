@@ -53,8 +53,7 @@ static_assert(VALUE_Y + 13 <= SEND_Y - 3 && SEND_Y + SEND_H + 3 <= MUTE_Y && MUT
               "PRE / POST and MUTE fit");
 // The table: twelve places, four across.
 constexpr int CELL_X = 14, CELL_Y = 42, CELL_W = 148, CELL_H = 122, CELL_GAP = 6;
-// The table's places are lower than the rack's: its front knobs stand under them.
-constexpr int PLACE_H = 100, FRONT_Y = 360, FRONT_W = 199, FRONT_H = 64, FRONT_STEP = 205;
+constexpr int PLACE_H = 100;
 // The shelf: two tabs, then a row for each device.
 constexpr int TAB_Y = 44, TAB_W = 112, SHELF_Y = 74, SHELF_ROW = 38;
 // The cables: a row for each output and each input.
@@ -74,11 +73,8 @@ static_assert(LEN_X + LEN_W < REC_X && REC_X + REC_W <= PANEL_X + PANEL_W, "and 
 static_assert(step_x(15) + STEP_W <= PANEL_X + PANEL_W, "sixteen steps fit");
 static_assert(PAD_X + (PADS - 1) * PAD_STEP + PAD_W <= PANEL_X + PANEL_W, "the pads fit");
 static_assert(CELL_X + TABLE_COLUMNS * (CELL_W + CELL_GAP) - CELL_GAP <= PANEL_X + PANEL_W &&
-                  CELL_Y + TABLE_PLACES / TABLE_COLUMNS * (PLACE_H + CELL_GAP) - CELL_GAP <= FRONT_Y - 4,
-              "the table's places fit over the front knobs");
-static_assert(CELL_X + (FRONT_KNOBS - 1) * FRONT_STEP + FRONT_W <= PANEL_X + PANEL_W &&
-                  FRONT_Y + FRONT_H <= PANEL_Y + PANEL_H,
-              "the front knobs fit");
+                  CELL_Y + TABLE_PLACES / TABLE_COLUMNS * (PLACE_H + CELL_GAP) - CELL_GAP <= PANEL_Y + PANEL_H,
+              "the table's places fit");
 // The synths' tab is the longest: every kind but the two drum machines.
 static_assert(SHELF_Y + (KIND_COUNT - 2) * SHELF_ROW <= PANEL_Y + PANEL_H, "the shelf's rows fit");
 static_assert(JACK_Y + INPUTS * JACK_ROW <= PANEL_Y + PANEL_H + 8, "the jacks fit");
@@ -1052,37 +1048,12 @@ void draw_cell_mixer(Canvas& c, const DrawState& s, int x, int y, bool cursor) {
     }
 }
 
-// The knobs on the front: the device, the knob and its value; or the pick in progress.
-void draw_front(Canvas& c, const DrawState& s) {
-    const Theme& t = s.theme;
-    for (int i = 0; i < FRONT_KNOBS; ++i) {
-        const int  x       = CELL_X + i * FRONT_STEP;
-        const bool cursor  = s.state.front == i;
-        const bool picking = cursor && s.state.pick;
-        draw_face(c, t, x, FRONT_Y, FRONT_W, FRONT_H, cursor);
-        const FrontKnob f  = picking ? s.state.picked : s.state.rig.front[i];
-        const int       cx = x + 29, cy = FRONT_Y + FRONT_H / 2, tx = x + 54;
-        if (!front_connected(s.state.rig, f)) {
-            c.stroke_rect(cx - 14, cy - 14, 28, 28, t.textEmpty, 2);
-            c.text(c.cased("KNOB ") + std::to_string(i + 1), tx, FRONT_Y + 14, t.textParam, TextSize::SMALL);
-            c.text(c.cased("EMPTY"), tx, FRONT_Y + 39, t.textParam, TextSize::SMALL);
-            continue;
-        }
-        const KnobFace face = knob_face_of(s.project, s.state.rig, f);
-        pt::ui::draw_knob(c, cx, cy, 15, face.turn, false, t);
-        c.text(c.cased(face.owner), tx, FRONT_Y + 14, picking ? t.textTitle : t.textParam, TextSize::SMALL);
-        c.text(c.cased(face.name + " " + face.value), tx, FRONT_Y + 39, picking ? t.textTitle : t.textValue,
-               TextSize::SMALL);
-        if (picking) c.stroke_rect(x + 3, FRONT_Y + 3, FRONT_W - 6, FRONT_H - 6, t.textTitle, 2);
-    }
-}
-
 void draw_table(Canvas& c, const DrawState& s) {
     const Theme& t = s.theme;
     for (int cell = 0; cell < table_count(s.state.rig); ++cell) {
         const int  x      = CELL_X + (cell % TABLE_COLUMNS) * (CELL_W + CELL_GAP);
         const int  y      = CELL_Y + (cell / TABLE_COLUMNS) * (PLACE_H + CELL_GAP);
-        const bool cursor = cell == s.state.cell && s.state.front < 0;
+        const bool cursor = cell == s.state.cell;
         draw_face(c, t, x, y, CELL_W, PLACE_H, cursor);
         switch (table_item(s.state.rig, cell)) {
             case Item::DEVICE: draw_cell_device(c, s, cell, x, y, cursor); break;
@@ -1830,7 +1801,6 @@ void draw(Canvas& c, const DrawState& s) {
     switch (screen) {
         case Screen::TABLE:
             draw_table(c, s);
-            draw_front(c, s);
             break;
         case Screen::SHELF: draw_shelf(c, s); break;
         case Screen::DESK:

@@ -239,6 +239,9 @@ class SongcoreHost {
     // many mappings it drove. A mapping whose destination is gone is skipped, not deleted.
     int apply_mapped_cc(int controller, int value);
 
+    // One parameter of the catalogue, in its own units: written and made heard. False if it is gone.
+    bool apply_mapped(const MidiMapping& m, int value);
+
     // What the running take owns, so `push_globals()` does not wipe it.
     // ⚠️ PEEK, never take, the table latches: they arm the restore in `stop()`.
     MixerHeld held_by_song() const;

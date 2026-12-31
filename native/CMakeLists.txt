@@ -402,6 +402,7 @@ add_library(pt-ui STATIC
         ui/dispatch/buttons.cpp
         ui/dispatch/chords.cpp
         ui/dispatch/route.cpp
+        ui/dispatch/sliders.cpp
         ui/dispatch/layers/arp.cpp
         ui/dispatch/layers/confirm.cpp
         ui/dispatch/layers/eq.cpp

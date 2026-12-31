@@ -1041,6 +1041,8 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
             expected.instruments[i].instrumentType   = is.instrumentType;
             expected.instruments[i].name             = is.name;
             expected.instruments[i].transposeEnabled = is.transposeEnabled;
+            if (type == InstrumentType::SOUNDFONT)   // the factory one, so a new device sounds
+                expected.instruments[i].soundfontPath = is.soundfontPath;
         } else if (was.instrumentType != is.instrumentType) {
             fail("a slot in use", d.instrument, 0);
         }
@@ -1148,125 +1150,12 @@ bool mash(App& a, unsigned seed, int presses, std::vector<tt::Device>& seen, boo
 
 // ─── Two sounds on one step ──────────────────────────────────────────────────────────────────────
 
-// ─── The knobs on the table's front ──────────────────────────────────────────────────────────────
-
-// The cursor on front knob `i`, by its buttons.
-void to_front(App& a, int i) {
-    while (a.s.tabletop.screen != tt::Screen::TABLE) a.tap(Button::B);
-    a.s.tabletop.front = -1;
-    a.s.tabletop.cell  = tt::table_count(a.s.tabletop.rig) - 1;
-    for (int k = 0; k < 3 && a.s.tabletop.front < 0; ++k) a.tap(Button::DPAD_DOWN);
-    CHECK(a.s.tabletop.front >= 0);
-    for (int k = 0; k < tt::FRONT_KNOBS && a.s.tabletop.front != i; ++k) a.tap(Button::DPAD_RIGHT);
-    CHECK(a.s.tabletop.front == i);
-}
-
-// Front knob `i` to the knob `knob` of the device at `device`, picked with the buttons.
-void connect(App& a, int i, int device, int knob) {
-    to_front(a, i);
-    a.a();
-    CHECK(a.s.tabletop.pick);
-    for (int k = 0; k < tt::MAX_DEVICES && a.s.tabletop.picked.device != device; ++k) a.tap(Button::DPAD_DOWN);
-    for (int k = 0; k < 64 && a.s.tabletop.picked.knob != knob; ++k) a.tap(Button::DPAD_RIGHT);
-    CHECK(a.s.tabletop.picked.device == device && a.s.tabletop.picked.knob == knob);
-    a.a();
-    CHECK(!a.s.tabletop.pick && a.s.tabletop.rig.front[i].device == device && a.s.tabletop.rig.front[i].knob == knob);
-}
-
 int knob_named(tt::DeviceKind kind, const std::string& name) {
     const songcore::Instrument fresh;
     for (int i = 0; i < tt::knob_count(kind); ++i)
         if (name == tt::knob_at(fresh, kind, i).name) return i;
     CHECK(false);
     return 0;
-}
-
-void test_front_knobs() {
-    App a;
-    a.open_table();
-    CHECK(a.place(tt::DeviceKind::POLY) && a.place(tt::DeviceKind::CRATE));
-    const std::string music = a.music();
-
-    // An empty knob does not turn; picking and cancelling writes nothing.
-    to_front(a, 0);
-    const std::string was = a.blob();
-    a.chord(Button::A, Button::DPAD_UP);
-    CHECK(a.blob() == was && !a.s.tabletop.pick);
-    a.a();
-    CHECK(a.s.tabletop.pick);
-    a.tap(Button::DPAD_RIGHT);
-    a.tap(Button::B);
-    CHECK(a.blob() == was && !a.s.tabletop.pick && a.s.tabletop.open);
-
-    // The pick starts on the knob the device's panel was left on.
-    a.s.tabletop.device  = 3;
-    a.s.tabletop.view[3].knob = 2;
-    a.a();
-    CHECK(a.s.tabletop.picked.device == 3 && a.s.tabletop.picked.knob == 2);
-    a.tap(Button::B);
-
-    // A synth's knob: the first turn makes the instrument.
-    const int cut = knob_named(tt::DeviceKind::POLY, "CUTOFF");
-    connect(a, 0, 3, cut);
-    CHECK(a.music() == music && a.p().tabletop.front.size() == 6u);
-    const auto poly = [&] {
-        const int id = a.s.tabletop.rig.device[3].instrument;
-        const songcore::Instrument fresh;
-        return tt::knob_at(id < 0 ? fresh : a.p().instruments[static_cast<size_t>(id)], tt::DeviceKind::POLY, cut).value;
-    };
-    const int cut0 = poly();
-    a.chord(Button::A, Button::DPAD_DOWN);
-    CHECK(a.s.tabletop.rig.device[3].instrument >= 0 && poly() < cut0);
-    a.chord(Button::A, Button::DPAD_UP);
-    CHECK(poly() >= cut0 - 1);
-
-    // A pad's knob of CRATE: TUNE steps by one, and by twelve.
-    connect(a, 1, 4, 1 * tt::KNOB_PER_PAD + static_cast<int>(tt::CrateKnob::TUNE));
-    a.chord(Button::A, Button::DPAD_RIGHT);
-    a.chord(Button::A, Button::DPAD_UP);
-    const int pad = a.s.tabletop.rig.device[4].pads[1];
-    CHECK(pad >= 0 && tt::crate_tune(a.p().instruments[static_cast<size_t>(pad)]) == 13);
-    const tt::KnobFace face = tt::knob_face_of(a.p(), a.s.tabletop.rig, a.s.tabletop.rig.front[1]);
-    CHECK(face.owner == "CRATE PAD2" && face.name == "TUNE" && face.value == "+13");
-
-    // Saved with the table, and back.
-    connect(a, 2, 1, 0);
-    const Project saved = songcore::parse_project(nlohmann::json::parse(a.blob()));
-    CHECK(saved.tabletop == a.p().tabletop);
-    const tt::Rig back = tt::song_rig(saved);
-    for (int i = 0; i < tt::FRONT_KNOBS; ++i)
-        CHECK(back.front[i].device == a.s.tabletop.rig.front[i].device &&
-              back.front[i].knob == a.s.tabletop.rig.front[i].knob);
-
-    // A device taken off takes its connection; the ones after it keep theirs.
-    a.tap(Button::DPAD_UP);
-    a.s.tabletop.cell = 1;   // ACID, front knob 3's
-    a.chord(Button::A, Button::B);
-    const tt::Rig& rig = a.s.tabletop.rig;
-    CHECK(rig.front[2].device < 0 && rig.front[0].device == 2 && rig.front[1].device == 3);
-    CHECK(tt::front_connected(rig, rig.front[0]) && rig.device[rig.front[0].device].kind == tt::DeviceKind::POLY);
-    CHECK(tt::front_connected(rig, rig.front[1]) && rig.device[rig.front[1].device].kind == tt::DeviceKind::CRATE);
-
-    // Two of a kind: the knob says which track.
-    CHECK(a.place(tt::DeviceKind::POLY));
-    const tt::KnobFace two = tt::knob_face_of(a.p(), a.s.tabletop.rig, a.s.tabletop.rig.front[0]);
-    CHECK(two.owner.rfind("POLY T", 0) == 0);
-
-    // A file with nonsense connects nothing, and turning it does nothing.
-    Project odd = a.p();
-    odd.tabletop.front = {99, 0, -5, 3, 0, 999};
-    const tt::Rig read = tt::song_rig(odd);
-    for (int i = 0; i < tt::FRONT_KNOBS; ++i) CHECK(!tt::front_connected(read, read.front[i]));
-    odd.tabletop.front = {0, 0, 1};
-    CHECK(tt::song_rig(odd).front[1].device < 0);
-
-    // All off: the file has no word of them.
-    for (int i = 0; i < tt::FRONT_KNOBS; ++i) {
-        to_front(a, i);
-        a.chord(Button::A, Button::B);
-    }
-    CHECK(a.p().tabletop.front.empty() && a.blob().find("\"front\"") == std::string::npos);
-    std::printf("ok: 3 front knobs connect to any device's knob, turn it, and are saved with the table\n");
 }
 
 // ─── Macro knobs ─────────────────────────────────────────────────────────────────────────────────
@@ -1348,13 +1237,9 @@ void test_macros() {
     a.chord(Button::A, Button::B);
     CHECK(d.macro[0].value == 0 && value(cut) == cut0);
 
-    // A front knob turns a macro too.
-    a.tap(Button::B);
-    connect(a, 0, 3, tt::KNOB_MACRO);
+    // Half way again, for what is saved.
     a.chord(Button::A, Button::DPAD_UP);
     CHECK(d.macro[0].value == 16 && value(cut) > cut0);
-    const tt::KnobFace face = tt::knob_face_of(a.p(), a.s.tabletop.rig, a.s.tabletop.rig.front[0]);
-    CHECK(face.name == "M1" && face.value == "10");
 
     // Saved with the table, and back.
     const Project saved = songcore::parse_project(nlohmann::json::parse(a.blob()));
@@ -4082,40 +3967,6 @@ void second_shots() {
     shot(a, "74-cables-took-a-track");
 }
 
-void front_shots() {
-    App a;
-    a.open_table();
-    CHECK(a.place(tt::DeviceKind::POLY) && a.place(tt::DeviceKind::CRATE));
-    a.place_seq(tt::SeqKind::MINIKEY);
-    a.place_seq(tt::SeqKind::KNOB_ROW);
-    to_front(a, 0);
-    a.s.statusMessage.clear();
-    shot(a, "75-front-empty");
-    a.s.tabletop.device = 3;
-    a.s.tabletop.view[3].knob = knob_named(tt::DeviceKind::POLY, "CUTOFF");
-    a.a();
-    shot(a, "76-front-pick");
-    a.s.helpFull = true;
-    shot(a, "77-front-pick-help");
-    a.s.helpFull = false;
-    a.a();
-    connect(a, 1, 4, static_cast<int>(tt::CrateKnob::TUNE));
-    a.chord(Button::A, Button::DPAD_UP);
-    connect(a, 2, 1, 0);
-    to_front(a, 1);
-    a.s.statusMessage.clear();
-    shot(a, "78-front-connected");
-    a.s.helpFull = true;
-    shot(a, "79-front-help");
-    a.s.helpFull = false;
-    a.tap(Button::DPAD_UP);
-    a.place_mixer(tt::MixerKind::LIVE);
-    a.s.statusMessage.clear();
-    a.s.tabletop.front = -1;
-    a.s.tabletop.cell  = 0;
-    shot(a, "79-front-table-live");
-}
-
 void macro_shots() {
     App a;
     a.open_table();
@@ -4151,10 +4002,6 @@ void macro_shots() {
     on(a, tt::Row::MACRO, 0);
     a.s.statusMessage.clear();
     shot(a, "85-acid-macro");
-    a.tap(Button::B);
-    connect(a, 0, 3, tt::KNOB_MACRO);
-    a.s.statusMessage.clear();
-    shot(a, "86-front-macro");
 }
 
 void chord_shots() {
@@ -4243,7 +4090,6 @@ int main(int argc, char** argv) {
     test_boxes();
     test_send_switch();
     test_second_sounds();
-    test_front_knobs();
     test_macros();
     test_orbit();
     test_knob_row();
@@ -4268,8 +4114,7 @@ int main(int argc, char** argv) {
         send_shots();
         chord_shots();
         second_shots();
-        front_shots();
-        macro_shots();
+            macro_shots();
     }
     std::filesystem::remove_all(g_dir);
     return 0;

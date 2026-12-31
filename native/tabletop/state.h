@@ -243,9 +243,6 @@ struct State {
     Screen     screen = Screen::TABLE;
     Rig        rig;                // read when the popup opens
     int        cell   = 0;         // the table's cursor
-    int        front  = -1;        // or the front knob it is on, below the places; -1: a place
-    bool       pick   = false;     // that knob is being connected, to `picked`
-    FrontKnob  picked;
     // A macro knob's screen, of `device` and its view's `macro`: the row (0 the knob, then the knobs it
     // moves, then ADD) and the column (the knob's name, FROM, TO).
     int        macroRow = 0;

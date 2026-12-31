@@ -178,7 +178,7 @@ void InputDispatcher::mute_solo_targets(int (&out)[8], int& count) const {
     if (s_.tabletop.open) {
         const tabletop::State& t = s_.tabletop;
         // A device on the table: all of its tracks.
-        const bool onPlace = t.screen == tabletop::Screen::TABLE && t.front < 0;
+        const bool onPlace = t.screen == tabletop::Screen::TABLE;
         if (onPlace && tabletop::table_item(t.rig, t.cell) == tabletop::Item::DEVICE) {
             const tabletop::Device& d = t.rig.device[t.cell];
             for (int i = 0; i < d.trackCount; ++i) out[count++] = d.tracks[i];

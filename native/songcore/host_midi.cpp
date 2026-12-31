@@ -120,23 +120,26 @@ int SongcoreHost::apply_mapped_cc(int controller, int value) {
     int applied = 0;
     for (const MidiMapping& m : project_.midiMappings) {
         if (m.controller != controller) continue;
-        const MapDest* d = map_dest(m.dest);
-        if (!d) continue;   // an id from a newer version
-
-        if (!write_mapped(project_, m, scale_cc(value, m.rangeMin, m.rangeMax))) continue;
-        ++applied;
-        if (!engine_) continue;
-
-        if (d->scope == MapScope::INSTRUMENT) {
-            // VOL and PAN are baked into a note when it is scheduled, so they reach the next row
-            // the walk reaches; every other mapped parameter is engine state a voice reads live.
-            push_instrument(m.scopeIndex);
-        } else {
-            push_mapped_dest(*engine_, project_, d->id, m.scopeIndex);
-            release_song_hold(d->id, m.scopeIndex);
-        }
+        if (!map_dest(m.dest)) continue;   // an id from a newer version
+        applied += apply_mapped(m, scale_cc(value, m.rangeMin, m.rangeMax));
     }
     return applied;
+}
+
+bool SongcoreHost::apply_mapped(const MidiMapping& m, int value) {
+    const MapDest* d = map_dest(m.dest);
+    if (!d || !write_mapped(project_, m, value)) return false;
+    if (!engine_) return true;
+
+    if (d->scope == MapScope::INSTRUMENT) {
+        // VOL and PAN are baked into a note when it is scheduled, so they reach the next row
+        // the walk reaches; every other mapped parameter is engine state a voice reads live.
+        push_instrument(m.scopeIndex);
+    } else {
+        push_mapped_dest(*engine_, project_, d->id, m.scopeIndex);
+        release_song_hold(d->id, m.scopeIndex);
+    }
+    return true;
 }
 
 void SongcoreHost::release_song_hold(MapDestId id, int scopeIndex) {

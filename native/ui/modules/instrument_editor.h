@@ -83,6 +83,9 @@ struct InstrumentInputResult {
     int  fmPatchIndex   = 0;
 };
 
+// The label of a cell's value: "DRIVE"; "VALUE" for one with no short name.
+const char* instrument_cell_name(InstrumentCell cell);
+
 class InstrumentEditorModule {
 public:
     static constexpr int WIDTH  = 510;
