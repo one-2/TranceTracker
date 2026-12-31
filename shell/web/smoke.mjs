@@ -176,7 +176,7 @@ function check(ok, what) {
 
 async function run() {
   let target;
-  for (let n = 0; n < 100 && !target; n++) {
+  for (let n = 0; n < 300 && !target; n++) {   // 60 s: a busy runner has taken over 20
     await sleep(200);
     try {
       target = (await (await fetch('http://127.0.0.1:9222/json/list')).json()).find((t) => t.type === 'page');
