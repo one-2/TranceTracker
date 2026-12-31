@@ -1971,6 +1971,13 @@ void test_strip_guards() {
     turn(tt::DeskRow::MID, Button::DPAD_UP);
     CHECK(a.blob() == full && a.s.statusMessage == "NO FREE EQ");
 
+    // A knob that has nothing to take back writes nothing, not even the table.
+    a.p().tabletop = {};
+    const std::string unsaved = a.blob();
+    a.s.tabletop.deskRow      = tt::DeskRow::FILTER;
+    a.chord(Button::A, Button::B);
+    CHECK(a.blob() == unsaved);
+
     // A filter the user set on INSTRUMENT comes back from the knob's middle; one set while the knob
     // holds it stays.
     a.p().instruments[i].filterType = "bp";
@@ -1992,6 +1999,14 @@ void test_strip_guards() {
     a.place_mixer(tt::MixerKind::LIVE);
     CHECK(a.p().instruments[i].filterType == "bp" && a.p().instruments[i].filterCut == 0x22 &&
           a.p().tabletop.kept.empty());
+    // And one set while a knob held it survives the other mixer.
+    a.place_mixer(tt::MixerKind::DESK);
+    a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
+    a.s.tabletop.strip = track;
+    turn(tt::DeskRow::FILTER, Button::DPAD_UP);
+    a.p().instruments[i].filterType = "off";
+    a.place_mixer(tt::MixerKind::LIVE);
+    CHECK(a.p().instruments[i].filterType == "off" && a.p().tabletop.kept.empty());
 
     // MIDI OUT has TRIM and PAN only.
     Project p = a.p();
@@ -2939,6 +2954,31 @@ void desk_shots() {
     shot(a, "15-desk-fader");
     a.s.helpFull = true;
     shot(a, "16-desk-help");
+    a.s.helpFull = false;
+    // The knobs turned: the longest values, and a strip whose EQ is the user's own.
+    const auto turn = [&](int strip, tt::DeskRow row, Button way, int times) {
+        a.s.tabletop.strip   = strip;
+        a.s.tabletop.deskRow = row;
+        for (int i = 0; i < times; ++i) a.chord(Button::A, way);
+    };
+    turn(0, tt::DeskRow::TRIM, Button::DPAD_DOWN, 3);
+    turn(0, tt::DeskRow::LOW, Button::DPAD_UP, 3);
+    turn(0, tt::DeskRow::HI, Button::DPAD_DOWN, 3);
+    turn(0, tt::DeskRow::FILTER, Button::DPAD_UP, 3);
+    turn(3, tt::DeskRow::MID, Button::DPAD_DOWN, 1);
+    turn(3, tt::DeskRow::DEL, Button::DPAD_UP, 4);
+    turn(3, tt::DeskRow::PAN, Button::DPAD_DOWN, 4);
+    turn(3, tt::DeskRow::FILTER, Button::DPAD_DOWN, 4);
+    a.s.statusMessage.clear();
+    a.s.tabletop.strip   = 3;
+    a.s.tabletop.deskRow = tt::DeskRow::MID;
+    shot(a, "18-desk-knobs");
+    // ACID's EQ made on INSTRUMENT: the strip shows it, and a turn says why nothing moves.
+    const int acid = a.s.tabletop.rig.device[1].instrument;
+    a.p().instruments[static_cast<size_t>(acid)].eqSlot = 3;
+    a.p().eqPresets[3].bands[1] = songcore::EqBand{EQ_BELL, 0x60, 180, 0xC0};
+    turn(3, tt::DeskRow::HI, Button::DPAD_UP, 1);
+    shot(a, "19-desk-own-eq");
 }
 
 // A bass line on ACID, a few notes on MONO.
@@ -3114,6 +3154,26 @@ void live_shots() {
     a.a();
     a.tap(Button::DPAD_DOWN);
     shot(a, "36-live4-cable-in-hand");
+    a.tap(Button::B);
+    // The knobs turned: the longest values, and a group whose EQ is the user's own.
+    const auto turn = [&](int channel, tt::LiveRow row, Button way, int times) {
+        a.open_live(channel, row);
+        for (int i = 0; i < times; ++i) a.chord(Button::A, way);
+    };
+    turn(0, tt::LiveRow::TRIM, Button::DPAD_DOWN, 3);
+    turn(0, tt::LiveRow::LOW, Button::DPAD_UP, 3);
+    turn(0, tt::LiveRow::HI, Button::DPAD_DOWN, 3);
+    turn(1, tt::LiveRow::DEL, Button::DPAD_UP, 4);
+    turn(1, tt::LiveRow::MID, Button::DPAD_DOWN, 1);
+    const std::vector<int> synth = tt::channel_instruments(a.p(), a.s.tabletop.rig, 2);
+    if (!synth.empty()) {
+        a.p().eqPresets[3].bands[1] = songcore::EqBand{EQ_BELL, 0x60, 180, 0xC0};
+        a.p().instruments[static_cast<size_t>(synth.front())].eqSlot = 3;
+    }
+    a.s.statusMessage.clear();
+    a.s.tabletop.channel = 1;
+    a.s.tabletop.liveRow = tt::LiveRow::MID;
+    shot(a, "37-live4-knobs");
 }
 
 void record_shots() {

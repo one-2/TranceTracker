@@ -583,16 +583,24 @@ struct Face {
     double      turn = -1.0;   // -1: no knob
     bool        centre = false;
     std::string text = "---";
+    int         dim  = 0;   // the letters before the value: FILT's L or H
 };
 
-// The knob `k` of the channel's instruments, the first one's value. `filter`: LIVE 4's knob, else -1.
-Face knob_face(Canvas& c, const DrawState& s, const std::vector<int>& sounds, StripKnob k, int filter = -1) {
+// The preset that keeps a channel's EQ knobs off, or -1. Read once a frame: it looks through the song.
+int channel_eq_lock(const DrawState& s, const std::vector<int>& sounds) {
+    return eq_locked(s.project, knob_sounds(s.project, sounds, StripKnob::HI));
+}
+
+// The knob `k` of the channel's instruments, the first one's value. `locked`: channel_eq_lock's.
+// `filter`: LIVE 4's knob, else -1.
+Face knob_face(Canvas& c, const DrawState& s, const std::vector<int>& sounds, StripKnob k, int locked,
+               int filter = -1) {
     const std::vector<int> ids = knob_sounds(s.project, sounds, k);
     Face                   f;
     if (ids.empty() && filter < 0) return f;
     if (is_eq_knob(k)) {
-        if (const int slot = eq_locked(s.project, ids); slot >= 0) {
-            f.text = c.cased("EQ") + songcore::hex2(slot);
+        if (locked >= 0) {
+            f.text = c.cased("EQ") + songcore::hex2(locked);
             return f;
         }
         const int gain = eq_gain(s.project, ids.front(), eq_band_of(k)) - EQ_FLAT;
@@ -606,6 +614,7 @@ Face knob_face(Canvas& c, const DrawState& s, const std::vector<int>& sounds, St
         f.centre = true;
         f.text   = knob == FILTER_MID ? c.cased("OFF")
                                       : c.cased(knob < FILTER_MID ? "L" : "H") + songcore::hex2(filter_cut_of(knob));
+        f.dim    = knob == FILTER_MID ? 0 : 1;
     } else {
         const int value = *knob_cell(s.project.instruments[static_cast<size_t>(ids.front())], k);
         f.turn   = std::clamp(value, 0, 255) / 255.0;
@@ -622,7 +631,12 @@ void draw_cell(Canvas& c, const Theme& t, int left, int cy, const Face& f) {
         return;
     }
     draw_small_knob(c, t, left + CELL_KNOB_DX, cy, f.turn, f.centre);
-    c.text(f.text, left + CELL_TEXT_DX, cy - 5, t.textValue, TextSize::SMALL);
+    // The letter is dim, so LA0 reads as L and A0.
+    const std::string value = f.text.substr(static_cast<size_t>(f.dim));
+    const int         x     = left + CELL_TEXT_DX;
+    if (f.dim > 0) c.text(f.text.substr(0, static_cast<size_t>(f.dim)), x, cy - 5, t.textParam, TextSize::SMALL);
+    c.text(value, x + c.text_width(f.text, TextSize::SMALL) - c.text_width(value, TextSize::SMALL), cy - 5,
+           t.textValue, TextSize::SMALL);
 }
 
 void draw_cell_cursor(Canvas& c, const Theme& t, int left, int cy) {
@@ -655,8 +669,9 @@ void draw_desk(Canvas& c, const DrawState& s) {
         centred(c, c.cased(strip_name(s, track, strip_instrument(s.project, s.state.rig, track))), cx, STRIP_NAME_Y,
                 here ? t.textValue : t.textParam);
         centred(c, "T" + std::to_string(track + 1), cx, STRIP_NAME_Y + 19, t.textParam, TextSize::SMALL);
+        const int locked = channel_eq_lock(s, sounds);
         for (int k = 0; k < KNOB_COUNT; ++k)
-            draw_cell(c, t, left, knob_y(k), knob_face(c, s, sounds, static_cast<StripKnob>(k)));
+            draw_cell(c, t, left, knob_y(k), knob_face(c, s, sounds, static_cast<StripKnob>(k), locked));
         if (here && static_cast<int>(row) < KNOB_COUNT) draw_cell_cursor(c, t, left, knob_y(static_cast<int>(row)));
 
         const float peak = s.trackPeaks ? std::max(s.trackPeaks[track * 2], s.trackPeaks[track * 2 + 1]) : 0.0f;
@@ -719,13 +734,14 @@ void draw_live(Canvas& c, const DrawState& s) {
         centred(c, c.cased(CHANNEL_NAMES[ch]), cx, STRIP_NAME_Y, here ? t.textValue : t.textTitle);
         centred(c, track_words(tracks), cx, STRIP_NAME_Y + 19, t.textParam, TextSize::SMALL);
 
+        const int locked = channel_eq_lock(s, ids);
+        // FILT is the channel's own knob: turned, it shows even while no sound is there to take it.
+        const bool filtered = rig.filter[ch] != FILTER_MID || !knob_sounds(s.project, ids, StripKnob::FILTER).empty();
         for (int k = 0; k < ROWS; ++k) {
             const StripKnob knob = live_knob(static_cast<LiveRow>(k));
-            // FILTER is the channel's own knob; it shows even while no sound is there to take it.
-            const bool held = knob == StripKnob::FILTER && rig.filter[ch] != FILTER_MID;
-            const bool none = knob == StripKnob::FILTER && knob_sounds(s.project, ids, knob).empty() && !held;
             draw_cell(c, t, cx - CELL_HALF, knob_y(k),
-                      knob_face(c, s, ids, knob, knob == StripKnob::FILTER && !none ? rig.filter[ch] : -1));
+                      knob_face(c, s, ids, knob, locked,
+                                knob == StripKnob::FILTER && filtered ? rig.filter[ch] : -1));
         }
         if (here && static_cast<int>(row) < ROWS)
             draw_cell_cursor(c, t, cx - CELL_HALF, knob_y(static_cast<int>(row)));

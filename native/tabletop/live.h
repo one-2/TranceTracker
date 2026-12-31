@@ -128,7 +128,9 @@ inline std::vector<int> apply_filters(songcore::Project& p, Rig& rig) {
     for (size_t i = rig.kept.size(); i-- > 0;) {
         const songcore::TableFilter f = rig.kept[i];
         if (wanted[static_cast<size_t>(f.instrument)] != FILTER_MID) continue;
-        write(f.instrument, f.type, f.cut);
+        // A knob leaves lp or hp: anything else was set on INSTRUMENT since, and stays.
+        const std::string& now = p.instruments[static_cast<size_t>(f.instrument)].filterType;
+        if (now == "lp" || now == "hp") write(f.instrument, f.type, f.cut);
         rig.kept.erase(rig.kept.begin() + static_cast<long>(i));
     }
     for (int id = 0; id < static_cast<int>(wanted.size()); ++id) {

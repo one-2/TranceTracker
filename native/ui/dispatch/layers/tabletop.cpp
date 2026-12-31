@@ -631,6 +631,7 @@ void InputDispatcher::tabletop_knob(int by, bool reset) {
 // A knob of a channel, written into the song and sent to the engine. `together`: tabletop/strip.h.
 void InputDispatcher::tabletop_strip_knob(const std::vector<int>& sounds, tt::StripKnob knob, int by, bool reset, bool together) {
     Project&         p      = host_.edit_project();
+    const auto       kept   = s_.tabletop.rig.kept;
     const tt::Turned turned = tt::turn_knob(p, s_.tabletop.rig, sounds, knob, by, reset, together);
     if (!turned.refused.empty()) {
         set_status(s_, turned.refused, false);
@@ -642,7 +643,7 @@ void InputDispatcher::tabletop_strip_knob(const std::vector<int>& sounds, tt::St
             host_.set_eq_band(slot, band, b.type, b.freq, b.gain, b.q);
         }
     for (const int id : turned.instruments) host_.push_instrument(id);
-    if (knob == tt::StripKnob::FILTER) tabletop_save_layout();   // and the filters it keeps
+    if (s_.tabletop.rig.kept != kept) tabletop_save_layout();   // FILT keeps the old filter
     if (turned.any()) mark_modified();
 }
 

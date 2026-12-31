@@ -439,6 +439,12 @@ void open_live_row(Rig& r, pt::tabletop::LiveRow row) {
     r.s.tabletop.channel = 1;
     r.s.tabletop.liveRow = row;
 }
+// The first of these sounds gets an EQ that is not the mixer's: its EQ knobs are gone.
+void own_eq(Rig& r, const std::vector<int>& ids) {
+    if (ids.empty()) return;
+    r.p().eqPresets[3].bands[1] = songcore::EqBand{3, 0x60, 180, 0xC0};
+    r.p().instruments[static_cast<size_t>(ids.front())].eqSlot = 3;
+}
 void open_live_mix(Rig& r, pt::tabletop::MixRow row) {
     open_live(r);
     r.s.tabletop.channel = pt::tabletop::LIVE_MIX;
@@ -915,6 +921,19 @@ bool screen_place(HelpTopic t, Setup& out) {
             return true;
         case HelpTopic::TT_DESK_FILTER:
             out = [](Rig& r) { open_desk(r); r.s.tabletop.deskRow = pt::tabletop::DeskRow::FILTER; };
+            return true;
+        case HelpTopic::TT_DESK_NO_KNOB:   // the first strip's EQ made on INSTRUMENT
+            out = [](Rig& r) {
+                open_desk(r);
+                own_eq(r, pt::tabletop::strip_sounds(r.p(), r.s.tabletop.rig, r.s.tabletop.strip_track()));
+                r.s.tabletop.deskRow = pt::tabletop::DeskRow::HI;
+            };
+            return true;
+        case HelpTopic::TT_LIVE_NO_KNOB:
+            out = [](Rig& r) {
+                open_live_row(r, pt::tabletop::LiveRow::HI);
+                own_eq(r, pt::tabletop::channel_instruments(r.p(), r.s.tabletop.rig, 1));
+            };
             return true;
         case HelpTopic::TT_LIVE_FADER:
             out = [](Rig& r) { open_live_row(r, pt::tabletop::LiveRow::FADER); };
@@ -2276,6 +2295,13 @@ void check_desk(const Line& line) {
                 if (row == Row::FILTER) EXPECT(ins().filterType == "hp" && ins().filterCut == 34);
             }
         }
+    } else if (t == "A+\u2190/\u2192/\u2191/\u2193 say why") {
+        for (const Button way : {Button::DPAD_LEFT, Button::DPAD_RIGHT, Button::DPAD_UP, Button::DPAD_DOWN}) {
+            const std::string before = songcore::serialize_project(r->p());
+            r->s.statusMessage.clear();
+            r->chord(Button::A, way);
+            EXPECT(r->s.statusMessage == "EQ 03 IS YOUR OWN" && songcore::serialize_project(r->p()) == before);
+        }
     } else if (t == "A+B back to OFF") {
         const std::string own = ins().filterType;
         r->chord(Button::A, Button::DPAD_DOWN);
@@ -3070,6 +3096,13 @@ void check_live(const Line& line) {
             r->chord(Button::A, Button::DPAD_UP);
             EXPECT(little > 0 && std::abs(value() - was) - little > little);
         }
+    } else if (t == "A+\u2190/\u2192/\u2191/\u2193 say why") {
+        for (const Button way : {Button::DPAD_LEFT, Button::DPAD_RIGHT, Button::DPAD_UP, Button::DPAD_DOWN}) {
+            const std::string before = songcore::serialize_project(r->p());
+            r->s.statusMessage.clear();
+            r->chord(Button::A, way);
+            EXPECT(r->s.statusMessage == "EQ 03 IS YOUR OWN" && songcore::serialize_project(r->p()) == before);
+        }
     } else if (t == "A OTT or DUST") {
         r->a();
         EXPECT(r->p().masterBusFx == 1);
@@ -3676,12 +3709,12 @@ bool check_tabletop(const Line& line) {
     const std::string& t  = line.text;
     const HelpTopic    tp = line.topic;
     using T = HelpTopic;
-    if (tp != T::PROJECT_TABLETOP && (tp < T::SCREEN_TT_DRUM || tp > T::TT_LIVE_EQ)) return false;
-    if (tp == T::TT_DESK_TRIM || tp == T::TT_DESK_EQ || tp == T::TT_DESK_FILTER) {
+    if (tp != T::PROJECT_TABLETOP && (tp < T::SCREEN_TT_DRUM || tp > T::TT_LIVE_NO_KNOB)) return false;
+    if (tp == T::TT_DESK_TRIM || tp == T::TT_DESK_EQ || tp == T::TT_DESK_FILTER || tp == T::TT_DESK_NO_KNOB) {
         check_desk(line);
         return true;
     }
-    if (tp == T::TT_LIVE_TRIM || tp == T::TT_LIVE_EQ) {
+    if (tp == T::TT_LIVE_TRIM || tp == T::TT_LIVE_EQ || tp == T::TT_LIVE_NO_KNOB) {
         check_live(line);
         return true;
     }

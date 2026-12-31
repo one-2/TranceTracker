@@ -518,6 +518,19 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
         }
         return HelpTopic::TT_TABLE_ADD;
     }
+    // A knob's place with no knob: most of its buttons would have nothing to turn.
+    if (t.desk() && project) {
+        const int row = t.live() ? static_cast<int>(t.liveRow) : static_cast<int>(t.desk_row());
+        if (t.live() && t.channel < tt::LIVE_MIX && row <= static_cast<int>(tt::LiveRow::FILTER)) {
+            const bool held = t.liveRow == tt::LiveRow::FILTER && t.rig.filter[t.channel] != tt::FILTER_MID;
+            if (!held && !tt::has_knob(*project, tt::channel_instruments(*project, t.rig, t.channel),
+                                       tt::live_knob(t.liveRow)))
+                return HelpTopic::TT_LIVE_NO_KNOB;
+        }
+        if (!t.live() && t.strip < tt::STRIPS && row < tt::KNOB_COUNT &&
+            !tt::has_knob(*project, tt::strip_sounds(*project, t.rig, t.strip_track()), tt::desk_knob(t.desk_row())))
+            return HelpTopic::TT_DESK_NO_KNOB;
+    }
     if (t.desk() && t.live()) {
         if (t.channel == tt::LIVE_MIX) {
             switch (t.mixRow) {

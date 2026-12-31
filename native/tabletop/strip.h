@@ -120,6 +120,12 @@ inline int eq_free_slot(const songcore::Project& p) {
     return -1;
 }
 
+// Is there a knob to turn on these sounds? Else the strip shows --- or the number of their EQ.
+inline bool has_knob(const songcore::Project& p, const std::vector<int>& sounds, StripKnob k) {
+    const std::vector<int> ids = knob_sounds(p, sounds, k);
+    return !ids.empty() && !(is_eq_knob(k) && eq_locked(p, ids) >= 0);
+}
+
 // ─── A turn ──────────────────────────────────────────────────────────────────────────────────────
 
 struct Turned {
@@ -131,7 +137,7 @@ struct Turned {
 
 // `by` is the knob's 1 or 16: 1 dB or 4 dB here. A turn across 0 dB stops there.
 inline int eq_turn(int gain, int by) {
-    const int db  = by >= 16 ? 4 : by > 1 ? by : by <= -16 ? -4 : by;
+    const int db  = by >= 16 ? 4 : by <= -16 ? -4 : by;
     const int now = std::clamp(gain + db * EQ_PER_DB, 0, EQ_TOP);
     return (gain > EQ_FLAT && now < EQ_FLAT) || (gain < EQ_FLAT && now > EQ_FLAT) ? EQ_FLAT : now;
 }
