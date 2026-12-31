@@ -14,6 +14,7 @@
 #include "audio-engine.h"
 #include "common/byte_source.h"       // pt_fopen — the log file's tee follows the app into a granted tree
 #include "oboe-audio-engine.h"
+#include "ui/perf_log.h"
 #include "ui/platform_caps.h"
 
 #include "app.h"
@@ -138,6 +139,31 @@ void* log_pump(void* arg) {
     }
     return nullptr;
 }
+
+// The performance log's POST (ui/perf_log.h), made by Kotlin on a thread of its own.
+class AndroidPerfSender : public ui::PerfSender {
+public:
+    void post(const std::string& url, const std::string& body) override {
+        ptshell::Attached a;
+        posted_ = false;
+        if (!a.ok()) return;
+        const jmethodID mid = a.method("perfPost", "(Ljava/lang/String;[B)V", "no performance log is sent");
+        if (!mid) return;
+        const jbyteArray bytes = a.env->NewByteArray(static_cast<jsize>(body.size()));
+        if (!bytes) { a.failed(); return; }
+        a.env->SetByteArrayRegion(bytes, 0, static_cast<jsize>(body.size()),
+                                  reinterpret_cast<const jbyte*>(body.data()));
+        a.call<void>(mid, url, static_cast<jobject>(bytes));
+        a.env->DeleteLocalRef(bytes);
+        posted_ = true;
+    }
+    int result() override {
+        return posted_ ? ptshell::call_activity<int>("perfResult", "()I", "no performance log is sent") : -1;
+    }
+
+private:
+    bool posted_ = false;
+};
 
 // ─── button feedback → the thin Kotlin managers ──────────────────────────────────────────────────
 //
@@ -487,6 +513,15 @@ int main(int argc, char** argv) {
     // ⚠️ The tree the samples are in, or a portable project loads fine and plays silence.
     cfg.mediaBaseDir = mediaRoot;
     cfg.factorySoundsDir = "factory-sounds";   // APK assets (app/build.gradle.kts)
+
+    // The performance log, in the app's own files. The model is the product's name, no identifier.
+    AndroidPerfSender perfSender;
+    char model[PROP_VALUE_MAX] = {};
+    __system_property_get("ro.product.model", model);
+    cfg.perfSender   = &perfSender;
+    cfg.perfPath     = privateRoot + "/perf-log.jsonl";
+    cfg.perfPlatform = "android";
+    cfg.perfDevice   = model;
 
 #ifndef NDEBUG
     // No folder yet: the demo's sounds go to the app's own files, so that it plays in full.

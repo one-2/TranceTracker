@@ -55,6 +55,7 @@ public:
     void onErrorAfterClose(oboe::AudioStream* audioStream, oboe::Result error) override;
 
     bool deviceLost() const override;
+    int underruns() const override;
 
 private:
     AudioEngine* core;

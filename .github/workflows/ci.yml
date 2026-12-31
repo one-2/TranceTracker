@@ -17,6 +17,10 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # The performance log's server (docs/perf-log.md); unset: the builds send nothing.
+  TT_PERF_URL: ${{ vars.TT_PERF_URL }}
+
 jobs:
   android-arm64:
     name: Android arm64 build
@@ -239,7 +243,7 @@ jobs:
         continue-on-error: true
         run: |
           docker build --target linux -t pockettracker-linux -f shell/Dockerfile shell/
-          docker run --rm -v "$PWD:/src" pockettracker-linux bash /src/shell/build-linux.sh
+          docker run --rm -e TT_PERF_URL -e GITHUB_SHA -v "$PWD:/src" pockettracker-linux bash /src/shell/build-linux.sh
       - name: Engine smoke run
         id: smoke
         continue-on-error: true
@@ -295,12 +299,12 @@ jobs:
       - name: Build and package (PortMaster)
         id: package
         continue-on-error: true
-        run: docker run --rm -v "$PWD:/src" pockettracker-build bash /src/shell/build-portmaster.sh
+        run: docker run --rm -e TT_PERF_URL -e GITHUB_SHA -v "$PWD:/src" pockettracker-build bash /src/shell/build-portmaster.sh
       - name: Package the NextUI pak
         id: nextui
         if: steps.package.outcome == 'success'
         continue-on-error: true
-        run: docker run --rm -v "$PWD:/src" pockettracker-build bash /src/shell/package-nextui.sh
+        run: docker run --rm -e TT_PERF_URL -e GITHUB_SHA -v "$PWD:/src" pockettracker-build bash /src/shell/package-nextui.sh
       - name: Engine smoke run (aarch64 under qemu)
         id: smoke
         continue-on-error: true

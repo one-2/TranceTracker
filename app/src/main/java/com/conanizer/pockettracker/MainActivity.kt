@@ -32,6 +32,8 @@ import com.conanizer.pockettracker.platform.android.MidiOutManager
 import org.json.JSONObject
 import org.libsdl.app.SDLActivity
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.function.Consumer
 
 /**
@@ -432,6 +434,45 @@ class MainActivity : SDLActivity() {
     @Keep
     fun midiSendBytes(bytes: ByteArray, len: Int): Boolean =
         midiOut?.sendBytes(bytes, len) ?: false
+
+    // ── The performance log (native/ui/perf_log.h) ───────────────────────────────────────────────
+    //
+    // One POST at a time, off every other thread; a failure says nothing. ⚠️ `@Keep` AND
+    // `proguard-rules.pro`. The INTERNET permission is there only in a build with TT_PERF_URL
+    // (app/src/perf/AndroidManifest.xml); without it nothing calls this.
+
+    @Volatile private var perfState = 0
+
+    @Keep
+    fun perfPost(url: String, body: ByteArray) {
+        perfState = 0
+        Thread {
+            perfState = try {
+                val c = URL(url).openConnection() as HttpURLConnection
+                try {
+                    c.connectTimeout = 10_000
+                    c.readTimeout = 10_000
+                    c.instanceFollowRedirects = false
+                    c.requestMethod = "POST"
+                    c.doOutput = true
+                    // Android's own agent string names the system build.
+                    c.setRequestProperty("User-Agent", "TranceTracker")
+                    c.setRequestProperty("Content-Type", "text/plain")
+                    c.setFixedLengthStreamingMode(body.size)
+                    c.outputStream.use { it.write(body) }
+                    if (c.responseCode in 200..299) 1 else -1
+                } finally {
+                    c.disconnect()
+                }
+            } catch (e: Exception) {
+                -1
+            }
+        }.start()
+    }
+
+    /** Of the last [perfPost]: 0 still going, 1 the server answered 2xx, -1 failed. */
+    @Keep
+    fun perfResult(): Int = perfState
 
     // ── MIDI IN ──────────────────────────────────────────────────────────────────────────────────
     //

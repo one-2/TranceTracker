@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Merged in only when TT_PERF_URL is set (app/build.gradle.kts): the performance log's POST
+     (docs/perf-log.md). Cleartext is allowed only for an http:// address. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <application android:usesCleartextTraffic="${ptCleartext}" />
+</manifest>

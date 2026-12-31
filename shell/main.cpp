@@ -24,6 +24,7 @@
 #include "ui/std_filesystem.h"
 
 #include "app.h"
+#include "perf-http.h"
 #include "midi/midi-in.h"          // picks the platform's IMidiIn
 #include "midi/midi-out.h"         // picks the platform's IMidiOut
 #include "sdl/sdl-audio-engine.h"
@@ -240,6 +241,24 @@ int main(int argc, char** argv) {
         SDL_free(exe);
     }
     cfg.projectBlob = blob;
+
+    ptshell::HttpPerfSender perfSender;
+    if (ptshell::HttpPerfSender::available()) cfg.perfSender = &perfSender;
+    cfg.perfPath   = appRoot + "/perf-log.jsonl";
+    cfg.perfDevice = ptshell::device_model();
+#if defined(PT_HANDHELD)
+    cfg.perfPlatform = "handheld";
+    cfg.perfFlushMs  = 5 * 60 * 1000;   // a write to an SD card can be heard as a tick
+#elif defined(__arm__)
+    cfg.perfPlatform = "miyoo";
+    cfg.perfFlushMs  = 5 * 60 * 1000;
+#elif defined(_WIN32)
+    cfg.perfPlatform = "windows";
+#elif defined(__APPLE__)
+    cfg.perfPlatform = "macos";
+#else
+    cfg.perfPlatform = "linux";
+#endif
     cfg.projectPath = projectPath;
 
     // ⚠️ Never empty — it would resolve against whatever the launch script last cd'd to.

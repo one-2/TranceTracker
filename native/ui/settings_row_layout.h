@@ -36,9 +36,11 @@ enum class SettingsRow {
     SYNTH_ART  = 21,   // ON / OFF — the synth drawing on INSTRUMENT (modules/synth_art.h)
     ARP        = 22,   // JD-08 / SUMMIT — the arpeggio generator's model
     GET_ROW    = 23,   // ON / OFF: the sample LOAD browser's GET row
+    PERF_LOG   = 24,   // ON / OFF: the performance log (perf_log.h)
+    LOAD_VIEW  = 25,   // ON / OFF: the loads at the top of the screen
 };
 
-inline constexpr int SETTINGS_ROW_COUNT = 24;
+inline constexpr int SETTINGS_ROW_COUNT = 26;
 
 // The order rows are drawn and walked; every SettingsRow exactly once.
 inline constexpr SettingsRow SETTINGS_DISPLAY_ORDER[SETTINGS_ROW_COUNT] = {
@@ -52,6 +54,7 @@ inline constexpr SettingsRow SETTINGS_DISPLAY_ORDER[SETTINGS_ROW_COUNT] = {
     SettingsRow::VISUALIZER, SettingsRow::HELP,     SettingsRow::FONT,     SettingsRow::THEME,
     SettingsRow::SYNTH_ART, SettingsRow::TEMPLATE,
     SettingsRow::RESUME,    SettingsRow::TRACE,
+    SettingsRow::PERF_LOG,  SettingsRow::LOAD_VIEW,
 };
 
 // Where `row` sits in the display order.

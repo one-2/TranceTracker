@@ -60,7 +60,7 @@ PocketTracker stores everything in a single project file (`.ptp`). Sounds come f
 1. Download the latest `.apk` from the project releases page.
 2. On your Android device, enable **Install from unknown sources** in Settings → Security.
 3. Open the downloaded `.apk` and tap **Install**.
-4. Launch the app and choose a folder for it to work in — see below. PocketTracker asks for **no permissions at all**.
+4. Launch the app and choose a folder for it to work in — see below. PocketTracker asks for **no permissions at all**. A build with a test server also has network access, for the [performance log](perf-log.md).
 
 ### Choosing your folder
 
@@ -2177,6 +2177,8 @@ All value rows are edited with **A + D-pad**. A single **A** press is reserved f
 | TEMPLATE | SAVE / CLEAR | SAVE stores the current project as a template for new projects. CLEAR removes the saved template. |
 | ABXY | AUTO / XBOX / NINTENDO | Which face button your controller has **printed** A. Appears only while a controller is attached. **AUTO** trusts the controller and is right for a handheld's built-in pad and for a real Switch pad. Use **NINTENDO** if A is the right-hand button but the app reads it as B - common with 8BitDo pads in XInput mode, which report themselves as Xbox controllers. **XBOX** = A is the bottom button. Keyboard keys are never affected. |
 | RESUME | ASK / AUTO | What happens to unsaved work after the app is killed in the background. **ASK** shows a "RECOVER WORK?" prompt on the next launch; **AUTO** silently restores the autosave (use on ROMs that kill the app when backgrounded, e.g. Miyoo Flip / Ayaneo). |
+| PERF LOG | ON / OFF | ON (the default): the app notes how hard it works, with no names or files, and sends the notes to the build's test server if it has one. OFF deletes them. See [perf-log.md](perf-log.md). |
+| LOAD VIEW | ON / OFF | Two lines at the top of the screen: audio load, late blocks, underruns, voices, added buses and drawing time. |
 
 Layout and scaling mode are persisted across app restarts. The auto-detected layout on startup depends on whether physical gamepad buttons are detected.
 

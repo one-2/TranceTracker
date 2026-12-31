@@ -201,6 +201,12 @@ AudioBackend::OutputLatency OboeAudioEngine::outputLatency() const {
     return {bufferFrames_, false};
 }
 
+int OboeAudioEngine::underruns() const {
+    if (!stream) return -1;
+    const oboe::ResultWithValue<int32_t> n = stream->getXRunCount();   // OpenSL ES cannot say
+    return n ? n.value() : -1;
+}
+
 void OboeAudioEngine::closeStream() {
     // No stream: a failed open or a backgrounded app must not loop.
     reopenOnRecording_    = false;

@@ -2203,6 +2203,11 @@ void AudioEngine::processLiveBlock(float* output, int numFrames, int channelCoun
         }
     }
 
+    int sounding = 0;
+    for (int v = 0; v < MAX_VOICES; v++) sounding += voices[v].isActive;
+    for (int t = 0; t < SF_VOICE_COUNT; t++) sounding += sfVoices[t].isActive;
+    activeVoices_.store(sounding, std::memory_order_relaxed);
+
     recordBlockTiming(blockStart, numFrames, sampleRate);
 }
 
@@ -2219,6 +2224,9 @@ void AudioEngine::recordBlockTiming(std::chrono::steady_clock::time_point start,
     timingBusyNs += ns;
     timingFrames += numFrames;
     timingWorst   = std::max(timingWorst, blockLoad);
+    loadBins_[std::min(blockLoad, LOAD_BINS - 1)].fetch_add(1, std::memory_order_relaxed);
+    int worst = loadWorst_.load(std::memory_order_relaxed);
+    while (blockLoad > worst && !loadWorst_.compare_exchange_weak(worst, blockLoad, std::memory_order_relaxed)) {}
     if (blockLoad >= 1000) timingLateBlocks.fetch_add(1, std::memory_order_relaxed);
     if (timingFrames < (int64_t)sampleRate) return;
 
@@ -2229,6 +2237,11 @@ void AudioEngine::recordBlockTiming(std::chrono::steady_clock::time_point start,
     timingBusyNs = 0;
     timingFrames = 0;
     timingWorst  = 0;
+}
+
+void AudioEngine::takeLoads(uint32_t* bins, int& worst) {
+    for (int i = 0; i < LOAD_BINS; i++) bins[i] = loadBins_[i].exchange(0, std::memory_order_relaxed);
+    worst = loadWorst_.exchange(0, std::memory_order_relaxed);
 }
 
 AudioEngine::BlockTiming AudioEngine::getBlockTiming() const {

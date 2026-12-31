@@ -80,6 +80,7 @@ private:
     // in `draw`.
     void draw_frame(Canvas& c, const AppState& state);
 
+    void draw_load_view(Canvas& c, const AppState& s);
     void draw_full_screen(Canvas& c, const AppState& s);   // the browser or the sample editor
     void draw_scope_strip(Canvas& c, const AppState& s);   // the top panel
     void draw_editor(Canvas& c, const AppState& s);        // or the EQ / theme editor in its place

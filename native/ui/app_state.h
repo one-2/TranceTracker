@@ -309,6 +309,8 @@ struct AppState {
 
     pt::tabletop::State tabletop{};   // the TABLETOP popup (native/tabletop/)
 
+    std::string loadViewLines[2];     // LOAD VIEW's numbers; the shell writes them (perf_log.h)
+
     // One state for every confirm (ui/modules/confirm_dialog.h).
     ConfirmDialogState confirm{};
 

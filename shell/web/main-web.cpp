@@ -9,6 +9,7 @@
 #include <emscripten/emscripten.h>
 
 #include "audio-engine.h"
+#include "ui/perf_log.h"
 #include "ui/platform_caps.h"
 #include "ui/std_filesystem.h"
 
@@ -23,6 +24,30 @@
 
 namespace ui = pt::ui;
 
+// The performance log's POST (ui/perf_log.h). text/plain keeps it a request the browser sends without
+// asking first; the server must still answer with CORS headers, or the batch counts as not sent.
+EM_JS(void, ptweb_perf_post, (const char* url, const char* body), {
+    Module['ptPerf'] = 0;
+    try {
+        fetch(UTF8ToString(url), {
+            method: 'POST', body: UTF8ToString(body), headers: {'Content-Type': 'text/plain'},
+            credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined
+        }).then(function (r) { Module['ptPerf'] = r.ok ? 1 : -1; }, function () { Module['ptPerf'] = -1; });
+    } catch (e) {
+        Module['ptPerf'] = -1;
+    }
+});
+EM_JS(int, ptweb_perf_result, (), { return Module['ptPerf'] | 0; });
+
+// The kind of system only: the browser's full name says more than the log needs.
+EM_JS(int, ptweb_system, (), {
+    var a = navigator.userAgent;
+    var all = [/Android/, /iPhone/, /iPad/, /Windows/, /Macintosh/, /Linux/];
+    for (var i = 0; i < all.length; i++)
+        if (all[i].test(a)) return i;
+    return -1;
+});
+
 namespace {
 
 constexpr const char* kAppRoot = "/pt/PocketTracker";
@@ -32,6 +57,14 @@ void push_app_event(Uint32 type) {
     e.type = type;
     SDL_PushEvent(&e);
 }
+
+class WebPerfSender : public ui::PerfSender {
+  public:
+    void post(const std::string& url, const std::string& body) override {
+        ptweb_perf_post(url.c_str(), body.c_str());
+    }
+    int result() override { return ptweb_perf_result(); }
+};
 
 }  // namespace
 
@@ -82,6 +115,14 @@ int main(int, char**) {
     cfg.appRoot    = kAppRoot;
     cfg.filesystem = &filesystem;
     cfg.factorySoundsDir = "/factory-sounds";   // preloaded by web.cmake
+
+    WebPerfSender perfSender;
+    const char* systems[] = {"Android", "iPhone", "iPad", "Windows", "Mac", "Linux"};
+    const int   system    = ptweb_system();
+    cfg.perfSender   = &perfSender;
+    cfg.perfPath     = std::string(kAppRoot) + "/perf-log.jsonl";
+    cfg.perfPlatform = "web";
+    cfg.perfDevice   = system >= 0 ? systems[system] : "";
 
     // The demo song (web.cmake preloads it): installed when new, then opened from the user's copy.
     const ptshell::DemoSong demo = ptshell::install_demo_song(filesystem, [&](const std::string&, std::string& bytes) {

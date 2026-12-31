@@ -13,6 +13,10 @@ concurrency:
   group: mobile-test
   cancel-in-progress: false
 
+env:
+  # The performance log's server (docs/perf-log.md); unset: the builds send nothing.
+  TT_PERF_URL: ${{ vars.TT_PERF_URL }}
+
 jobs:
   apk:
     name: Build the APK

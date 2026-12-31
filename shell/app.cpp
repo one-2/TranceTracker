@@ -19,6 +19,7 @@
 #include "ui/input_dispatcher.h"
 #include "ui/layout.h"
 #include "ui/modules/oscilloscope.h"   // WAVEFORM_SIZE
+#include "ui/perf_log.h"
 #include "ui/settings_store.h"
 
 #include "skin/device_skin.h"
@@ -40,6 +41,16 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <ctime>
+#include <vector>
+
+// Set by native/cmake/pt_perf.cmake.
+#ifndef TT_PERF_URL
+#define TT_PERF_URL ""
+#endif
+#ifndef PT_COMMIT
+#define PT_COMMIT "unknown"
+#endif
 
 using namespace songcore;
 namespace ui = pt::ui;
@@ -59,6 +70,7 @@ struct BackgroundContext {
     AudioBackend*        audio      = nullptr;
     bool                 console    = false;
     const AppConfig::BackgroundPlayback* background = nullptr;
+    ui::PerfMonitor*     perf       = nullptr;
 
     // No device is open and the loop owes a reopen. No lock: the watcher runs on the loop's thread.
     bool audioClosed = false;
@@ -101,6 +113,8 @@ int SDLCALL on_app_event(void* userdata, SDL_Event* e) {
 
     // 2. A backgrounded app can be killed before the 3 s autosave debounce fires.
     c->dispatch->flush_autosave();
+
+    if (c->perf) c->perf->flush();
 
     // 3. Settings: on Android the save after the loop runs only on a real destroy.
     switch (ui::save_settings_if_changed(*c->filesystem, c->state->settings, c->state->theme)) {
@@ -441,10 +455,10 @@ class FrameLoop {
   public:
     FrameLoop(const AppConfig& config, SongcoreHost& songHost, MidiInConsole& console,
               ui::AppState& appState, ui::InputDispatcher& dispatcher, SdlInput& sdlInput,
-              Screen& window, BackgroundContext& background)
+              Screen& window, BackgroundContext& background, ui::PerfMonitor& perfMonitor)
         : cfg(config), engineRef(*config.engine), audio(*config.audio), host(songHost),
           midiInConsole(console), state(appState), dispatch(dispatcher), input(sdlInput),
-          screen(window), sticky(window.sticky), bg(background), midiThru(songHost.midi_in_thru()) {
+          screen(window), sticky(window.sticky), bg(background), perf(perfMonitor), midiThru(songHost.midi_in_thru()) {
         // A finger on a case fader; applied after this pass's buttons (handle_input).
         screen.touch.on_fader = [this](int fader, int pos) { faderMoves.emplace_back(fader, pos); };
     }
@@ -480,6 +494,7 @@ class FrameLoop {
     void print_status(Uint64 now);
     void log_failed_status();
     void pace_tick();
+    void measure(Uint64 now);
 
     // A physical pad? The platform's answer where it has one (see app.h), else SDL's count. Cached and
     // refreshed on controller add/remove — on Android the call is a JNI round trip.
@@ -499,6 +514,11 @@ class FrameLoop {
     Screen&              screen;
     ui::StickyButtons&   sticky;   // ONE HAND, in front of the mapper (the screen's)
     BackgroundContext&   bg;
+
+    ui::PerfMonitor&  perf;
+    std::vector<uint32_t> loadBins = std::vector<uint32_t>(AudioEngine::LOAD_BINS, 0);
+    Uint64            measureMs = 0;
+    bool              perfRedraw = false;   // LOAD VIEW has new numbers
 
     ui::TrackerLayout layout;
     ui::EngineFeed    feed;
@@ -624,8 +644,33 @@ void FrameLoop::tick() {
     play_on_in_background();
 
     if (frameDue) draw_frame(now);
+    measure(now);
 
     pace_tick();
+}
+
+// The performance log and LOAD VIEW: four times a second, off the audio thread's atomics.
+void FrameLoop::measure(Uint64 now) {
+    static_assert(AudioEngine::LOAD_BINS == ui::PERF_LOAD_BINS, "one histogram");
+    if (now - measureMs < 250) return;
+    measureMs = now;
+
+    int worst = 0;
+    engineRef.takeLoads(loadBins.data(), worst);
+    perf.add_load(loadBins.data(), worst);
+
+    ui::PerfNow n;
+    n.ms       = now;
+    n.unixTime = static_cast<long long>(std::time(nullptr));
+    n.logOn    = state.settings.perfLog;
+    n.idle     = bg.backgrounded && !host.is_playing();
+    n.rate     = audio.sampleRate();
+    n.frames   = engineRef.getDeviceBlockFrames();
+    n.late     = engineRef.getBlockTiming().lateBlocks;
+    n.xruns    = audio.underruns();
+    n.voices   = engineRef.getActiveVoices();
+    if (perf.tick(n, state) && state.settings.loadView) perfRedraw = true;
+    for (int i = 0; i < 2; ++i) state.loadViewLines[i] = perf.view_line(i);
 }
 
 // Runs instead of the loop during a load or a render: the loop's own event handling, so the trip to
@@ -1207,9 +1252,13 @@ void FrameLoop::draw_frame(Uint64 now) {
     // The synth drawing's keys: a voice can still sound under the scope's silence threshold.
     const bool artMoved = state.synthArtKeys != drawnArtKeys;
     if (audible || audibleEdge || sawInput || !drewOnce || settling || metersFalling ||
-        timedWork || timedWorkEdge || scrolling || artMoved) {
+        timedWork || timedWorkEdge || scrolling || artMoved || perfRedraw) {
+        perfRedraw = false;
         screen.canvas.begin_frame(static_cast<long long>(now));
+        const Uint64 drawFrom = SDL_GetPerformanceCounter();
         layout.draw(screen.canvas, state);
+        perf.add_frame(static_cast<float>(1000.0 * static_cast<double>(SDL_GetPerformanceCounter() - drawFrom) /
+                                          static_cast<double>(SDL_GetPerformanceFrequency())));
         ++counts.drawn;
 
         const bool didPresent = screen.present(state, input);
@@ -1409,10 +1458,21 @@ int run(const AppConfig& cfg) {
     // Latched now: the port is closed by the exit report.
     const bool midiInPortWasOpen = cfg.midiIn && cfg.midiIn->is_open();
 
-    BackgroundContext bg{&host, &dispatch, &filesystem, &state, &audio, cfg.console, &cfg.background};
+    ui::PerfInfo perfInfo;
+    perfInfo.build    = PT_COMMIT;
+    perfInfo.platform = cfg.perfPlatform;
+    perfInfo.device   = cfg.perfDevice;
+    perfInfo.cpus     = SDL_GetCPUCount();
+    perfInfo.url      = TT_PERF_URL;
+    perfInfo.path     = cfg.perfPath;
+    perfInfo.flushMs  = cfg.perfFlushMs;
+    perfInfo.sender   = cfg.perfSender;
+    ui::PerfMonitor perf(std::move(perfInfo));
+
+    BackgroundContext bg{&host, &dispatch, &filesystem, &state, &audio, cfg.console, &cfg.background, &perf};
     bg.audioClosed = !cfg.audioOpen;
 
-    FrameLoop loop(cfg, host, midiInConsole, state, dispatch, input, screen, bg);
+    FrameLoop loop(cfg, host, midiInConsole, state, dispatch, input, screen, bg, perf);
 
     // ── What a render needs from the shell ───────────────────────────────────────────────────────
     //
@@ -1488,6 +1548,7 @@ int run(const AppConfig& cfg) {
     // on a clean document — a confirmed PROJECT > EXIT has already left it clean and deleted the
     // autosave; every other exit keeps the work.
     dispatch.flush_autosave();
+    perf.flush();
 
     host.stop();
 

@@ -21,7 +21,17 @@ android {
         if (keystorePropertiesFile.exists()) keystorePropertiesFile.inputStream().use { load(it) }
     }
 
+    // The performance log's server (docs/perf-log.md), from the environment. Empty: the app asks for no
+    // network permission and sends nothing.
+    val perfUrl = providers.environmentVariable("TT_PERF_URL").orNull.orEmpty()
+    if (perfUrl.isNotEmpty()) {
+        sourceSets.getByName("debug").manifest.srcFile("src/perf/AndroidManifest.xml")
+        sourceSets.getByName("release").manifest.srcFile("src/perf/AndroidManifest.xml")
+    }
+
     defaultConfig {
+        // Plain HTTP only for an http:// server, such as one on a private network.
+        manifestPlaceholders["ptCleartext"] = perfUrl.startsWith("http://").toString()
         applicationId = "com.conanizer.pockettracker"
         minSdk = 26
         targetSdk = 34
@@ -45,6 +55,7 @@ android {
                 arguments += listOf(
                     "-DANDROID_STL=c++_shared",
                     "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
+                    "-DTT_PERF_URL=$perfUrl",
                 )
                 // CI passes `-PptWerror`; never on by default — F-Droid builds with its own NDK.
                 if (project.hasProperty("ptWerror")) arguments += "-DPT_WERROR=ON"
