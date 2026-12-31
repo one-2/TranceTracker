@@ -378,6 +378,10 @@ void InputDispatcher::slider_write_table(const SliderMap& m, const SliderCell& c
             tabletop_macro_turn(m.a, m.b - tt::KNOB_MACRO, by, /*reset=*/false);
         else
             tabletop_turn_knob(m.a, m.b, by, /*reset=*/false);
+        if (!t.open) {   // with TABLETOP shut the knob is kept at once
+            tabletop_remember();
+            t.used = -1;
+        }
         return;
     }
 

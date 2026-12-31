@@ -19,12 +19,13 @@ namespace pt::tabletop {
 enum class Screen { TABLE, SHELF, DEVICE, DESK, CABLES, SEQ, RACK, BOX, MACRO };
 
 // The rows of a device panel, top to bottom (BOOM: its knobs stand above its pads, row_beside).
-enum class Row { PATCH, PATTERN, PADS, KNOBS, MACRO, CHORD, STEPS, ACCENT, SLIDE };
+enum class Row { RESET, PATCH, PATTERN, PADS, KNOBS, MACRO, CHORD, STEPS, ACCENT, SLIDE };
 
 // Top to bottom on each kind: the drum machines have pads, the synths knobs, and lanes under the steps.
 // CRATE has both.
 inline bool kind_has_row(DeviceKind kind, Row row) {
     switch (row) {
+        case Row::RESET:  return true;
         case Row::PATCH:  return has_patches(kind);
         case Row::PATTERN:
         case Row::STEPS:  return true;
@@ -40,6 +41,12 @@ inline bool kind_has_row(DeviceKind kind, Row row) {
 
 // The next row of the panel above (-1) or below (+1) `row`; `row` itself at the end.
 inline Row row_beside(DeviceKind kind, Row row, int by) {
+    // RESET and PATCH share the title line: PATCH is the one reached from below.
+    if (row == Row::RESET || row == Row::PATCH) {
+        if (by < 0) return row;
+        return Row::PATTERN;
+    }
+    if (row == Row::PATTERN && by < 0) return has_patches(kind) ? Row::PATCH : Row::RESET;
     if (kind == DeviceKind::DRUM) {   // as on the TR-808: knobs, the instrument selector, the steps
         constexpr Row DRUM_ROWS[] = {Row::PATTERN, Row::KNOBS, Row::PADS, Row::STEPS};
         int i = 0;
@@ -298,6 +305,7 @@ struct State {
     int        macroCol = 0;
     int        tab    = 0;         // the shelf: DRUMS, SYNTHS, SEQS, MIXERS or BOXES
     int        item   = 0;         // and the row under its cursor
+    int        used   = -1;        // the device whose knobs are to be remembered (tabletop/memory.h)
     int        device = 0;         // the panel on screen, and the one START plays the pattern of
     DeviceView view[MAX_DEVICES];
     Stash      stash;              // phrases a shorter length took off

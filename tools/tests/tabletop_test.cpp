@@ -11,6 +11,7 @@
 
 #include "songcore/drum_steps.h"
 #include "songcore/project_io.h"
+#include "tabletop/memory.h"
 #include "tabletop/boxes.h"
 #include "tabletop/crate.h"
 #include "tabletop/front.h"
@@ -48,7 +49,10 @@ struct App {
     ButtonMods                       held;
     uint64_t                         now = 100000;
 
-    explicit App(const Project* song = nullptr) {
+    // `keep`: the devices' memory of the apps before stays, as after a restart.
+    explicit App(const Project* song = nullptr, bool keep = false) {
+        for (const auto& f : std::filesystem::directory_iterator(g_dir))
+            if (!keep && f.path().filename().string().rfind("device-", 0) == 0) std::filesystem::remove(f.path());
         r.host.set_app_root(g_sounds);
         r.host.new_project();
         if (song) r.load(*song);
@@ -4004,6 +4008,14 @@ void patch_shots() {
     shot(a, "91-poly-patch");
     a.s.helpFull = true;
     shot(a, "92-poly-patch-help");
+    a.s.helpFull = false;
+    a.view().row = tt::Row::RESET;
+    shot(a, "93-poly-reset");
+    a.s.helpFull = true;
+    shot(a, "94-poly-reset-help");
+    a.s.helpFull = false;
+    a.a();
+    shot(a, "95-poly-reset-ask");
 }
 
 void crate_shots() {
@@ -4270,6 +4282,196 @@ void chord_shots() {
     a.a();
     a.s.statusMessage.clear();
     shot(a, "69-acid-no-chord");
+}
+
+// ─── A device keeps its knobs, and RESET (ticket #77) ────────────────────────────────────────────
+
+// The panel of the table's device of `kind`, the cursor on `row`.
+void open_kind(App& a, tt::DeviceKind kind, tt::Row row) {
+    while (a.s.tabletop.screen != tt::Screen::TABLE) a.tap(Button::B);
+    int at = 0;
+    while (at < a.s.tabletop.rig.count && a.s.tabletop.rig.device[at].kind != kind) ++at;
+    CHECK(at < a.s.tabletop.rig.count);
+    a.s.tabletop.cell = a.s.tabletop.device = at;
+    a.a();
+    CHECK(a.s.tabletop.panel());
+    a.view().row  = row;
+    a.view().knob = 0;
+}
+songcore::Instrument& panel_sound(App& a) {
+    const tt::Device& d = a.s.tabletop.rig.device[a.s.tabletop.device];
+    CHECK(d.instrument >= 0);
+    return a.p().instruments[static_cast<size_t>(d.instrument)];
+}
+int panel_knob(App& a, int i = 0) {
+    return tt::knob_at(panel_sound(a), a.s.tabletop.rig.device[a.s.tabletop.device].kind, i).value;
+}
+
+void test_device_memory() {
+    using tt::DeviceKind;
+    int     turned = 0, plain = 0;
+    Project saved;
+    {
+        App a;
+        a.open_table();
+        CHECK(a.place(DeviceKind::POLY));
+        open_kind(a, DeviceKind::POLY, tt::Row::KNOBS);
+        CHECK(a.s.tabletop.rig.device[a.s.tabletop.device].instrument < 0);   // no memory: none made
+        a.chord(Button::A, Button::DPAD_UP);
+        a.chord(Button::A, Button::DPAD_UP);
+        turned = panel_knob(a);
+        panel_sound(a).reverbSend = 0x40;   // the mixer's
+        // Off the table and back on, in this song.
+        const int id = panel_sound(a).id;
+        a.tap(Button::B);
+        a.chord(Button::A, Button::B);
+        CHECK(a.place(DeviceKind::POLY));
+        open_kind(a, DeviceKind::POLY, tt::Row::KNOBS);
+        CHECK(panel_sound(a).id == id && panel_knob(a) == turned && panel_sound(a).reverbSend == 0x40);
+        saved = a.p();
+        a.close();
+    }
+    {   // another song, after a restart: the knobs are back, the mixer's strip is not
+        App a(nullptr, /*keep=*/true);
+        a.open_table();
+        CHECK(a.place(DeviceKind::POLY));
+        open_kind(a, DeviceKind::POLY, tt::Row::KNOBS);
+        CHECK(panel_knob(a) == turned && panel_sound(a).reverbSend == 0);
+        plain = tt::knob_at(songcore::Instrument(), DeviceKind::POLY, 0).def;
+        CHECK(turned != plain);
+        // RESET: up from the knobs to PATCH, right to RESET; B keeps, A resets.
+        a.view().row = tt::Row::PATTERN;
+        a.tap(Button::DPAD_UP);
+        CHECK(a.view().row == tt::Row::PATCH);
+        a.tap(Button::DPAD_RIGHT);
+        CHECK(a.view().row == tt::Row::RESET);
+        a.a();
+        CHECK(a.s.confirm.is_open());
+        a.tap(Button::B);
+        CHECK(!a.s.confirm.is_open() && panel_knob(a) == turned);
+        a.a();
+        a.a();
+        songcore::Instrument want = panel_sound(a);
+        tt::plain_sound(want, *tt::engine_of(DeviceKind::POLY));
+        CHECK(!a.s.confirm.is_open() && panel_knob(a) != turned);
+        CHECK(songcore::va_value(panel_sound(a), synth::va::poly_engine(), 0) ==
+              songcore::va_value(want, synth::va::poly_engine(), 0));
+        plain = panel_knob(a);
+        a.tap(Button::DPAD_DOWN);
+        CHECK(a.view().row == tt::Row::PATTERN);
+        a.close();
+    }
+    {   // the reset is what it keeps
+        App a(nullptr, /*keep=*/true);
+        a.open_table();
+        CHECK(a.place(DeviceKind::POLY));
+        open_kind(a, DeviceKind::POLY, tt::Row::KNOBS);
+        CHECK(panel_knob(a) == plain);
+        a.chord(Button::A, Button::DPAD_DOWN);
+        a.close();
+    }
+    {   // a saved song keeps its sound, whatever the memory holds
+        App a(&saved, /*keep=*/true);
+        const std::string before = a.blob();
+        a.open_table();
+        open_kind(a, DeviceKind::POLY, tt::Row::KNOBS);
+        CHECK(panel_knob(a) == turned && a.blob() == before);
+        a.close();
+        CHECK(a.blob() == before);
+    }
+    // A macro knob and the knob it moves come along; BOOM and ACID of a new table too.
+    int drum = 0;
+    {
+        App a;
+        a.open_table();
+        open_kind(a, DeviceKind::ACID, tt::Row::MACRO);
+        a.a();
+        a.tap(Button::DPAD_DOWN);
+        a.a();
+        a.tap(Button::B);
+        a.chord(Button::A, Button::DPAD_UP);
+        CHECK(a.s.tabletop.rig.device[a.s.tabletop.device].macro[0].count == 1);
+        open_kind(a, DeviceKind::DRUM, tt::Row::KNOBS);
+        a.chord(Button::A, Button::DPAD_DOWN);
+        drum = panel_sound(a).drum.level[tt::PAD_VOICE[a.view().pad]];
+        a.close();
+    }
+    {
+        App a(nullptr, /*keep=*/true);
+        a.open_table();
+        open_kind(a, DeviceKind::ACID, tt::Row::MACRO);
+        const tt::Device& d = a.s.tabletop.rig.device[a.s.tabletop.device];
+        CHECK(d.macro[0].count == 1 && d.macro[0].value == 16);
+        open_kind(a, DeviceKind::DRUM, tt::Row::KNOBS);
+        CHECK(panel_sound(a).drum.level[tt::PAD_VOICE[a.view().pad]] == drum);
+        // RESET on BOOM stands on the title line, above the patterns.
+        a.view().row = tt::Row::PATTERN;
+        a.tap(Button::DPAD_UP);
+        CHECK(a.view().row == tt::Row::RESET);
+        a.a();
+        a.a();
+        CHECK(panel_sound(a).drum == synth::drums::Patch{});
+        a.close();
+    }
+    // CRATE: a pad's sample and TUNE.
+    install_kit();
+    std::string sample;
+    {
+        App a;
+        a.open_table();
+        CHECK(a.place(DeviceKind::CRATE));
+        open_kind(a, DeviceKind::CRATE, tt::Row::KNOBS);
+        a.chord(Button::A, Button::DPAD_RIGHT);   // TUNE
+        a.view().knob = static_cast<int>(tt::CrateKnob::SAMPLE);
+        a.chord(Button::A, Button::DPAD_RIGHT);
+        const int id = a.s.tabletop.rig.device[a.s.tabletop.device].pads[a.view().pad];
+        sample = *a.p().instruments[static_cast<size_t>(id)].sampleFilePath;
+        a.close();
+    }
+    {
+        App a(nullptr, /*keep=*/true);
+        a.open_table();
+        CHECK(a.place(DeviceKind::CRATE));
+        open_kind(a, DeviceKind::CRATE, tt::Row::KNOBS);
+        const int id = a.s.tabletop.rig.device[a.s.tabletop.device].pads[a.view().pad];
+        CHECK(id >= 0);
+        const songcore::Instrument& pad = a.p().instruments[static_cast<size_t>(id)];
+        CHECK(tt::crate_tune(pad) == 1 && pad.sampleFilePath && *pad.sampleFilePath == sample);
+        a.view().row = tt::Row::RESET;
+        a.a();
+        a.a();
+        CHECK(tt::crate_tune(pad) == 0 && *pad.sampleFilePath == sample);
+        a.close();
+    }
+    std::printf("ok: a device keeps its knobs in a new song, RESET is the plain sound, a saved song is left\n");
+}
+
+// RESET of each kind: the mixer's strip stays, what the synth plays does too.
+void test_reset_sound() {
+    for (int k = 0; k < tt::KIND_COUNT; ++k) {
+        const auto           kind = static_cast<tt::DeviceKind>(k);
+        songcore::Instrument ins(3);
+        ins.instrumentType = tt::kind_def(kind).type;
+        const std::string fresh = songcore::serialize_instrument_preset({1, ins, std::nullopt});
+        for (int i = 0; kind != tt::DeviceKind::CRATE && i < tt::knob_count(kind); ++i)
+            tt::set_knob(ins, kind, i, 1);
+        ins.volume = 0x11; ins.pan = 0x22; ins.reverbSend = 0x33; ins.delaySend = 0x44;
+        ins.sampleFilePath = "a.wav";
+        ins.drive = 0x55;
+        tt::reset_sound(ins, kind);
+        CHECK(ins.volume == 0x11 && ins.pan == 0x22 && ins.reverbSend == 0x33 && ins.delaySend == 0x44);
+        CHECK(ins.sampleFilePath == "a.wav");
+        if (kind == tt::DeviceKind::CRATE) continue;
+        CHECK(ins.drive == 0);
+        ins.volume = 0xFF; ins.pan = 0x80; ins.reverbSend = 0; ins.delaySend = 0;
+        ins.sampleFilePath.reset();
+        songcore::Instrument plain(3);
+        plain.instrumentType = ins.instrumentType;
+        if (const synth::va::Engine* e = tt::engine_of(kind)) tt::plain_sound(plain, *e);
+        CHECK(songcore::serialize_instrument_preset({1, ins, std::nullopt}) ==
+              songcore::serialize_instrument_preset({1, plain, std::nullopt}));
+    }
+    std::printf("ok: RESET is plain for every kind and leaves the mixer's strip\n");
 }
 
 // ─── SWING and the tempo's place ─────────────────────────────────────────────────────────────────
@@ -4602,6 +4804,8 @@ int main(int argc, char** argv) {
     test_crate();
     test_kits();
     test_patches();
+    test_device_memory();
+    test_reset_sound();
     test_record_step();
     test_record_live();
     test_record_midi();
