@@ -262,6 +262,30 @@ Every knob is a value of the instrument, so it is saved in the song:
 - No 909 model. An 808-type voice comes in only if it is faithful.
 - LEVEL is the instrument volume. It does not lower the sends (read).
 
+### BOOM on the table
+
+BOOM has a column for AC and one for each drum, as the TR-808 has [808 p5, p6, p13]. The sources are in
+[TABLETOP-AUDIT.md](TABLETOP-AUDIT.md). `LEV` is LEVEL, `DEC` DECAY, `SNAP` SNAPPY, `TUNE` TUNING.
+
+| Row, top to bottom | What it does |
+|---|---|
+| Knobs | LEVEL, then TONE, DECAY, SNAPPY or TUNING. A switch: LC, MC, HC, CL, MA. On AC: ACCENT LEVEL |
+| Pads | The instrument selector. AC is the first place |
+| Steps | The hits of the picked drum. On AC: the accent track |
+
+| Press | Does |
+|---|---|
+| ↑ on the pads | to the knobs of this column |
+| A+←/→ on a knob | turns it by 1 (LEVEL) or one place (of 5). A switch: → the named sound, ← the first |
+| A+↑/↓ on LEVEL | turns it by 16 |
+| A+B on a knob | default: LEVEL C0, ACCENT LEVEL 80, other knobs 3, switch down |
+| A on a step with AC picked | accent on or off, for all drums of the step |
+
+- The knobs are saved in the instrument (`drum`), as the tracker's BOOM panel writes them.
+- An accent is V `7F` on a step with drums. On a step with no drum it is bit 11 of `hits`, and V `7F` when
+  the first drum comes. An older build does not read that bit.
+- The tracker's BOOM panel does not show an accent that has no drum yet.
+
 ### All sounds on one step
 
 One track belongs to one device. A step of that track holds more than one hit.

@@ -136,8 +136,12 @@ InputDispatcher::SliderCell InputDispatcher::slider_cell(const SliderMap& m) {
         }
 
         case SliderKind::DRUM: {
-            if (!instrument(m.a) || m.b < 1 || m.b >= DRUM_ROWS) break;
+            if (!instrument(m.a) || m.b < 0 || m.b >= DRUM_ROWS) break;
             const synth::drums::Patch& patch = p.instruments[static_cast<size_t>(m.a)].drum;
+            if (m.b == 0) {   // the accent row
+                if (m.c == DRUM_COL_LEVEL) set("ACCENT LV", patch.accent, 0, 255);
+                break;
+            }
             const int                  v     = m.b - 1;
             const std::string          name  = std::string(synth::drums::DEFS[v].name) + " ";
             int                        k     = 0;
@@ -319,6 +323,11 @@ void InputDispatcher::slider_write(const SliderMap& m, const SliderCell& cell, i
 
         case SliderKind::DRUM: {
             synth::drums::Patch& patch = instrument(m.a).drum;
+            if (m.b == 0) {
+                patch.accent = static_cast<uint8_t>(value);
+                host_.push_instrument(m.a);
+                break;
+            }
             const int            v     = m.b - 1;
             int                  k     = 0;
             switch (drum_knob_at(v, m.c, k)) {
@@ -432,7 +441,10 @@ SliderMap InputDispatcher::slider_target_here() const {
             const tt::Device&     d = t.rig.device[t.device];
             const tt::DeviceView& v = t.cursor();
             if (v.row == tt::Row::MACRO) return make(SliderKind::TT_KNOB, t.device, tt::KNOB_MACRO + v.macro);
-            if (v.row != tt::Row::KNOBS || (tt::is_drum(d.kind) && d.kind != tt::DeviceKind::CRATE)) return {};
+            if (v.row != tt::Row::KNOBS) return {};
+            if (d.kind == tt::DeviceKind::DRUM)   // -1: no turn has made the instrument yet (slider_move)
+                return make(SliderKind::DRUM, d.instrument, v.ac ? 0 : tt::PAD_VOICE[v.pad] + 1,
+                            v.knob == 0 ? DRUM_COL_LEVEL : DRUM_COL_KNOB + v.knob - 1);
             if (d.kind != tt::DeviceKind::CRATE) return make(SliderKind::TT_KNOB, t.device, v.knob);
             if (v.knob >= static_cast<int>(tt::CrateKnob::SAMPLE)) return {};
             return make(SliderKind::TT_KNOB, t.device, v.pad * tt::KNOB_PER_PAD + v.knob);
@@ -490,6 +502,10 @@ void InputDispatcher::slider_move(int i, int pos) {
     const SliderMap   m   = host_.project().sliders[i];
 
     if (s_.rHeld) {
+        // BOOM's knobs on the table, before a turn has made its instrument: mapping one makes it.
+        if (s_.tabletop.open && s_.tabletop.panel() && s_.tabletop.cursor().row == tt::Row::KNOBS &&
+            s_.tabletop.rig.device[s_.tabletop.device].kind == tt::DeviceKind::DRUM)
+            tabletop_instrument();
         const SliderMap target = slider_target_here();
         if (target.kind == SliderKind::NONE || !slider_cell(target).ok) {
             set_status(s_, "NOTHING HERE TO MAP", false);

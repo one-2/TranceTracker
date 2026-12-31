@@ -1069,6 +1069,12 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
         } else if (was.instrumentType != is.instrumentType) {
             fail("a slot in use", d.instrument, 0);
         }
+        // BOOM's knobs, switches and ACCENT LEVEL. The panel has no mute of one drum.
+        if (d.kind == tt::DeviceKind::DRUM) {
+            if (is.drum.mute != was.drum.mute) fail("a drum muted", d.instrument, is.drum.mute);
+            expected.instruments[i].drum = is.drum;
+            continue;
+        }
         if (const synth::va::Engine* e = tt::engine_of(d.kind)) {
             const std::string key = e->key();
             const auto patch = is.va.find(key);
@@ -4034,6 +4040,81 @@ void chord_shots() {
 
 }  // namespace
 
+
+// BOOM's AC column and knobs through the buttons, into the song and back.
+void boom_accent_and_knobs() {
+    App a;
+    a.open();
+    tt::DeviceView& v = a.view();
+    const auto step4 = [&]() -> const PhraseStep* {
+        return tt::find_step(a.p(), a.drum().tracks[0], a.view().pattern, 4);
+    };
+    // AC first, the drum later, as on the TR-808.
+    v.row  = tt::Row::PADS;
+    a.tap(Button::DPAD_LEFT);   // from BD to AC
+    CHECK(v.ac);
+    a.tap(Button::DPAD_DOWN);
+    v.step = 4;
+    a.a();
+    CHECK(step4() && songcore::drum_step_accent(*step4(), a.drum().instrument) && !songcore::step_has_note(*step4()));
+    a.tap(Button::DPAD_UP);
+    a.tap(Button::DPAD_RIGHT);
+    a.tap(Button::DPAD_DOWN);
+    a.a();
+    CHECK(step4()->volume == songcore::BOOM_ACCENT_VOLUME && songcore::step_has_note(*step4()));
+    // UP, UP: the pads, the bottom knob of BD (DECAY). A turn each on it and on ACCENT LEVEL.
+    a.tap(Button::DPAD_UP);
+    a.tap(Button::DPAD_UP);
+    CHECK(v.row == tt::Row::KNOBS && v.knob == 2);
+    a.chord(Button::A, Button::DPAD_RIGHT);
+    shot(a, "boom-knob");
+    a.tap(Button::DPAD_LEFT);
+    CHECK(v.ac && v.knob == 0);
+    a.chord(Button::A, Button::DPAD_DOWN);
+    shot(a, "boom-accent-level");
+    a.tap(Button::DPAD_DOWN);
+    a.tap(Button::DPAD_DOWN);
+    shot(a, "boom-accent-steps");
+    // A tom's switch thrown, on a copy of the view: the screen with the second sound's name lit.
+    v.row = tt::Row::KNOBS;
+    v.ac  = false;
+    v.pad = 7;
+    v.knob = 2;
+    if (!g_shots.empty()) {
+        a.chord(Button::A, Button::DPAD_RIGHT);
+        shot(a, "boom-switch");
+        a.chord(Button::A, Button::DPAD_LEFT);
+    }
+    v.ac = true;
+    v.row = tt::Row::STEPS;
+    const int id = a.drum().instrument;
+    const drums::Patch patch = a.p().instruments[static_cast<size_t>(id)].drum;
+    CHECK(patch.knob[drums::BD][1] == 3 && patch.accent == 0x70);
+
+    Rig back;
+    back.load(a.p());
+    CHECK(back.host.project().instruments[static_cast<size_t>(id)].drum == patch);
+    // A case slider takes a knob (R held), also before the first turn has made the instrument.
+    for (const bool ac : {false, true}) {
+        App b;
+        b.open();
+        b.view().row  = tt::Row::KNOBS;
+        b.view().ac   = ac;
+        b.view().knob = 0;
+        b.event(Button::R_SHIFT, true);
+        b.d->slider_move(0, 100);
+        b.event(Button::R_SHIFT, false);
+        const songcore::SliderMap m = b.p().sliders[0];
+        CHECK(m.kind == songcore::SliderKind::DRUM && m.a == b.drum().instrument && m.b == (ac ? 0 : 1));
+        for (const int pos : {0, 4095}) {   // across the knob: it takes hold, then turns it
+            b.d->slider_move(0, pos);
+        }
+        const drums::Patch& turned = b.p().instruments[static_cast<size_t>(m.a)].drum;
+        CHECK((ac ? turned.accent : turned.level[drums::BD]) == 0xFF);
+    }
+    std::printf("ok: BOOM: the accent track and the knobs, by the buttons, saved in the song\n");
+}
+
 int main(int argc, char** argv) {
     if (argc > 2 && std::strcmp(argv[1], "--shots") == 0) {
         g_shots = argv[2];
@@ -4050,6 +4131,7 @@ int main(int argc, char** argv) {
     std::filesystem::create_directories(g_dir);
     test_checker();
     test_new_song();
+    boom_accent_and_knobs();
     test_groups();
     test_refusals();
     test_playing();

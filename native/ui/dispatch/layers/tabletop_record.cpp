@@ -196,6 +196,7 @@ bool InputDispatcher::tabletop_record_note(int key, int velocity, int track, int
             if (hit) on = d.tracks[i];
         }
         const int length = tt::pattern_length(p, d, pattern);
+        const bool accent = drum && tabletop_drum_accent(t.device, pattern, at);
         songcore::PhraseStep* step = on >= 0 ? tt::make_step(host_.edit_project(), on, pattern, at)
                                              : tabletop_hit_step(t.device, slot, key, pattern, at, length);
         if (!step) return false;
@@ -204,6 +205,7 @@ bool InputDispatcher::tabletop_record_note(int key, int velocity, int track, int
         if (id < 0) return false;
         if (drum) {
             if (on < 0) songcore::drum_step_set(*step, id, songcore::drum_step_mask(*step, id) | 1 << key);
+            if (accent) songcore::drum_step_set_accent(*step, id, true);
         } else {
             tt::add_pad(*step, songcore::note_from_midi(tt::CRATE_NOTE), id,
                         velocity >= 0x70 && s_.settings.midiVelocity ? tt::CRATE_ACCENT : tt::CRATE_PLAIN,
@@ -371,7 +373,7 @@ void InputDispatcher::tabletop_midi_key(const songcore::MidiInMessage& msg, int6
         tt::DeviceView& v = t.cursor();
         if (crate) v.pad = key;
         for (int i = 0; drum && i < tt::PADS; ++i)
-            if (tt::PAD_VOICE[i] == key) v.pad = i;
+            if (tt::PAD_VOICE[i] == key) v.pad = i, v.ac = false;
         tabletop_hear();
     }
     tabletop_record_hit(key, msg.data2, frame, /*advance=*/false);

@@ -1128,6 +1128,11 @@ class InputDispatcher {
     int           tabletop_instrument(int device = -1);   // the device's, made on first use; -1: on screen
     void          tabletop_hear();           // the drum under the cursor
     void          tabletop_toggle(bool remove);
+    // BOOM's knobs, its AC column and accent track. True: the gesture was one of theirs.
+    bool tabletop_boom_gesture(Gesture g);
+    void tabletop_boom_turn(int small, int big, bool reset);
+    void tabletop_boom_accent(bool remove);
+    bool tabletop_drum_accent(int device, int pattern, int at) const;
     songcore::PhraseStep* tabletop_step(int track, int length);   // the step under the cursor, to write
     bool          tabletop_step_fits(int track, int length);      // false says why on the status line
     void          tabletop_note();                 // A on ACID's or MONO's step

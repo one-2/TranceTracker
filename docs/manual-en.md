@@ -1151,6 +1151,7 @@ The note picks the drum:
 
 - `HIT XY` adds drums to the step. See section 23.
 - The V column sets the accent. V `7F` is an accented hit. A new BOOM note gets V `40`.
+- On TABLETOP, BOOM has its knobs and the accent track on its own panel ([TABLETOP.md](TABLETOP.md)).
 - A drum rings on under the next note of the track. A closed hat (CH) stops the open hat (OH).
 - TSP and scales do not move BOOM notes. Pitch commands do nothing.
 
