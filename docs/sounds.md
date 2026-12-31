@@ -20,6 +20,33 @@ A slot that you change to SOUNDFONT on the INSTRUMENT screen starts with `Factor
 A sound that you delete stays deleted, after an app update too. To bring them back, delete `factory-sounds.txt`
 (beside `Samples/`) and start the app again.
 
+## CRATE kits
+
+The `KIT` knob of TABLETOP's CRATE loads all 8 pads. The factory kits use files from `Samples/Factory/`. No file
+is new. Each file is CC0 1.0 (`sounds/LICENSE-CC0.txt`). `sounds/SOURCES.tsv` gives its source URL, commit and SHA-256.
+
+| Pad | HAUS | KLUB | TEK | DEEP |
+|---|---|---|---|---|
+| 1 KICK | bd_haus | bd_klub | bd_tek | bd_fat |
+| 2 SNR | sn_generic | sn_dolf | sn_zome | drum_snare_soft |
+| 3 CLAP | clap_solo | clap_group | clap_solo | clap_group |
+| 4 SNAP | perc_snap | perc_snap2 | perc_snap | perc_snap2 |
+| 5 CHH | drum_cymbal_closed | hat_cab | hat_zild | drum_cymbal_pedal |
+| 6 OHH | drum_cymbal_open | hat_gnu | drum_cymbal_open | drum_cymbal_open |
+| 7 CYM | drum_splash_hard | drum_cymbal_soft | ride_tri | drum_cymbal_hard |
+| 8 TOM | drum_tom_mid_hard | drum_tom_lo_hard | drum_tom_hi_hard | drum_tom_lo_hard |
+
+**Your own kit:** make a folder in `Samples/Kits/`. `KIT` shows it after the factory kits. Its first 8 audio
+files, by name, go on pads 1 to 8. Name them `1 kick.wav`, `2 snare.wav` and so on.
+
+**More sounds for kits.** TranceTracker does not include these. Check the licence on the page before you share a file.
+
+| Source | Licence | Link |
+|---|---|---|
+| Sonic Pi samples | CC0 1.0 for the files that the app ships (`sounds/SOURCES.tsv`) | [etc/samples](https://github.com/sonic-pi-net/sonic-pi/tree/dev/etc/samples) |
+| VCSL | CC0 1.0 for the files that the app ships (`sounds/SOURCES.tsv`) | [VCSL](https://github.com/sgossner/VCSL) |
+| MusicRadar packs | free to use in music, no sharing of the files | [below](#free-packs-from-musicradar) |
+
 ## Size in each package
 
 The factory sounds are `sounds/`: 169 files, 29.2 MB unpacked (1 MB = 1,000,000 bytes). 118 of the files

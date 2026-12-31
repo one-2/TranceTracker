@@ -427,6 +427,13 @@ void place_poly(Rig& r) {
     r.tap(Button::DPAD_DOWN);
     r.a();
 }
+// POLY's panel from the shelf, the cursor on PATCH.
+void open_patch(Rig& r) {
+    place_poly(r);
+    r.a();
+    r.s.tabletop.cursor().row = pt::tabletop::Row::PATCH;
+    r.quiet();
+}
 // ACID's panel, a note on the first step, the cursor on macro knob 1.
 void open_macro_knob(Rig& r) {
     open_panel(r, 1);
@@ -1019,6 +1026,12 @@ bool screen_place(HelpTopic t, Setup& out) {
             return true;
         case HelpTopic::TT_CRATE_SAMPLE:
             out = [](Rig& r) { open_crate_row(r, pt::tabletop::Row::KNOBS, 5); };
+            return true;
+        case HelpTopic::TT_CRATE_KIT:
+            out = [](Rig& r) { open_crate_row(r, pt::tabletop::Row::KNOBS, 6); };
+            return true;
+        case HelpTopic::TT_PATCH:
+            out = [](Rig& r) { open_patch(r); };
             return true;
         case HelpTopic::TT_TABLE_LIVE:
             out = [](Rig& r) { place_live(r); };
@@ -3597,6 +3610,99 @@ void check_live(const Line& line) {
     }
 }
 
+// The help lines of CRATE's KIT and of POLY's PATCH.
+void check_kit(const Line& line) {
+    const std::string& t = line.text;
+    auto               r = at(line.topic);
+    tt::State&         d = r->s.tabletop;
+    const std::string factory = g_dir + "/Samples/Factory";
+    for (const tt::CrateKit& kit : tt::CRATE_KITS)
+        for (const char* file : kit.file) {
+            fsys::create_directories(fsys::path(factory + "/" + file).parent_path());
+            fsys::copy_file(PT_SOUNDS_DIR "/Samples/Factory/" + std::string(file), factory + "/" + file,
+                            fsys::copy_options::overwrite_existing);
+        }
+    const auto pad_file = [&](int pad) {
+        const int id = d.rig.device[d.device].pads[pad];
+        return id < 0 ? std::string() : r->p().instruments[static_cast<size_t>(id)].sampleFilePath.value_or("");
+    };
+    const auto on_kit = [&](int kit) {
+        for (int pad = 0; pad < tt::CRATE_PADS; ++pad)
+            if (pad_file(pad) != factory + "/" + tt::CRATE_KITS[kit].file[pad]) return false;
+        return true;
+    };
+    if (t == "A+\u2190/\u2192 last or next kit") {
+        r->chord(Button::A, Button::DPAD_RIGHT);
+        EXPECT(on_kit(1));
+        r->chord(Button::A, Button::DPAD_LEFT);
+        EXPECT(on_kit(0));
+    } else if (t == "A+B back to the first kit") {
+        r->chord(Button::A, Button::DPAD_RIGHT);
+        r->aB();
+        EXPECT(on_kit(0) && d.open && d.panel());
+    } else if (t == "\u2190/\u2192 pick a knob") {
+        r->tap(Button::DPAD_LEFT);
+        EXPECT(d.cursor().knob == tt::CRATE_KNOBS - 2);
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(d.cursor().knob == tt::CRATE_KNOBS - 1);
+    } else if (t == "A+START play pad") {
+        r->chord(Button::A, Button::DPAD_RIGHT);
+        r->quiet();
+        EXPECT(sounds_on_a_start(*r));
+    } else if (t == "START play, again stop") {
+        r->start(); r->run(30);
+        EXPECT(r->host.is_playing() && d.open);
+        r->start(); r->run(30);
+        EXPECT(!r->host.is_playing());
+    } else if (t == "B or R+\u2191 back to table") {
+        r->b();
+        EXPECT(d.open && !d.panel());
+    } else {
+        EXPECT(!"a KIT line with no check");
+    }
+    fsys::remove_all(factory);
+}
+
+void check_patch(const Line& line) {
+    const std::string& t = line.text;
+    auto               r = at(line.topic);
+    tt::State&         d = r->s.tabletop;
+    const synth::va::Engine& poly = synth::va::poly_engine();
+    const auto ins = [&]() -> const songcore::Instrument& {
+        return r->p().instruments[static_cast<size_t>(d.rig.device[d.device].instrument)];
+    };
+    if (t == "A+\u2190/\u2192 last or next patch") {
+        r->chord(Button::A, Button::DPAD_RIGHT);
+        r->chord(Button::A, Button::DPAD_RIGHT);
+        EXPECT(songcore::va_preset(ins(), poly) == 2);
+        r->chord(Button::A, Button::DPAD_LEFT);
+        EXPECT(songcore::va_preset(ins(), poly) == 1);
+    } else if (t == "A+B this patch again") {
+        r->chord(Button::A, Button::DPAD_RIGHT);
+        const int was = songcore::va_value(ins(), poly, 4);
+        songcore::va_set(r->p().instruments[static_cast<size_t>(ins().id)], poly, 4, was ^ 0x11);
+        r->aB();
+        EXPECT(songcore::va_value(ins(), poly, 4) == was && d.open && d.panel());
+    } else if (t == "A+START play instrument") {
+        r->chord(Button::A, Button::DPAD_RIGHT);
+        r->quiet();
+        EXPECT(sounds_on_a_start(*r));
+    } else if (t == "\u2193 go to the patterns") {
+        r->tap(Button::DPAD_DOWN);
+        EXPECT(d.cursor().row == tt::Row::PATTERN);
+    } else if (t == "START play, again stop") {
+        r->start(); r->run(30);
+        EXPECT(r->host.is_playing() && d.open);
+        r->start(); r->run(30);
+        EXPECT(!r->host.is_playing());
+    } else if (t == "B or R+\u2191 back to table") {
+        r->b();
+        EXPECT(d.open && !d.panel());
+    } else {
+        EXPECT(!"a PATCH line with no check");
+    }
+}
+
 // The help lines of CRATE that are its own. False: a line every panel has.
 bool check_crate(const Line& line) {
     const std::string& t  = line.text;
@@ -4609,6 +4715,8 @@ bool check_tabletop(const Line& line) {
     using T = HelpTopic;
     const bool boom = tp >= T::TT_DRUM_ACCENT && tp <= T::TT_DRUM_SWITCH;
     const bool drive = tp >= T::TT_DESK_DRIVE && tp <= T::TT_BOX_DRIVE;
+    if (tp == T::TT_CRATE_KIT) { check_kit(line); return true; }
+    if (tp == T::TT_PATCH) { check_patch(line); return true; }
     if (tp != T::PROJECT_TABLETOP && !boom && !drive && (tp < T::SCREEN_TT_DRUM || tp > T::TT_MACRO_ADD)) return false;
     if ((boom || tp == T::TT_DRUM_PAD) && check_tt_boom(line)) return true;
     if (tp == T::TT_DESK_SEND || tp == T::TT_LIVE_SEND) {

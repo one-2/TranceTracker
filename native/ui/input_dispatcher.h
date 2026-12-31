@@ -1168,12 +1168,15 @@ class InputDispatcher {
                                       bool together);
     void          tabletop_desk_gesture(Gesture g);
     void          tabletop_set_send(unsigned tracks, bool post);   // PRE / POST of these tracks
-    int           tabletop_pad_instrument(int pad, int device = -1);   // CRATE's, made on first use
+    // CRATE's, made on first use with `file`, else the first kit's sample.
+    int           tabletop_pad_instrument(int pad, int device = -1, const std::string& file = {});
     void          tabletop_crate_toggle(bool remove);
     void          tabletop_crate_accent();
     void          tabletop_crate_knob(int small, int big, bool reset);
     void          tabletop_turn_crate(int device, int pad, tabletop::CrateKnob knob, int small, int big, bool reset);
     void          tabletop_crate_sample(int small, int big, bool reset);
+    void          tabletop_crate_kit(int by, bool reset);
+    void          tabletop_patch(int by, bool again);
     void          tabletop_place_mixer(tabletop::MixerKind kind);
     void          tabletop_live_turn(int by, bool reset);   // LIVE 4's knob or fader under the cursor
     void          tabletop_live_gesture(Gesture g);

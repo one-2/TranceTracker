@@ -124,7 +124,18 @@ void draw_title(Canvas& c, const DrawState& s) {
     c.text(name, 10, 7, t.textTitle);
     int x = 10 + c.text_width(name) + 12;
     const int sound = d.kind == DeviceKind::CRATE ? d.pads[s.state.cursor().pad] : d.instrument;
-    if (sound >= 0) {
+    if (has_patches(d.kind)) {
+        // The patch, in the place of the instrument's number: the synth's display.
+        const synth::va::Engine& e = *engine_of(d.kind);
+        const int n = d.instrument < 0 ? 0
+                                       : songcore::va_preset(s.project.instruments[static_cast<size_t>(d.instrument)], e);
+        c.stroke_rect(96, 4, 180, 22, t.textParam, 2);
+        // Its number and name.
+        const bool picked = n >= 1 && n <= e.presetCount;
+        centred(c, picked ? std::to_string(n) + " " + c.cased(e.presets[n - 1].name) : c.cased("PATCH --"), 186, 11,
+                t.textValue, TextSize::SMALL);
+        if (s.state.cursor().row == Row::PATCH) c.stroke_rect(93, 1, 186, 28, t.rowCursor, 3);
+    } else if (sound >= 0) {
         const std::string inst = c.cased("INST ") + songcore::hex2(sound);
         x = std::max(x, 150);
         c.text(inst, x, 7, t.textParam);
@@ -637,9 +648,12 @@ void draw_crate(Canvas& c, const DrawState& s) {
         const bool      cursor = v.row == Row::KNOBS && v.knob == i;
         const int       value  = crate_value(ins, knob);
         std::string     words;
-        if (knob == CrateKnob::SAMPLE) {
+        if (knob == CrateKnob::SAMPLE || knob == CrateKnob::KIT) {
             c.stroke_rect(cx - 24, CKNOB_Y - 10, 48, 20, t.textParam, 2);
-            centred(c, "< >", cx, CKNOB_Y - 5, t.textValue, TextSize::SMALL);
+            // KIT's button shows the kit on the pads.
+            const std::string kit = knob == CrateKnob::KIT ? crate_kit_name(s.project, d) : std::string();
+            centred(c, knob != CrateKnob::KIT ? std::string("< >") : kit.empty() ? std::string("--") : c.cased(kit.substr(0, 4)),
+                    cx, CKNOB_Y - 5, t.textValue, TextSize::SMALL);
         } else {
             const double turn = knob == CrateKnob::TUNE ? (value + CRATE_TUNE) / (2.0 * CRATE_TUNE) : value / 255.0;
             pt::ui::draw_knob(c, cx, CKNOB_Y, 13, turn, knob == CrateKnob::TUNE, t);
@@ -648,7 +662,7 @@ void draw_crate(Canvas& c, const DrawState& s) {
         }
         centred(c, c.cased(CRATE_KNOB_NAMES[i]) + (words.empty() ? "" : " " + words), cx, CKNOB_Y + 20,
                 cursor ? t.textValue : t.textParam, TextSize::SMALL);
-        if (cursor) c.stroke_rect(cx - 44, CKNOB_Y - 18, 88, 52, t.rowCursor, 3);
+        if (cursor) c.stroke_rect(cx - 43, CKNOB_Y - 18, 86, 52, t.rowCursor, 3);
     }
 
     // The line in the middle: a message, else the pad, its file and the step.

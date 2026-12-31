@@ -463,6 +463,15 @@ Each instrument type is one device with knobs and its own 16 steps.
 | SOUNDFONT | ATK, DEC, SUS, REL, CUT, RES | A 4-note chord |
 | MIDI OUT | CC A–D | Depends on the gear |
 
+**KIT.** CRATE has a `KIT` knob. A + left or right loads the last or next kit on all 8 pads. A+B loads the first kit.
+A pad keeps REV and DEL. TUNE, START and END go back. `SAMPLE` still loads one file to one pad. The kits:
+[sounds.md](sounds.md#crate-kits).
+
+**PATCH.** Only a unit with patch memory has it. POLY has it: the Juno-106 has 128 patches ([TABLETOP-AUDIT.md](TABLETOP-AUDIT.md),
+`[J106 "I. Memory Functions"]`). It is above the pattern row. A + left or right picks one of 10 patches. A+B loads
+the patch again. ACID and MONO have none. SUCKER, FM and MACRO have none until a manual shows patch memory
+(not verified).
+
 **CHORD.** A device that plays chords has a CHORD control for the step under the cursor: POLY, SUCKER, FM,
 MACRO, SAMPLER, SOUNDFONT and MIDI OUT. A sequencer cabled to such a device has it too.
 

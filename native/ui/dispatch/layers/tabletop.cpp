@@ -534,7 +534,7 @@ bool InputDispatcher::tabletop_boom_gesture(Gesture g) {
 // ─── CRATE ───────────────────────────────────────────────────────────────────────────────────────
 
 // The pad's instrument: a sampler with the kit's sample, made on first use. -1: none free.
-int InputDispatcher::tabletop_pad_instrument(int pad, int device) {
+int InputDispatcher::tabletop_pad_instrument(int pad, int device, const std::string& chosen) {
     tt::Device& d = s_.tabletop.rig.device[device < 0 ? s_.tabletop.device : device];
     if (d.pads[pad] >= 0) return d.pads[pad];
     const int slot = tt::free_instrument(host_.project(), s_.tabletop.rig);
@@ -546,7 +546,8 @@ int InputDispatcher::tabletop_pad_instrument(int pad, int device) {
     songcore::Instrument& ins = host_.edit_project().instruments[static_cast<size_t>(slot)];
     ins.name             = tt::crate_pad_name(pad);
     ins.transposeEnabled = false;   // a kit: the song's transpose and scale leave it
-    const std::string file = files_.samples_directory() + "/Factory/" + tt::CRATE_KIT[pad].file;
+    const std::string file =
+        !chosen.empty() ? chosen : files_.samples_directory() + "/Factory/" + tt::CRATE_KIT[pad].file;
     before_long_operation();
     if (!files_.file_exists(file) || !host_.load_sample(slot, file))
         set_status(s_, "NO SAMPLE: PICK ONE", false);
@@ -616,6 +617,10 @@ void InputDispatcher::tabletop_crate_knob(int small, int big, bool reset) {
     const tt::CrateKnob   knob = static_cast<tt::CrateKnob>(v.knob);
     if (knob == tt::CrateKnob::SAMPLE) {
         tabletop_crate_sample(small, big, reset);
+        return;
+    }
+    if (knob == tt::CrateKnob::KIT) {
+        if (small != 0 || reset) tabletop_crate_kit(small, reset);
         return;
     }
     tabletop_turn_crate(s_.tabletop.device, v.pad, knob, small, big, reset);
@@ -695,6 +700,106 @@ void InputDispatcher::tabletop_crate_sample(int small, int big, bool reset) {
         set_status(s_, "CANNOT LOAD THE SAMPLE", false);
         return;
     }
+    mark_modified();
+    if (!host_.is_playing()) tabletop_hear();
+}
+
+// KIT: all 8 pads at once. The factory kits, then the folders of Samples/Kits/ by name; `by` steps
+// through them, a reset loads the first. A pad keeps REV and DEL; TUNE, START and END go to plain.
+void InputDispatcher::tabletop_crate_kit(int by, bool reset) {
+    struct Kit {
+        std::string              name;
+        std::vector<std::string> files;   // pad by pad
+    };
+    std::vector<Kit> kits;
+    for (const tt::CrateKit& k : tt::CRATE_KITS) {
+        Kit kit{k.name, {}};
+        for (const char* file : k.file) kit.files.push_back(files_.samples_directory() + "/Factory/" + file);
+        kits.push_back(std::move(kit));
+    }
+    std::vector<Kit> own;
+    for (const FileInfo& folder : files_.list_files(files_.samples_directory() + "/" + tt::CRATE_KIT_FOLDER)) {
+        if (!folder.isDirectory || folder.isAction) continue;
+        Kit kit{folder.name, {}};
+        for (const FileInfo& f : files_.list_files(folder.path)) {
+            if (f.isDirectory || f.isAction) continue;
+            const std::string ext = songcore::to_lower_ascii(f.extension);
+            if (ext == "wav" || pt::sample_decoder_for(ext.c_str()) != pt::SampleDecoder::NONE)
+                kit.files.push_back(f.path);
+        }
+        if (kit.files.empty()) continue;
+        std::sort(kit.files.begin(), kit.files.end());
+        if (kit.files.size() > static_cast<size_t>(tt::CRATE_PADS)) kit.files.resize(tt::CRATE_PADS);
+        own.push_back(std::move(kit));
+    }
+    std::sort(own.begin(), own.end(), [](const Kit& a, const Kit& b) { return a.name < b.name; });
+    kits.insert(kits.end(), own.begin(), own.end());
+
+    const int         device = s_.tabletop.device;
+    const tt::Device& d      = s_.tabletop.rig.device[device];
+    const std::string shown  = tt::crate_kit_name(host_.project(), d);
+    int               now    = -1;
+    for (int i = 0; now < 0 && i < static_cast<int>(kits.size()); ++i)
+        if (kits[static_cast<size_t>(i)].name == shown) now = i;
+    const int next = reset ? 0 : std::clamp(now + by, 0, static_cast<int>(kits.size()) - 1);
+    if (next == now && !reset) return;
+    const Kit& kit = kits[static_cast<size_t>(next)];
+
+    // All 8 pads need an instrument before any of them changes.
+    tt::Rig taken = s_.tabletop.rig;
+    for (size_t pad = 0; pad < kit.files.size(); ++pad) {
+        if (taken.device[device].pads[pad] >= 0) continue;
+        const int slot = tt::free_instrument(host_.project(), taken);
+        if (slot < 0) {
+            set_status(s_, "NO FREE INSTRUMENT", false);
+            return;
+        }
+        taken.device[device].pads[pad] = slot;
+    }
+
+    bool failed = false;
+    before_long_operation();
+    for (size_t i = 0; i < kit.files.size(); ++i) {
+        const int          pad  = static_cast<int>(i);
+        const std::string& file = kit.files[i];
+        if (!files_.file_exists(file)) {
+            failed = true;
+            continue;
+        }
+        const bool made = d.pads[pad] >= 0;
+        const int  id   = tabletop_pad_instrument(pad, device, file);
+        if (id < 0) return;
+        if (made && !host_.load_sample(id, file)) {
+            failed = true;
+            continue;
+        }
+        songcore::Instrument& ins = host_.edit_project().instruments[static_cast<size_t>(id)];
+        if (!ins.sampleFilePath) failed = true;
+        tt::set_crate_value(ins, tt::CrateKnob::TUNE, 0);
+        tt::set_crate_value(ins, tt::CrateKnob::START, 0);
+        tt::set_crate_value(ins, tt::CrateKnob::END, 0xFF);
+        host_.push_instrument(id);
+    }
+    if (failed) set_status(s_, "CANNOT LOAD THE SAMPLE", false);
+    mark_modified();
+    if (!host_.is_playing()) tabletop_hear();
+}
+
+// PATCH: the patch `by` places on, or the same one again. It sets every knob of the synth; the mixer
+// and the sends stay.
+void InputDispatcher::tabletop_patch(int by, bool again) {
+    const tt::Device&          d = s_.tabletop.rig.device[s_.tabletop.device];
+    const synth::va::Engine*   e = tt::engine_of(d.kind);
+    if (!e || !tt::has_patches(d.kind)) return;
+    const int now  = d.instrument < 0
+                         ? 0
+                         : songcore::va_preset(host_.project().instruments[static_cast<size_t>(d.instrument)], *e);
+    const int next = again ? now : std::clamp(now + by, 1, e->presetCount);
+    if (next < 1 || (next == now && !again)) return;
+    const int id = tabletop_instrument();
+    if (id < 0) return;
+    songcore::va_apply_preset(host_.edit_project().instruments[static_cast<size_t>(id)], *e, next);
+    host_.push_instrument(id);
     mark_modified();
     if (!host_.is_playing()) tabletop_hear();
 }
@@ -2201,6 +2306,7 @@ void InputDispatcher::tabletop_panel_gesture(Gesture g) {
     const auto length = [&] { return tt::pattern_length(host_.project(), d, v.pattern); };
     const auto move   = [&](int by) {
         switch (v.row) {
+            case tt::Row::PATCH:   break;   // one control
             case tt::Row::PATTERN: v.slot = step_wrapping(v.slot, by, s_.tabletop.slots()); break;
             case tt::Row::PADS:    v.pad = step_wrapping(v.pad, by, pads); break;
             case tt::Row::KNOBS:   v.knob = step_wrapping(v.knob, by, knobs); break;
@@ -2220,6 +2326,7 @@ void InputDispatcher::tabletop_panel_gesture(Gesture g) {
         else if (onSwing) { if (small) tabletop_swing(small, /*reset=*/false); }
         else if (onKnob && crate) tabletop_crate_knob(small, big, /*reset=*/false);
         else if (onKnob) tabletop_knob(big ? big * 16 : small, /*reset=*/false);
+        else if (v.row == tt::Row::PATCH) { if (small) tabletop_patch(small, /*again=*/false); }
         else if (v.row == tt::Row::MACRO)
             tabletop_macro_turn(s_.tabletop.device, v.macro, big ? big * 16 : small, /*reset=*/false);
         else if (v.row == tt::Row::CHORD) { if (small) tabletop_chord(small, /*reset=*/false); }
@@ -2259,6 +2366,7 @@ void InputDispatcher::tabletop_panel_gesture(Gesture g) {
         case Gesture::A:
         case Gesture::A_A:
             switch (v.row) {
+                case tt::Row::PATCH:  tabletop_hear(); break;
                 case tt::Row::PATTERN:
                     if (v.slot < tt::PATTERNS) tabletop_pattern(v.slot);
                     break;
@@ -2290,7 +2398,9 @@ void InputDispatcher::tabletop_panel_gesture(Gesture g) {
         case Gesture::A_DOWN:  turn(0, -1); break;
         case Gesture::A_UP:    turn(0, +1); break;
         case Gesture::A_B:
-            if (v.row == tt::Row::MACRO) {
+            if (v.row == tt::Row::PATCH) {
+                tabletop_patch(0, /*again=*/true);
+            } else if (v.row == tt::Row::MACRO) {
                 if (d.macro[v.macro].count > 0) tabletop_macro_turn(s_.tabletop.device, v.macro, 0, /*reset=*/true);
             } else if (v.row == tt::Row::CHORD) {
                 tabletop_chord(0, /*reset=*/true);

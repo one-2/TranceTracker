@@ -10,6 +10,7 @@
 #include "tabletop/rig.h"
 #include "tabletop/strip.h"
 #include "ui/modules/drum_panel.h"   // drum_knob_at
+#include "tabletop/patches.h"
 
 namespace pt::tabletop {
 
@@ -18,12 +19,13 @@ namespace pt::tabletop {
 enum class Screen { TABLE, SHELF, DEVICE, DESK, CABLES, SEQ, RACK, BOX, MACRO };
 
 // The rows of a device panel, top to bottom (BOOM: its knobs stand above its pads, row_beside).
-enum class Row { PATTERN, PADS, KNOBS, MACRO, CHORD, STEPS, ACCENT, SLIDE };
+enum class Row { PATCH, PATTERN, PADS, KNOBS, MACRO, CHORD, STEPS, ACCENT, SLIDE };
 
 // Top to bottom on each kind: the drum machines have pads, the synths knobs, and lanes under the steps.
 // CRATE has both.
 inline bool kind_has_row(DeviceKind kind, Row row) {
     switch (row) {
+        case Row::PATCH:  return has_patches(kind);
         case Row::PATTERN:
         case Row::STEPS:  return true;
         case Row::PADS:   return is_drum(kind);
