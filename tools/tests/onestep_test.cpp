@@ -229,6 +229,8 @@ int main(int argc, char** argv) {
     std::filesystem::copy(g_sounds + "/Soundfonts", g_dir + "/Soundfonts",   // SOUNDFONT's
                           std::filesystem::copy_options::recursive);
     using K = tt::DeviceKind;
+    // Small enough for any table to hold: here it is the steps that are asked for too much.
+    full_table("two drum machines and two synths", {K::DRUM, K::CRATE, K::ACID, K::POLY});
     std::string saved;
     full_table("synths and drums", {K::DRUM, K::CRATE, K::ACID, K::MONO, K::POLY, K::SUCKER, K::FM, K::MACRO}, &saved);
     if (argc > 2) std::ofstream(argv[2], std::ios::binary) << saved;
