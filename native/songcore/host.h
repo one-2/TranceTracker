@@ -71,6 +71,15 @@ class SongcoreHost {
 
     // Told about every message the drain handled, one poll later. Nullable; the counters run anyway.
     void set_midi_in_observer(IMidiInObserver* obs) { midiInObserver_ = obs; }
+    // And a second one, for a UI that records the keys. Nullable.
+    void set_midi_in_recorder(IMidiInObserver* obs) { midiInRecorder_ = obs; }
+
+    // The clock, and the frames the row of `track` and its next row start at; -1 where there is none.
+    void row_frames(int track, int64_t& clock, int64_t& row, int64_t& next) {
+        sync_clock();
+        clock = seq_.clock();
+        seq_.row_frames(track, row, next);
+    }
 
     // What a live key plays: `instrument` on `track`, over `voices` tracks (1 = MONO). Pushed every
     // frame by the shell, published to the drain only on a change.
@@ -127,6 +136,9 @@ class SongcoreHost {
     // From `startRow` (the next phrase at or after it); the loop goes back to the chain's top.
     int64_t play_chain(int chainId, int trackId = 0, int startRow = 0);
     int64_t play_phrase(int phraseId, int trackId = 0);
+    // `phraseId` looping, but sounding `phrase`; the song is not changed. `set_stand_in` swaps the steps.
+    int64_t play_stand_in(const Phrase& phrase, int phraseId, int trackId);
+    void    set_stand_in(const Phrase& phrase) { standIn_ = phrase; }
 
     // Stop the scheduler AND the engine — notes already queued would otherwise keep playing.
     // ⚠️ The master EQ is restored before the queues are cleared (an EQM may be in the param queue).
@@ -449,6 +461,7 @@ class SongcoreHost {
     MediaLoadResult lastMediaLoad_{};   // see last_media_load()
 
     Project project_ = make_default_project();
+    Phrase  standIn_;
     std::string projectSha_ = "-";
     // set_app_root() plus the last load_media(); both empty ⇒ no resolving (the tools' default)
     MediaRoots mediaRoots_;
@@ -474,6 +487,7 @@ class SongcoreHost {
     int               midiInVoices_       = 1;    // 1 = MONO
     bool              midiInVelocity_     = true;
     IMidiInObserver*  midiInObserver_     = nullptr;
+    IMidiInObserver*  midiInRecorder_     = nullptr;
     bool              midiInThru_ = true;
     uint64_t          midiInThruSent_ = 0, midiInThruSuppressed_ = 0;
 

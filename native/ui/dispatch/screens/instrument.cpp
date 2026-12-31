@@ -30,6 +30,9 @@ void page_instrument(AppState& s, int direction) {
     show_instrument(s, step_wrapping(s.currentInstrument, direction * 16, songcore::POOL_INSTRUMENTS));
 }
 
+// The factory SoundFont in the user's folder (shell/factory-sounds.h copies it there at the first start).
+std::string factory_soundfont(FileSystem& fs) { return fs.soundfonts_directory() + "/Factory.sf2"; }
+
 }  // namespace
 
 // ─── The buttons ─────────────────────────────────────────────────────────────────────────────────
@@ -135,7 +138,7 @@ bool InputDispatcher::instrument_open_at_cursor(bool peek) {
     if (peek) {
         return cell == InstrumentCell::SOURCE_LOAD || cell == InstrumentCell::SOURCE_EDIT ||
                cell == InstrumentCell::PRESET_SAVE || cell == InstrumentCell::PRESET_LOAD || picksFolder ||
-               patchList || modelList;
+               patchList || modelList || cell == InstrumentCell::RACK;
     }
     if (picksFolder) return open_folder_picker();
     if (patchList) {
@@ -147,6 +150,10 @@ bool InputDispatcher::instrument_open_at_cursor(bool peek) {
         return true;
     }
     switch (cell) {
+        case InstrumentCell::RACK:
+            open_rack();
+            return true;
+
         case InstrumentCell::SOURCE_LOAD:
             // FM: every patch file of every mode, from `<FM>`.
             if (ins.instrumentType == songcore::InstrumentType::FM) {
@@ -159,7 +166,8 @@ bool InputDispatcher::instrument_open_at_cursor(bool peek) {
                               isSF ? soundfont_extensions() : sample_extensions());
             return true;
         case InstrumentCell::SOURCE_EDIT:
-            open_sample_editor();
+            if (ins.instrumentType == songcore::InstrumentType::BOOM) open_drum_panel();
+            else open_sample_editor();
             return true;
 
         // The INSTRUMENT PRESET (.pti: params, mods, table, source path).
@@ -217,13 +225,16 @@ void InputDispatcher::request_instrument_type_toggle(int delta) {
 }
 
 /** No source, and nothing set but what an empty slot of this type has. The kept place does not count,
- *  and neither does FM's patch or mode: picking one is browsing a list. */
+ *  and neither does FM's patch or mode: picking one is browsing a list. The factory SoundFont on its
+ *  first patch is what a new SOUNDFONT slot has, so it is no source either. */
 bool InputDispatcher::instrument_is_untouched() const {
     const Instrument& ins = host_.project().instruments[static_cast<size_t>(s_.currentInstrument)];
-    if (ins.sampleFilePath.has_value() || ins.soundfontPath.has_value()) return false;
+    if (ins.sampleFilePath.has_value()) return false;
+    if (ins.soundfontPath.has_value() && *ins.soundfontPath != factory_soundfont(fs_)) return false;
 
     const auto settings = [&ins](Instrument x) {
         songcore::keep_instrument_place(x, ins);
+        x.soundfontPath.reset();   // the factory one or none, from the check above
         const int bright = x.fm.bright, env = x.fm.env;
         x.fm        = {};
         x.fm.bright = bright;
@@ -242,6 +253,7 @@ bool InputDispatcher::instrument_is_untouched() const {
     };
     Instrument blank;
     blank.instrumentType = ins.instrumentType;
+    blank.transposeEnabled = ins.instrumentType != songcore::InstrumentType::BOOM;
     return settings(ins) == settings(blank);
 }
 
@@ -263,10 +275,19 @@ void InputDispatcher::toggle_instrument_type(int delta, bool keepSettings) {
         songcore::va_apply_preset(ins, synth::va::engine(va), 1);
         host_.push_instrument(id);
     }
+    give_factory_soundfont(id);
     name.settle(ins);
 
     // Row 0's TYPE cell exists in every layout: nothing to clamp.
     set_status(s_, std::string("TYPE: ") + songcore::instrument_type_label(next), true);
+}
+
+// A new SOUNDFONT instrument sounds at once. Without the file it stays empty.
+void InputDispatcher::give_factory_soundfont(int id) {
+    const Instrument& ins = host_.project().instruments[static_cast<size_t>(id)];
+    if (ins.instrumentType != songcore::InstrumentType::SOUNDFONT || ins.soundfontPath.has_value()) return;
+    const std::string path = factory_soundfont(fs_);
+    if (fs_.file_exists(path)) host_.load_soundfont(id, path);
 }
 
 // ─── FM's patches ────────────────────────────────────────────────────────────────────────────────

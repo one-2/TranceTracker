@@ -96,6 +96,7 @@ struct NoteCarry {
     ExtEqMorphPayload eqMorph{};
     int     reverse  = -1;                  // BCK: -1 untouched, else the `reverse` flag it sent
     int     chord    = -1;                  // CHD / CH5 value from the note's own row, or -1
+    int     hits     = 0;                   // HIT's voices from the note's own row
     int     strum    = -1;                  // ARC's mode on that row: the chord is strummed (NoteArgs)
     int64_t strumFrames = 0;
 
@@ -315,7 +316,8 @@ class Sequencer {
     // ── transport starts ──
 
     // Every trace golden relies on `trackId` defaulting to 0.
-    void playPhrase(int phraseId, int trackId = 0);
+    // `standIn` plays in that phrase's place until STOP (the arpeggio preview); it must outlive the take.
+    void playPhrase(int phraseId, int trackId = 0, const Phrase* standIn = nullptr);
 
     // From `startRow` (the next phrase at or after it, wrapping); the loop restarts at the chain's top.
     void playChain(int chainId, int trackId = 0, int startRow = 0);
@@ -377,6 +379,9 @@ class Sequencer {
                                 int64_t framesPerStep, int64_t framesPerPhrase);
 
     static int clamp_track(int trackId) { return (trackId >= 0 && trackId < 8) ? trackId : 0; }
+
+    // Every row starting before this frame has been walked (the MIDI FEEL line lets those events go).
+    int64_t walked_frame() const;
 
     // The take's first frame — `set_start_frame`'s, else the clock — where the grid starts too.
     int64_t take_start_frame();
@@ -458,6 +463,13 @@ class Sequencer {
 
     // The latest row stamped at or before `currentFrame`, else −1.
     int step_in_force(int trackId, int64_t currentFrame) const;
+
+  public:
+    // The frame the row `trackId` is on started at, and the frame its next row starts at (the walk is
+    // ahead of the clock); -1 where there is none. For a note recorded live.
+    void row_frames(int trackId, int64_t& now, int64_t& next) const;
+
+  private:
 
     // Drop entries more than a phrase in the past; run on every read.
     template <typename C>
@@ -753,6 +765,10 @@ class Sequencer {
     // The lead's bar or lap a silent channel's launch waits for, −1 = not reached yet.
     int64_t  liveJoinAt_[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
     int currentPhraseId_ = 0;
+    const Phrase* standIn_ = nullptr;
+    const Phrase& phrase_of(const Project& project, int id) const {
+        return standIn_ && id == currentPhraseId_ ? *standIn_ : project.phrases[id];
+    }
     int currentChainId_ = 0;
     // The mixer track PHRASE/CHAIN mode plays through.
     int playbackTrack_ = 0;

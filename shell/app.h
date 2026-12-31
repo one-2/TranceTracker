@@ -8,6 +8,8 @@
 #include "ui/filesystem.h"
 #include "ui/platform_caps.h"
 
+#include "factory-sounds.h"
+
 #include <functional>
 #include <string>
 #include <vector>
@@ -55,6 +57,10 @@ struct AppConfig {
     std::string projectBlob;
     std::string projectPath;
     std::string mediaBaseDir;
+
+    // Where the package's factory sounds are (factory-sounds.h); in an APK, a folder of its assets.
+    // Empty = none.
+    std::string factorySoundsDir;
 
     // Which SETTINGS rows exist and whether PROJECT has an EXIT (ui/platform_caps.h).
     pt::ui::PlatformCaps caps;
@@ -124,6 +130,9 @@ struct AppConfig {
 
 // Boot, run until asked to stop, save, tear down; returns the exit code. Every way out reaches the
 // same flush (see the .cpp for why an asked-for exit leaves no autosave).
+// Reads the files under `dir` through SDL, so that an APK asset reads like a file.
+SoundReader sdl_sound_reader(const std::string& dir);
+
 int run(const AppConfig& cfg);
 
 }  // namespace ptshell

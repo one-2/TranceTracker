@@ -33,6 +33,7 @@
 #include "ui/modules/scale_editor.h"
 #include "ui/modules/instrument_editor.h"
 #include "ui/modules/instrument_pool.h"
+#include "ui/modules/midi_feel_editor.h"
 #include "ui/modules/midi_map_editor.h"
 #include "ui/modules/midi_settings.h"
 #include "ui/modules/mixer.h"
@@ -88,6 +89,9 @@ class InputDispatcher {
 
     // ── The lifecycle: what only the shell knows. The autosave is otherwise internal ──
 
+    // The shell's way to the system's web browser; unset where there is none.
+    std::function<void(const std::string&)> openUrl;
+
     // Where relative sample paths resolve; once at start-up, the folder the shell gave `load_media`.
     // ⚠️ The wrong folder recovers a portable project that plays silence while looking correct.
     void set_media_base_dir(std::string dir) { mediaBaseDir_ = std::move(dir); }
@@ -139,6 +143,8 @@ class InputDispatcher {
     // B and L likewise, for the guide; R's is `on_r_held`.
     void on_b_held(bool down) { s_.bHeld = down; }
     void on_l_held(bool down) { s_.lHeld = down; }
+    void on_select_held(bool down) { s_.selectHeld = down; }
+    void on_start_held(bool down) { s_.startHeld = down; }
 
     // A+START: audition the instrument on the three instrument screens and TABLE.
     void on_a_start();
@@ -451,6 +457,7 @@ class InputDispatcher {
     SettingsModule         settings_{};
     MidiModule             midi_{};
     MidiMapModule          midiMap_{};
+    MidiFeelModule         midiFeel_{};
     EqModule               eq_{};   // stateful: caches its response curve (eq_editor.h)
 
     // The A still held inserted the PHRASE note under the cursor, so an A+B now acts on an empty cell.
@@ -708,6 +715,15 @@ class InputDispatcher {
     // COLLECT into Songs/<folder>, its percentage on the PROJECT screen while it copies.
     void collect_song(const std::string& folder);
 
+    // ── ARP (ui/modules/arp_editor.h, ui/dispatch/layers/arp.cpp) ───────────────────────────────
+    void          open_arp();
+    GestureResult arp_layer(Gesture g);
+    bool          arp_take_phrase_notes();   // the chord from the phrase on screen; false: it has none
+    void          arp_write(bool confirmed);
+    void          arp_start_preview();
+    void          arp_refresh_preview();
+    void          arp_stop_preview();
+
     // ── The RENDER dialog (ui/modules/render_dialog.h) ──────────────────────────────────────────
 
     // PROJECT → EXPORT → MIX / STEMS. The range starts on the SONG cursor's section, SONG END on AUTO.
@@ -792,6 +808,12 @@ class InputDispatcher {
     // B on SETTINGS, MIDI and the mapping list: back to the screen stored on the way in.
     void leave_to(ScreenType back);
 
+    // The synth engine's panel (modules/rack.h), from INSTRUMENT's drawing.
+    void open_rack();
+    GestureResult rack_screen(Gesture g);
+    CursorContext rack_context() const;
+    bool          rack_edit(const InputAction& action);
+
     // A on PROJECT: SAVE / LOAD / NEW / MIX / STEMS / SEQ / INST / SETTINGS> / EXIT.
     void project_action();
 
@@ -817,6 +839,20 @@ class InputDispatcher {
 
     // Keep the mapping cursor inside the list — also on the way in (another project's list).
     void clamp_midi_map_cursor();
+
+    // ── MIDI FEEL (ui/dispatch/screens/midi_feel.cpp) ────────────────────────────────────────────
+
+    GestureResult midi_feel_screen(Gesture g);
+    CursorContext midi_feel_context() const;
+    bool          midi_feel_edit(const InputAction& action);
+
+    void open_midi_feel();
+    void midi_feel_action();              // A: take or drop a cable, or ADD
+    void midi_feel_take(int device);
+    void midi_feel_move(int delta);       // the held plug, one row
+    void midi_feel_changed();             // the song is edited and the delays measured again
+    void midi_feel_measure();
+    void clamp_midi_feel_cursor();
 
     // ── INSTRUMENT, the pool and MODS (ui/dispatch/screens/instrument.cpp) ───────────────────────
 
@@ -844,6 +880,8 @@ class InputDispatcher {
     void request_instrument_type_toggle(int delta);
     void toggle_instrument_type(int delta, bool keepSettings);
     bool instrument_is_untouched() const;
+    // For a slot just made SOUNDFONT: the factory SoundFont, when the file is there.
+    void give_factory_soundfont(int id);
     // FM: entry `index` of the PATCH row's list, or the first patch of the instrument's mode.
     bool fm_select_patch(int index);
     void fm_select_first_patch();
@@ -1004,6 +1042,105 @@ class InputDispatcher {
 
     // INSTRUMENT's EDIT button. Samplers only.
     void open_sample_editor();
+
+    // ── TABLETOP (ui/dispatch/layers/tabletop.cpp) ───────────────────────────────────────────────
+    void          open_tabletop();    // PROJECT's TABLETOP button
+    void          close_tabletop();
+    GestureResult tabletop_layer(Gesture g);
+    int           tabletop_track() const;    // the track under the cursor, or -1
+    int           tabletop_instrument();     // the device's, made on first use
+    void          tabletop_hear();           // the drum under the cursor
+    void          tabletop_toggle(bool remove);
+    songcore::PhraseStep* tabletop_step(int track, int length);   // the step under the cursor, to write
+    bool          tabletop_step_fits(int track, int length);      // false says why on the status line
+    void          tabletop_note();                 // A on ACID's or MONO's step
+    void          tabletop_erase();                // A+B on it
+    void          tabletop_pitch(int semitones);
+    void          tabletop_accent();
+    void          tabletop_slide();
+    void          tabletop_knob(int by, bool reset);
+    songcore::PhraseStep* tabletop_own_note();     // the cursor's step when it has the device's note
+    void          tabletop_device(int by);
+    void          tabletop_place(tabletop::DeviceKind kind);   // from the shelf onto the table
+    void          tabletop_remove();                 // the device under the table's cursor
+    void          tabletop_to_table();
+    void          tabletop_open_desk();
+    void          tabletop_all_show(int pattern);
+    bool          tabletop_common(Gesture g);        // START, SELECT, the mutes
+    void          tabletop_table_gesture(Gesture g);
+    void          tabletop_shelf_gesture(Gesture g);
+    void          tabletop_cable_gesture(Gesture g);
+    void          tabletop_save_layout();            // the table into the song, when it differs
+    void          tabletop_panel_gesture(Gesture g);
+    void          tabletop_desk_turn(int by, bool reset);   // the knob or fader under the cursor
+    void          tabletop_desk_gesture(Gesture g);
+    int           tabletop_pad_instrument(int pad);   // CRATE's, made on first use
+    void          tabletop_crate_toggle(bool remove);
+    void          tabletop_crate_accent();
+    void          tabletop_crate_knob(int small, int big, bool reset);
+    void          tabletop_crate_sample(int small, int big, bool reset);
+    void          tabletop_place_mixer(tabletop::MixerKind kind);
+    void          tabletop_live_turn(int by, bool reset);   // LIVE 4's knob or fader under the cursor
+    void          tabletop_live_gesture(Gesture g);
+    void          tabletop_live_cable_gesture(Gesture g);
+    void          tabletop_start();
+    void          tabletop_clamp_page(int device);
+    bool          tabletop_length_fits(int track, int length);   // false says why on the status line
+    void          tabletop_set_length(int length);
+    void          tabletop_pattern(int pattern);   // show it, and queue it while the song plays
+    void          tabletop_queue_row();            // L+START
+    void          tabletop_midi_gesture(Gesture g);      // the cable screen's MIDI page
+    void          tabletop_place_seq(tabletop::SeqKind kind);
+    // The effect boxes (layers/tabletop_boxes.cpp).
+    void          tabletop_place_box(int type);
+    void          tabletop_rack_gesture(Gesture g);
+    void          tabletop_box_gesture(Gesture g);
+    void          tabletop_box_turn(int by, bool reset);
+    // Recording (layers/tabletop_record.cpp). The device on screen is the one armed.
+    int           tabletop_record_device() const;    // -1: none on screen
+    void          tabletop_record_switch();          // REC on or off
+    void          tabletop_rec_gesture(Gesture g);   // the REC button's own
+    void          tabletop_record_tick();            // each frame: the loop's end, the take to SONG
+    void          tabletop_record_song();
+    void          tabletop_record_end();             // the take running ends
+    void          tabletop_record_cells();           // the armed pattern gets its chains
+    void          tabletop_record_launch();          // and plays, while the song does
+    void          tabletop_record_add(const tabletop::Snapshot& was, bool note);
+    bool          tabletop_record_position(int track, int64_t frame, int& pattern, int& step, bool* round);
+    bool          tabletop_record_note(int key, int velocity, int track, int pattern, int at);
+    void          tabletop_record_hit(int key, int velocity, int64_t frame, bool advance);
+    void          tabletop_record_advance();
+    void          tabletop_midi_key(const songcore::MidiInMessage& msg, int64_t frame);
+    void          tabletop_undo();
+    void          tabletop_play_keys(int& instrument, int& track, int& voices) const;
+
+    struct TabletopKeys : songcore::IMidiInObserver {
+        InputDispatcher* owner = nullptr;
+        void on_midi_in(const songcore::MidiInMessage& msg, const songcore::Event* events, int count) override {
+            owner->tabletop_midi_key(msg, count > 0 ? events[0].frame : -1);
+        }
+    } tabletopKeys_;
+    void          tabletop_seq_sync();                   // the panel's device is the part's
+    void          tabletop_seq_gesture(Gesture g);
+    void          tabletop_seq_note();                   // A on a sequencer's step
+    void          tabletop_step_knob(tabletop::StepKnob knob, int by, bool reset);
+    void          tabletop_mini_knob(int by, bool reset);
+    void          tabletop_mini_key();                   // A on MINIKEY's keys
+    void          tabletop_arp_write(bool confirmed);
+    int           tabletop_knob_at();                    // KNOB ROW's knob under the cursor, and its gate
+    void          tabletop_knob_gate();
+    void          tabletop_knob_note(int by, bool reset);
+    void          tabletop_orbit_gesture(Gesture g);
+    void          tabletop_orbit_write(int lane, pt::tabletop::Ring ring, bool confirmed);
+
+    // ── BOOM's panel (ui/dispatch/screens/drums.cpp) ─────────────────────────────────────────────
+    void          open_drum_panel();   // INSTRUMENT's PANEL button
+    GestureResult drum_screen(Gesture g);
+    CursorContext drum_context() const;
+    bool          drum_edit(const InputAction& action);
+    void          drum_panel_press();
+    void          play_drum(int v);   // hear one drum of the current BOOM instrument
+    void          drum_panel_turn(int by, bool large, bool to_default);
 
     // SLICE_AT's POSITION cell: A+DPAD drags the boundary under the cursor. Col 0 keeps choosing the marker.
     bool on_sample_slice_marker_row() const {

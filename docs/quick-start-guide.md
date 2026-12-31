@@ -22,7 +22,8 @@ PocketTracker is built for gamepad buttons (phones get the same buttons on scree
 |---|---|
 | **D-pad** | Move the cursor |
 | **A** | Insert a value; **hold A + D-pad** edits the value under the cursor (LEFT/RIGHT = small step, UP/DOWN = big step) |
-| **B** | Delete a value / go back |
+| **A + B** | Delete a value |
+| **B** | Go back |
 | **R + D-pad** | Switch screens — the mini-map in the top-right shows where you are |
 | **START** | Play / stop |
 
@@ -32,7 +33,7 @@ The main screens sit side by side on one row: **SONG · CHAIN · PHRASE · INSTR
 
 ## 3. Get some samples onto your device
 
-PocketTracker ships with **no bundled sounds** — every instrument slot starts empty, and you fill them with your own files. Copy a few one-shot samples (a kick, a snare, a hi-hat to start) into the `Samples/` folder inside the folder you granted above. Anything outside it works too — climb to the top of the browser with **R+LEFT**, and `ADD FOLDER...` will grant PocketTracker a second folder anywhere on the device.
+PocketTracker ships with **factory sounds**: drums, bass, pads and effects in `Samples/Factory/`, and `Soundfonts/Factory.sf2`. Every instrument slot starts empty until you load a sound. To use your own, copy a few one-shot samples (a kick, a snare, a hi-hat to start) into the `Samples/` folder inside the folder you granted above. Anything outside it works too — climb to the top of the browser with **R+LEFT**, and `ADD FOLDER...` will grant PocketTracker a second folder anywhere on the device.
 
 Supported sample formats: **WAV**, MP3, FLAC, OGG, Opus, M4A. **SoundFont (SF2)** files work too, and give you multi-sampled instruments from a single file. Any free sample pack or SF2 from the internet is fine.
 
@@ -69,8 +70,8 @@ The app opens on the **SONG** screen. Make one of each before you load a sound:
 1. From PHRASE, hold **R** and tap RIGHT once more to reach the **INSTRUMENT** screen.
 2. The top row is **TYPE**, and it carries two buttons to the right of its value: **LOAD** and **EDIT >**.
    Move the cursor right onto **LOAD** and press **A** — the file browser opens.
-3. Navigate to your samples: **A** enters a folder, **B** goes up one level, **START** previews the
-   highlighted file.
+3. Navigate to your samples: **A** enters a folder, **A** on `..` or **R+LEFT** goes up one level, **B**
+   closes the browser, **START** previews the highlighted sample.
 4. Press **A** on your kick sample to load it into instrument `00`.
 5. Press **START** — you should hear it.
 

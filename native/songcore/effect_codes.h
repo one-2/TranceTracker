@@ -162,6 +162,9 @@ constexpr int CHORD_FIVE      = 0x100;  // set on a chord value that is CH5's by
 
 /** CHD or CH5. */
 inline constexpr bool fx_is_chord(int code) { return code == FX_CHD || code == FX_CH5; }
+// HIT xy: a BOOM instrument's note sounds with voices x and y as well. A digit is the voice's number
+// from 1 (1 BD, 2 SD, … B CH: synths/drums order, and the note's semitone + 1); 0 is none. Phrase only.
+constexpr int FX_HIT      = 0x50;
 
 }  // namespace songcore
 

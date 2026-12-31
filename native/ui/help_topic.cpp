@@ -1,18 +1,23 @@
 #include "ui/help_topic.h"
+#include "ui/modules/rack.h"
 
 #include <cstddef>
 
+#include "tabletop/crate.h"
 #include "ui/app_state.h"
 #include "ui/effects_row_layout.h"
 #include "ui/fx_columns.h"
 #include "ui/instrument_row_layout.h"
 #include "ui/mixer_cell_layout.h"
+#include "ui/modules/file_browser.h"
 #include "ui/modules/groove_editor.h"
+#include "ui/modules/midi_feel_editor.h"
 #include "ui/modules/midi_map_editor.h"
 #include "ui/modules/modulation.h"
 #include "ui/modules/sample_editor.h"
 #include "ui/modules/scale_editor.h"
 #include "ui/modules/theme_editor.h"
+#include "ui/modules/arp_editor.h"
 #include "ui/screen.h"
 #include "ui/settings_row_layout.h"
 
@@ -36,10 +41,13 @@ HelpTopic help_screen_topic(ScreenType screen) {
         case ScreenType::MIXER:         return HelpTopic::SCREEN_MIXER;
         case ScreenType::EFFECTS:       return HelpTopic::SCREEN_EFFECTS;
         case ScreenType::FILE_BROWSER:  return HelpTopic::SCREEN_FILE_BROWSER;
+        case ScreenType::RACK:          return HelpTopic::SCREEN_RACK;
         case ScreenType::SETTINGS:      return HelpTopic::SCREEN_SETTINGS;
         case ScreenType::SAMPLE_EDITOR: return HelpTopic::SCREEN_SAMPLE_EDITOR;
         case ScreenType::MIDI:          return HelpTopic::SCREEN_MIDI;
         case ScreenType::MIDI_MAP:      return HelpTopic::SCREEN_MIDI_MAP;
+        case ScreenType::MIDI_FEEL:     return HelpTopic::SCREEN_MIDI_FEEL;
+        case ScreenType::BOOM:          return HelpTopic::SCREEN_BOOM;
     }
     return HelpTopic::NONE;
 }
@@ -57,6 +65,25 @@ HelpTopic phrase_cell_topic(int column) {
     }
 }
 
+// BOOM's panel: the accent row, a drum's name and knobs, the steps.
+HelpTopic drum_cell_topic(const DrumPanelCursor& c) {
+    const bool step = c.column >= DRUM_COL_STEP;
+    if (c.row == 0) {
+        if (step) return HelpTopic::BOOM_ACCENT_STEP;
+        return c.column == DRUM_COL_LEVEL ? HelpTopic::BOOM_ACCENT : HelpTopic::NONE;
+    }
+    if (step) return HelpTopic::BOOM_STEP;
+    if (c.column == DRUM_COL_NAME) return HelpTopic::BOOM_NAME;
+    int k = 0;
+    switch (drum_knob_at(c.row - 1, c.column, k)) {
+        case DrumKnob::LEVEL:  return HelpTopic::BOOM_LEVEL;
+        case DrumKnob::TONE:   return HelpTopic::BOOM_KNOB;
+        case DrumKnob::SWITCH: return HelpTopic::BOOM_SWITCH;
+        case DrumKnob::NONE:   break;
+    }
+    return HelpTopic::NONE;
+}
+
 // TABLE: transpose, volume, then the commands — no instrument cell.
 HelpTopic table_cell_topic(int column) {
     if (fx_slot_of_column(column, TABLE_FX_COLUMN) != 0)
@@ -69,6 +96,33 @@ HelpTopic table_cell_topic(int column) {
     }
 }
 
+// ARP's rows; the two models name some differently.
+HelpTopic arp_topic(ArpRow row, songcore::ArpModel model) {
+    const bool jd = model == songcore::ArpModel::JD08;
+    switch (row) {
+        case ArpRow::NOTES1:
+        case ArpRow::NOTES2:      return HelpTopic::ARP_NOTE;
+        case ArpRow::VEL1:
+        case ArpRow::VEL2:        return HelpTopic::ARP_VOLUME;
+        case ArpRow::INSTRUMENT:  return HelpTopic::ARP_INSTRUMENT;
+        case ArpRow::TYPE:        return jd ? HelpTopic::ARP_MODE : HelpTopic::ARP_TYPE;
+        case ArpRow::RHYTHM:      return HelpTopic::ARP_RHYTHM;
+        case ArpRow::SHUFFLE:     return jd ? HelpTopic::ARP_SHUFFLE : HelpTopic::ARP_SWING;
+        case ArpRow::SHUFFLE_RES: return HelpTopic::ARP_SHUFFLE_RES;
+        case ArpRow::OCTAVE:      return jd ? HelpTopic::ARP_OCT : HelpTopic::ARP_OCTAVES;
+        case ArpRow::TRANSPOSE:   return HelpTopic::ARP_TRANSPOSE;
+        case ArpRow::GATE:        return jd ? HelpTopic::ARP_DURATION : HelpTopic::ARP_GATE;
+        case ArpRow::RATE:        return jd ? HelpTopic::ARP_RATE : HelpTopic::ARP_SYNC;
+        case ArpRow::VELOCITY:    return jd ? HelpTopic::ARP_VELOCITY : HelpTopic::ARP_VEL_MODE;
+        case ArpRow::CHANCE:      return HelpTopic::ARP_CHANCE;
+        case ArpRow::SEED:        return HelpTopic::ARP_SEED;
+        case ArpRow::START:       return HelpTopic::ARP_START;
+        case ArpRow::WRITE:       return HelpTopic::ARP_WRITE;
+        case ArpRow::COUNT:       break;
+    }
+    return HelpTopic::SCREEN_ARP;
+}
+
 // INSTRUMENT, every type: the cell the type's table puts at (row, column).
 HelpTopic instrument_topic(songcore::InstrumentType type, int row, int column) {
     using Cell = InstrumentCell;
@@ -76,7 +130,8 @@ HelpTopic instrument_topic(songcore::InstrumentType type, int row, int column) {
         case Cell::NONE:         return HelpTopic::NONE;
         case Cell::TYPE:         return HelpTopic::INST_TYPE;
         case Cell::SOURCE_LOAD:  return HelpTopic::INST_SOURCE_LOAD;
-        case Cell::SOURCE_EDIT:  return HelpTopic::INST_SOURCE_EDIT;
+        case Cell::SOURCE_EDIT:
+            return type == songcore::InstrumentType::BOOM ? HelpTopic::INST_BOOM_PANEL : HelpTopic::INST_SOURCE_EDIT;
         case Cell::NAME:         return HelpTopic::INST_NAME;
         case Cell::PRESET_SAVE:  return HelpTopic::INST_PRESET_SAVE;
         case Cell::PRESET_LOAD:  return HelpTopic::INST_PRESET_LOAD;
@@ -120,6 +175,7 @@ HelpTopic instrument_topic(songcore::InstrumentType type, int row, int column) {
         case Cell::MACRO_COLOR:  return HelpTopic::INST_MACRO_COLOR;
         case Cell::VA_PRESET:    return HelpTopic::INST_VA_PRESET;
         case Cell::VA_PARAM:     return HelpTopic::INST_VA_PARAM;
+        case Cell::RACK:         return HelpTopic::INST_RACK;
     }
     return HelpTopic::NONE;
 }
@@ -142,6 +198,9 @@ HelpTopic project_cell_topic(int row, int column) {
         case ProjectRow::COMPACT:
             return column == 1 ? HelpTopic::PROJECT_COMPACT_SEQ : HelpTopic::PROJECT_COMPACT_INST;
         case ProjectRow::SYSTEM:    return HelpTopic::PROJECT_SYSTEM;
+        case ProjectRow::FEEL:      return HelpTopic::PROJECT_FEEL;
+        case ProjectRow::TABLETOP:  return HelpTopic::PROJECT_TABLETOP;
+        case ProjectRow::HUMANISE:  return HelpTopic::PROJECT_HUMANISE;
         case ProjectRow::MIDI:      return HelpTopic::PROJECT_MIDI;
         case ProjectRow::EXIT:      return HelpTopic::PROJECT_EXIT;
         case ProjectRow::COLLECT:   return HelpTopic::PROJECT_COLLECT;
@@ -301,7 +360,9 @@ HelpTopic settings_cell_topic(int row, int column) {
         case SettingsRow::ONE_HAND:
             return second ? HelpTopic::SET_ONE_HAND_HOLD : HelpTopic::SET_ONE_HAND;
         case SettingsRow::FOLDER:     return HelpTopic::SET_FOLDER;
+        case SettingsRow::GET_ROW:    return HelpTopic::SET_GET_ROW;
         case SettingsRow::NOTE_PREV:  return HelpTopic::SET_NOTE_PREVIEW;
+        case SettingsRow::ARP:        return HelpTopic::SET_ARP;
         case SettingsRow::VISUALIZER: return HelpTopic::SET_VISUALIZER;
         case SettingsRow::FONT:       return second ? HelpTopic::SET_FONT_CASE : HelpTopic::SET_FONT;
         case SettingsRow::THEME:      return HelpTopic::SET_THEME;
@@ -331,6 +392,25 @@ HelpTopic midi_cell_topic(int row) {
         case MidiRow::MAPPING:  return HelpTopic::MIDI_MAPPING;
         case MidiRow::PANIC:    return HelpTopic::MIDI_PANIC;
         case MidiRow::TEST:     return HelpTopic::MIDI_TEST;
+    }
+    return HelpTopic::NONE;
+}
+
+// MIDI FEEL: by the row under the cursor, then its column.
+HelpTopic midi_feel_cell_topic(const songcore::MidiFeel& f, int row, int column) {
+    const std::vector<FeelRow> rows = feel_rows(f);
+    if (row < 0 || row >= static_cast<int>(rows.size())) return HelpTopic::NONE;
+    switch (rows[static_cast<size_t>(row)].kind) {
+        case FeelRow::Kind::SETTINGS:
+            return column == FEEL_COL_ON ? HelpTopic::FEEL_ON
+                 : column == FEEL_COL_RUNNING ? HelpTopic::FEEL_RUNNING : HelpTopic::FEEL_SEED;
+        case FeelRow::Kind::TIMES:
+            return column == FEEL_COL_JITTER ? HelpTopic::FEEL_JITTER : HelpTopic::FEEL_THRU;
+        case FeelRow::Kind::OUTPUT: return HelpTopic::FEEL_OUTPUT;
+        case FeelRow::Kind::DEVICE:
+            return column == FEEL_COL_PLUG ? HelpTopic::FEEL_CABLE
+                 : column == FEEL_COL_INST ? HelpTopic::FEEL_INSTRUMENT : HelpTopic::FEEL_RESPONSE;
+        case FeelRow::Kind::ADD: return HelpTopic::FEEL_ADD;
     }
     return HelpTopic::NONE;
 }
@@ -374,6 +454,140 @@ HelpTopic theme_cell_topic(int row, int channel) {
     return (index >= 0) ? theme_color_rows()[static_cast<size_t>(index)].help : HelpTopic::NONE;
 }
 
+
+// A sequencer's screen on a part with no cable, or the MIDI page with no sequencer: most of their
+// buttons have nothing to act on, so they have entries of their own. NONE elsewhere.
+HelpTopic tabletop_unwired(const pt::tabletop::State& t) {
+    namespace tt = pt::tabletop;
+    if (t.screen == tt::Screen::CABLES && t.cablePage == 1 && tt::seq_count(t.rig) == 0)
+        return HelpTopic::TT_MIDI_NONE;
+    if (t.screen == tt::Screen::SEQ && t.rig.seq[t.seq].part[t.seqView[t.seq].part] < 0)
+        return t.seq == static_cast<int>(tt::SeqKind::MINIKEY) ||
+                       t.seq == static_cast<int>(tt::SeqKind::KNOB_ROW) ? HelpTopic::TT_MINI_NO_CABLE
+               : t.seq == static_cast<int>(tt::SeqKind::ORBIT) ? HelpTopic::TT_ORBIT_NO_CABLE
+                                                              : HelpTopic::TT_SEQ_NO_CABLE;
+    return HelpTopic::NONE;
+}
+
+// TABLETOP: the place under the table's cursor, or the row of a panel.
+HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* project) {
+    namespace tt = pt::tabletop;
+    if (t.screen == tt::Screen::RACK) {
+        if (t.rack < songcore::BUS_EXTRA_FIRST) return HelpTopic::TT_RACK_FIXED;
+        return project && songcore::bus_exists(*project, t.rack) ? HelpTopic::TT_RACK_BOX
+                                                                 : HelpTopic::TT_RACK_EMPTY;
+    }
+    if (t.screen == tt::Screen::BOX) return t.boxRow == 0 ? HelpTopic::TT_BOX_KNOB : HelpTopic::TT_BOX_SEND;
+    if (t.screen == tt::Screen::SHELF) return HelpTopic::SCREEN_TT_SHELF;
+    if (const HelpTopic unwired = tabletop_unwired(t); unwired != HelpTopic::NONE) return unwired;
+    if (t.screen == tt::Screen::CABLES && t.cablePage == 1)
+        return t.midiHeld < 0 ? HelpTopic::SCREEN_TT_MIDI : HelpTopic::TT_MIDI_HELD;
+    if (t.screen == tt::Screen::CABLES && t.live())
+        return t.held < 0 ? HelpTopic::SCREEN_TT_LIVE_CABLES : HelpTopic::TT_LIVE_CABLE_HELD;
+    if (t.screen == tt::Screen::CABLES) return t.held < 0 ? HelpTopic::SCREEN_TT_CABLES : HelpTopic::TT_CABLE_HELD;
+    if (t.screen == tt::Screen::SEQ) {
+        const tt::SeqView& sv     = t.seqView[t.seq];
+        const int          device = t.rig.seq[t.seq].part[sv.part];
+        switch (sv.row) {
+            case tt::SeqRow::PATTERN:
+                if (device >= 0 && t.view[device].slot == tt::SLOT_REC) return HelpTopic::TT_REC;
+                return device >= 0 && t.view[device].slot == tt::SLOT_LENGTH ? HelpTopic::TT_SEQ_LENGTH
+                                                                             : HelpTopic::TT_SEQ_PATTERN;
+            case tt::SeqRow::PARTS: return HelpTopic::TT_SEQ_PART;
+            case tt::SeqRow::KNOBS:
+                if (t.seq == static_cast<int>(tt::SeqKind::ORBIT))
+                    return sv.knob == static_cast<int>(tt::OrbitColumn::VOICE) ? HelpTopic::TT_ORBIT_VOICE
+                                                                              : HelpTopic::TT_ORBIT_KNOB;
+                if (t.seq != static_cast<int>(tt::SeqKind::MINIKEY)) return HelpTopic::TT_SEQ_KNOB;
+                if (sv.knob == static_cast<int>(tt::MiniKnob::TYPE)) return HelpTopic::TT_MINI_TYPE;
+                return t.arp ? HelpTopic::TT_ARP_KNOB : HelpTopic::TT_SEQ_KNOB;
+            case tt::SeqRow::KEYS:
+                if (!t.arp) return HelpTopic::TT_MINI_KEY;
+                return sv.key == tt::KEY_WRITE ? HelpTopic::TT_ARP_WRITE : HelpTopic::TT_ARP_KEY;
+            case tt::SeqRow::STEPS:
+                return t.seq == static_cast<int>(tt::SeqKind::KNOB_ROW) ? HelpTopic::TT_KNOBROW_STEP
+                                                                       : HelpTopic::TT_SEQ_STEP;
+        }
+    }
+    if (t.screen == tt::Screen::TABLE || (t.screen == tt::Screen::DEVICE && !t.panel())) {
+        switch (tt::table_item(t.rig, t.cell)) {
+            case tt::Item::DEVICE: return HelpTopic::TT_TABLE_DEVICE;
+            case tt::Item::SEQ:    return HelpTopic::TT_TABLE_SEQ;
+            case tt::Item::MIXER:  return t.live() ? HelpTopic::TT_TABLE_LIVE : HelpTopic::TT_TABLE_MIXER;
+            case tt::Item::ADD:    break;
+        }
+        return HelpTopic::TT_TABLE_ADD;
+    }
+    if (t.desk() && t.live()) {
+        if (t.channel == tt::LIVE_MIX) {
+            switch (t.mixRow) {
+                case tt::MixRow::TYPE:  return HelpTopic::TT_LIVE_TYPE;
+                case tt::MixRow::DEPTH: return HelpTopic::TT_LIVE_DEPTH;
+                case tt::MixRow::ECHO:  return HelpTopic::TT_LIVE_ECHO;
+                case tt::MixRow::FADER: return HelpTopic::TT_LIVE_MASTER;
+            }
+        }
+        switch (t.liveRow) {
+            case tt::LiveRow::FILTER: return HelpTopic::TT_LIVE_FILTER;
+            case tt::LiveRow::REV:    return HelpTopic::TT_LIVE_REV;
+            case tt::LiveRow::FADER:  return HelpTopic::TT_LIVE_FADER;
+            case tt::LiveRow::MUTE:   return HelpTopic::TT_LIVE_MUTE;
+        }
+    }
+    if (t.desk()) {
+        if (t.desk_row() == tt::DeskRow::MUTE) return HelpTopic::TT_DESK_MUTE;
+        return t.desk_row() == tt::DeskRow::FADER ? HelpTopic::TT_DESK_FADER : HelpTopic::TT_DESK_KNOB;
+    }
+    if (t.rig.device[t.device].kind == tt::DeviceKind::CRATE) {
+        switch (t.cursor().row) {
+            case tt::Row::PADS:   return HelpTopic::TT_CRATE_PAD;
+            case tt::Row::STEPS:  return HelpTopic::TT_CRATE_STEP;
+            case tt::Row::ACCENT: return HelpTopic::TT_CRATE_ACCENT;
+            case tt::Row::KNOBS: {
+                const auto knob = static_cast<tt::CrateKnob>(t.cursor().knob);
+                return knob == tt::CrateKnob::TUNE     ? HelpTopic::TT_CRATE_TUNE
+                       : knob == tt::CrateKnob::SAMPLE ? HelpTopic::TT_CRATE_SAMPLE
+                                                       : HelpTopic::TT_CRATE_KNOB;
+            }
+            default: break;   // the pattern and its length, as on every panel
+        }
+    }
+    switch (t.cursor().row) {
+        case tt::Row::PATTERN:
+            if (t.cursor().slot == tt::SLOT_REC) return HelpTopic::TT_REC;
+            return t.cursor().slot == tt::SLOT_LENGTH ? HelpTopic::TT_LENGTH : HelpTopic::TT_PATTERN;
+        case tt::Row::PADS:   return HelpTopic::TT_DRUM_PAD;
+        case tt::Row::KNOBS:  return HelpTopic::TT_KNOB;
+        case tt::Row::ACCENT: return HelpTopic::TT_ACCENT;
+        case tt::Row::SLIDE:  return HelpTopic::TT_SLIDE;
+        case tt::Row::STEPS:  break;
+    }
+    return t.rig.device[t.device].kind == tt::DeviceKind::DRUM ? HelpTopic::TT_DRUM_STEP : HelpTopic::TT_NOTE_STEP;
+}
+
+HelpTopic tabletop_screen(const pt::tabletop::State& t) {
+    namespace tt = pt::tabletop;
+    if (t.screen == tt::Screen::RACK) return HelpTopic::SCREEN_TT_RACK;
+    if (t.screen == tt::Screen::BOX) return HelpTopic::SCREEN_TT_BOX;
+    if (t.screen == tt::Screen::SHELF) return HelpTopic::SCREEN_TT_SHELF;
+    if (const HelpTopic unwired = tabletop_unwired(t); unwired != HelpTopic::NONE) return unwired;
+    if (t.screen == tt::Screen::CABLES)
+        return t.cablePage == 1 ? HelpTopic::SCREEN_TT_MIDI
+               : t.live()       ? HelpTopic::SCREEN_TT_LIVE_CABLES
+                                : HelpTopic::SCREEN_TT_CABLES;
+    if (t.screen == tt::Screen::SEQ && t.seq == static_cast<int>(tt::SeqKind::ORBIT))
+        return HelpTopic::SCREEN_TT_ORBIT;
+    if (t.screen == tt::Screen::SEQ && t.seq == static_cast<int>(tt::SeqKind::KNOB_ROW))
+        return HelpTopic::SCREEN_TT_KNOBROW;
+    if (t.screen == tt::Screen::SEQ)
+        return t.seq == static_cast<int>(tt::SeqKind::MINIKEY) ? HelpTopic::SCREEN_TT_MINIKEY
+                                                              : HelpTopic::SCREEN_TT_QUADKEY;
+    if (t.desk()) return t.live() ? HelpTopic::SCREEN_TT_LIVE : HelpTopic::SCREEN_TT_DESK;
+    if (!t.panel()) return HelpTopic::SCREEN_TT_TABLE;
+    if (t.rig.device[t.device].kind == tt::DeviceKind::CRATE) return HelpTopic::SCREEN_TT_CRATE;
+    return t.rig.device[t.device].kind == tt::DeviceKind::DRUM ? HelpTopic::SCREEN_TT_DRUM
+                                                              : HelpTopic::SCREEN_TT_SYNTH;
+}
 
 // The sample editor. SLICE's second cell is SENS or BY by slice method; FILE's CHOP exists only with
 // slices.
@@ -439,6 +653,9 @@ HelpTopic stretch_cell_topic(StretchCell cell) {
 
 // The arms read the same cursor fields each module's `cursor_context()` does.
 HelpTopic help_topic(const AppState& s) {
+    // TABLETOP covers the screen, and has rows of its own.
+    if (s.tabletop.open) return tabletop_topic(s.tabletop, s.project);
+
     // ⚠️ The overlays first: neither changes `currentScreen`, and the screen under them is not on the
     // canvas. The EQ editor first of those — it can be up over the sample editor.
     if (s.eq.isOpen) {
@@ -455,6 +672,8 @@ HelpTopic help_topic(const AppState& s) {
         if (s.project != nullptr) fx = bus_fx_topic(*s.project, s.sendEditor.cursorRow, fx);
         return (fx == HelpTopic::NONE) ? HelpTopic::SCREEN_EFFECTS : fx;
     }
+
+    if (s.arp.isOpen) return arp_topic(s.arp.row, static_cast<songcore::ArpModel>(s.settings.arpModel));
 
     // The TSTRETCH box covers the sample editor's own cells.
     if (stretch_editor_up(s)) return stretch_cell_topic(s.sampleEditor.stretchCursor);
@@ -475,6 +694,9 @@ HelpTopic help_topic(const AppState& s) {
         case ScreenType::TABLE:
             cell = table_cell_topic(s.tableCursor.column);
             break;
+        case ScreenType::BOOM:
+            cell = drum_cell_topic(s.drumCursor);
+            break;
         case ScreenType::INSTRUMENT:
             // ⚠️ Guarded: the tools build an AppState with no project.
             if (s.project != nullptr) {
@@ -482,6 +704,14 @@ HelpTopic help_topic(const AppState& s) {
                     s.project->instruments[static_cast<size_t>(s.currentInstrument)];
                 cell = instrument_topic(ins.instrumentType, s.instrumentCursor.row,
                                         s.instrumentCursor.column);
+            }
+            break;
+        case ScreenType::RACK:
+            if (s.project != nullptr) {
+                const songcore::Instrument& ins =
+                    s.project->instruments[static_cast<size_t>(s.currentInstrument)];
+                const int va = songcore::va_engine_index(ins.instrumentType);
+                if (va >= 0) cell = rack_topic(ins, s.rackCursor[va]);
             }
             break;
         case ScreenType::PROJECT:
@@ -528,12 +758,21 @@ HelpTopic help_topic(const AppState& s) {
             cell = midi_cell_topic(s.midiCursor.row);
             break;
 
+        case ScreenType::MIDI_FEEL:
+            if (s.project != nullptr)
+                cell = midi_feel_cell_topic(s.project->midiFeel, s.feelCursor.row, s.feelCursor.column);
+            break;
+
         // The ADD row, one past the end of the list, is a button with its own topic.
         case ScreenType::MIDI_MAP:
             cell = (s.project && s.midiMapCursor.row >=
                                      static_cast<int>(s.project->midiMappings.size()))
                        ? HelpTopic::MAP_ADD
                        : midi_map_cell_topic(s.midiMapCursor.column);
+            break;
+        case ScreenType::FILE_BROWSER:
+            if (s.fileBrowser.current() && s.fileBrowser.current()->path == GET_ROW_PATH)
+                cell = HelpTopic::FILE_GET;
             break;
         default:
             break;
@@ -543,9 +782,11 @@ HelpTopic help_topic(const AppState& s) {
 }
 
 HelpTopic help_screen(const AppState& s) {
+    if (s.tabletop.open)       return tabletop_screen(s.tabletop);
     if (s.eq.isOpen)           return HelpTopic::SCREEN_EQ;
     if (theme_editor_up(s))    return HelpTopic::SCREEN_THEME;
     if (send_editor_up(s))     return HelpTopic::SCREEN_EFFECTS;
+    if (s.arp.isOpen)          return HelpTopic::SCREEN_ARP;
     return help_screen_topic(s.currentScreen);
 }
 

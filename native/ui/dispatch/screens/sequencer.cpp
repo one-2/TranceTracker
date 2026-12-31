@@ -227,6 +227,10 @@ GestureResult InputDispatcher::phrase_screen(Gesture g) {
             phrase_fill(g);
             return GestureResult::TAKEN;
 
+        case Gesture::R_A:
+            open_arp();
+            return GestureResult::TAKEN;
+
         // Only stops what it can start: a held-A preview, when the setting is on.
         case Gesture::STOP_PREVIEW:
             if (s_.settings.notePreviewEnabled) host_.stop_preview();
@@ -259,11 +263,18 @@ GestureResult InputDispatcher::table_screen(Gesture g) {
             s_.lastEditedTable = s_.currentTable;
             return GestureResult::TAKEN;
 
-        // A+START auditions through the table on screen (instrument N owns table N).
-        case Gesture::A_START:
+        // A+START auditions through the table on screen, with its own instrument (instrument N owns table N),
+        // or where that slot is empty with the instrument in hand.
+        case Gesture::A_START: {
+            const auto empty = [&](int id) {
+                return songcore::instrument_is_free(s_.project->instruments[static_cast<size_t>(id)]);
+            };
+            const int id = empty(s_.currentTable) ? s_.currentInstrument : s_.currentTable;
+            if (empty(id)) set_status(s_, "INSTRUMENT " + songcore::hex2(s_.currentTable) + " IS EMPTY", false);
             host_.set_preview_track(audition_track());
-            host_.preview_instrument(s_.currentTable, /*tableIdOverride=*/s_.currentTable);
+            host_.preview_instrument(id, /*tableIdOverride=*/s_.currentTable);
             return GestureResult::TAKEN;
+        }
         case Gesture::STOP_PREVIEW:
             host_.stop_preview();
             return GestureResult::TAKEN;

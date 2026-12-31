@@ -103,8 +103,9 @@ void Sequencer::release_mixer_vol_track(int track) {
     if (track >= 0 && track < 8) mixerVolTracks_ &= ~(1 << track);
 }
 
-void Sequencer::playPhrase(int phraseId, int trackId) {
+void Sequencer::playPhrase(int phraseId, int trackId, const Phrase* standIn) {
     stop();
+    standIn_ = standIn;
     currentProject_ = project_;
     currentPhraseId_ = phraseId;
     playbackTrack_ = clamp_track(trackId);
@@ -227,6 +228,7 @@ int64_t Sequencer::take_start_frame() {
 
 void Sequencer::stop() {
     router_.t_stop();
+    standIn_ = nullptr;
     isPlaying_ = false;
     playbackMode_ = PlaybackMode::STOPPED;
     chainRowStartFrames_.clear();
@@ -338,6 +340,15 @@ int64_t Sequencer::buffer_head() const {
     return head;
 }
 
+int64_t Sequencer::walked_frame() const {
+    if (playbackMode_ != PlaybackMode::SONG)
+        return trackStates_[playbackTrack_].trackStopped ? FeelLine::ALL : nextFrameToSchedule_;
+    int64_t walked = FeelLine::ALL;
+    for (int t = 0; t < 8; ++t)
+        if (!trackDone_[t]) walked = std::min(walked, trackNextFrame_[t]);
+    return walked;
+}
+
 void Sequencer::updatePlaybackBuffer(int64_t aheadMs) {
     if (!isPlaying_ || project_ == nullptr) return;
     const Project& project = *project_;
@@ -347,6 +358,7 @@ void Sequencer::updatePlaybackBuffer(int64_t aheadMs) {
     int64_t framesPerPhrase = framesPerStep * 16;
     int64_t currentFrame = getCurrentFrame();
     const int64_t minBuffer = aheadMs * sampleRate_ / 1000;
+    router_.feel_fill(project, sampleRate_);
     // How far this fill walks: the horizon, or short of the clock's limit.
     int64_t reach = currentFrame + minBuffer;
     if (followLimit_ >= 0 && followLimit_ < reach) reach = followLimit_;
@@ -425,6 +437,7 @@ void Sequencer::updatePlaybackBuffer(int64_t aheadMs) {
         }
         default: break;
     }
+    router_.feel_release(walked_frame(), project, sampleRate_);
     // The plain-step grid, to where every track now stands.
     while (gridFrame_ < reach) {
         gridFrame_ += framesPerStep;
@@ -444,6 +457,7 @@ int64_t Sequencer::scheduleSongRowRange(int startRow, int endRow, const std::set
     // count, the groove, the scale and a running ARP or RPT carry across a seam, as on a live loop.
     if (repeat < 1) repeat = 1;
     for (int i = 0; i < 8; ++i) trackStates_[i] = TrackState();
+    router_.feel_fill(project, sampleRate_);
     int64_t passStart = 0;
     for (int pass = 0; pass < repeat; ++pass) {
         const int64_t passEnd = schedule_range_pass(project, startRow, endRow, trackFilter,
@@ -452,6 +466,7 @@ int64_t Sequencer::scheduleSongRowRange(int startRow, int endRow, const std::set
         passStart = passEnd;
     }
 
+    router_.feel_release(FeelLine::ALL, project, sampleRate_);
     router_.t_stop();
     return passStart;
 }
@@ -516,6 +531,7 @@ int64_t Sequencer::rewind_song_track(int trackId, int64_t currentFrame) {
                         [&](const SongPos& p) { return p.track == trackId; });
     drop_positions_from(phraseStepStartFrames_, cp.frame,
                         [&](const StepPos& s) { return s.track == trackId; });
+    router_.feel().drop(trackId, cp.frame);
     return cp.frame;
 }
 
@@ -664,6 +680,15 @@ int Sequencer::step_in_force(int trackId, int64_t currentFrame) const {
         if (step < 0 || e.second >= stamp) { stamp = e.second; step = e.first.step; }
     }
     return step;
+}
+
+void Sequencer::row_frames(int trackId, int64_t& now, int64_t& next) const {
+    now = next = -1;
+    for (const auto& e : phraseStepStartFrames_) {
+        if (e.first.track != trackId) continue;
+        if (e.second <= currentFrame_) now = std::max(now, e.second);
+        else if (next < 0 || e.second < next) next = e.second;
+    }
 }
 
 int Sequencer::findNextNonEmptyChainRow(int startRow, const Chain& chain) {
@@ -928,7 +953,7 @@ bool Sequencer::begin_phrase(int phraseId, int64_t startFrame, int trackId, int 
 
     // The phrase's AUS/AUF spans, in step indices (automation.h); in a chain they may cross phrases.
     w.ramps = chain ? find_ramps_in_chain(project, *chain, chainRow, w.row)
-                    : find_ramps(project.phrases[w.phraseId], w.row, &project);
+                    : find_ramps(phrase_of(project, w.phraseId), w.row, &project);
     // The last value each ramp emitted, for de-duplication — seeded with the curve one tic BEFORE this
     // phrase, so a crossed phrase continues where the previous one left off.
     w.rampLast.clear();
@@ -953,7 +978,7 @@ int64_t Sequencer::walk_phrase_row(int trackId, int64_t framesPerStep) {
     if (!w.active) return 0;
     // Every random draw happens inside this call, so the track's stream is selected once here.
     schedulingTrack_ = clampi(trackId, 0, 7);
-    const Phrase& phrase = project.phrases[w.phraseId];
+    const Phrase& phrase = phrase_of(project, w.phraseId);
 
     for (; w.row < 16; ++w.row) {
         const int stepIndex = w.row;
@@ -1432,6 +1457,7 @@ void Sequencer::schedule_step_note(StepPlay& s) {
     carry.vibDepth = vibratoDepth;
     // A note on the row a CHD ramp arrives at plays the chord it arrives at.
     carry.chord = params.chordValue.value_or(chord_ramp_arrival());
+    carry.hits = params.drumHits;
     // An ARC right of the CHD strums it: its mode is the order, its speed the tics between notes, and
     // speed 0 no strum.
     if (carry.chord >= 0 && params.strumValue.has_value() && (*params.strumValue & 0x0F) > 0) {
@@ -1461,6 +1487,7 @@ void Sequencer::schedule_step_note(StepPlay& s) {
     a.chord = carry.chord;
     a.strum = carry.strum; a.strumFrames = carry.strumFrames;
     a.legato = params.legatoTicks.value_or(-1);
+    a.hits = carry.hits;
     emit_note(a, note, ts);
 
     ts.lastNote = note;
@@ -1829,6 +1856,7 @@ void Sequencer::emit_retrigger(NoteArgs a, const Note& note, int trackId, TrackS
     a.vibSpd  = v.vibSpeed;
     a.vibDep  = v.vibDepth;
     a.chord   = v.chord;
+    a.hits    = v.hits;
     if (strum) { a.strum = v.strum; a.strumFrames = v.strumFrames; }
     emit_note(a, note, ts);
     reapply_voice(a.frame, trackId, v);

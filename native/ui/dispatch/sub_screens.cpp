@@ -22,7 +22,11 @@ bool InputDispatcher::defer_a_to_release() const {
 
     // ⚠️ No cell opens a sub-screen under a layer (else every A in the EQ editor is deferred), except the
     // send editor's own INP EQ and TIME.
-    if (top_overlay(s_)) {
+    if (const OverlayRow* top = top_overlay(s_)) {
+        // ARP's SEED: a plain A draws a new one, so it must not fire ahead of A+←.
+        if (top->id == Overlay::ARP) return s_.arp.row == ArpRow::SEED;
+        // TABLETOP: A toggles a step, so it waits for the release and A+START or A+B toggle nothing.
+        if (top->id == Overlay::TABLETOP) return true;
         return send_editor_on_top() &&
                self.effects_release_action(s_.sendEditor.cursorRow, /*peek=*/true);
     }
@@ -32,6 +36,8 @@ bool InputDispatcher::defer_a_to_release() const {
     if (on_slice_tap_cell()) return true;
 
     switch (s_.currentScreen) {
+        // BOOM's panel: A toggles, so it waits for the release and A+START or A+D-PAD toggle nothing.
+        case ScreenType::BOOM: return true;
         case ScreenType::INSTRUMENT:
             if (self.instrument_open_at_cursor(/*peek=*/true)) return true;
             break;
@@ -53,6 +59,12 @@ bool InputDispatcher::defer_a_to_release() const {
 bool InputDispatcher::defer_b_to_release() const {
     // The EQ editor: B is both CLOSE and the slot-cycle modifier, and only the release says which.
     if (eq_open()) return true;
+    // ARP: B closes, and B+D-pad switches phrase.
+    if (s_.arp.isOpen) return true;
+    // TABLETOP: B closes, B+D-pad turns patterns, R+B mutes.
+    if (s_.tabletop.open) return true;
+    // BOOM's panel: B closes it and B+L/R changes the phrase, so only the release says which.
+    if (s_.currentScreen == ScreenType::BOOM) return true;
 
     // ⚠️ And wherever R+B is a chord: a B landing a frame before its R would copy and close the
     // selection, and the chord would act on one cell or channel instead of all of them.

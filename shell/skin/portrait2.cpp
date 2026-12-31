@@ -1,6 +1,7 @@
 #include "skin/portrait2.h"
 
 #include "skin/button_glyphs.h"
+#include "skin/device_skin.h"
 #include "skin/font.h"
 #include "sdl/sdl-input.h"
 #include "skin/skin.h"
@@ -82,16 +83,25 @@ void PortraitSkin::layout(int outW, int outH, bool enabled, bool fit) {
                          : tl::portrait2_skin(outW, outH, /*density=*/1.0f, /*bezelThicknessDp=*/9.0f,
                                               /*bezelThicknessX=*/bezelX_);
 
-    // FIT: the largest 4:3 fit inside the bezel, centred; INTEGER: `geom_.frame`.
-    if (fit && !geom_.innerBezel.empty()) {
-        const tl::LayoutRect ib = geom_.innerBezel;
-        const float s = std::min(static_cast<float>(ib.w) / pt::ui::DESIGN_W,
-                                 static_cast<float>(ib.h) / pt::ui::DESIGN_H);
+    // ⚠️ The screen is the same size in every skin: what fits inside the bezel skins' border. The bare
+    // skin has more room, and only puts the screen elsewhere.
+    const tl::LayoutRect box  = geom_.innerBezel;
+    const tl::LayoutRect size = !chromeless() ? box
+                                : tl::portrait2_skin(outW, outH, /*density=*/1.0f, /*bezelThicknessDp=*/9.0f,
+                                                     kDeviceSkins[device_skin_index("")].bezelThicknessX)
+                                      .innerBezel;
+
+    // FIT: the largest 4:3 fit, centred; INTEGER: the largest whole multiple.
+    if (fit && !size.empty()) {
+        const float s = std::min(static_cast<float>(size.w) / pt::ui::DESIGN_W,
+                                 static_cast<float>(size.h) / pt::ui::DESIGN_H);
         const int   w = static_cast<int>(pt::ui::DESIGN_W * s);
         const int   h = static_cast<int>(pt::ui::DESIGN_H * s);
-        frame_ = SDL_Rect{ib.x + (ib.w - w) / 2, ib.y + (ib.h - h) / 2, w, h};
+        frame_ = SDL_Rect{box.x + (box.w - w) / 2, box.y + (box.h - h) / 2, w, h};
     } else {
-        frame_ = to_sdl(geom_.frame);
+        const tl::LayoutRect f = tl::integer_fit(size);
+        frame_ = SDL_Rect{box.x + std::max(0, (box.w - f.w) / 2), box.y + std::max(0, (box.h - f.h) / 2),
+                          f.w, f.h};
     }
 
     // The ten buttons in the cluster band, at least 100 px tall.

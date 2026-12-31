@@ -33,6 +33,12 @@ void end_selection(FileBrowserState& b) {
 
 GestureResult InputDispatcher::file_browser_screen(Gesture g) {
     FileBrowserState& fb = s_.fileBrowser;
+    // The address is up: A or B closes it, and nothing moves behind it.
+    if (fb.mode == BrowserMode::GET_LINK) {
+        if (g == Gesture::SELECT) return GestureResult::PASS;
+        if (g == Gesture::A || g == Gesture::B) fb.mode = BrowserMode::NORMAL;
+        return GestureResult::TAKEN;
+    }
     switch (g) {
         // UP/DOWN move a row; LEFT/RIGHT page by a screenful.
         case Gesture::DPAD_UP:    browser_move_cursor(-1, /*page=*/false); break;
@@ -100,7 +106,10 @@ void InputDispatcher::browser_audition() {
     const std::string ext = to_lower_ascii(item->extension);
     const bool audible = std::find(sample_extensions().begin(), sample_extensions().end(), ext) !=
                          sample_extensions().end();
-    if (!audible) return;   // a .pti or an .sf2 has no waveform
+    if (!audible) {   // a .pti, an .sf2 or an FM patch has no waveform
+        set_status(s_.fileBrowser, "START PLAYS SAMPLES ONLY", false);
+        return;
+    }
 
     // No song cell behind a file: neutral gain.
     host_.set_preview_track(-1);
@@ -145,6 +154,10 @@ void InputDispatcher::open_file_browser(AppState::BrowserPurpose purpose, const 
         const auto it = s_.settings.lastFolders.find(directory);
         if (it != s_.settings.lastFolders.end() && fs_.is_directory(it->second)) start = it->second;
     }
+    s_.fileBrowser.getRow =
+        s_.settings.getRow && extensions == sample_extensions() &&
+        (purpose == AppState::BrowserPurpose::LOAD_SOURCE ||
+         purpose == AppState::BrowserPurpose::LOAD_SAMPLE_EDITOR);
     navigate_to_folder(s_.fileBrowser, fs_, start);
 
     s_.currentScreen = ScreenType::FILE_BROWSER;
@@ -182,7 +195,8 @@ void InputDispatcher::refresh_browser_on_foreground() {
     if (s_.currentScreen != ScreenType::FILE_BROWSER) return;
 
     // ⚠️ Not under a modal: a refresh can move the cursor, leaving "DELETE X?" with A deleting Y.
-    if (s_.fileBrowser.mode != BrowserMode::NORMAL) return;
+    // GET_LINK asks nothing, and coming back from the web browser is when new files appear.
+    if (s_.fileBrowser.mode != BrowserMode::NORMAL && s_.fileBrowser.mode != BrowserMode::GET_LINK) return;
 
     refresh_browser();
 }
@@ -221,6 +235,13 @@ void InputDispatcher::browser_confirm() {
     if (!item) return;
 
     if (item->is_parent()) { navigate_to_parent(b, fs_); return; }
+
+    // The GET row is ours, not the filesystem's.
+    if (item->path == GET_ROW_PATH) {
+        b.mode = BrowserMode::GET_LINK;
+        if (openUrl) openUrl(GET_SAMPLES_URL);
+        return;
+    }
 
     // An ACTION is the filesystem's to perform. ⚠️ No refresh: activate does not wait (Android's picker);
     // refresh_browser_on_foreground catches up.

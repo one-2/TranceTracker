@@ -69,6 +69,11 @@ int64_t SongcoreHost::play_phrase(int phraseId, int trackId) {
     before_play(); seq_.playPhrase(phraseId, trackId); return after_play();
 }
 
+int64_t SongcoreHost::play_stand_in(const Phrase& phrase, int phraseId, int trackId) {
+    standIn_ = phrase;
+    before_play(); seq_.playPhrase(phraseId, trackId, &standIn_); return after_play();
+}
+
 void SongcoreHost::stop() {
     // ⚠️ A phrase EQM or a TABLE's arms this; read the engine's latch UNCONDITIONALLY, or it leaks.
     const bool table_eqm = engine_ && engine_->takeTableMasterEqTouched();
@@ -224,6 +229,7 @@ void SongcoreHost::push_params() {
 void SongcoreHost::push_instrument(int id, bool refreshSounding) {
     if (!engine_) return;
     if (id < 0 || id >= static_cast<int>(project_.instruments.size())) return;
+    if (project_.instruments[id].instrumentType == InstrumentType::BOOM) ensure_drum_bank(*engine_, mediaRoots_);
     push_instrument_params(*engine_, project_.instruments[id], routing_, sampleRate_);
     // ⚠️ Only for an EDIT: the refresh wipes what a table row or phrase command set on the voice.
     if (refreshSounding) engine_->refreshSoundingInstrument(id);
@@ -456,7 +462,9 @@ void SongcoreHost::preview_note(int instrumentId, const Note& note, int64_t dura
     n.note        = static_cast<uint8_t>(note_to_midi(note));
     // ⚠️ The sampler takes VOL as `velGain`; the cable and the SoundFont would square-root it, so
     // they get full velocity and VOL where a played note has it.
-    const bool fullVelocity = external || ins.instrumentType == InstrumentType::SOUNDFONT;
+    // BOOM reads velocity as the accent, so an audition plays accented, at the instrument's VOL.
+    const bool fullVelocity = external || ins.instrumentType == InstrumentType::SOUNDFONT ||
+                              ins.instrumentType == InstrumentType::BOOM;
     n.velocity    = fullVelocity ? 127 : -1;
     n.velGainBits = f32_bits(fullVelocity ? 1.0f : hex_to_float(ins.volume));   // seam arg `volume`
     n.volGainBits = f32_bits(fullVelocity ? hex_to_float(ins.volume) : 1.0f);   // seam arg `phraseVol`
@@ -489,6 +497,9 @@ void SongcoreHost::preview_instrument(int instrumentId, int tableIdOverride) {
 }
 
 void SongcoreHost::set_preview_track(int trackId) {
+    // An audition is asked for, so it is heard: a track muted (or soloed away) or at fader 00 lends nothing.
+    if (!track_audible(project_, trackId) || project_.tracks[static_cast<size_t>(trackId)].volume <= 0)
+        trackId = -1;
     if (engine_) engine_->setPreviewTrack(trackId);
 }
 

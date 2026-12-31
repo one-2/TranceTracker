@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "songcore/arp.h"
 #include "songcore/midi_map.h"   // MIDI_CTL_CH_ALL — what the CTL CH row starts on
 #include "ui/canvas.h"
 #include "ui/cursor.h"
@@ -93,6 +94,8 @@ struct SettingsValues {
 
     // FOLDER = REMEMBER / REFRESH: REMEMBER opens each kind of browse where it was last left.
     bool rememberFolder = false;
+    // GET ROW: list the GET row in the sample LOAD browser.
+    bool getRow = true;
     // Where each browse was left, keyed by the folder it was asked to start in. Not saved.
     std::map<std::string, std::string> lastFolders;
 
@@ -136,6 +139,10 @@ struct SettingsValues {
     int         audioOutCount = 1;
 
     // ⚠️ TOP PANEL lives on the theme (`Theme::visualizerType`), carried across a theme change.
+
+    // ── ARP — which model's settings the generator shows (songcore::ArpModel), and what it holds ──
+    int                   arpModel = 0;
+    songcore::ArpSettings arp{};
 
     // ── Debug ────────────────────────────────────────────────────────────────────────────────────
     bool traceEnabled = false;

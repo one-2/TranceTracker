@@ -189,6 +189,7 @@ struct NoteOnPayload {
     uint32_t strumStep;   //           frames after the note-on; 0 = all at once (printed only then)
     uint8_t  legato;      // leg       0 | 1; the trace prints legatoTicks, and only when legato
     uint8_t  legatoTicks; //           the slide's length, tics; 0 = at once
+    uint16_t hits;        // hits      BOOM voices beside the note's own, bit v (HIT); printed only when non-zero
 };
 
 // The note's velocity, 0..1. ⚠️ Every consumer reads it here, or a note and its retriggers differ.

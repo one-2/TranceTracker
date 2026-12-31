@@ -36,6 +36,11 @@ struct MixerState {
     Theme theme = theme_classic();
 };
 
+// A meter's scale: the lit height for `level` in a meter `meter_h` high, and a segment's colour by its
+// height. The tabletop's meters use them too.
+int  level_to_height_px(float level, int meter_h);
+Argb segment_color(int dy_from_bottom, int total_h, const Theme& t);
+
 struct MixerInputResult {
     bool modified = false;
 };

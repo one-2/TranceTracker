@@ -62,6 +62,7 @@ ValueUnit fx_value_unit(int effect_code) {
         case FX_TIC:                                           return ValueUnit::TABLE_TICS;
         case FX_CHD:                                           return ValueUnit::CHORD;
         case FX_CH5:                                           return ValueUnit::CHORD5;
+        case FX_HIT:                                           return ValueUnit::DRUM_HIT;
         default:                                               return ValueUnit::NONE;
     }
 }
@@ -229,6 +230,13 @@ ValueHint value_hint(const Canvas& c, ValueUnit unit, int value, const AppState&
 
         case ValueUnit::CHORD5:
             return chord_hint(c, value | songcore::CHORD_FIVE, s);
+        case ValueUnit::DRUM_HIT: {
+            std::string names;
+            const int mask = songcore::drum_hit_mask(value);
+            for (int v = 0; v < synth::drums::VOICES; ++v)
+                if (mask >> v & 1) names += std::string(names.empty() ? "" : " ") + synth::drums::DEFS[v].name;
+            return {c.cased(names.empty() ? "NO DRUM" : names), c.cased("MORE DRUMS ON THE STEP")};
+        }
 
         case ValueUnit::ENV_TIME:
         case ValueUnit::ENV_TIME_LINEAR:

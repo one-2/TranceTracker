@@ -9,6 +9,7 @@
 #include "instrument-params.h"
 #include "synths/fm.h"
 #include "synths/pitch.h"
+#include "synths/drums/drum-kit.h"
 #include "synths/va/va-voice.h"
 
 // START and END are two free 0-255 cells, so an inverted pair is typeable. It means "from START to
@@ -292,6 +293,8 @@ struct Voice : public IAudioVoice {
     bool    vaSounded = false;   // the track's last note still sounded when this one started
     uint8_t vaParams[synth::va::PARAMS] = {};
 
+    // A BOOM note: the drums that ring on this voice.
+    synth::drums::State drum;
     // Note k of a virtual-analog voice, 0 the lowest: its instance and its pitch.
     synth::va::Voice* vaOf(int k) const { return k == 0 ? va : vaChord[k - 1]; }
     float vaNoteOf(int k) const { return k == 0 ? vaNote : vaNote + 12.0f * log2f(chordRatioNow(k - 1)); }
@@ -333,6 +336,7 @@ struct Voice : public IAudioVoice {
         va = nullptr;
         vaPending = 0;
         vaReleased = false;
+        drum.reset();
         trackId = track;
         playbackRate = rate;
         basePlaybackRate = rate;

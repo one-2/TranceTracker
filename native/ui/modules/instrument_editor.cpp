@@ -283,7 +283,6 @@ void InstrumentEditorModule::draw(Canvas& c, int x, int y, const InstrumentEdito
     int rowY = y + HEADER_Y;
     const int rows  = instrument_row_count(type);
     const int first = first_visible_row(rows, s.cursorRow);
-    int paramsTop = 0, paramsBottom = 0;   // the parameter rows on screen
     for (int row = first; row < rows && rowY + ROW_HEIGHT <= y + HEIGHT; ++row, rowY += ROW_HEIGHT) {
         const InstrumentRow r     = instrument_row(type, row);
         const int           textY = rowY + TEXT_PADDING;
@@ -293,11 +292,6 @@ void InstrumentEditorModule::draw(Canvas& c, int x, int y, const InstrumentEdito
         const auto pair = [&](int i, int label_x, int value_x) {
             draw_cell(c, label_x, value_x, textY, r.cells[i], r.ccSlot, on(i), s);
         };
-
-        if (r.cells[0] == Cell::VA_PARAM) {
-            if (paramsBottom == 0) paramsTop = rowY;
-            paramsBottom = rowY + ROW_HEIGHT;
-        }
 
         // A CC row past the slots the instrument carries stays blank.
         if (r.cells[0] == Cell::CC_NUMBER && r.ccSlot >= static_cast<int>(ins.midiCC.size())) continue;
@@ -317,7 +311,8 @@ void InstrumentEditorModule::draw(Canvas& c, int x, int y, const InstrumentEdito
                 break;
             case InstrumentRowKind::DUAL:
                 pair(0, nameX, valueX);
-                pair(1, nameX + DUAL_N2, valueX + DUAL_V2);
+                // The synth drawing is one cell beside many rows, drawn once below.
+                if (r.cells[1] != Cell::RACK) pair(1, nameX + DUAL_N2, valueX + DUAL_V2);
                 break;
             case InstrumentRowKind::TRIPLE:
                 pair(0, nameX, x + TRIPLE_V1);
@@ -338,13 +333,42 @@ void InstrumentEditorModule::draw(Canvas& c, int x, int y, const InstrumentEdito
         }
     }
 
-    // The synth's drawing, beside the parameter rows, which hold nothing on their right. It scrolls
-    // with them, and where too few of them show it is left out.
-    if (s.synthArtFrame >= 0 && paramsBottom - paramsTop >= SYNTH_ART_H)
-        draw_synth_art(c, x + ART_X, paramsTop + (paramsBottom - paramsTop - SYNTH_ART_H) / 2,
-                       songcore::va_engine_index(type), s.synthArtFrame, t);
+    // The synth's drawing, beside the parameter rows, which hold nothing on their right. Its controls
+    // show their values. A frame round it is the cursor: A opens the rack.
+    const RackRect box = rack_box(type, s.cursorRow, s.synthArt);
+    if (box.w > 0) {
+        const bool on = instrument_cell_at(type, s.cursorRow, s.cursorColumn) == Cell::RACK;
+        if (s.synthArt) {
+            const synth::va::Engine& e = va_engine_of(ins);
+            uint8_t values[synth::va::PARAMS] = {};
+            for (int i = 0; i < e.paramCount && i < synth::va::PARAMS; ++i)
+                values[i] = static_cast<uint8_t>(songcore::va_value(ins, e, i));
+            draw_synth_art(c, x + box.x, y + box.y, songcore::va_engine_index(type), values,
+                           s.synthArtKeys, t);
+            // Two pixels, inside the three of padding above: it crosses no text and does not touch it.
+            if (on) c.stroke_rect(x + box.x - 2, y + box.y - 2, box.w + 4, box.h + 4, t.rowCursor, 2);
+        } else {
+            draw_cursor_cell(c, c.cased("RACK >"), x + box.x, y + box.y + TEXT_PADDING, on, t.textValue, t);
+        }
+    }
 
     // Status messages are the global overlay's, drawn on the visualizer header.
+}
+
+RackRect InstrumentEditorModule::rack_box(InstrumentType type, int cursor_row, bool art) {
+    const int rows  = instrument_row_count(type);
+    const int first = first_visible_row(rows, cursor_row);
+    int       top = 0, bottom = 0;   // the parameter rows on screen
+    for (int row = first, rowY = HEADER_Y; row < rows && rowY + ROW_HEIGHT <= HEIGHT; ++row, rowY += ROW_HEIGHT) {
+        if (instrument_row(type, row).cells[1] != Cell::RACK) continue;
+        if (bottom == 0) top = rowY;
+        bottom = rowY + ROW_HEIGHT;
+    }
+    if (bottom == 0) return {0, 0, 0, 0};
+    if (!art) return {ART_X, top, 6 * CHAR_W, ROW_HEIGHT};
+    // Where too few rows show, the drawing is left out.
+    if (bottom - top < SYNTH_ART_H) return {0, 0, 0, 0};
+    return {ART_X, top + (bottom - top - SYNTH_ART_H) / 2, SYNTH_ART_W, SYNTH_ART_H};
 }
 
 // ─── Draw helpers ────────────────────────────────────────────────────────────────────────────────
@@ -388,6 +412,7 @@ void InstrumentEditorModule::draw_type_load_row(Canvas& c, int x, int y, int nam
         case InstrumentType::EXTERNAL:  typeText = "EXTERNAL";  break;
         case InstrumentType::FM:        typeText = "FM";        break;
         case InstrumentType::MACRO:     typeText = "MACRO";     break;
+        case InstrumentType::BOOM:      typeText = "BOOM";      break;
         case InstrumentType::ACID:
         case InstrumentType::POLY:
         case InstrumentType::MONO:
@@ -402,6 +427,9 @@ void InstrumentEditorModule::draw_type_load_row(Canvas& c, int x, int y, int nam
     // Drawn only where the type has them, which is also where the cursor stops.
     if (instrument_cell_at(type, this_row, 2) == Cell::SOURCE_LOAD) {
         draw_cursor_cell(c, c.cased("LOAD"), x + BTN_COL2, textY, c2, t.textValue, t);
+    }
+    if (instrument_cell_at(type, this_row, 2) == Cell::SOURCE_EDIT) {   // BOOM
+        draw_cursor_cell(c, c.cased("PANEL>"), x + BTN_COL2, textY, c2, t.textValue, t);
     }
     if (instrument_cell_at(type, this_row, 3) == Cell::SOURCE_EDIT) {
         draw_cursor_cell(c, c.cased("EDIT>"), x + BTN_COL3, textY, c3, t.textValue, t);

@@ -27,6 +27,7 @@ enum class HelpTopic {
     SCREEN_SAMPLE_EDITOR,
     SCREEN_MIDI,
     SCREEN_MIDI_MAP,
+    SCREEN_MIDI_FEEL,
 
     // SONG
     SONG_CELL,
@@ -105,6 +106,8 @@ enum class HelpTopic {
     PROJECT_COMPACT_SEQ,
     PROJECT_COMPACT_INST,
     PROJECT_SYSTEM,
+    PROJECT_FEEL,
+    PROJECT_HUMANISE,
     PROJECT_MIDI,
     PROJECT_EXIT,
 
@@ -195,6 +198,18 @@ enum class HelpTopic {
     MAP_DEST,
     MAP_SCOPE,
     MAP_ADD,
+
+    // MIDI FEEL — the settings, a socket, and the three cells of a patched box
+    FEEL_ON,
+    FEEL_RUNNING,
+    FEEL_SEED,
+    FEEL_JITTER,
+    FEEL_THRU,
+    FEEL_OUTPUT,
+    FEEL_CABLE,
+    FEEL_INSTRUMENT,
+    FEEL_RESPONSE,
+    FEEL_ADD,
 
     // ── The two in-place overlays (not a `ScreenType`, so their screen topics sit here) ──────────
     SCREEN_EQ,
@@ -339,6 +354,96 @@ enum class HelpTopic {
 
     // The synth drawing's SETTINGS row: appended.
     SET_SYNTH_ART,
+    // ARP, the arpeggio generator: appended.
+    SCREEN_ARP,
+    ARP_NOTE,
+    ARP_VOLUME,
+    ARP_INSTRUMENT,
+    ARP_MODE,
+    ARP_TYPE,
+    ARP_RHYTHM,
+    ARP_SHUFFLE,
+    ARP_SWING,
+    ARP_SHUFFLE_RES,
+    ARP_OCT,
+    ARP_OCTAVES,
+    ARP_TRANSPOSE,
+    ARP_DURATION,
+    ARP_GATE,
+    ARP_RATE,
+    ARP_SYNC,
+    ARP_VELOCITY,
+    ARP_VEL_MODE,
+    ARP_CHANCE,
+    ARP_SEED,
+    ARP_START,
+    ARP_WRITE,
+    SET_ARP,
+
+    // INSTRUMENT's way into the rack, the rack's screen and each of its controls (ui/modules/rack.h): appended.
+    INST_RACK, SCREEN_RACK, RACK_ACID_WAVE, RACK_TUNE, RACK_CUTOFF, RACK_RESO, RACK_ACID_ENVMOD,
+    RACK_ACID_DECAY, RACK_ACID_ACCENT, RACK_ACID_SLIDE, RACK_ACID_DIST, RACK_LFO_RATE,
+    RACK_LFO_DELAY, RACK_LFO_PITCH, RACK_POLY_PWM, RACK_POLY_PULSE, RACK_POLY_SAW, RACK_POLY_SUB,
+    RACK_NOISE, RACK_POLY_HPF, RACK_POLY_ENV, RACK_POLY_LFOVCF, RACK_KYBD, RACK_VCA, RACK_ATTACK,
+    RACK_DECAY, RACK_SUSTAIN, RACK_RELEASE, RACK_MONO_WAVE, RACK_MONO_MOD, RACK_MONO_PWM,
+    RACK_MONO_PW, RACK_MONO_PULSE, RACK_MONO_SAW, RACK_MONO_SUB, RACK_MONO_SUBTYPE, RACK_MONO_ENV,
+    RACK_MONO_TRIG, RACK_MONO_PORTA, RACK_HV_DCOENV, RACK_HV_INV, RACK_HV_PW, RACK_HV_PWM,
+    RACK_HV_PULSE, RACK_HV_SAW, RACK_HV_SUB, RACK_HV_SUBLEVEL, RACK_HV_NOISE, RACK_HV_HPF,
+    RACK_HV_VCFENV, RACK_HV_T1, RACK_HV_L1, RACK_HV_T2, RACK_HV_L2, RACK_HV_T3, RACK_HV_L3,
+    RACK_HV_T4,
+    SET_GET_ROW,   // appended
+    FILE_GET,      // the sample browser's GET row
+    // BOOM, the drum machine: appended.
+    SCREEN_BOOM,
+    BOOM_NAME,
+    BOOM_LEVEL,
+    BOOM_KNOB,
+    BOOM_SWITCH,
+    BOOM_STEP,
+    BOOM_ACCENT,
+    BOOM_ACCENT_STEP,
+    INST_BOOM_PANEL,
+    // TABLETOP (native/tabletop/): PROJECT's row, the drum machine's screen and its rows. Appended.
+    PROJECT_TABLETOP,
+    SCREEN_TT_DRUM,
+    TT_DRUM_PAD,
+    TT_DRUM_STEP,
+    TT_PATTERN,
+    TT_LENGTH,
+    SCREEN_TT_SYNTH,
+    TT_NOTE_STEP,
+    TT_ACCENT,
+    TT_SLIDE,
+    TT_KNOB,
+    SCREEN_TT_DESK,
+    TT_DESK_KNOB,
+    TT_DESK_MUTE,
+    TT_DESK_FADER,
+    // The table and the shelf.
+    SCREEN_TT_TABLE,
+    TT_TABLE_DEVICE,
+    TT_TABLE_MIXER,
+    TT_TABLE_ADD,
+    SCREEN_TT_SHELF,
+    // The cables: with a free hand, and holding one.
+    SCREEN_TT_CABLES,
+    TT_CABLE_HELD,
+    SCREEN_TT_QUADKEY, SCREEN_TT_MINIKEY, TT_SEQ_PATTERN, TT_SEQ_LENGTH, TT_SEQ_PART, TT_SEQ_KNOB, TT_SEQ_STEP,
+    TT_MINI_TYPE, TT_ARP_KNOB, TT_MINI_KEY, TT_ARP_KEY, TT_ARP_WRITE, TT_TABLE_SEQ, SCREEN_TT_MIDI, TT_MIDI_HELD,
+    TT_SEQ_NO_CABLE, TT_MINI_NO_CABLE, TT_MIDI_NONE,
+    // LIVE 4: its place on the table, its controls and its cables.
+    TT_TABLE_LIVE, SCREEN_TT_LIVE, TT_LIVE_FILTER, TT_LIVE_REV, TT_LIVE_FADER, TT_LIVE_MUTE, TT_LIVE_TYPE,
+    TT_LIVE_DEPTH, TT_LIVE_ECHO, TT_LIVE_MASTER, SCREEN_TT_LIVE_CABLES, TT_LIVE_CABLE_HELD,
+    // CRATE, the pad sampler.
+    SCREEN_TT_CRATE, TT_CRATE_PAD, TT_CRATE_STEP, TT_CRATE_ACCENT, TT_CRATE_TUNE, TT_CRATE_KNOB, TT_CRATE_SAMPLE,
+    // The REC button of a device's panel.
+    TT_REC,
+    // The rack of effect boxes, and one box.
+    SCREEN_TT_RACK, TT_RACK_BOX, TT_RACK_FIXED, TT_RACK_EMPTY, SCREEN_TT_BOX, TT_BOX_KNOB, TT_BOX_SEND,
+    // ORBIT, the ring sequencer.
+    SCREEN_TT_ORBIT, TT_ORBIT_VOICE, TT_ORBIT_KNOB, TT_ORBIT_NO_CABLE,
+    // KNOB ROW. With no cable it shows MINIKEY's entry.
+    SCREEN_TT_KNOBROW, TT_KNOBROW_STEP,
     COUNT
 };
 

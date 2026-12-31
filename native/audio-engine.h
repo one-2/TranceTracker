@@ -2,6 +2,7 @@
 // The portable audio core: voices, the sample-accurate queues and all DSP (processAudioBlock).
 // No platform headers here — backends call processLiveBlock(), logging goes through audio-defs.h.
 #include <atomic>
+#include <bitset>
 #include <chrono>
 #include <cstdint>
 #include <cstring>
@@ -53,6 +54,10 @@ public:
 
     // False when the buffers could not be allocated; the slot then still holds what it held.
     bool loadSample(int id, const float* data, int length);
+    // The drum machine's recordings from `folder` (synths/drums), read once. False, and BOOM stays
+    // silent, if any is missing. UI thread.
+    bool loadDrumBank(const std::string& folder);
+    bool hasDrumBank() const { return drumBankPtr.load(std::memory_order_acquire) != nullptr; }
 
     // Why the last media load failed; every load path sets it, a success clears it.
     // ⚠️ Append only. CANCELLED is the user's own stop and must not be drawn as an error.
@@ -165,8 +170,9 @@ public:
     // Each track's sounding note as octave*12+pitch, or -1. Reads both voice pools.
     void getTrackActiveNotes(int* out, int trackCount);
 
-    // Does a sampler-pool voice (a synth instrument plays on one) of this instrument sound?
-    bool isInstrumentSounding(int instrId);
+    // The MIDI notes (C-4 = 60) that sound on virtual-analog instrument instrId, a bit each: each
+    // voice's pitch now, to the nearest semitone, pitch effects included. A voice fading out is not in.
+    std::bitset<128> getInstrumentNotes(int instrId);
 
     int getSampleRate();
 
@@ -583,6 +589,8 @@ private:
     void startVaVoice(int v, const ScheduledNote& note, bool sounding);
     void startVaNotes(Voice& voice, int index);
     void renderVaSource(Voice& voice, float* out, int n, float rate, const songcore::SynthParams& sp);
+    void startDrumVoice(int v, const ScheduledNote& note, const synth::drums::State* carried, int frame);
+    void renderDrumSource(Voice& voice, float* out, int n, const songcore::SynthParams& sp);
     // The instances of engine `engine`, one a voice and chord note, made on first use. Control thread only.
     void prepareVaEngine(int engine);
     void startMacroVoice(int v, const ScheduledNote& note, bool fresh = true);
@@ -762,6 +770,8 @@ private:
     std::atomic<bool> vaReady[synth::va::ENGINES]{};
     // What each track's last note of each engine leaves for the next one. Audio thread only.
     synth::va::Carry vaCarry[synth::va::ENGINES][SF_VOICE_COUNT];
+    std::unique_ptr<synth::drums::Bank>  drumBank_;               // written once, by loadDrumBank
+    std::atomic<const synth::drums::Bank*> drumBankPtr{nullptr};  // what the audio thread reads
     // The MACRO oscillators, four to a voice of `voices`, by its index. Made once, here.
     std::unique_ptr<MacroBank> macroBank = std::make_unique<MacroBank>(MAX_VOICES);
 
@@ -795,6 +805,8 @@ private:
             uint32_t sampleGen = 0;
             double   position  = 0.0;
             int      lanes[TABLE_LANES] = {-1, -1, -1};
+            // A virtual-analog voice's MIDI notes, a chord's several; −1 none.
+            int8_t   vaNotes[1 + Voice::CHORD_EXTRA] = {-1, -1, -1, -1};
         } sampler[MAX_VOICES];
         struct Sf {
             bool active = false;
