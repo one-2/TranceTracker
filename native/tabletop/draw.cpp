@@ -25,8 +25,7 @@ constexpr int PANEL_X = 8, PANEL_Y = 36, PANEL_W = 624, PANEL_H = 392;
 constexpr int HINT_Y  = PANEL_Y + PANEL_H + 4;
 constexpr int PAT_Y = 44, PAT_H = 20, PAT_W = 40, PAT_X = 62, PAT_STEP = 46;
 constexpr int LEN_X = 434, LEN_W = 112, REC_X = 554, REC_W = 70;
-constexpr int PAD_Y = 72, PAD_H = 28, PAD_W = 52, PAD_X = 14, PAD_STEP = 56;
-constexpr int INFO_Y = 140;
+constexpr int PAD_Y = 72, PAD_H = 28;   // CRATE's pads
 // BOOM: a column for AC and each drum: three knob places, the selector button, then the steps' lanes.
 constexpr int BKNOB_Y = 70, BKNOB_H = 28, BPAD_Y = 157, BPAD_H = 24, BPAD_W = 48, BPAD_X = 14, BPAD_STEP = 51;
 constexpr int BINFO_Y = 201, BLANE_Y = 220, BLANE_H = 8;
