@@ -940,7 +940,9 @@ void draw_returns(Canvas& c, const DrawState& s) {
         const int  cx   = STRIP_LEFT + column++ * STRIP_W + CELL_HALF;
         const bool here = strip_bus(s.state.strip) == bus;
         const int  aux  = bus - songcore::BUS_EXTRA_FIRST;
-        centred(c, c.cased(strip_box_name(s.project, bus)), cx, STRIP_NAME_Y, here ? t.textValue : t.textParam);
+        const std::string name = strip_box_name(s.project, bus);   // past 3 letters the large font meets the next strip
+        centred(c, c.cased(name), cx, STRIP_NAME_Y, here ? t.textValue : t.textParam,
+                name.size() > 3 ? TextSize::SMALL : TextSize::NORMAL);
         centred(c, c.cased(aux < 0 ? std::string("RET") : "AUX" + std::to_string(aux + 1)), cx, STRIP_NAME_Y + 19,
                 t.textParam, TextSize::SMALL);
         draw_bus_strip(c, s, bus, cx, here);
