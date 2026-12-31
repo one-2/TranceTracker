@@ -2791,10 +2791,10 @@ void check_table(const Line& line) {
         r->tap(Button::DPAD_UP);
         EXPECT(d.cell == 0);
     } else if (t == "R+B mute, R+A solo device") {
-        d.cell = 0;   // BOOM: its three tracks
+        d.cell = 0;   // BOOM: its track
         int mine = 0;
         for (int i = 0; i < d.rig.device[0].trackCount; ++i) mine |= 1 << d.rig.device[0].tracks[i];
-        EXPECT(d.rig.device[0].trackCount == 3);
+        EXPECT(d.rig.device[0].trackCount == 1);
         r->latch(Button::B);
         EXPECT(muted_tracks(*r) == mine);
         r->latch(Button::B);
@@ -3342,7 +3342,7 @@ void check_live(const Line& line) {
         EXPECT(d.jack == 1);
         r->tap(Button::DPAD_UP);
         r->tap(Button::DPAD_UP);
-        EXPECT(d.jack == 4);   // the five tracks of the devices
+        EXPECT(d.jack == 2);   // the three tracks of the devices
     } else if (t == "\u2191/\u2193 pick a group") {
         const int was = d.target;
         r->tap(Button::DPAD_DOWN);
@@ -4390,7 +4390,7 @@ bool check_tabletop(const Line& line) {
     const std::string& t  = line.text;
     const HelpTopic    tp = line.topic;
     using T = HelpTopic;
-    if (tp != T::PROJECT_TABLETOP && (tp < T::SCREEN_TT_DRUM || tp >= T::COUNT)) return false;
+    if (tp != T::PROJECT_TABLETOP && (tp < T::SCREEN_TT_DRUM || tp >= T::SCREEN_PARAM)) return false;
     if (tp == T::TT_DESK_SEND || tp == T::TT_LIVE_SEND) {
         check_send(line);
         return true;
@@ -4518,9 +4518,9 @@ bool check_tabletop(const Line& line) {
         }
     } else if (t == "R+B mute, R+A solo track") {
         auto r = at(tp);
-        view(*r).pad = 1;   // the snare: the second track of the drum machine
+        view(*r).pad = 1;   // the snare: the drum machine's one track
         const tt::Device& d     = r->s.tabletop.rig.device[r->s.tabletop.device];
-        const int         track = d.tracks[d.kind == tt::DeviceKind::DRUM ? 1 : 0];
+        const int         track = d.tracks[0];
         r->latch(Button::B);
         EXPECT(muted_tracks(*r) == 1 << track);
         r->latch(Button::B);

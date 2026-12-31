@@ -168,6 +168,7 @@ constexpr int cc_slot_index(uint8_t param) {
 struct NoteOnPayload {
     uint8_t  note;        // note      MIDI number (octave+1)*12+pitch, 0-131 practical
     int8_t   velocity;    // vel       -1 | 0-127 (phrase V column)
+    uint8_t  lane;        // lane      0 = the track's one voice; else the instrument's own (TABLETOP)
     uint32_t velGainBits; // velGain   f32ᵇ (velocity curve, squared) — seam arg `volume`
     uint32_t volGainBits; // volGain   f32ᵇ (instr vol | Vxx/255) — seam arg `phraseVol`
     uint32_t panBits;     // pan       f32ᵇ 0=L ½=C 1=R (PAN-with-note baked here)
@@ -190,7 +191,6 @@ struct NoteOnPayload {
     uint8_t  legato;      // leg       0 | 1; the trace prints legatoTicks, and only when legato
     uint8_t  legatoTicks; //           the slide's length, tics; 0 = at once
     uint16_t hits;        // hits      BOOM voices beside the note's own, bit v (HIT); printed only when non-zero
-    uint8_t  lane;        // lane      0 = the track's one voice; else the instrument's own (TABLETOP)
 };
 
 // The note's velocity, 0..1. ⚠️ Every consumer reads it here, or a note and its retriggers differ.

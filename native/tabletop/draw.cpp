@@ -1619,7 +1619,7 @@ void draw_orbit(Canvas& c, const DrawState& s, const Device& d, int length) {
     for (int lane = 0; lane < ORBIT_LANES; ++lane) {
         const int  pad   = seq.voice[lane] % (crate ? CRATE_PADS : PADS);
         const int  voice = crate ? pad : PAD_VOICE[pad];
-        const LaneSteps now = lane_steps(s.project, s.state.rig, d, voice, v.pattern, length);
+        const LaneSteps now = lane_steps(s.project, d, voice, v.pattern, length);
         Ring       ring;
         const bool made = ring_of(now, s.state.ring[v.pattern][lane], ring);
         const bool here = lanes && sv.key == lane;

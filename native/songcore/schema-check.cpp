@@ -32,7 +32,7 @@ static_assert(sortRank(EV_NOTE_ON) == 2 && sortRank(EV_NOTE_OFF) == 1 &&
 
 // Payload shapes: note(1)+vel(1)+pad(2) + 15 × 4-byte fields + the chord (9, padded to 12) + the strum
 // step (4) + LEG (2, padded to 4) = 84. A size change is a field added/removed/reordered — a schema
-// bump with regenerated goldens. The chord and LEG were added without one: the trace prints each only
+// bump with regenerated goldens. The chord, LEG and the lane (in the padding) were added without one: the trace prints each only
 // where it is used, so every trace without them is unchanged.
 static_assert(sizeof(NoteOnPayload) == 84, "NoteOnPayload shape changed — schema bump required");
 static_assert(sizeof(Event) - sizeof(NoteOnPayload) >= 12, "envelope shape changed");

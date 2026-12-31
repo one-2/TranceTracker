@@ -30,7 +30,7 @@ void InputDispatcher::tabletop_orbit_write(int lane, tt::Ring ring, bool confirm
     const bool      crate   = d.kind == tt::DeviceKind::CRATE;
     const Project&  p       = host_.project();
     const int       length  = tt::pattern_length(p, d, pattern);
-    const tt::LaneSteps now = tt::lane_steps(p, t.rig, d, voice, pattern, length);
+    const tt::LaneSteps now = tt::lane_steps(p, d, voice, pattern, length);
 
     tt::Ring made;
     if (!confirmed && !tt::ring_of(now, t.ring[pattern][lane], made)) {
@@ -161,7 +161,7 @@ void InputDispatcher::tabletop_orbit_gesture(Gesture g) {
 
     // The lane's ring as the song holds it; where no ring makes its hits, as many pulses on 16 steps.
     const auto ring = [&] {
-        const tt::LaneSteps now = tt::lane_steps(host_.project(), t.rig, d, voice_of(d, pad), v.pattern, length());
+        const tt::LaneSteps now = tt::lane_steps(host_.project(), d, voice_of(d, pad), v.pattern, length());
         tt::Ring            out;
         if (!tt::ring_of(now, t.ring[v.pattern][lane], out))
             out = tt::Ring{tt::ORBIT_STEPS, std::min(now.hits, tt::ORBIT_STEPS), 0};

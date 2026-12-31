@@ -70,7 +70,7 @@ struct LaneSteps {
     int  hits   = 0;
 };
 
-inline LaneSteps lane_steps(const songcore::Project& p, const Rig& rig, const Device& d, int voice, int pattern,
+inline LaneSteps lane_steps(const songcore::Project& p, const Device& d, int voice, int pattern,
                             int length) {
     LaneSteps out;
     out.length = std::clamp(length, 0, ALL_STEPS);
