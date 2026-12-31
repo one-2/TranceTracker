@@ -587,6 +587,7 @@ private:
                         float sr);
     void startVaVoice(int v, const ScheduledNote& note, bool sounding);
     void startVaNotes(Voice& voice, int index);
+    int  vaRunningSlot(const ScheduledNote& note) const;
     void renderVaSource(Voice& voice, float* out, int n, float rate, const songcore::SynthParams& sp);
     void startDrumVoice(int v, const ScheduledNote& note, const synth::drums::State* carried, int frame);
     void renderDrumSource(Voice& voice, float* out, int n, const songcore::SynthParams& sp);
