@@ -707,13 +707,18 @@ struct BusSlot {
     std::array<int, BUS_COUNT> send{};   // level to each bus, 00-FF
     BusFxCells  fx{};               // the types after DELAY (bus_fx.h)
     int         drive = 0;          // DESK DRIVE on what the bus gives back, 00 off
+    // Its TABLETOP mixer strip, after `drive`: the EQ preset (-1 none), FILTER and PAN, and whether `send`
+    // is taken after the fader (`wet`, with the mute and PAN) and not above it.
+    int         eqSlot = -1, filter = KNOB_MID, pan = KNOB_MID;
+    bool        sendPost = false;
     // A newer build's number keys on a type this one does not know: saved as they were loaded.
     std::vector<std::pair<std::string, int>> unknown;
 };
 inline bool operator==(const BusSlot& a, const BusSlot& b) {
     return a.type == b.type && a.reverb == b.reverb && a.delay == b.delay && a.wet == b.wet &&
            a.inputEq == b.inputEq && a.mute == b.mute && a.preset == b.preset && a.send == b.send &&
-           a.fx == b.fx && a.drive == b.drive && a.unknown == b.unknown;
+           a.fx == b.fx && a.drive == b.drive && a.eqSlot == b.eqSlot && a.filter == b.filter &&
+           a.pan == b.pan && a.sendPost == b.sendPost && a.unknown == b.unknown;
 }
 inline bool operator!=(const BusSlot& a, const BusSlot& b) { return !(a == b); }
 
@@ -861,6 +866,7 @@ struct Project {
     int transpose = 0;
     int masterVolume = 0xFF;
     int masterDrive  = 0;   // DESK DRIVE on the mix sum, 00 off
+    int masterFilter = KNOB_MID, masterPan = KNOB_MID;   // the MIX strip's; its EQ is masterEqSlot
     int ottDepth = 0, masterBusFx = 0, dustDepth = 0, limiterPreGain = 0;
     std::vector<EqPreset> eqPresets;              // 128, filled by the factory
     // The sends' cells (send_cells.h); the level, input EQ and preset name sit beside them.

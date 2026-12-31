@@ -395,6 +395,12 @@ void open_place(Rig& r, int cell) {
 void open_panel(Rig& r, int device) { open_place(r, device); }
 void open_desk(Rig& r) { open_place(r, 3); }
 void open_shelf(Rig& r) { open_place(r, 4); }
+// The mixer's strip of the return `bus`, or (-1) its MIX, on `row`.
+void open_strip(Rig& r, int bus, pt::tabletop::DeskRow row) {
+    open_desk(r);
+    r.s.tabletop.strip   = bus < 0 ? pt::tabletop::STRIP_MIX : pt::tabletop::STRIP_RETURN + bus;
+    r.s.tabletop.deskRow = row;
+}
 void open_cables(Rig& r) {
     open_tabletop(r);
     r.chord(Button::R_SHIFT, Button::DPAD_RIGHT);
@@ -1127,6 +1133,39 @@ bool screen_place(HelpTopic t, Setup& out) {
                 r.s.tabletop.strip   = pt::tabletop::STRIP_MIX;
                 r.s.tabletop.deskRow = pt::tabletop::DeskRow::MUTE;
             };
+            return true;
+        case HelpTopic::SCREEN_TT_RETURNS:
+            out = [](Rig& r) { open_strip(r, 0, pt::tabletop::DeskRow::FADER); };
+            return true;
+        case HelpTopic::TT_STRIP_DRIVE:
+            out = [](Rig& r) { open_strip(r, 0, pt::tabletop::DeskRow::DRIVE); };
+            return true;
+        case HelpTopic::TT_STRIP_EQ:
+            out = [](Rig& r) { open_strip(r, 0, pt::tabletop::DeskRow::HI); };
+            return true;
+        case HelpTopic::TT_STRIP_SEND:
+            out = [](Rig& r) { open_strip(r, 0, pt::tabletop::DeskRow::DEL); };
+            return true;
+        case HelpTopic::TT_STRIP_PAN:
+            out = [](Rig& r) { open_strip(r, 0, pt::tabletop::DeskRow::PAN); };
+            return true;
+        case HelpTopic::TT_STRIP_FILTER:
+            out = [](Rig& r) { open_strip(r, 0, pt::tabletop::DeskRow::FILTER); };
+            return true;
+        case HelpTopic::TT_STRIP_FADER:
+            out = [](Rig& r) { open_strip(r, 0, pt::tabletop::DeskRow::FADER); };
+            return true;
+        case HelpTopic::TT_STRIP_POST:
+            out = [](Rig& r) { open_strip(r, 0, pt::tabletop::DeskRow::SEND); };
+            return true;
+        case HelpTopic::TT_STRIP_MUTE:
+            out = [](Rig& r) { open_strip(r, 0, pt::tabletop::DeskRow::MUTE); };
+            return true;
+        case HelpTopic::TT_STRIP_MIX_FADER:
+            out = [](Rig& r) { open_strip(r, -1, pt::tabletop::DeskRow::FADER); };
+            return true;
+        case HelpTopic::TT_STRIP_NONE:
+            out = [](Rig& r) { open_strip(r, 0, pt::tabletop::DeskRow::REV); };
             return true;
         case HelpTopic::TT_DESK_DRIVE:
             out = [](Rig& r) { open_desk(r); r.s.tabletop.deskRow = pt::tabletop::DeskRow::DRIVE; };
@@ -2683,7 +2722,7 @@ void check_desk(const Line& line) {
         EXPECT(d.strip == 1);
         r->tap(Button::DPAD_LEFT);
         r->tap(Button::DPAD_LEFT);
-        EXPECT(d.strip == tt::STRIP_MIX);
+        EXPECT(tt::is_mix_strip(d.strip));
     } else if (t == "\u2191/\u2193 pick a row") {
         const tt::DeskRow row = d.deskRow;
         const bool        top = row == tt::DeskRow::TRIM;
@@ -3405,14 +3444,14 @@ bool check_drive(const Line& line) {
         }
         return true;
     }
-    if (t == "\u2193 go to the MIX fader") {
+    if (t == "\u2193 go to the MIX tone") {
         r->tap(Button::DPAD_DOWN);
-        EXPECT(d.desk_row() == tt::DeskRow::FADER && d.strip == tt::STRIP_MIX);
+        EXPECT(d.desk_row() == tt::DeskRow::HI && d.strip == tt::STRIP_MIX);
         return true;
     }
     if (tp == HelpTopic::TT_DESK_MIX_DRIVE && t == "\u2190/\u2192 pick a track") {
-        r->tap(Button::DPAD_RIGHT);
-        EXPECT(d.strip == 0);
+        r->tap(Button::DPAD_RIGHT);   // past MIX: the returns
+        EXPECT(d.strip == tt::STRIP_RETURN);
         r->tap(Button::DPAD_LEFT);
         EXPECT(d.strip == tt::STRIP_MIX);
         return true;
@@ -3497,10 +3536,13 @@ void check_live(const Line& line) {
     } else if (t == "\u2190/\u2192 pick a group") {
         const int was = d.channel;
         r->tap(Button::DPAD_RIGHT);
-        EXPECT(d.channel == (was + 1) % (tt::CHANNELS + 1));
+        if (was == tt::LIVE_MIX) EXPECT(d.strip == tt::STRIP_RETURN);   // past MIX: the returns
+        else EXPECT(d.channel == was + 1);
         r->tap(Button::DPAD_LEFT);
+        EXPECT(d.channel == was && !tt::on_returns_page(d.strip));
         r->tap(Button::DPAD_LEFT);
-        EXPECT(d.channel == (was + tt::CHANNELS) % (tt::CHANNELS + 1));
+        if (was == 0) EXPECT(d.strip == tt::STRIP_MIX_RETURNS);
+        else EXPECT(d.channel == was - 1);
     } else if (t == "\u2191/\u2193 pick a row") {
         const bool mix = d.channel == tt::LIVE_MIX;
         const auto row = [&] { return mix ? static_cast<int>(d.mixRow) : static_cast<int>(d.liveRow); };
@@ -4733,7 +4775,130 @@ bool check_click(const Line& line) {
     return true;
 }
 
+// The strips of the returns and of MIX, and A on an EQ knob of any strip.
+bool check_strip(const Line& line) {
+    using T = HelpTopic;
+    const std::string& t  = line.text;
+    const T            tp = line.topic;
+    const bool         mine = tp >= T::SCREEN_TT_RETURNS && tp <= T::TT_STRIP_NONE;
+    if (!mine && t != "A move the band") return false;
+    auto       r = at(tp);
+    tt::State& d = r->s.tabletop;
+    if (tp != T::SCREEN_TT_RETURNS) EXPECT(r->topic() == tp);   // a screen's help is not under a cursor
+    if (t == "A move the band") {
+        const auto slot = [&] {
+            if (tp == T::TT_STRIP_EQ) return r->p().fxSlots[0].eqSlot;
+            const int id = tp == T::TT_DESK_EQ ? tt::strip_instrument(r->p(), d.rig, d.strip_track())
+                                               : tt::channel_instruments(r->p(), d.rig, d.channel).front();
+            return r->p().instruments[static_cast<size_t>(id)].eqSlot;
+        };
+        const auto band = [&] {
+            const int row = d.live() && !tt::on_returns_page(d.strip) ? static_cast<int>(d.liveRow)
+                                                                      : static_cast<int>(d.desk_row());
+            return tt::eq_band_of(static_cast<tt::StripKnob>(row));
+        };
+        const auto point = [&] { return tt::eq_point(band(), tt::eq_slot_freq(r->p(), slot(), band())); };
+        EXPECT(point() == 0);
+        r->a();
+        EXPECT(point() == 1);
+        r->a();
+        EXPECT(point() == 2);
+        r->a();
+        EXPECT(point() == 0 && slot() == -1);   // and flat again: no preset is held
+        return true;
+    }
+    songcore::Project& p   = r->p();
+    songcore::BusSlot& rev = p.fxSlots[songcore::BUS_REV];
+    const auto value = [&]() -> int {
+        if (tp == T::TT_STRIP_DRIVE) return rev.drive;
+        if (tp == T::TT_STRIP_SEND) return rev.send[songcore::BUS_DEL];
+        if (tp == T::TT_STRIP_PAN) return rev.pan;
+        if (tp == T::TT_STRIP_FILTER) return rev.filter;
+        if (tp == T::TT_STRIP_MIX_FADER) return p.masterVolume;
+        if (tp == T::TT_STRIP_EQ)
+            return tt::eq_slot_gain(p, rev.eqSlot, tt::eq_band_of(tt::desk_knob(d.desk_row())));
+        return p.reverbWet;
+    };
+    const int was = value();
+    if (t == "A+\u2190/\u2192 by 1, A+\u2191/\u2193 by 16" || t == "A+\u2190/\u2192 1 dB, A+\u2191/\u2193 4 dB" ||
+        t == "A+\u2190/\u2192 a little, A+\u2191/\u2193 more") {
+        const bool top   = tp == T::TT_STRIP_MIX_FADER;   // at FF: down and back
+        const int  small = tp == T::TT_STRIP_EQ ? tt::EQ_PER_DB : 1;
+        const int  big   = tp == T::TT_STRIP_EQ ? 4 * tt::EQ_PER_DB : 16;
+        const int  way   = top ? -1 : 1;
+        r->chord(Button::A, top ? Button::DPAD_LEFT : Button::DPAD_RIGHT);
+        EXPECT(value() == was + way * small);
+        r->chord(Button::A, top ? Button::DPAD_DOWN : Button::DPAD_UP);
+        EXPECT(value() == was + way * (small + big));
+    } else if (t == "A+B reset to default" || t == "A+B drive off" || t == "A+B no send" || t == "A+B back to 0") {
+        r->chord(Button::A, tp == T::TT_STRIP_MIX_FADER ? Button::DPAD_LEFT : Button::DPAD_RIGHT);
+        EXPECT(value() != was);
+        r->aB();
+        EXPECT(value() == was);
+    } else if (t == "\u2190/\u2192 pick a strip") {
+        const int strip = d.strip;
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(d.strip == tt::strip_step(p, strip, +1));
+        r->tap(Button::DPAD_LEFT);
+        EXPECT(d.strip == strip);
+        r->tap(Button::DPAD_LEFT);
+        EXPECT(d.strip == tt::strip_step(p, strip, -1));
+    } else if (t == "\u2191/\u2193 pick a row") {
+        const tt::DeskRow row = d.desk_row();
+        const bool        top = row == tt::DeskRow::DRIVE;
+        r->tap(top ? Button::DPAD_DOWN : Button::DPAD_UP);
+        EXPECT(d.desk_row() != row);
+        r->tap(top ? Button::DPAD_UP : Button::DPAD_DOWN);
+        EXPECT(d.desk_row() == row);
+    } else if (t == "A change PRE or POST") {
+        r->a();
+        EXPECT(rev.sendPost);
+        r->a();
+        EXPECT(!rev.sendPost);
+    } else if (t == "A+B set PRE") {
+        r->a();
+        EXPECT(rev.sendPost);
+        r->aB();
+        EXPECT(!rev.sendPost);
+    } else if (t == "A mute on or off") {
+        r->a();
+        EXPECT(p.reverbMute);
+        r->a();
+        EXPECT(!p.reverbMute);
+    } else if (t == "R+B mute, R+A solo return") {
+        r->latch(Button::B);
+        EXPECT(p.reverbMute && !p.delayMute);
+        r->latch(Button::B);
+        EXPECT(!p.reverbMute);
+        r->latch(Button::A);
+        EXPECT(!p.reverbMute && p.delayMute && p.dryMute);
+    } else if (t == "L+R unmute all") {
+        p.reverbMute = p.delayMute = true;
+        r->chord(Button::L_SHIFT, Button::R_SHIFT);
+        EXPECT(!p.reverbMute && !p.delayMute);
+    } else if (t == "START play, again stop") {
+        r->tap(Button::START);
+        EXPECT(r->host.is_playing());
+        r->tap(Button::START);
+        EXPECT(!r->host.is_playing());
+    } else if (t == "L+START all tracks play it") {
+        r->chord(Button::L_SHIFT, Button::START);
+        EXPECT(r->host.is_playing());
+    } else if (t == "B or R+\u2191 go back") {
+        r->tap(Button::B);
+        EXPECT(!d.desk() && d.open);
+        r->chord(Button::R_SHIFT, Button::DPAD_DOWN);
+        EXPECT(d.desk());
+        r->chord(Button::R_SHIFT, Button::DPAD_UP);
+        EXPECT(!d.desk());
+    } else {
+        return false;
+    }
+    return true;
+}
+
 bool check_tabletop(const Line& line) {
+    if (check_strip(line)) return true;
     if (check_click(line)) return true;
     if (check_swing(line)) return true;
     const std::string& t  = line.text;

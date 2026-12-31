@@ -868,6 +868,27 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
         expected.tracks[t].driveGroup = after.tracks[t].driveGroup;
     }
     expected.masterDrive = after.masterDrive;
+    // The strips of MIX and of the returns (tabletop/returns.h): level, FILT, PAN, EQ, PRE / POST and the
+    // sends to REV and DEL.
+    expected.masterFilter     = after.masterFilter;
+    expected.masterPan        = after.masterPan;
+    expected.reverbWet        = after.reverbWet;
+    expected.delayWet         = after.delayWet;
+    expected.delay.reverbSend = after.delay.reverbSend;
+    const auto strip_eq = [&](int was, int is, int& out) {
+        if (was == is) return;
+        if (is >= 0 && !tt::eq_is_mixers(after.eqPresets[static_cast<size_t>(is)])) fail("an EQ of no shape", -1, is);
+        out = is;
+    };
+    strip_eq(before.masterEqSlot, after.masterEqSlot, expected.masterEqSlot);
+    for (size_t bus = 0; bus < after.fxSlots.size(); ++bus) {
+        songcore::BusSlot& e = expected.fxSlots[bus];
+        const songcore::BusSlot& is = after.fxSlots[bus];
+        e.wet = is.wet, e.drive = is.drive, e.filter = is.filter, e.pan = is.pan, e.sendPost = is.sendPost;
+        e.mute = is.mute, e.send[songcore::BUS_REV] = is.send[songcore::BUS_REV];
+        e.send[songcore::BUS_DEL] = is.send[songcore::BUS_DEL];
+        strip_eq(before.fxSlots[bus].eqSlot, is.eqSlot, e.eqSlot);
+    }
     std::vector<int> strips;
     for (int t = 0; t < tt::STRIPS; ++t)
         for (const Project* song : {&before, &after})
@@ -904,7 +925,7 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
     }
     for (int slot = 0; slot < static_cast<int>(after.eqPresets.size()); ++slot) {
         if (!mixers(preset(before, slot)) || !mixers(preset(after, slot))) continue;
-        if (before.masterEqSlot == slot || before.reverbInputEq == slot || before.delayInputEq == slot) continue;
+        if (before.reverbInputEq == slot || before.delayInputEq == slot) continue;
         expected.eqPresets[static_cast<size_t>(slot)] = preset(after, slot);
     }
     // A mixer's FILT: the instrument's filter, and the old one kept in the table. A device's own FILT and

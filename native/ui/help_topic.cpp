@@ -545,6 +545,31 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
         }
         return HelpTopic::TT_TABLE_ADD;
     }
+    // A return's strip or MIX (tabletop/returns.h), on either mixer.
+    if (t.desk() && project && (tt::on_returns_page(t.strip) || (!t.live() && t.strip == tt::STRIP_MIX))) {
+        const int         bus = tt::strip_bus(t.strip);
+        const tt::DeskRow row = t.desk_row();
+        switch (row) {
+            case tt::DeskRow::HI:
+            case tt::DeskRow::MID:
+            case tt::DeskRow::LOW:
+                return tt::eq_locked(*project, tt::EqRefs{tt::strip_eq_ref(*project, bus)}) < 0
+                           ? HelpTopic::TT_STRIP_EQ
+                           : HelpTopic::TT_STRIP_NONE;
+            case tt::DeskRow::REV:
+            case tt::DeskRow::DEL:
+                return tt::strip_send(*project, bus, row == tt::DeskRow::REV ? songcore::BUS_REV : songcore::BUS_DEL) < 0
+                           ? HelpTopic::TT_STRIP_NONE
+                           : HelpTopic::TT_STRIP_SEND;
+            case tt::DeskRow::DRIVE:  return bus < 0 ? HelpTopic::TT_DESK_MIX_DRIVE : HelpTopic::TT_STRIP_DRIVE;
+            case tt::DeskRow::PAN:    return HelpTopic::TT_STRIP_PAN;
+            case tt::DeskRow::FILTER: return HelpTopic::TT_STRIP_FILTER;
+            case tt::DeskRow::FADER:  return bus < 0 ? HelpTopic::TT_STRIP_MIX_FADER : HelpTopic::TT_STRIP_FADER;
+            case tt::DeskRow::SEND:   return HelpTopic::TT_STRIP_POST;
+            case tt::DeskRow::MUTE:   return bus < 0 ? HelpTopic::TT_DESK_TAPE : HelpTopic::TT_STRIP_MUTE;
+            case tt::DeskRow::TRIM:   break;   // desk_row gives no TRIM here
+        }
+    }
     // A knob's place with no knob: most of its buttons would have nothing to turn.
     if (t.desk() && project) {
         const int row = t.live() ? static_cast<int>(t.liveRow) : static_cast<int>(t.desk_row());
@@ -662,6 +687,7 @@ HelpTopic tabletop_screen(const pt::tabletop::State& t) {
     if (t.screen == tt::Screen::SEQ)
         return t.seq == static_cast<int>(tt::SeqKind::MINIKEY) ? HelpTopic::SCREEN_TT_MINIKEY
                                                               : HelpTopic::SCREEN_TT_QUADKEY;
+    if (t.desk() && tt::on_returns_page(t.strip)) return HelpTopic::SCREEN_TT_RETURNS;
     if (t.desk()) return t.live() ? HelpTopic::SCREEN_TT_LIVE : HelpTopic::SCREEN_TT_DESK;
     if (!t.panel()) return HelpTopic::SCREEN_TT_TABLE;
     if (t.rig.device[t.device].kind == tt::DeviceKind::CRATE) return HelpTopic::SCREEN_TT_CRATE;

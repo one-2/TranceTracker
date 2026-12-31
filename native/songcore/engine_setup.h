@@ -159,9 +159,13 @@ void push_mixer(Engine& engine, const Project& project, MixerHeld held = {}) {
         engine.setTrackSendPost(i, track_send_post(project, i));
         engine.setTrackDrive(i, project.tracks[i].drive, project.tracks[i].driveGroup);
     }
-    for (int bus = 0; bus < BUS_COUNT; ++bus)
-        engine.setBusDrive(bus, project.fxSlots[static_cast<size_t>(bus)].drive);
+    for (int bus = 0; bus < BUS_COUNT; ++bus) {
+        const BusSlot& s = project.fxSlots[static_cast<size_t>(bus)];
+        engine.setBusDrive(bus, s.drive);
+        engine.setBusStrip(bus, s.eqSlot, s.filter, s.pan, s.sendPost);
+    }
     engine.setMasterDrive(project.masterDrive);
+    engine.setMasterStrip(project.masterFilter, project.masterPan);
     // The other channels the chords can name; ungated for the same reason.
     engine.setBusMutes(project.reverbMute, project.delayMute, project.dryMute);
     for (int bus = BUS_EXTRA_FIRST; bus < BUS_COUNT; ++bus)

@@ -184,9 +184,29 @@ InputDispatcher::SliderCell InputDispatcher::slider_cell(const SliderMap& m) {
         case SliderKind::TT_DESK: {
             const tt::Rig     rig = slider_rig();
             const tt::DeskRow row = static_cast<tt::DeskRow>(m.b);
-            if (m.a == MIX_STRIP) {
-                if (row == tt::DeskRow::DRIVE) set("MIX DRIV", p.masterDrive, 0, 255);
-                else set("MIX", p.masterVolume, 0, 255);
+            if (m.a >= MIX_STRIP) {   // MIX, or a return's strip (tabletop/returns.h)
+                const int bus = tt::strip_bus(m.a);
+                if (bus >= 0 && !songcore::bus_exists(p, bus)) break;
+                Project&          song = const_cast<Project&>(p);   // the accessors hand out references; read only
+                const std::string name = (bus < 0 ? std::string("MIX") : tt::strip_box_name(p, bus)) + " ";
+                const int         k    = static_cast<int>(row);
+                if (row == tt::DeskRow::DRIVE) {
+                    set(name + "DRIV", tt::strip_drive(song, bus), 0, 255);
+                } else if (row == tt::DeskRow::FADER) {
+                    set(bus < 0 ? std::string("MIX") : name + "VOL", tt::strip_fader(song, bus), 0, 255);
+                } else if (k > 0 && k <= static_cast<int>(tt::DeskRow::LOW)) {
+                    const int* slot = tt::strip_eq_ref(p, bus);
+                    if (tt::eq_locked(p, tt::EqRefs{slot}) < 0)
+                        set(name + tt::KNOB_NAMES[k], tt::eq_slot_gain(p, *slot, tt::eq_band_of(tt::desk_knob(row))), 0,
+                            tt::EQ_TOP);
+                } else if (row == tt::DeskRow::PAN) {
+                    set(name + "PAN", tt::strip_pan(song, bus), 0, 255);
+                } else if (row == tt::DeskRow::FILTER) {
+                    set(name + "FILT", tt::strip_filter(song, bus), 0, 255);
+                } else if (bus >= 0 && (row == tt::DeskRow::REV || row == tt::DeskRow::DEL)) {
+                    const int send = tt::strip_send(p, bus, row == tt::DeskRow::REV ? songcore::BUS_REV : songcore::BUS_DEL);
+                    if (send >= 0) set(name + tt::KNOB_NAMES[k], send, 0, 255);
+                }
                 break;
             }
             if (m.a < 0 || m.a >= static_cast<int>(p.tracks.size())) break;
@@ -398,10 +418,10 @@ void InputDispatcher::slider_write_table(const SliderMap& m, const SliderCell& c
     };
     bool there = true;
     if (m.kind == SliderKind::TT_DESK) {
-        t.strip = tt::STRIP_MIX;
-        for (int i = 0; m.a != MIX_STRIP && i < tt::STRIPS; ++i)
+        t.strip = m.a >= MIX_STRIP ? m.a : tt::STRIP_MIX;
+        for (int i = 0; m.a < MIX_STRIP && i < tt::STRIPS; ++i)
             if (t.rig.input[i] == m.a) t.strip = i;
-        there     = m.a == MIX_STRIP || t.strip != tt::STRIP_MIX;
+        there     = m.a >= MIX_STRIP || t.strip != tt::STRIP_MIX;
         t.deskRow = static_cast<tt::DeskRow>(m.b);
     } else if (m.kind == SliderKind::TT_LIVE) {
         t.channel = m.a;
@@ -413,8 +433,7 @@ void InputDispatcher::slider_write_table(const SliderMap& m, const SliderCell& c
         (m.b == 0 ? t.boxKnob : t.sendKnob) = m.c;
     }
     // An EQ knob turns in dB, 15 at most a turn; FILT stops in its middle on the way across.
-    const bool eq = (m.kind == SliderKind::TT_DESK && m.b <= static_cast<int>(tt::DeskRow::LOW) && m.b > 0 &&
-                     m.a != MIX_STRIP) ||
+    const bool eq = (m.kind == SliderKind::TT_DESK && m.b <= static_cast<int>(tt::DeskRow::LOW) && m.b > 0) ||
                     (m.kind == SliderKind::TT_LIVE && m.a != tt::LIVE_MIX &&
                      m.b <= static_cast<int>(tt::LiveRow::LOW) && m.b > 0);
     for (int i = 0, now = cell.value; there && i < 4 && now != value; ++i) {
@@ -466,12 +485,15 @@ SliderMap InputDispatcher::slider_target_here() const {
             return make(SliderKind::TT_KNOB, t.device, v.pad * tt::KNOB_PER_PAD + v.knob);
         }
         if (t.screen == tt::Screen::BOX) return make(SliderKind::TT_BOX, t.rack, t.boxRow, t.boxRow ? t.sendKnob : t.boxKnob);
-        if (t.desk() && t.live()) {
+        if (t.desk() && t.live() && !tt::on_returns_page(t.strip)) {
             if (t.channel == tt::LIVE_MIX) return make(SliderKind::TT_LIVE, t.channel, static_cast<int>(t.mixRow));
             return make(SliderKind::TT_LIVE, t.channel, static_cast<int>(t.liveRow));
         }
         if (t.desk())
-            return make(SliderKind::TT_DESK, t.strip == tt::STRIP_MIX ? MIX_STRIP : t.strip_track(),
+            return make(SliderKind::TT_DESK,
+                        tt::is_mix_strip(t.strip)  ? MIX_STRIP
+                        : t.strip >= tt::STRIPS    ? t.strip   // a return's
+                                                   : t.strip_track(),
                         static_cast<int>(t.desk_row()));
         return {};
     }

@@ -7,6 +7,7 @@
 #include "tabletop/live.h"
 #include "tabletop/orbit.h"
 #include "tabletop/record.h"
+#include "tabletop/returns.h"
 #include "tabletop/rig.h"
 #include "tabletop/strip.h"
 #include "ui/modules/drum_panel.h"   // drum_knob_at
@@ -73,7 +74,8 @@ inline constexpr int PAD_VOICE[PADS] = {
     synth::drums::CY, synth::drums::LT, synth::drums::MT, synth::drums::HT, synth::drums::CB};
 
 // The rows of the desk, top to bottom: the knobs as StripKnob numbers them, then the fader, the PRE / POST
-// switch of the sends and MUTE. Its ninth strip, MIX, has DRIVE, the fader and TAPE (on MUTE's row).
+// switch of the sends and MUTE. A return's strip (returns.h) has no TRIM, and MIX has no TRIM, sends or
+// PRE / POST and TAPE on MUTE's row.
 // ⚠️ A saved slider names a row by its number: DRIVE is last here, and stands under TRIM (DESK_ROWS).
 enum class DeskRow { TRIM, HI, MID, LOW, REV, DEL, PAN, FILTER, FADER, SEND, MUTE, DRIVE };
 inline constexpr int STRIPS = 8, STRIP_MIX = STRIPS;
@@ -85,7 +87,11 @@ enum class MixRow { TYPE, DEPTH, ECHO, FADER, TAPE, DRIVE };
 inline constexpr DeskRow DESK_ROWS[] = {DeskRow::TRIM, DeskRow::DRIVE, DeskRow::HI,     DeskRow::MID,
                                         DeskRow::LOW,  DeskRow::REV,   DeskRow::DEL,    DeskRow::PAN,
                                         DeskRow::FILTER, DeskRow::FADER, DeskRow::SEND, DeskRow::MUTE};
-inline constexpr DeskRow DESK_MIX_ROWS[] = {DeskRow::DRIVE, DeskRow::FADER, DeskRow::MUTE};
+inline constexpr DeskRow DESK_RETURN_ROWS[] = {DeskRow::DRIVE,  DeskRow::HI,    DeskRow::MID,  DeskRow::LOW,
+                                               DeskRow::REV,    DeskRow::DEL,   DeskRow::PAN,  DeskRow::FILTER,
+                                               DeskRow::FADER,  DeskRow::SEND,  DeskRow::MUTE};
+inline constexpr DeskRow DESK_MIX_ROWS[] = {DeskRow::DRIVE, DeskRow::HI,     DeskRow::MID,   DeskRow::LOW,
+                                            DeskRow::PAN,   DeskRow::FILTER, DeskRow::FADER, DeskRow::MUTE};
 inline constexpr LiveRow LIVE_ROWS[] = {LiveRow::TRIM, LiveRow::DRIVE,  LiveRow::HI,    LiveRow::MID,
                                         LiveRow::LOW,  LiveRow::REV,    LiveRow::DEL,   LiveRow::FILTER,
                                         LiveRow::FADER, LiveRow::SEND,  LiveRow::MUTE};
@@ -342,9 +348,14 @@ struct State {
 
     DeviceView&       cursor() { return view[device]; }
     const DeviceView& cursor() const { return view[device]; }
-    // MIX has DRIVE, its fader, and TAPE where the tracks have MUTE: whatever other row they are left on, the fader.
+    // The row under the cursor: MIX left on a row it has not got is on its fader, a return left on TRIM on DRIVE.
     DeskRow desk_row() const {
-        return strip == STRIP_MIX && deskRow != DeskRow::MUTE && deskRow != DeskRow::DRIVE ? DeskRow::FADER : deskRow;
+        if (is_mix_strip(strip)) {
+            for (const DeskRow row : DESK_MIX_ROWS)
+                if (row == deskRow) return row;
+            return DeskRow::FADER;
+        }
+        return on_returns_page(strip) && deskRow == DeskRow::TRIM ? DeskRow::DRIVE : deskRow;
     }
     bool    desk() const { return screen == Screen::DESK; }   // the mixer's screen, whichever mixer
     bool    live() const { return rig.mixer == MixerKind::LIVE; }

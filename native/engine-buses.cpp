@@ -121,6 +121,40 @@ void AudioEngine::applyFxBusParams() {
     }
 }
 
+// A strip's FILTER knob, as a channel's: the instrument filter's low-pass or high-pass, no resonance.
+void AudioEngine::stripFilter(int strip, float* l, float* r, int numFrames, float sampleRate) {
+    FilterModule& f    = stripFilter_[strip];
+    const int     knob = stripFilterKnob_[strip].load(std::memory_order_relaxed);
+    if (knob == 0 && !f.enabled() && !f.typeFade.moving()) {
+        f.fresh = false;   // sound has passed: the next turn fades in
+        return;
+    }
+    const int type = knob == 0 ? songcore::FILTER_OFF : knob < 0 ? songcore::FILTER_LP : songcore::FILTER_HP;
+    // On its way out the filter stays open, at the end of the range it came from.
+    const int was  = f.enabled() ? f.type : f.prevType;
+    const int cut  = knob == 0 ? (was == songcore::FILTER_LP ? 0xFF : 0)
+                               : songcore::filter_knob_cut(knob + songcore::KNOB_MID);
+    f.snapshotCoeffs();
+    f.setParams(type, cut, 0, 128, sampleRate);
+    for (int i = 0; i < numFrames; i++) {
+        f.setInterpolatedCoeffs((float)(i + 1) / (float)numFrames);
+        f.processStereo(l[i], r[i]);
+    }
+}
+
+// A return strip's EQ and FILTER, in place. Neither on: the samples are not touched.
+void AudioEngine::stripTone(int bus, float* l, float* r, int numFrames, float sampleRate) {
+    EqModule& eq   = stripEq_[bus];
+    const int slot = stripEqSlot_[bus].load(std::memory_order_relaxed) - 1;
+    if (slot >= 0 || eq.active()) {
+        applyEqPresetToModule(eq, slot);   // the same bands again change nothing
+        for (int i = 0; i < numFrames; i++) eq.processStereo(l[i], r[i]);
+    } else {
+        eq.fresh = false;
+    }
+    stripFilter(bus, l, r, numFrames, sampleRate);
+}
+
 // Every bus in the routing's order, each feeding those that have not run yet. The tap is the module's
 // output, above the return's WET and mute.
 void AudioEngine::processBuses(const BlockMix& b) {
@@ -138,13 +172,6 @@ void AudioEngine::processBuses(const BlockMix& b) {
         if (at == songcore::BUS_DEL) {
             delaySend.process(dlySendBufL, dlySendBufR, dlyWetL, dlyWetR, numFrames);
             deskBus[at].process(dlyWetL, dlyWetR, numFrames);
-            if (b.dlyToRevStart > 0.0f || b.dlyToRevEnd > 0.0f) {
-                for (int i = 0; i < numFrames; i++) {
-                    const float feed = ramp_at(b.dlyToRevStart, b.dlyToRevEnd, i, numFrames);
-                    revSendBufL[i] += dlyWetL[i] * feed;
-                    revSendBufR[i] += dlyWetR[i] * feed;
-                }
-            }
             wetL = dlyWetL; wetR = dlyWetR;
         } else if (at == songcore::BUS_REV) {
             reverbSend.process(revSendBufL, revSendBufR, revWetL, revWetR, numFrames);
@@ -156,6 +183,37 @@ void AudioEngine::processBuses(const BlockMix& b) {
         ran[at] = true;
         if (!wetL) continue;
         if (at != songcore::BUS_DEL) deskBus[at].process(wetL, wetR, numFrames);   // the send's DRIVE, above its feeds and its WET
+        stripTone(at, wetL, wetR, numFrames, b.sampleRate);
+
+        // The return's fader and gate, for a POST send and for PAN.
+        const int    k = at - songcore::BUS_EXTRA_FIRST;
+        const float* panFrom = b.panCutStart[at];
+        const float* panTo   = b.panCutEnd[at];
+        const bool   panned  = panFrom[0] != 0.0f || panTo[0] != 0.0f || panFrom[1] != 0.0f || panTo[1] != 0.0f;
+        const float* sendL = wetL;
+        const float* sendR = wetR;
+        if (b.busPostStart[at] != 0.0f || b.busPostEnd[at] != 0.0f) {
+            const bool  rev = at == songcore::BUS_REV, del = at == songcore::BUS_DEL;
+            const float retFrom  = rev ? b.revReturnStart : del ? b.dlyReturnStart : b.fxReturnStart[k];
+            const float retTo    = rev ? b.revReturnEnd : del ? b.dlyReturnEnd : b.fxReturnEnd[k];
+            const float gateFrom = rev ? b.revGateStart : del ? b.dlyGateStart : b.fxGateStart[k];
+            const float gateTo   = rev ? b.revGateEnd : del ? b.dlyGateEnd : b.fxGateEnd[k];
+            for (int i = 0; i < numFrames; i++) {
+                const float fader = ramp_at(retFrom, retTo, i, numFrames) * ramp_at(gateFrom, gateTo, i, numFrames);
+                const float post  = ramp_at(b.busPostStart[at], b.busPostEnd[at], i, numFrames);
+                stripPostL_[i] = wetL[i] * (1.0f + post * (fader * (1.0f - ramp_at(panFrom[0], panTo[0], i, numFrames)) - 1.0f));
+                stripPostR_[i] = wetR[i] * (1.0f + post * (fader * (1.0f - ramp_at(panFrom[1], panTo[1], i, numFrames)) - 1.0f));
+            }
+            sendL = stripPostL_;
+            sendR = stripPostR_;
+        }
+        if (at == songcore::BUS_DEL && (b.dlyToRevStart > 0.0f || b.dlyToRevEnd > 0.0f)) {
+            for (int i = 0; i < numFrames; i++) {
+                const float feed = ramp_at(b.dlyToRevStart, b.dlyToRevEnd, i, numFrames);
+                revSendBufL[i] += sendL[i] * feed;
+                revSendBufR[i] += sendR[i] * feed;
+            }
+        }
 
         for (int to = 0; to < songcore::BUS_COUNT; ++to) {
             const float start = b.busSendStart[at][to], end = b.busSendEnd[at][to];
@@ -168,9 +226,15 @@ void AudioEngine::processBuses(const BlockMix& b) {
             if (!inL) continue;
             for (int i = 0; i < numFrames; i++) {
                 const float level = ramp_at(start, end, i, numFrames);
-                inL[i] += wetL[i] * level;
-                inR[i] += wetR[i] * level;
+                inL[i] += sendL[i] * level;
+                inR[i] += sendR[i] * level;
             }
+        }
+
+        // Below every send, above the fader and the mute, which scale both sides alike.
+        for (int i = 0; panned && i < numFrames; i++) {
+            wetL[i] *= 1.0f - ramp_at(panFrom[0], panTo[0], i, numFrames);
+            wetR[i] *= 1.0f - ramp_at(panFrom[1], panTo[1], i, numFrames);
         }
     }
 }

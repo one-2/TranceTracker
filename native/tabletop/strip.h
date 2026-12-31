@@ -42,14 +42,25 @@ inline std::vector<int> strip_sounds(const songcore::Project& p, const Rig& rig,
 }
 
 // ─── HI, MID, LOW ────────────────────────────────────────────────────────────────────────────────
-// The mixer's EQ preset: a low shelf, a bell and a high shelf at fixed points, a band at 0 dB off.
-// The knobs write no preset of any other shape, and none that something else uses too.
+// The mixer's EQ preset: a low shelf, a bell and a high shelf, a band at 0 dB off. A on a knob steps
+// its band through three points. The knobs write no preset of any other shape, and none that something
+// else uses too.
 
-inline constexpr int EQ_FLAT = 120, EQ_TOP = 240, EQ_PER_DB = 10, EQ_Q = 0x80, EQ_BANDS = 3;
-// By band of the preset, low to high: about 150 Hz, 1 kHz and 6 kHz.
+inline constexpr int EQ_FLAT = 120, EQ_TOP = 240, EQ_PER_DB = 10, EQ_Q = 0x80, EQ_BANDS = 3, EQ_POINTS = 3;
+// By band of the preset, low to high. The first point is the one a band starts at; the last two are the
+// next above and below. 80 Hz, 2.5 kHz and 12 kHz are the Mackie 1402VLZ4's (manual, PDF page 14).
 inline constexpr int EQ_SHAPE[EQ_BANDS] = {EQ_LOW_SHELF, EQ_BELL, EQ_HIGH_SHELF};
-inline constexpr int EQ_FREQ[EQ_BANDS]  = {0x4A, 0x90, 0xD3};
+inline constexpr int EQ_FREQS[EQ_BANDS][EQ_POINTS] = {{0x4A, 0x64, 0x33}, {0x90, 0xB2, 0x77}, {0xD3, 0xEC, 0xC4}};
+inline constexpr const char* EQ_FREQ_NAMES[EQ_BANDS][EQ_POINTS] = {
+    {"150 HZ", "300 HZ", "80 HZ"}, {"1 KHZ", "2.5 KHZ", "500 HZ"}, {"6 KHZ", "12 KHZ", "4 KHZ"}};
 inline int eq_band_of(StripKnob k) { return k == StripKnob::LOW ? 0 : k == StripKnob::MID ? 1 : 2; }
+
+// Which of its band's points `freq` is, or -1.
+inline int eq_point(int band, int freq) {
+    for (int i = 0; i < EQ_POINTS; ++i)
+        if (EQ_FREQS[band][i] == freq) return i;
+    return -1;
+}
 
 // Nothing made on it: every band as a new song has it.
 inline bool eq_is_empty(const songcore::EqPreset& e) {
@@ -65,19 +76,30 @@ inline bool eq_is_mixers(const songcore::EqPreset& e) {
         const songcore::EqBand& b = e.bands[static_cast<size_t>(i)];
         const bool on  = b.type == EQ_SHAPE[i] && b.gain >= 0 && b.gain <= EQ_TOP;
         const bool off = b.type == EQ_OFF && b.gain == EQ_FLAT;
-        if (b.freq != EQ_FREQ[i] || b.q != EQ_Q || !(on || off)) return false;
+        if (eq_point(i, b.freq) < 0 || b.q != EQ_Q || !(on || off)) return false;
     }
     return true;
 }
 
-// Does anything but the instruments of `ids` play through preset `slot`?
-inline bool eq_used_elsewhere(const songcore::Project& p, int slot, const std::vector<int>& ids) {
-    for (int i = 0; i < static_cast<int>(p.instruments.size()); ++i)
-        if (p.instruments[static_cast<size_t>(i)].eqSlot == slot && std::find(ids.begin(), ids.end(), i) == ids.end())
-            return true;
-    if (p.reverbInputEq == slot || p.delayInputEq == slot || p.masterEqSlot == slot) return true;
+// Who a mixer EQ knob belongs to: the fields that name its preset. Instruments, a return strip, or MIX.
+using EqRefs = std::vector<const int*>;
+
+inline EqRefs eq_refs(const songcore::Project& p, const std::vector<int>& ids) {
+    EqRefs out;
+    for (const int id : ids) out.push_back(&p.instruments[static_cast<size_t>(id)].eqSlot);
+    return out;
+}
+
+// Does anything but the holders of `mine` play through preset `slot`?
+inline bool eq_used_elsewhere(const songcore::Project& p, int slot, const EqRefs& mine) {
+    const auto other = [&](const int& ref) {
+        return ref == slot && std::find(mine.begin(), mine.end(), &ref) == mine.end();
+    };
+    for (const songcore::Instrument& ins : p.instruments)
+        if (other(ins.eqSlot)) return true;
+    if (p.reverbInputEq == slot || p.delayInputEq == slot || other(p.masterEqSlot)) return true;
     for (const songcore::BusSlot& bus : p.fxSlots)
-        if (bus.inputEq == slot) return true;
+        if (bus.inputEq == slot || other(bus.eqSlot)) return true;
     const auto names = [slot](const songcore::FxSlots& fx) {
         return std::any_of(fx.begin(), fx.end(), [slot](const songcore::FxSlot& f) {
             return (f.type == songcore::FX_EQN || f.type == songcore::FX_EQM) && f.value == slot;
@@ -92,25 +114,37 @@ inline bool eq_used_elsewhere(const songcore::Project& p, int slot, const std::v
     return false;
 }
 
-// The preset that keeps the knobs off these instruments: one the user made, or one something else
-// uses too. -1: none.
-inline int eq_locked(const songcore::Project& p, const std::vector<int>& ids) {
-    for (const int id : ids) {
-        const int slot = p.instruments[static_cast<size_t>(id)].eqSlot;
+// The preset that keeps the knobs off these holders: one the user made, or one something else uses
+// too. -1: none.
+inline int eq_locked(const songcore::Project& p, const EqRefs& refs) {
+    for (const int* ref : refs) {
+        const int slot = *ref;
         if (slot < 0) continue;
         if (slot >= static_cast<int>(p.eqPresets.size())) return slot;
         const songcore::EqPreset& e = p.eqPresets[static_cast<size_t>(slot)];
-        if (!(eq_is_empty(e) || eq_is_mixers(e)) || eq_used_elsewhere(p, slot, ids)) return slot;
+        if (!(eq_is_empty(e) || eq_is_mixers(e)) || eq_used_elsewhere(p, slot, refs)) return slot;
     }
     return -1;
 }
+inline int eq_locked(const songcore::Project& p, const std::vector<int>& ids) { return eq_locked(p, eq_refs(p, ids)); }
 
-// The band's gain on the instrument, 0..240. Read it only where eq_locked says no.
-inline int eq_gain(const songcore::Project& p, int instrument, int band) {
-    const int slot = p.instruments[static_cast<size_t>(instrument)].eqSlot;
+// The band of preset `slot`: its gain 0..240 and its point's code. Read them only where eq_locked says no.
+inline int eq_slot_gain(const songcore::Project& p, int slot, int band) {
     if (slot < 0 || slot >= static_cast<int>(p.eqPresets.size())) return EQ_FLAT;
     const songcore::EqBand& b = p.eqPresets[static_cast<size_t>(slot)].bands[static_cast<size_t>(band)];
     return b.type == EQ_OFF ? EQ_FLAT : b.gain;
+}
+inline int eq_slot_freq(const songcore::Project& p, int slot, int band) {
+    if (slot >= 0 && slot < static_cast<int>(p.eqPresets.size())) {
+        const songcore::EqPreset& e = p.eqPresets[static_cast<size_t>(slot)];
+        if (eq_is_mixers(e)) return e.bands[static_cast<size_t>(band)].freq;
+    }
+    return EQ_FREQS[band][0];
+}
+
+// The band's gain on the instrument.
+inline int eq_gain(const songcore::Project& p, int instrument, int band) {
+    return eq_slot_gain(p, p.instruments[static_cast<size_t>(instrument)].eqSlot, band);
 }
 
 // A preset nothing was made on and nothing uses, the last one first; -1: none.
@@ -142,36 +176,43 @@ inline int eq_turn(int gain, int by) {
     return (gain > EQ_FLAT && now < EQ_FLAT) || (gain < EQ_FLAT && now > EQ_FLAT) ? EQ_FLAT : now;
 }
 
-// HI, MID or LOW of `ids`, each preset moved by the same amount.
-inline Turned turn_eq(songcore::Project& p, const std::vector<int>& ids, int band, int by, bool reset) {
-    Turned out;
-    if (const int slot = eq_locked(p, ids); slot >= 0) {
+// HI, MID or LOW of the holders, each preset moved by the same amount; `step`: the band goes to its next
+// point, the first holder's, and keeps its gain. `instruments` of the result counts into `refs`.
+inline Turned turn_eq_refs(songcore::Project& p, const std::vector<int*>& refs, int band, int by, bool reset,
+                           bool step) {
+    Turned       out;
+    const EqRefs mine(refs.begin(), refs.end());
+    if (const int slot = eq_locked(p, mine); slot >= 0) {
         const bool own = slot >= static_cast<int>(p.eqPresets.size()) ||
                          !(eq_is_empty(p.eqPresets[static_cast<size_t>(slot)]) ||
                            eq_is_mixers(p.eqPresets[static_cast<size_t>(slot)]));
         out.refused = "EQ " + songcore::hex2(slot) + (own ? " IS YOUR OWN" : " IS SHARED");
         return out;
     }
-    // One write for each preset, and one for each instrument that has none yet; planned before any
-    // is made, so nothing is half done when the presets run out.
+    // One write for each preset, and one for each holder that has none yet; planned before any is made,
+    // so nothing is half done when the presets run out.
     struct Write {
-        int              slot, gain;
+        int              slot, gain, freq;
         std::vector<int> ids;
     };
     std::vector<Write> writes;
     int                wanted = 0;
-    for (const int id : ids) {
-        const int slot = p.instruments[static_cast<size_t>(id)].eqSlot;
-        const int was  = eq_gain(p, id, band);
-        const int now  = reset ? EQ_FLAT : eq_turn(was, by);
-        if (now == was) continue;
+    const int          stepped =
+        !step || refs.empty() ? 0
+                              : EQ_FREQS[band][(eq_point(band, eq_slot_freq(p, *refs.front(), band)) + 1) % EQ_POINTS];
+    for (int id = 0; id < static_cast<int>(refs.size()); ++id) {
+        const int slot = *refs[static_cast<size_t>(id)];
+        const int was  = eq_slot_gain(p, slot, band);
+        const int now  = step ? was : reset ? EQ_FLAT : eq_turn(was, by);
+        const int freq = step ? stepped : eq_slot_freq(p, slot, band);
+        if (now == was && freq == eq_slot_freq(p, slot, band)) continue;
         const auto same = std::find_if(writes.begin(), writes.end(), [slot](const Write& w) { return w.slot == slot; });
         if (slot >= 0 && same != writes.end()) {
             same->ids.push_back(id);
             continue;
         }
         wanted += slot < 0;
-        writes.push_back({slot, now, {id}});
+        writes.push_back({slot, now, freq, {id}});
     }
     int free = 0;
     for (int slot = 0; wanted > 0 && free < wanted && slot < static_cast<int>(p.eqPresets.size()); ++slot)
@@ -185,18 +226,31 @@ inline Turned turn_eq(songcore::Project& p, const std::vector<int>& ids, int ban
         songcore::EqPreset&   e    = p.eqPresets[static_cast<size_t>(slot)];
         if (!eq_is_mixers(e))
             for (int i = 0; i < EQ_BANDS; ++i)
-                e.bands[static_cast<size_t>(i)] = songcore::EqBand{EQ_OFF, EQ_FREQ[i], EQ_FLAT, EQ_Q};
+                e.bands[static_cast<size_t>(i)] = songcore::EqBand{EQ_OFF, EQ_FREQS[i][0], EQ_FLAT, EQ_Q};
         songcore::EqBand& b = e.bands[static_cast<size_t>(band)];
         b.type              = w.gain == EQ_FLAT ? static_cast<int>(EQ_OFF) : EQ_SHAPE[band];
         b.gain              = w.gain;
-        // All three flat: the instrument has no EQ again, and the preset is free.
-        const bool flat = std::all_of(e.bands.begin(), e.bands.end(),
-                                      [](const songcore::EqBand& x) { return x.type == EQ_OFF; });
+        b.freq              = w.freq;
+        // All three flat and at their first points: no EQ again, and the preset is free.
+        bool flat = true;
+        for (int i = 0; i < EQ_BANDS; ++i)
+            flat = flat && e.bands[static_cast<size_t>(i)].type == EQ_OFF &&
+                   e.bands[static_cast<size_t>(i)].freq == EQ_FREQS[i][0];
         if (flat) e.bands.assign(EQ_BANDS, songcore::EqBand{});
-        for (const int id : w.ids) p.instruments[static_cast<size_t>(id)].eqSlot = flat ? -1 : slot;
+        for (const int id : w.ids) *refs[static_cast<size_t>(id)] = flat ? -1 : slot;
         out.presets.push_back(slot);
         out.instruments.insert(out.instruments.end(), w.ids.begin(), w.ids.end());
     }
+    return out;
+}
+
+// HI, MID or LOW of the instruments `ids`.
+inline Turned turn_eq(songcore::Project& p, const std::vector<int>& ids, int band, int by, bool reset,
+                      bool step = false) {
+    std::vector<int*> refs;
+    for (const int id : ids) refs.push_back(&p.instruments[static_cast<size_t>(id)].eqSlot);
+    Turned out = turn_eq_refs(p, refs, band, by, reset, step);
+    for (int& id : out.instruments) id = ids[static_cast<size_t>(id)];
     return out;
 }
 
@@ -268,16 +322,16 @@ inline int knob_default(StripKnob k) {
 }
 
 // A turn of knob `k` on the channel's instruments. `together`: all take the first one's new value;
-// else each moves by `by` from its own.
+// else each moves by `by` from its own. `step`: A on an EQ knob, its band's next point.
 inline Turned turn_knob(songcore::Project& p, Rig& rig, const std::vector<int>& sounds, StripKnob k, int by,
-                        bool reset, bool together) {
+                        bool reset, bool together, bool step = false) {
     Turned                 out;
     const std::vector<int> ids = knob_sounds(p, sounds, k);
     if (ids.empty()) {
         out.refused = sounds.empty() ? "NO SOUND HERE" : "NOT ON MIDI OUT";
         return out;
     }
-    if (is_eq_knob(k)) return turn_eq(p, ids, eq_band_of(k), by, reset);
+    if (is_eq_knob(k)) return turn_eq(p, ids, eq_band_of(k), by, reset, step);
     if (k == StripKnob::FILTER) return turn_filter(p, rig, ids, by, reset);
     const auto next  = [&](int value) { return reset ? knob_default(k) : std::clamp(value + by, 0, 0xFF); };
     const int  first = *knob_cell(p.instruments[static_cast<size_t>(ids.front())], k);

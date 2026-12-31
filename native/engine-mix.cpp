@@ -801,6 +801,16 @@ void AudioEngine::walkMixerRamps(BlockMix& b) {
             for (int j = 0; j < songcore::BUS_COUNT; j++)
                 walk(busSendRamp_[i][j], routing_.level[i][j] / 255.0f, faderStep, true,
                      b.busSendStart[i][j], b.busSendEnd[i][j]);
+        // PAN is a balance: the far side goes down, the near side stays as it is.
+        for (int s = 0; s <= songcore::BUS_COUNT; s++) {
+            const int   knob = stripPanKnob_[s].load(std::memory_order_relaxed);
+            const float cut[2] = {knob > 0 ? knob / 127.0f : 0.0f, knob < 0 ? knob / -128.0f : 0.0f};
+            for (int side = 0; side < 2; side++)
+                walk(stripPanCut_[s][side], cut[side], faderStep, true, b.panCutStart[s][side], b.panCutEnd[s][side]);
+        }
+        for (int i = 0; i < songcore::BUS_COUNT; i++)
+            walk(stripPostRamp_[i], stripPost_[i].load(std::memory_order_relaxed) ? 1.0f : 0.0f, faderStep, true,
+                 b.busPostStart[i], b.busPostEnd[i]);
         for (Voice& v : voices)          if (v.faderHeld)  v.faderHeldStart  = v.faderHeldEnd;
         for (SoundfontVoice& v : sfVoices) if (v.faderHeld) v.faderHeldStart = v.faderHeldEnd;
         b.previewTrack    = previewLaneTrack.load(std::memory_order_relaxed);
@@ -2264,20 +2274,35 @@ void AudioEngine::mixMaster(const BlockMix& b) {
     const int numFrames    = b.numFrames;
     const int channelCount = b.channelCount;
 
-    // MIX is one more channel strip: its DRIVE takes the sum, above its fader. A stem is not the mix.
-    if (stemsMode == 0 && deskMaster.active()) {
+    // MIX is one more channel strip: DRIVE, FILTER and PAN take the sum, above its fader. Its EQ is the
+    // master chain's, below the fader: all linear, so the order does not change the sound. A stem is not
+    // the mix.
+    const bool mixPan = b.panCutStart[STRIP_MIX][0] != 0.0f || b.panCutEnd[STRIP_MIX][0] != 0.0f ||
+                        b.panCutStart[STRIP_MIX][1] != 0.0f || b.panCutEnd[STRIP_MIX][1] != 0.0f;
+    const bool mixFilter = stripFilterKnob_[STRIP_MIX].load(std::memory_order_relaxed) != 0 ||
+                           stripFilter_[STRIP_MIX].enabled() || stripFilter_[STRIP_MIX].typeFade.moving();
+    if (stemsMode == 0 && (deskMaster.active() || mixFilter || mixPan)) {
         float left[PROCESS_SUBBLOCK], right[PROCESS_SUBBLOCK];
         for (int i = 0; i < numFrames; i++) {
             left[i]  = output[i * channelCount];
             right[i] = output[i * channelCount + 1];
         }
         deskMaster.process(left, right, numFrames);
+        stripFilter(STRIP_MIX, left, right, numFrames, b.sampleRate);
+        for (int i = 0; mixPan && i < numFrames; i++) {
+            const float at = (float)(i + 1) / (float)numFrames;
+            const float* from = b.panCutStart[STRIP_MIX];
+            const float* to   = b.panCutEnd[STRIP_MIX];
+            left[i]  *= 1.0f - (from[0] + (to[0] - from[0]) * at);
+            right[i] *= 1.0f - (from[1] + (to[1] - from[1]) * at);
+        }
         for (int i = 0; i < numFrames; i++) {
             output[i * channelCount]     = left[i];
             output[i * channelCount + 1] = right[i];
         }
     } else {
         deskMaster.process(nullptr, nullptr, 0);   // off: its next turn glides
+        stripFilter_[STRIP_MIX].fresh = false;
     }
 
     // The master fader over dry and returns alike, before the limiter. The meters were filled

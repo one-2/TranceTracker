@@ -753,6 +753,8 @@ void AudioEngine::resetDeskDrives(float sampleRate) {
     }
     for (DeskDrive& d : deskBus) d.reset(sampleRate);
     deskMaster.reset(sampleRate);
+    for (EqModule& eq : stripEq_) eq.reset(sampleRate);
+    for (FilterModule& f : stripFilter_) f.reset();
 }
 
 void AudioEngine::setOfflineRendering(bool offline) {
