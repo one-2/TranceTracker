@@ -290,30 +290,31 @@ for a button, a ring of ORBIT and a recorded hit.
 
 ### Sequencers: what the two models do
 
-**Reported.** I read search result summaries, not the manual pages. The page fetch tool was not
-permitted. Check each row against the manual before you copy a behaviour.
+Read from the manuals. `[KS p20]` is PDF page 20 of the KeyStep manual 1.1.2. `[KSP p89]` is PDF page 89 of
+the KeyStep Pro manual 2.0.
 
 | Behaviour | KeyStep | KeyStep Pro |
 |---|---|---|
-| Sequencers | 1 | 4 |
-| Patterns | 8 sequences | 16 per sequencer, 16 scenes, 16 projects |
-| Steps | Up to 64 | Up to 64. Any last step from 1 to 64 |
-| Notes per step | Up to 8 | Polyphonic. Limit not found |
-| Drum mode | None | Sequencer 1: 24 lanes, lanes can differ in length, 8 drum gate outputs |
-| Note entry | From the keys, in step time or real time. Tie by holding a key | Step buttons and keys |
-| Step edit | Not found | 5 knobs: pitch, gate, velocity, time shift, randomness. Hold a step and turn. SHIFT and turn changes all steps |
-| Arpeggiator | 8 modes: Up, Down, Inclusive, Exclusive, Random, Order, Up x2, Down x2. HOLD keeps it playing. One summary lists Walk and Pattern instead | The manual lists 3 arpeggiators. Modes not found |
-| Timing | Time division, gate 10–90 % (KeyStep 37 manual), swing from about 50 % to 75 % | Time division 1/4 to 1/32 |
+| Tracks | 1 sequencer or arpeggiator, on a SEQ / ARP switch [KS p11] | 4. Track 1: Seq or Drum. Tracks 2–4: Seq or Arp [KSP p69] |
+| Patterns | 8 sequences [KS p11] | 16 per sequencer [KSP p80], 16 scenes [KSP p133] |
+| Steps | 1–64 [KS p34] | Up to 64 [KSP p80]. Last Step sets the length [KSP p81] |
+| Notes per step | Up to 8 [KS p22–23] | Up to 16 [KSP p80] |
+| Drum mode | not verified | 24 tracks, each with its own length [KSP p98] |
+| Step entry | Record, then keys. Tap writes a rest or a tie [KS p29–31]. Real-time record quantizes to the nearest step [KS p32] | Step record [KSP p86], real-time record [KSP p87], step buttons [KSP p90] |
+| Step edit | not verified | 5 encoders: Pitch, Gate, Velocity, Time Shift (earlier or later), Randomness (probability of the step) [KSP p89]. Shift + encoder changes all steps [KSP p86] |
+| Arpeggiator | Up, Down, Inclusive, Exclusive, Random, Order, Up x2, Down x2; up to 32 notes [KS p20]. Hold keeps it [KS p21] | Up, Down, Exclu, Inclu, Rand, Order, Poly [KSP p72]. Hold, up to 16 notes [KSP p70] |
+| Time | Time Div with 8 settings, Rate 30–240 BPM [KS p12] | Tempo 30–240 BPM [KSP p138] |
+| Gate | 10–90 % [KS p24] | Per step [KSP p89] |
+| Swing | Off (50 %) or 53–75 % [KS p24] | 50–75 %, with an offset per track [KSP p139] |
 
-Sources:
+The KeyStep 37 differs: swing 52–75 % [KS37 p31], and arpeggio modes Up, Down, Inclusive, Exclusive, Random,
+Walk, Pattern, Order [KS37 p53–55].
 
-- [KeyStep manual 1.1.2](https://downloads.arturia.net/products/keystep/manual/KeyStep_Manual_1_1_2_EN.pdf)
-- [KeyStep 37 manual](https://dl.arturia.net/products/keystep-37/manual/keystep-37_Manual_1_1_EN.pdf) (gate, swing, time division)
-- [KeyStep Pro manual, changes in 2.0](https://downloads.arturia.net/products/keystep-pro/manual/keystep-pro_Manual_2_0-changes_EN.pdf)
-- [KeyStep Pro support overview](https://support.arturia.com/hc/en-us/articles/4405748129938-KeyStep-Pro-Overview)
-- [KeyStep Pro manual, third-party copy](https://www.manualslib.com/manual/1806943/Arturia-Keystep-Pro.html)
-- [Torso T-1 review](https://www.musicradar.com/reviews/torso-electronics-t-1-algorithmic-sequencer)
-- [Korg SQ-1 specifications](https://www.korg.com/us/products/dj/sq_1/specifications.php)
+Manuals:
+
+- KS: [KeyStep manual 1.1.2](https://downloads.arturia.net/products/keystep/manual/KeyStep_Manual_1_1_2_EN.pdf)
+- KS37: [KeyStep 37 manual 1.1](https://dl.arturia.net/products/keystep-37/manual/keystep-37_Manual_1_1_EN.pdf)
+- KSP: [KeyStep Pro manual 2.0](https://downloads.arturia.net/products/keystep-pro/manual/keystep-pro_Manual_2_0_EN.pdf)
 
 ### Sequencers: ours
 
@@ -554,6 +555,6 @@ that every field it does not own is unchanged. `keys_test` gets a check for each
 
 - No tabletop code exists. No step of the jam flow runs.
 - No mock-up was viewed on a phone or a handheld.
-- The sequencer behaviour comes from search summaries, not from the manuals.
+- The KeyStep and KeyStep Pro facts come from the manuals. The Torso T-1 behaviour is not checked against a manual.
 - The related branches were not read. They can change the drum voices, the rack panels and the cables.
 - The MACRO voices as a drum machine were not listened to. No chord or voice group was played.
