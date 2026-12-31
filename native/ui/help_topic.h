@@ -458,6 +458,7 @@ enum class HelpTopic {
     // PARAM, the panel on one of its steps, the panel's transport and FIN on a panel that has TUNE: appended.
     SCREEN_PARAM, SCREEN_STEP, RACK_PLAY, RACK_STOP, RACK_REC, RACK_LOOP, RACK_UNDO, RACK_REDO,
     RACK_UNDO_TAKE, RACK_REDO_TAKE, FX_ON_PANEL,
+    SET_PERF_LOG, SET_LOAD_VIEW,   // appended
     COUNT
 };
 

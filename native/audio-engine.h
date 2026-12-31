@@ -246,6 +246,13 @@ public:
     };
     BlockTiming getBlockTiming() const;
 
+    // For the performance log: every callback's load since the last take, counted in bins of 0.1 %
+    // (`bins` holds LOAD_BINS and is overwritten), and the worst of them in the same unit. One reader.
+    static constexpr int LOAD_BINS = 2001;
+    void takeLoads(uint32_t* bins, int& worst);
+    // Sampler and SoundFont voices sounding at the end of the last callback.
+    int getActiveVoices() const { return activeVoices_.load(std::memory_order_relaxed); }
+
     int64_t getCurrentFrame();
 
     // The frame the audio device is taking at `steadyUs` — what MIDI is timed against. The counter
@@ -1028,6 +1035,9 @@ private:
     int     timingWorst  = 0;    // audio thread only
     std::atomic<int> timingPubFrames{0}, timingPubRate{0}, timingPubMean{0}, timingPubWorst{0};
     std::atomic<int64_t> timingLateBlocks{0};
+    std::atomic<uint32_t> loadBins_[LOAD_BINS] = {};
+    std::atomic<int>      loadWorst_{0};
+    std::atomic<int>      activeVoices_{0};
     std::atomic<int> currentTempo{120};
     std::atomic<LiveInputSource*> liveInput{nullptr};
     songcore::DeviceClock deviceClock_;   // fed by every live callback

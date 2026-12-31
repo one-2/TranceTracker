@@ -10,12 +10,15 @@
 
 #include "factory-sounds.h"
 
+#include <cstdint>
 #include <functional>
 #include <string>
 #include <vector>
 
 class AudioBackend;
 class AudioEngine;
+
+namespace pt::ui { class PerfSender; }
 
 namespace songcore { struct IMidiOut; }
 
@@ -43,6 +46,14 @@ struct AppConfig {
     AudioBackend* audio  = nullptr;
     // `main` tried `audio->openStream()`; false = no device yet, and the loop keeps trying.
     bool audioOpen = true;
+    // The performance log (ui/perf_log.h): the sender is borrowed and nullable (nothing is sent),
+    // the path "" keeps the records in memory.
+    pt::ui::PerfSender* perfSender = nullptr;
+    std::string         perfPath;
+    std::string         perfPlatform = "unknown";
+    std::string         perfDevice;
+    uint64_t            perfFlushMs = 0;
+
     // Null where the platform has only one output; when set, it is the same object as `audio`.
     AudioOutputSelector* audioOutputs = nullptr;
 

@@ -87,6 +87,7 @@ endif()
 add_executable(pockettracker-sdl
         app.cpp
         main.cpp
+        perf-http.cpp                   # the performance log's sender (desktop, handhelds)
         skin/image.cpp                  # the one stb_image implementation TU
         skin/assets.cpp                 # SDL_RWFromFile: APK assets vs files beside the exe
         skin/skin.cpp                   # the touch-skin textures: decode once, own per renderer
@@ -119,6 +120,8 @@ target_include_directories(pockettracker-sdl PRIVATE "${CMAKE_CURRENT_SOURCE_DIR
 
 # app.cpp's boot banner: a bug report's log then names the version.
 target_compile_definitions(pockettracker-sdl PRIVATE "PT_VERSION_STRING=\"${PT_VERSION}\"")
+include("${CMAKE_CURRENT_SOURCE_DIR}/../native/cmake/pt_perf.cmake")
+pt_perf_definitions(pockettracker-sdl)
 
 # A handheld build may take the sound chip for itself (sdl-audio-engine.cpp): nothing else plays
 # there. A desktop build never does — an exclusive open would silence every other program.
