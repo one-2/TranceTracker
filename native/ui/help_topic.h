@@ -467,6 +467,7 @@ enum class HelpTopic {
     TT_CLICK,
     // DRIVE: a mixer channel, MIX and a box: appended.
     TT_DESK_DRIVE, TT_LIVE_DRIVE, TT_DESK_MIX_DRIVE, TT_LIVE_MIX_DRIVE, TT_BOX_DRIVE,
+    TT_PATCH, TT_CRATE_KIT,   // POLY's PATCH and CRATE's KIT: appended
     COUNT
 };
 

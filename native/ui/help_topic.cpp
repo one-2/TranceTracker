@@ -610,12 +610,14 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
                 const auto knob = static_cast<tt::CrateKnob>(t.cursor().knob);
                 return knob == tt::CrateKnob::TUNE     ? HelpTopic::TT_CRATE_TUNE
                        : knob == tt::CrateKnob::SAMPLE ? HelpTopic::TT_CRATE_SAMPLE
+                       : knob == tt::CrateKnob::KIT    ? HelpTopic::TT_CRATE_KIT
                                                        : HelpTopic::TT_CRATE_KNOB;
             }
             default: break;   // the pattern and its length, as on every panel
         }
     }
     switch (t.cursor().row) {
+        case tt::Row::PATCH:  return HelpTopic::TT_PATCH;
         case tt::Row::PATTERN:
             if (t.cursor().slot == tt::SLOT_REC) return HelpTopic::TT_REC;
             if (t.cursor().slot == tt::SLOT_SWING) return HelpTopic::TT_SWING;

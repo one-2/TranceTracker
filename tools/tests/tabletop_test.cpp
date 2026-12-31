@@ -1095,7 +1095,8 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
             if (patch == is.va.end()) expected.instruments[i].va.erase(key);
             else {
                 const auto had = was.va.find(key);
-                if (patch->second.preset != (had == was.va.end() ? 0 : had->second.preset))
+                // Only a panel with PATCH shows a preset, so only it may change one.
+                if (!tt::has_patches(d.kind) && patch->second.preset != (had == was.va.end() ? 0 : had->second.preset))
                     fail("preset", d.instrument, 0);
                 expected.instruments[i].va[key] = patch->second;
             }
@@ -3020,6 +3021,114 @@ void install_kit() {
                           std::filesystem::copy_options::recursive | std::filesystem::copy_options::skip_existing);
 }
 
+// CRATE's KIT: all eight pads in one step; a folder of Samples/Kits/ is a kit too.
+void test_kits() {
+    install_kit();
+    // Every file of the factory kits is listed with its licence, and no kit repeats a pad's file twice.
+    std::ifstream     list(g_sounds + "/SOURCES.tsv");
+    const std::string sources((std::istreambuf_iterator<char>(list)), std::istreambuf_iterator<char>());
+    for (const tt::CrateKit& kit : tt::CRATE_KITS)
+        for (const char* file : kit.file) {
+            CHECK(std::filesystem::exists(g_sounds + "/Samples/Factory/" + file));
+            CHECK(sources.find(std::string("Samples/Factory/") + file + "\t") != std::string::npos);
+        }
+
+    App a;
+    a.open_table();
+    CHECK(a.place(tt::DeviceKind::CRATE));
+    a.a();
+    const tt::Device& d = a.s.tabletop.rig.device[a.s.tabletop.device];
+    const auto pad  = [&](int i) -> songcore::Instrument& { return a.p().instruments[static_cast<size_t>(d.pads[i])]; };
+    const auto file = [&](int i) { return pad(i).sampleFilePath ? *pad(i).sampleFilePath : std::string(); };
+    const auto kit  = [&] { return tt::crate_kit_name(a.p(), d); };
+    a.view().row  = tt::Row::KNOBS;
+    a.view().knob = static_cast<int>(tt::CrateKnob::KIT);
+    CHECK(kit() == "HAUS" && d.pads[0] < 0);
+    a.chord(Button::A, Button::DPAD_LEFT);   // the first kit: nothing before it
+    a.chord(Button::A, Button::DPAD_UP);     // not a gesture of KIT
+    CHECK(d.pads[0] < 0);
+    a.chord(Button::A, Button::DPAD_RIGHT);
+    CHECK(kit() == "KLUB");
+    for (int i = 0; i < tt::CRATE_PADS; ++i)
+        CHECK(d.pads[i] >= 0 && tt::is_factory_sample(file(i), tt::CRATE_KITS[1].file[i]) &&
+              tt::crate_label(a.p(), d, i) == tt::CRATE_KIT[i].name);
+    // A pad keeps its sends; TUNE, START and END go back.
+    tt::set_crate_value(pad(2), tt::CrateKnob::REV, 0x40);
+    tt::set_crate_value(pad(2), tt::CrateKnob::TUNE, 3);
+    tt::set_crate_value(pad(2), tt::CrateKnob::START, 0x10);
+    a.chord(Button::A, Button::DPAD_RIGHT);
+    CHECK(kit() == "TEK" && pad(2).reverbSend == 0x40 && tt::crate_tune(pad(2)) == 0 && pad(2).sampleStart == 0);
+    // One sample to one pad still works, and the kit no longer has its name.
+    a.view().pad  = 3;
+    a.view().knob = static_cast<int>(tt::CrateKnob::SAMPLE);
+    const std::string other = file(0);
+    a.chord(Button::A, Button::DPAD_RIGHT);
+    CHECK(file(0) == other && !tt::is_factory_sample(file(3), tt::CRATE_KITS[2].file[3]) && kit().empty());
+    a.view().knob = static_cast<int>(tt::CrateKnob::KIT);
+    a.chord(Button::A, Button::DPAD_RIGHT);   // from a mixed kit: the first
+    CHECK(kit() == "HAUS");
+
+    // The user's own kit: two files, so two pads change and the others stay.
+    std::filesystem::create_directories(g_dir + "/Samples/Kits/MINE");
+    for (const char* name : {"2.wav", "1.wav"})
+        std::filesystem::copy_file(g_sounds + "/Samples/Factory/Claps/clap_solo.wav",
+                                   g_dir + "/Samples/Kits/MINE/" + name,
+                                   std::filesystem::copy_options::overwrite_existing);
+    for (int i = 0; i < tt::CRATE_KIT_COUNT; ++i) a.chord(Button::A, Button::DPAD_RIGHT);
+    CHECK(kit() == "MINE" && file(0).find("MINE/1.wav") != std::string::npos &&
+          file(1).find("MINE/2.wav") != std::string::npos &&
+          tt::is_factory_sample(file(2), tt::CRATE_KITS[3].file[2]));
+    // The song holds the files.
+    const Project back = songcore::parse_project(nlohmann::json::parse(a.blob()));
+    CHECK(tt::crate_kit_name(back, d) == "MINE");
+    std::filesystem::remove_all(g_dir + "/Samples/Kits");
+}
+
+// POLY's PATCH: the one unit here with patch memory.
+void test_patches() {
+    CHECK(tt::has_patches(tt::DeviceKind::POLY));
+    for (const tt::DeviceKind kind : {tt::DeviceKind::ACID, tt::DeviceKind::MONO, tt::DeviceKind::SUCKER,
+                                      tt::DeviceKind::FM, tt::DeviceKind::MACRO, tt::DeviceKind::CRATE})
+        CHECK(!tt::has_patches(kind) && !tt::kind_has_row(kind, tt::Row::PATCH));
+    const synth::va::Engine& poly = synth::va::poly_engine();
+    CHECK(poly.presetCount == 10);
+
+    App a;
+    a.open_table();
+    CHECK(a.place(tt::DeviceKind::POLY));
+    int at = 0;
+    while (a.s.tabletop.rig.device[at].kind != tt::DeviceKind::POLY) ++at;
+    a.s.tabletop.cell = at;
+    a.a();
+    const tt::Device& d = a.s.tabletop.rig.device[at];
+    while (a.view().row != tt::Row::PATCH) a.tap(Button::DPAD_UP);
+    CHECK(d.instrument < 0);
+    a.chord(Button::A, Button::B);             // no patch yet: nothing
+    a.chord(Button::A, Button::DPAD_UP);       // not a gesture of PATCH
+    CHECK(d.instrument < 0);
+    for (int i = 0; i < poly.presetCount + 2; ++i) a.chord(Button::A, Button::DPAD_RIGHT);
+    const auto ins = [&]() -> const songcore::Instrument& {
+        return a.p().instruments[static_cast<size_t>(d.instrument)];
+    };
+    CHECK(songcore::va_preset(ins(), poly) == poly.presetCount);   // stops at the last
+    for (int i = 0; i < poly.paramCount; ++i)
+        CHECK(songcore::va_value(ins(), poly, i) == poly.presets[poly.presetCount - 1].value[i]);
+    const Project back = songcore::parse_project(nlohmann::json::parse(a.blob()));
+    CHECK(songcore::va_preset(back.instruments[static_cast<size_t>(d.instrument)], poly) == poly.presetCount);
+
+    // The plain sounds: what a RESET of a whole synth gives (ticket #77).
+    for (int e = 0; e < synth::va::ENGINES; ++e) {
+        const synth::va::Engine& engine = synth::va::engine(e);
+        songcore::Instrument     x;
+        songcore::va_apply_preset(x, engine, 1);
+        tt::plain_sound(x, engine);
+        CHECK(songcore::va_preset(x, engine) == 0);
+    }
+    songcore::Instrument x;
+    tt::plain_sound(x, poly);
+    CHECK(x.va["POLY"].params.at("SWITCH") == 0x10);
+}
+
 // CRATE: eight pads of samples on two tracks.
 void test_crate() {
     {
@@ -3881,6 +3990,22 @@ void box_shots() {
     shot(a, "63-box-send");
 }
 
+void patch_shots() {
+    App a;
+    a.open_table();
+    a.place(tt::DeviceKind::POLY);
+    int at = 0;
+    while (a.s.tabletop.rig.device[at].kind != tt::DeviceKind::POLY) ++at;
+    a.s.tabletop.cell = at;
+    a.a();
+    shot(a, "90-poly-no-patch");
+    a.view().row = tt::Row::PATCH;
+    for (int i = 0; i < 10; ++i) a.chord(Button::A, Button::DPAD_RIGHT);
+    shot(a, "91-poly-patch");
+    a.s.helpFull = true;
+    shot(a, "92-poly-patch-help");
+}
+
 void crate_shots() {
     install_kit();
     App a;
@@ -3920,6 +4045,13 @@ void crate_shots() {
     shot(a, "43-crate-tune");
     a.view().knob = 5;
     shot(a, "44-crate-sample");
+    a.view().knob = 6;
+    a.chord(Button::A, Button::DPAD_RIGHT);
+    shot(a, "47-crate-kit");
+    a.s.helpFull = true;
+    shot(a, "48-crate-kit-help");
+    a.s.helpFull = false;
+    a.view().knob = 5;
     a.s.helpFull = true;
     shot(a, "45-crate-help");
     a.s.helpFull = false;
@@ -4468,6 +4600,8 @@ int main(int argc, char** argv) {
     test_layout();
     test_live();
     test_crate();
+    test_kits();
+    test_patches();
     test_record_step();
     test_record_live();
     test_record_midi();
@@ -4496,6 +4630,7 @@ int main(int argc, char** argv) {
         seq_shots();
         live_shots();
         crate_shots();
+        patch_shots();
         record_shots();
         box_shots();
         orbit_shots();
