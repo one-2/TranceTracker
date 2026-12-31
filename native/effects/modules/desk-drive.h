@@ -24,6 +24,12 @@ struct DeskDrive {
     struct Channel {
         double hpIn = 0.0, hpOut = 0.0;
         double a[4] = {}, b[4] = {};   // x1 x2 y1 y2
+
+        bool empty() const {
+            bool zero = hpIn == 0.0 && hpOut == 0.0;
+            for (int i = 0; i < 4; ++i) zero = zero && a[i] == 0.0 && b[i] == 0.0;
+            return zero;
+        }
     };
 
     // Gain into the stage for a DRIVE above 00.
@@ -85,6 +91,7 @@ struct DeskDrive {
     void process(float* l, float* r, int n) {
         fresh_ = false;
         if (drive_ == 0 && !wet_.moving()) return;
+        if (atRest() && all_zero(l, n) && all_zero(r, n)) return;   // zeros out, nothing moves
         // The state in locals for the loop: clang otherwise takes 1.5x as long (MEASURED, x86-64).
         Channel chL = left, chR = right;
         for (int i = 0; i < n; ++i) {
@@ -110,6 +117,11 @@ struct DeskDrive {
     Channel left, right;
 
 private:
+    // No glide, and the filters are empty: `highPass` and `biquad` flush a dead tail to zero.
+    bool atRest() const {
+        return !gain_.moving() && !pad_.moving() && !wet_.moving() && left.empty() && right.empty();
+    }
+
     static void lowPass(double* c, double frequency, double q) {
         const double k = tan(3.14159265358979323846 * frequency);
         const double norm = 1.0 / (1.0 + k / q + k * k);
