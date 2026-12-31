@@ -54,6 +54,8 @@ inline constexpr int SLOT_LENGTH = PATTERNS;
 inline constexpr int SLOT_SWING  = PATTERNS + 1;
 inline constexpr int SLOT_REC    = PATTERNS + 2;
 inline constexpr int SLOTS       = PATTERNS + 3;
+// CLK, the metronome: one more place after REC, only where the unit has one (State::has_click).
+inline constexpr int SLOT_CLICK  = SLOTS;
 
 // The drum pads left to right, by group (rig.h).
 inline constexpr int PADS = synth::drums::VOICES;
@@ -315,6 +317,14 @@ struct State {
     bool    live() const { return rig.mixer == MixerKind::LIVE; }
     // A panel with a device behind it.
     bool    panel() const { return screen == Screen::DEVICE && device < rig.count; }
+    // The metronome's button: QUADKEY has the KeyStep Pro's, CRATE and SAMPLER the Digitakt's, ACID the TB-303's.
+    bool    has_click() const {
+        if (screen == Screen::SEQ) return seq == static_cast<int>(SeqKind::QUADKEY);
+        if (!panel()) return false;
+        const DeviceKind kind = rig.device[device].kind;
+        return kind == DeviceKind::ACID || kind == DeviceKind::CRATE || kind == DeviceKind::SAMPLER;
+    }
+    int     slots() const { return SLOTS + (has_click() ? 1 : 0); }
     // The track of the desk's strip under the cursor, or -1 on MIX.
     int     strip_track() const { return strip < STRIPS ? rig.input[strip] : -1; }
 };

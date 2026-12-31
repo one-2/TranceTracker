@@ -545,7 +545,7 @@ void TrackerLayout::draw_overlays(Canvas& c, const AppState& s) {
                                    songcore::tempo_in_force(*s.project),
                                    status_text(c, s.statusMessage, s.statusNameAt), guide_lines(c, s), s.liveQueue, s.blinkPhaseMs,
                               s.trackPeaks, s.masterPeaks, s.caps.midi, s.caps.busBudget,
-                              s.tapeOn ? s.tapeSeconds : -1});
+                              s.tapeOn ? s.tapeSeconds : -1, s.settings.metronomeEnabled});
                 break;
             default: break;
         }

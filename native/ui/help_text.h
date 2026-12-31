@@ -3711,7 +3711,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "A+B undo last take",
       "L+B undo last take",
       "R+START record on or off",
-      "← SWING, → patterns",
+      "← SWING",
       "START play, again stop",
       "B or R+↑ back to table"}},
     /* SCREEN_TT_RACK */    {"BOXES: effects on the sends", "REV and DEL are always there.", "Six more go on the AUX.",
@@ -4305,6 +4305,18 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "batteries. FULL leaves it alone.",
       "Only TABLETOP songs use it."},
      {"A+D-PAD change"}},
+    /* TT_CLICK */    {"CLICK: metronome", "Ticks on every beat while the", "song plays. Not in a render.",
+     {"One click for all of the app,",
+      "also set on SETTINGS. Not in",
+      "a render or a tape."},
+     {"A click on or off",
+      "A+←/→ quieter or louder",
+      "A+↑/↓ level by 16",
+      "A+B back to 80",
+      "← REC, → patterns",
+      "B+↑/↓ next or last pattern",
+      "START play, again stop",
+      "B or R+↑ back to table"}},
 };
 
 // ─── The guide's own lines (ui/guide.h) ──────────────────────────────────────────────────────────

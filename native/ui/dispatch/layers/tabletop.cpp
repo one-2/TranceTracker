@@ -1243,6 +1243,26 @@ void InputDispatcher::tabletop_swing(int by, bool reset) {
     }
 }
 
+// CLK: the metronome of SETTINGS, on A. A with a direction is its level knob.
+bool InputDispatcher::tabletop_click_gesture(Gesture g) {
+    bool& on    = s_.settings.metronomeEnabled;
+    int&  level = s_.settings.metronomeVolume;
+    switch (g) {
+        case Gesture::A:
+        case Gesture::A_A:     on = !on; break;
+        case Gesture::A_LEFT:  level = std::max(level - 1, 0); break;
+        case Gesture::A_RIGHT: level = std::min(level + 1, 0xFF); break;
+        case Gesture::A_DOWN:  level = std::max(level - 16, 0); break;
+        case Gesture::A_UP:    level = std::min(level + 16, 0xFF); break;
+        case Gesture::A_B:     level = SettingsValues{}.metronomeVolume; break;
+        default:               return false;
+    }
+    char words[24];
+    std::snprintf(words, sizeof words, "CLICK %s, LEVEL %02X", on ? "ON" : "OFF", level);
+    set_status(s_, words, true);
+    return true;
+}
+
 // ─── Patterns and the transport ──────────────────────────────────────────────────────────────────
 
 void InputDispatcher::tabletop_all_show(int pattern) {
@@ -1982,7 +2002,7 @@ void InputDispatcher::tabletop_seq_gesture(Gesture g) {
     };
     const auto move = [&](int by) {
         switch (sv.row) {
-            case tt::SeqRow::PATTERN: v.slot = step_wrapping(v.slot, by, tt::SLOTS); break;
+            case tt::SeqRow::PATTERN: v.slot = step_wrapping(v.slot, by, t.slots()); break;
             case tt::SeqRow::PARTS:
                 sv.part = step_wrapping(sv.part, by, tt::seq_def(kind).parts);
                 tabletop_seq_sync();
@@ -2043,6 +2063,7 @@ void InputDispatcher::tabletop_seq_gesture(Gesture g) {
         tabletop_rec_gesture(g);
         return;
     }
+    if (sv.row == tt::SeqRow::PATTERN && v.slot == tt::SLOT_CLICK && tabletop_click_gesture(g)) return;
     const tt::Device& d        = t.rig.device[t.device];
     const bool        onLength = sv.row == tt::SeqRow::PATTERN && v.slot == tt::SLOT_LENGTH;
     const bool        onSwing  = sv.row == tt::SeqRow::PATTERN && v.slot == tt::SLOT_SWING;
@@ -2138,6 +2159,8 @@ GestureResult InputDispatcher::tabletop_layer(Gesture g) {
             else s_.tabletop.screen = tt::Screen::TABLE;
             break;
     }
+    // A device's view is shared with screens that have no CLK: there its cursor is on REC.
+    if (!s_.tabletop.has_click() && s_.tabletop.cursor().slot == tt::SLOT_CLICK) s_.tabletop.cursor().slot = tt::SLOT_REC;
     return GestureResult::TAKEN;   // nothing reaches the screen behind
 }
 
@@ -2152,7 +2175,7 @@ void InputDispatcher::tabletop_panel_gesture(Gesture g) {
     const auto length = [&] { return tt::pattern_length(host_.project(), d, v.pattern); };
     const auto move   = [&](int by) {
         switch (v.row) {
-            case tt::Row::PATTERN: v.slot = step_wrapping(v.slot, by, tt::SLOTS); break;
+            case tt::Row::PATTERN: v.slot = step_wrapping(v.slot, by, s_.tabletop.slots()); break;
             case tt::Row::PADS:    v.pad = step_wrapping(v.pad, by, pads); break;
             case tt::Row::KNOBS:   v.knob = step_wrapping(v.knob, by, knobs); break;
             case tt::Row::MACRO:   v.macro = step_wrapping(v.macro, by, tt::MACROS); break;
@@ -2191,6 +2214,7 @@ void InputDispatcher::tabletop_panel_gesture(Gesture g) {
         tabletop_rec_gesture(g);
         return;
     }
+    if (v.row == tt::Row::PATTERN && v.slot == tt::SLOT_CLICK && tabletop_click_gesture(g)) return;
 
     if (drum && tabletop_boom_gesture(g)) return;
 

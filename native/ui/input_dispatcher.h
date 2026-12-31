@@ -1182,6 +1182,7 @@ class InputDispatcher {
     void          tabletop_clamp_page(int device);
     bool          tabletop_length_fits(int track, int length);   // false says why on the status line
     void tabletop_swing(int by, bool reset);
+    bool tabletop_click_gesture(Gesture g);
     void          tabletop_set_length(int length);
     void          tabletop_pattern(int pattern);   // show it, and queue it while the song plays
     void          tabletop_queue_row();            // L+START

@@ -464,6 +464,7 @@ enum class HelpTopic {
     // SWING on the PATTERN row, on every device and sequencer.
     TT_SWING,
     SET_UNIT_AGE, SET_UNIT_BATTERY,   // SETTINGS, the user's own synths: appended
+    TT_CLICK,
     COUNT
 };
 

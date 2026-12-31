@@ -992,6 +992,13 @@ bool screen_place(HelpTopic t, Setup& out) {
                 r.s.tabletop.cursor().slot = pt::tabletop::SLOT_SWING;
             };
             return true;
+        case HelpTopic::TT_CLICK:
+            out = [](Rig& r) {
+                open_crate(r);
+                r.s.tabletop.cursor().row  = pt::tabletop::Row::PATTERN;
+                r.s.tabletop.cursor().slot = pt::tabletop::SLOT_CLICK;
+            };
+            return true;
         case HelpTopic::SCREEN_TT_CRATE:
             out = [](Rig& r) { open_crate(r); };
             return true;
@@ -3708,12 +3715,9 @@ bool check_rec(const Line& line) {
         if (t[0] == 'A') r->aB();
         else r->chord(Button::L_SHIFT, Button::B);
         EXPECT(tt_drums(*r, 0) == 0 && !rec.armed && d.open && music() != one);
-    } else if (t == "\u2190 SWING, \u2192 patterns") {
+    } else if (t == "\u2190 SWING") {
         r->tap(Button::DPAD_LEFT);
         EXPECT(d.cursor().slot == tt::SLOT_SWING);
-        r->tap(Button::DPAD_RIGHT);
-        r->tap(Button::DPAD_RIGHT);
-        EXPECT(d.cursor().slot == 0);
     } else {
         return false;
     }
@@ -4464,7 +4468,65 @@ bool check_swing(const Line& line) {
     return true;
 }
 
+// CLK's own lines.
+bool check_click(const Line& line) {
+    if (line.topic != HelpTopic::TT_CLICK) return false;
+    const std::string& t = line.text;
+    auto               r = at(line.topic);
+    tt::State&         d = r->s.tabletop;
+    EXPECT(help_topic(r->s) == HelpTopic::TT_CLICK);   // SELECT shows it here
+    const bool& on    = r->s.settings.metronomeEnabled;
+    const int&  level = r->s.settings.metronomeVolume;
+    EXPECT(!on && level == 0x80);
+    if (t == "A click on or off") {
+        r->a();
+        EXPECT(on);
+        r->a();
+        EXPECT(!on);
+    } else if (t == "A+\u2190/\u2192 quieter or louder") {
+        r->chord(Button::A, Button::DPAD_LEFT);
+        EXPECT(level == 0x7F && !on);   // a turn does not press the button
+        r->chord(Button::A, Button::DPAD_RIGHT);
+        EXPECT(level == 0x80 && !on);
+    } else if (t == "A+\u2191/\u2193 level by 16") {
+        r->chord(Button::A, Button::DPAD_UP);
+        EXPECT(level == 0x90 && !on);
+        r->chord(Button::A, Button::DPAD_DOWN);
+        EXPECT(level == 0x80 && !on);
+    } else if (t == "A+B back to 80") {
+        r->chord(Button::A, Button::DPAD_UP);
+        r->aB();
+        EXPECT(level == 0x80 && !on);
+    } else if (t == "\u2190 REC, \u2192 patterns") {
+        r->tap(Button::DPAD_LEFT);
+        EXPECT(d.cursor().slot == tt::SLOT_REC);
+        r->tap(Button::DPAD_RIGHT);
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(d.cursor().slot == 0);
+    } else if (t == "B+\u2191/\u2193 next or last pattern") {
+        r->chord(Button::B, Button::DPAD_UP);
+        EXPECT(d.cursor().pattern == 1);
+        r->chord(Button::B, Button::DPAD_DOWN);
+        EXPECT(d.cursor().pattern == 0);
+    } else if (t == "START play, again stop") {
+        r->start(); r->run(30);
+        EXPECT(r->host.is_playing() && d.open);
+        r->start(); r->run(30);
+        EXPECT(!r->host.is_playing());
+    } else if (t == "B or R+\u2191 back to table") {
+        r->b();
+        EXPECT(d.screen == tt::Screen::TABLE && d.open);
+        d.screen = tt::Screen::DEVICE;
+        r->chord(Button::R_SHIFT, Button::DPAD_UP);
+        EXPECT(d.screen == tt::Screen::TABLE && d.open);
+    } else {
+        return false;
+    }
+    return true;
+}
+
 bool check_tabletop(const Line& line) {
+    if (check_click(line)) return true;
     if (check_swing(line)) return true;
     const std::string& t  = line.text;
     const HelpTopic    tp = line.topic;

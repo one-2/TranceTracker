@@ -4365,6 +4365,68 @@ void boom_accent_and_knobs() {
     std::printf("ok: BOOM: the accent track and the knobs, by the buttons, saved in the song\n");
 }
 
+// CLK stands after REC on QUADKEY, CRATE and SAMPLER, and nowhere else.
+void test_click() {
+    App a;
+    a.open();
+    // BOOM: eleven places on the row, REC the last.
+    a.view().row  = tt::Row::PATTERN;
+    a.view().slot = tt::SLOT_REC;
+    a.tap(Button::DPAD_RIGHT);
+    CHECK(!a.s.tabletop.has_click() && a.view().slot == 0);
+
+    a.s.tabletop.rig.seq[static_cast<int>(tt::SeqKind::QUADKEY)] = tt::Seq{true, {0, -1, -1, -1}};
+    a.s.tabletop.rig.seq[static_cast<int>(tt::SeqKind::MINIKEY)] = tt::Seq{true, {0, -1, -1, -1}};
+    a.open_seq(tt::SeqKind::MINIKEY);
+    CHECK(!a.s.tabletop.has_click());
+    a.tap(Button::B);
+    a.open_seq(tt::SeqKind::QUADKEY);
+    CHECK(a.s.tabletop.has_click());
+    a.seq_view().row = tt::SeqRow::PATTERN;
+    a.view().slot    = tt::SLOT_REC;
+    a.tap(Button::DPAD_RIGHT);
+    CHECK(a.view().slot == tt::SLOT_CLICK);
+    a.a();
+    CHECK(a.s.settings.metronomeEnabled);
+    CHECK(a.s.statusMessage == "CLICK ON, LEVEL 80");
+    // Back on the table, then on a panel with no CLK: the cursor is on REC.
+    a.tap(Button::B);
+    a.s.tabletop.cell = 0;
+    a.a();
+    CHECK(a.s.tabletop.panel() && a.view().slot == tt::SLOT_REC);
+    CHECK(a.s.settings.metronomeEnabled);
+}
+
+void click_shots() {
+    for (const tt::DeviceKind kind : {tt::DeviceKind::CRATE, tt::DeviceKind::SAMPLER}) {
+        App a;
+        a.open_table();
+        a.s.tabletop.rig       = tt::Rig{};
+        a.s.tabletop.rig.count = 1;
+        a.s.tabletop.rig.device[0].kind = kind;
+        a.s.tabletop.rig.device[0].tracks[0] = 0;
+        a.s.tabletop.rig.device[0].trackCount = 1;
+        a.s.tabletop.view[0] = tt::fresh_view(kind, 0);
+        a.s.tabletop.cell = 0;
+        a.a();
+        a.view().row  = tt::Row::PATTERN;
+        a.view().slot = tt::SLOT_CLICK;
+        a.a();
+        shot(a, kind == tt::DeviceKind::CRATE ? "90-crate-click" : "91-sampler-click");
+    }
+    App a;
+    a.open();
+    a.s.tabletop.rig.seq[static_cast<int>(tt::SeqKind::QUADKEY)] = tt::Seq{true, {0, -1, -1, -1}};
+    a.open_seq(tt::SeqKind::QUADKEY);
+    a.seq_view().row = tt::SeqRow::PATTERN;
+    a.view().slot    = tt::SLOT_CLICK;
+    shot(a, "92-quadkey-click-off");
+    a.a();
+    a.s.helpFull = true;
+    a.s.statusMessage.clear();
+    shot(a, "93-click-help");
+}
+
 int main(int argc, char** argv) {
     if (argc > 2 && std::strcmp(argv[1], "--shots") == 0) {
         g_shots = argv[2];
@@ -4415,6 +4477,7 @@ int main(int argc, char** argv) {
     test_minikey();
     test_sequencer_sound();
     test_swing();
+    test_click();
     test_tempo_place();
     for (int i = 2; i < argc; ++i) test_sound_unchanged(argv[i]);
     for (int i = 2; i < argc; ++i) report_tracks(argv[i]);
@@ -4435,6 +4498,7 @@ int main(int argc, char** argv) {
         chord_shots();
         second_shots();
             macro_shots();
+        click_shots();
     }
     std::filesystem::remove_all(g_dir);
     return 0;

@@ -146,9 +146,25 @@ REC is the last button of the pattern row. R+START flips it from anywhere on a d
 ### Tempo and metronome
 
 - The table shows the BPM on the sequencer screens only. PROJECT has TEMPO.
-- No device has a metronome button yet. No manual could be read for this work (ticket #76), so which units
-  have one is **not verified** here.
-- The metronome of SETTINGS is in no render and in no tape take.
+- `CLK`, after `REC`, is the metronome button of ACID, QUADKEY, CRATE and SAMPLER. A switches it. A with ←/→ or
+  ↑/↓ is its level. A+B sets the level to 80.
+- It is the metronome of SETTINGS: one for the whole app. It is in no render and in no tape take.
+
+| Unit | Our device | What the manual has | What we have |
+|---|---|---|---|
+| KeyStep Pro | QUADKEY | Shift + Tap Tempo/Metronome, on or off [KSP p39]. Level knob [KSP p139]. Time division, time signature, count-in, output [KSP p140] | On, off, level |
+| Digitakt | CRATE, SAMPLER | ACTIVE, TIME SIG., PREROLL BARS, VOL. FUNC + PTN [DT p36], held, on or off [DT p80] | On, off, level |
+| TB-303 | ACID | A metronome sounds while you write the timing with TAP [303 p36] | On, off, level |
+| KeyStep, KeyStep 37 | MINIKEY | No metronome found in the text of the manual | none |
+| TR-808, SH-101, Juno-106, SQ-1 | BOOM, MONO, POLY, KNOB ROW | No metronome found in the text of the manual (a scan can hide a word) | none |
+| All other units | the other devices | **not verified**: no manual | none |
+
+[KSP] is the [KeyStep Pro manual 2.0](https://downloads.arturia.net/products/keystep-pro/manual/keystep-pro_Manual_2_0_EN.pdf),
+[DT] the [Digitakt manual, OS 1.54](https://www.elektron.se/media/2026/10/Digitakt-User-Manual_ENG_OS1.54_260930.pdf),
+[KeyStep](https://downloads.arturia.net/products/keystep/manual/KeyStep_Manual_1_1_2_EN.pdf) and
+[KeyStep 37](https://dl.arturia.net/products/keystep-37/manual/keystep-37_Manual_1_1_EN.pdf).
+[303] is the [TB-303 owner's manual](https://archive.org/details/synthmanual-roland-tb-303-owners-manual). Page numbers
+are PDF pages.
 
 ### ORBIT
 
