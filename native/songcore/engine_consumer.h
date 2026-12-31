@@ -11,6 +11,7 @@
 #include "effects.h"              // only for the cross-checks below; no effect is resolved here
 #include "event.h"
 #include "model.h"
+#include "param_lock.h"
 #include "router.h"
 #include "voice_derive.h"
 
@@ -177,6 +178,18 @@ class EngineConsumer : public IMidiConsumer {
                 float semis[CHORD_MAX_NOTES];
                 for (int i = 0; i < CHORD_MAX_NOTES; ++i) semis[i] = ev.extChordGlide.cents[i] / 100.0f;
                 engine_->scheduleVoiceChordGlide(ev.frame, ev.track, semis, ev.extChordGlide.frames);
+                break;
+            }
+
+            // The bytes are worked out here, where the track's instrument is known.
+            case EV_EXT_STEP_PARAMS: {
+                const ExtStepParamsPayload& p = ev.extStepParams;
+                StepParams sp;
+                if (p.rows != 0 && instr >= 0 && instr < static_cast<int16_t>(project_->instruments.size()) &&
+                    p.phrase < project_->phrases.size())
+                    sp = step_params(project_->instruments[static_cast<size_t>(instr)],
+                                     project_->phrases[p.phrase], p.step, p.rows);
+                engine_->scheduleSynthParams(ev.frame, ev.track, sp.engine, sp.mask, sp.value);
                 break;
             }
 

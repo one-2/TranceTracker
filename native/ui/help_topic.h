@@ -454,6 +454,10 @@ enum class HelpTopic {
     TT_FRONT_EMPTY, TT_FRONT_KNOB, TT_FRONT_PICK,
     // A panel's macro knob, and its screen: the knob, a knob it moves, FROM or TO, and ADD.
     TT_MACRO, TT_MACRO_TURN, TT_MACRO_KNOB, TT_MACRO_RANGE, TT_MACRO_ADD,
+
+    // PARAM, the panel on one of its steps, the panel's transport and FIN on a panel that has TUNE: appended.
+    SCREEN_PARAM, SCREEN_STEP, RACK_PLAY, RACK_STOP, RACK_REC, RACK_LOOP, RACK_UNDO, RACK_REDO,
+    RACK_UNDO_TAKE, RACK_REDO_TAKE, FX_ON_PANEL,
     COUNT
 };
 

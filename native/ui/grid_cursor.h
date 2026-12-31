@@ -1,6 +1,6 @@
 #pragma once
 
-// The four grid screens — SONG, CHAIN, PHRASE and TABLE: whose cursor, and how far it goes. The
+// The grid screens — SONG, CHAIN, PHRASE, TABLE and PARAM: whose cursor, and how far it goes. The
 // selection, the clipboard and the D-pad read them here.
 
 #include "ui/app_state.h"
@@ -20,6 +20,7 @@ struct GridCursor {
 inline constexpr GridCursor SONG_GRID{&AppState::songCursor, 255, 8, true};       // the tracks
 inline constexpr GridCursor CHAIN_GRID{&AppState::chainCursor, 15, 2};            // phrase, transpose
 inline constexpr GridCursor PHRASE_GRID{&AppState::phraseCursor, 15, 9};          // note, vel, inst, 3 × FX
+inline constexpr GridCursor PARAM_GRID{&AppState::paramCursor, 15, 1};            // the step's slot
 inline constexpr GridCursor TABLE_GRID{&AppState::tableCursor, 15, 8};            // transpose, vol, 3 × FX
 
 // Is (row, column) a cell of `g`? Column 0 is the gutter.
@@ -34,6 +35,7 @@ inline const GridCursor* grid_of(ScreenType screen) {
         case ScreenType::CHAIN:  return &CHAIN_GRID;
         case ScreenType::PHRASE: return &PHRASE_GRID;
         case ScreenType::TABLE:  return &TABLE_GRID;
+        case ScreenType::PARAM:  return &PARAM_GRID;
         default:                 return nullptr;
     }
 }

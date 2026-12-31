@@ -18,7 +18,7 @@ namespace {
 /** A phrase nobody has written a note into. */
 bool phrase_is_blank(const Phrase& p) {
     for (const songcore::PhraseStep& s : p.steps)
-        if (!songcore::step_is_empty(s)) return false;
+        if (!songcore::step_is_empty(s) || !s.locks.empty()) return false;
     return true;
 }
 
@@ -199,6 +199,12 @@ GestureResult InputDispatcher::phrase_screen(Gesture g) {
         case Gesture::A_DOWN:
             if (!on_fx_type_column()) return GestureResult::PASS;
             open_fx_helper();
+            return GestureResult::TAKEN;
+
+        // Past the last column: PARAM, the steps' parameter changes.
+        case Gesture::DPAD_RIGHT:
+            if (s_.selection.active || s_.phraseCursor.column < PHRASE_GRID.maxColumn) return GestureResult::PASS;
+            open_param();
             return GestureResult::TAKEN;
 
         case Gesture::B_LEFT:

@@ -163,6 +163,8 @@ struct TrackState {
 
     int   hopTargetRow = -1;
     bool  trackStopped = false;
+    // The track plays a phrase's parameter changes, so the next phrase without any must end them.
+    bool  stepParamsOn = false;
     // Consecutive phrases that scheduled nothing because their entry row hopped.
     // ⚠️ A HOP row costs no time, so a ring of them (`HOP 00` on row 0) would spin for ever; past
     // MAX_EMPTY_HOPS the track stops as on `HOP FF`. Any row that plays resets it.
@@ -362,6 +364,14 @@ class Sequencer {
     // The first frame not yet scheduled — in SONG the track furthest behind. With every track
     // finished it is pinned to the clock, so a fill still runs.
     int64_t buffer_head() const;
+
+    // A control moved by hand on a playing track: the track now carries parameter changes, and this is the
+    // frame of its first row not yet scheduled.
+    int64_t mark_step_params(int trackId) {
+        const int t = trackId < 0 ? 0 : trackId > 7 ? 7 : trackId;
+        trackStates_[t].stepParamsOn = true;
+        return playbackMode_ == PlaybackMode::SONG ? trackNextFrame_[t] : nextFrameToSchedule_;
+    }
 
     // Fill a row at a time until every track is `aheadMs` past the clock; returns at once if it is.
     void updatePlaybackBuffer(int64_t aheadMs = HORIZON_MS);

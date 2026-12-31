@@ -201,6 +201,8 @@ struct FxHelperState {
     int      cursorRow = 0;   // row within that group
     int      cursorCol = 0;
     FxLayout layout    = fx_layout_full();
+    // A command the instrument's panel does the same as (fx_on_panel): drawn grey, still pickable.
+    int      onPanel   = songcore::FX_NONE;
 
     const FxGroup* open_group() const {
         if (group < 0 || group >= layout.count()) return nullptr;
@@ -371,9 +373,20 @@ inline const std::vector<std::vector<std::string>>& effect_descriptions() {
     return d;
 }
 
+// The command a synth's panel does the same as, or FX_NONE. Only FIN, on ACID: it and the TUNE knob add
+// the same semitone either way to the note. The other commands work after the synth (CUT, RES, the
+// filters, DRV, CRU, the sends, VOL, PAN) or move the pitch in ways no control does (PIT, PSL, PBN,
+// PVB, PVX, LEG), so none of those is one.
+inline int fx_on_panel(songcore::InstrumentType type) {
+    return type == songcore::InstrumentType::ACID ? songcore::FX_FIN : songcore::FX_NONE;
+}
+
 // The highlighted effect's lines (a cell holds a code, so through `effect_type_index`).
 inline const std::vector<std::string>& fx_description_lines(const FxHelperState& s) {
     static const std::vector<std::string> kNone{"---", "No effect"};
+    static const std::vector<std::string> kTune{"FIN: Fine tune", "Grey: the ACID TUNE knob",
+                                                "does the same. A+SELECT tells", "how to use the knob"};
+    if (s.onPanel != songcore::FX_NONE && s.selected_effect_code() == s.onPanel) return kTune;
     const auto& all = effect_descriptions();
     const int   i   = songcore::effect_type_index(s.selected_effect_code());
     if (i < 0 || i >= static_cast<int>(all.size())) return kNone;

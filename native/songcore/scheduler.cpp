@@ -2,6 +2,8 @@
 
 #include "scheduler.h"
 
+#include "param_lock.h"
+
 #include <cstdio>
 
 namespace songcore {
@@ -1036,6 +1038,18 @@ int64_t Sequencer::walk_phrase_row(int trackId, int64_t framesPerStep) {
 
         // The playhead's row stamp, made as the walk passes (put_phrase_step_position).
         put_phrase_step_position(trackId, stepIndex, targetFrame);
+
+        // Parameter changes, after the row's note: the consumer asks which instrument the track plays.
+        // The engine applies them before the note all the same (event.h, sortRank).
+        const bool locked = &phrase != standIn_ && phrase_has_locks(phrase);
+        if (locked || trackState.stepParamsOn) {
+            uint16_t rows = 0;
+            for (int r = 0; locked && r <= stepIndex; ++r)
+                if (step_plays_on_pass(as_played(phrase.steps[static_cast<size_t>(r)]), w.pass))
+                    rows |= static_cast<uint16_t>(1u << r);
+            router_.ext_step_params(targetFrame, trackId, w.phraseId, stepIndex, rows);
+            trackState.stepParamsOn = locked;
+        }
 
         // After the step's own events: a ramp is emitted as the walk passes, never ahead — a fade
         // baked past a HOP would keep moving the parameter after the phrase ended.

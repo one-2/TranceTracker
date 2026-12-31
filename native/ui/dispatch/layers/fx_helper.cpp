@@ -31,6 +31,14 @@ GestureResult InputDispatcher::fx_helper_layer(Gesture g) {
             s_.fxHelper = FxHelperState{};
             break;
 
+        // Help, with A still down or after: on a grey command, why it is and what to use.
+        case Gesture::A_SELECT:
+        case Gesture::SELECT:
+            if (s_.fxHelper.onPanel != songcore::FX_NONE &&
+                s_.fxHelper.selected_effect_code() == s_.fxHelper.onPanel)
+                s_.helpFull = true;
+            break;
+
         // The screen behind may have an audition ringing.
         case Gesture::STOP_PREVIEW: return GestureResult::PASS;
 
@@ -42,6 +50,13 @@ GestureResult InputDispatcher::fx_helper_layer(Gesture g) {
 void InputDispatcher::open_fx_helper() {
     s_.fxHelper = fx_helper_opened_at(current_fx_type_code(),
                                       fx_layout_for(visible_effect_type_count()));
+    // A table serves whatever plays it, so only a phrase greys.
+    if (s_.currentScreen == ScreenType::PHRASE) {
+        const int ins = songcore::step_instrument(s_.project->phrases[static_cast<size_t>(s_.currentPhrase)],
+                                                  s_.phraseCursor.row);
+        if (ins >= 0 && ins < static_cast<int>(s_.project->instruments.size()))
+            s_.fxHelper.onPanel = fx_on_panel(s_.project->instruments[static_cast<size_t>(ins)].instrumentType);
+    }
 }
 
 bool InputDispatcher::on_fx_type_column() const {

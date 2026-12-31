@@ -153,6 +153,11 @@ class TraceWriter : public IMidiConsumer {
                 }
                 s += " frames="; s += std::to_string(ev.extChordGlide.frames);
                 break;
+            case EV_EXT_STEP_PARAMS:
+                s += " phrase="; s += std::to_string(static_cast<int>(ev.extStepParams.phrase));
+                s += " step="; s += std::to_string(static_cast<int>(ev.extStepParams.step));
+                s += " rows="; s += std::to_string(static_cast<int>(ev.extStepParams.rows));
+                break;
             default: break;  // schema-complete: no other emitters exist
         }
         s += '\n';

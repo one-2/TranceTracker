@@ -9,8 +9,10 @@
 // has its control; tools/tests/rack_tests checks that, and that each one changes the sound.
 
 #include <cstdint>
+#include <string>
 
 #include "songcore/model.h"
+#include "songcore/param_lock.h"
 #include "ui/canvas.h"
 #include "ui/cursor.h"
 #include "ui/help_topic.h"
@@ -20,16 +22,8 @@ namespace pt::ui {
 
 enum class RackKind { KNOB, SLIDER, SWITCH };
 
-// How a control reads its value out of the parameter's byte.
-enum class RackField {
-    BITS,        // ((byte >> shift) & mask) / unit, modulo count; mask FF = the whole byte
-    SAW,         // POLY SWITCH's waveform number as two controls: saw off/on …
-    PULSE,       // … and pulse OFF / MAN / LFO / ENV
-    PW_SOURCE,   // MONO PW: 00-7F by hand, 80-BF by the LFO, C0-FF by the envelope
-    PW_AMOUNT,
-    SUB_TYPE,    // MONO SUB: three bands of 85, one per sub wave, the level rising inside each
-    SUB_LEVEL,
-};
+// How a control reads its value out of the parameter's byte (songcore/param_lock.h).
+using RackField = songcore::ParamField;
 
 struct RackControl {
     const char*        label;
@@ -77,6 +71,32 @@ int rack_move(int engine, int index, int dr, int dc);
 
 // What `control` shows for the parameter byte `byte`, of a parameter whose highest value is `top`.
 int rack_get(const RackControl& control, uint8_t byte, uint8_t top);
+// The control's part of its parameter byte, and the key a step stores a change of it under.
+songcore::ParamPart rack_part(const RackControl& control);
+std::string         rack_key(int engine, int index);
+// The control a stored key belongs to, or null (another build's).
+const RackControl*  rack_key_control(const std::string& key);
+
+// ── The transport under the panel ────────────────────────────────────────────────────────────────
+enum class RackButton { PLAY, STOP, REC, LOOP, UNDO, REDO, UNDO_TAKE, REDO_TAKE, COUNT };
+inline constexpr int RACK_BUTTONS = static_cast<int>(RackButton::COUNT);
+RackRect  rack_button_cell(int button);
+HelpTopic rack_button_topic(int button);
+// The D-pad with the transport under the panel: `button` is -1 on a control. Up and down go round
+// through the transport.
+void rack_move_with_transport(int engine, int& control, int& button, int dr, int dc);
+
+// What the panel shows besides the instrument.
+struct RackChrome {
+    int      button = -1;           // under the cursor; -1 = the cursor is on a control
+    bool     playing = false, armed = false, recording = false, loop = false;
+    int      step = -1;             // ≥ 0: PARAM's step is on the panel, and no transport
+    int      phrase = 0, changes = 0;
+    uint64_t marked = 0;            // a bit per control the step changes
+    std::string status;             // the app's status line: the panel covers it
+    bool        statusGood = true;
+};
+
 // The byte with that part set to `value`.
 uint8_t rack_set(const RackControl& control, uint8_t byte, uint8_t top, int value);
 // How many values the control has now (MONO's amounts depend on their switch).
@@ -93,7 +113,8 @@ public:
     static constexpr int HEIGHT = DESIGN_H;
 
     // The whole screen. `cursor` is a control's index.
-    void draw(Canvas& c, const songcore::Instrument& ins, int cursor, const Theme& t) const;
+    void draw(Canvas& c, const songcore::Instrument& ins, int cursor, const Theme& t,
+              const RackChrome& chrome = {}) const;
 };
 
 }  // namespace pt::ui

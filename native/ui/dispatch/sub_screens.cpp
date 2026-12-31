@@ -36,6 +36,9 @@ bool InputDispatcher::defer_a_to_release() const {
     if (on_slice_tap_cell()) return true;
 
     switch (s_.currentScreen) {
+        case ScreenType::PARAM:
+            // A opens the panel on the release, so A+B and A+START still reach the slot.
+            return true;
         // BOOM's panel: A toggles, so it waits for the release and A+START or A+D-PAD toggle nothing.
         case ScreenType::BOOM: return true;
         case ScreenType::INSTRUMENT:

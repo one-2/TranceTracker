@@ -33,7 +33,8 @@ enum class ScreenType {
     MIDI_MAP,   // …and from MIDI > MAPPING. Not on the grid either
     RACK,       // a synth engine's panel, from INSTRUMENT's synth drawing; not on the grid
     MIDI_FEEL,  // the patch screen, from PROJECT > MIDI FEEL. Not on the grid
-    BOOM        // the drum panel, from a BOOM instrument's PANEL. Not on the grid
+    BOOM,       // the drum panel, from a BOOM instrument's PANEL. Not on the grid
+    PARAM       // the phrase's parameter changes, right of PHRASE's last column; not on the grid
 };
 
 inline const char* screen_label(ScreenType s) {
@@ -58,6 +59,7 @@ inline const char* screen_label(ScreenType s) {
         case ScreenType::RACK:          return "RACK";
         case ScreenType::MIDI_FEEL:     return "MIDI FEEL";
         case ScreenType::BOOM:          return "BOOM";
+        case ScreenType::PARAM:         return "PARAM";
     }
     return "";
 }
@@ -85,6 +87,7 @@ inline const char* screen_short_label(ScreenType s) {
         case ScreenType::RACK:          return "RK";
         case ScreenType::MIDI_FEEL:     return "MF";
         case ScreenType::BOOM:          return "BM";
+        case ScreenType::PARAM:         return "PA";
     }
     return "";
 }

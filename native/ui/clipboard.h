@@ -1,9 +1,10 @@
 #pragma once
 
-// Copy / cut / paste / delete over a selection on PHRASE, CHAIN, SONG and TABLE. A flat list of items,
+// Copy / cut / paste / delete over a selection on PHRASE, CHAIN, SONG, TABLE and PARAM. A flat list of items,
 // each one cell (row, column, one field); paste re-anchors by column offset and skips absent fields.
 // Cut is copy then `delete_*`, where each field's empty value lives.
 
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -13,7 +14,7 @@
 
 namespace pt::ui {
 
-enum class ClipboardType { PHRASE_STEPS, CHAIN_ROWS, SONG_CELLS, TABLE_ROWS };
+enum class ClipboardType { PHRASE_STEPS, CHAIN_ROWS, SONG_CELLS, TABLE_ROWS, PARAM_SLOTS };
 
 // Columns: 1 note, 2 velocity, 3 instrument, 4/6/8 FX type, 5/7/9 FX value.
 struct PhraseStepClipItem {
@@ -76,6 +77,10 @@ class Clipboard {
     void copy_table_rows(const songcore::Project& p, int tableId, int startRow, int startColumn,
                          int endRow, int endColumn);
 
+    // PARAM: the slots of rows `startRow`..`endRow`. A cut is a copy then a delete.
+    void copy_param_slots(const songcore::Project& p, int phraseId, int startRow, int endRow);
+    int  delete_param_slots(songcore::Project& p, int phraseId, int startRow, int endRow);
+
     // Paste at the cursor into item `targetId` (ignored on SONG). The type must match the screen.
     PasteResult paste(songcore::Project& p, ScreenType target, int targetId, int cursorRow,
                       int cursorColumn);
@@ -121,6 +126,7 @@ class Clipboard {
     std::vector<ChainRowClipItem>   chainItems_;
     std::vector<SongCellClipItem>   songItems_;
     std::vector<TableRowClipItem>   tableItems_;
+    std::vector<std::map<std::string, int>> paramItems_;   // a slot a row
 
     // Empty every list and take on `type` and its size; the copy then fills its own list.
     void begin_copy(ClipboardType type, int width, int height);
@@ -130,6 +136,7 @@ class Clipboard {
     PasteResult paste_chain_rows(songcore::Project& p, int chainId, int cursorRow,
                                  int cursorColumn);
     PasteResult paste_song_cells(songcore::Project& p, int cursorRow, int cursorColumn);
+    PasteResult paste_param_slots(songcore::Project& p, int phraseId, int cursorRow);
     PasteResult paste_table_rows(songcore::Project& p, int tableId, int cursorRow,
                                  int cursorColumn);
 };

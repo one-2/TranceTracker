@@ -67,6 +67,7 @@ enum EventType : uint8_t {
     EV_EXT_EQ_MORPH        = 0x07,  // an AUS/AUF tick over EQN
     EV_EXT_MASTER_EQ_MORPH = 0x08,  // an AUS/AUF tick over EQM (track = TRACK_GLOBAL)
     EV_EXT_CHORD_GLIDE     = 0x09,  // an AUS/AUF tick over CHD
+    EV_EXT_STEP_PARAMS     = 0x0A,  // a phrase's parameter changes at one row (param_lock.h)
     EV_NOTE_OFF       = 0x80,
     EV_NOTE_ON        = 0x90,
     EV_CC             = 0xB0,
@@ -233,6 +234,14 @@ struct ExtChordGlidePayload {                                      // cents0..co
     uint32_t frames;
 };
 
+// The parameter changes in force at row `step` of phrase `phrase`; `rows` has a bit for each row that
+// plays on this pass, 0 = none are in force. Only a phrase with changes, and the first row after one,
+// raise it.
+struct ExtStepParamsPayload {                                      // phrase step rows
+    uint8_t  phrase, step;
+    uint16_t rows;
+};
+
 // ─── The record ─────────────────────────────────────────────────────────────────────────────────
 
 struct Event {
@@ -255,6 +264,7 @@ struct Event {
         ExtMasterEqPayload  extMasterEq;
         ExtEqMorphPayload   extEqMorph;      // EV_EXT_EQ_MORPH and EV_EXT_MASTER_EQ_MORPH both
         ExtChordGlidePayload extChordGlide;
+        ExtStepParamsPayload extStepParams;
     };
 };
 

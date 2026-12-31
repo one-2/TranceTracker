@@ -274,7 +274,9 @@ inline void instrument_step(AppState& s, int dr, int dc) {
 // The rack: the panel's own geometry (modules/rack.h).
 inline void rack_step(AppState& s, int dr, int dc) {
     const int engine = songcore::va_engine_index(instrument_type_of(s));
-    if (engine >= 0) s.rackCursor[engine] = rack_move(engine, s.rackCursor[engine], dr, dc);
+    if (engine < 0) return;
+    if (s.rack.step >= 0) s.rackCursor[engine] = rack_move(engine, s.rackCursor[engine], dr, dc);   // no transport
+    else rack_move_with_transport(engine, s.rackCursor[engine], s.rack.button, dr, dc);
 }
 
 // Up out of a pair: the bottom of the pair above; down off a pair's bottom: the top of the next.
@@ -403,6 +405,7 @@ inline void move_cursor(AppState& s, NavDir dir) {
         case ScreenType::SCALE:         scale_step(s, dr, dc); break;
         case ScreenType::INSTRUMENT:    instrument_step(s, dr, dc); break;
         case ScreenType::RACK:          rack_step(s, dr, dc); break;
+        case ScreenType::PARAM:         nudge(s.paramCursor.row, dr, 0, PARAM_GRID.maxRow); break;
         case ScreenType::MODS:          mods_step(s, dr, dc); break;
         case ScreenType::INST_POOL:     pool_step(s, dr, dc); break;
         case ScreenType::MIXER:         mixer_step(s, dr, dc); break;

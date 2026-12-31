@@ -60,6 +60,7 @@ constexpr struct { const char* key; int V::* field; int lo, hi; } INTS[] = {
     {"vibroPower", &V::vibroPower, 0, 255},
     {"overlayStrength", &V::overlayStrength, 0, 255},
     {"arpModel", &V::arpModel, 0, 1},
+    {"recordLoop", &V::recordLoop, 0, 1},
 };
 
 // Devices by name — port lists reorder on every replug; a missing name resolves to OFF. SKIN and
