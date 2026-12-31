@@ -480,7 +480,7 @@ that has the device's instrument keeps its own sound. The file is `device-<KIND>
 **RESET.** Every device panel has it, at the right of the title. Press up from the pattern row (POLY: up, then
 right). A asks `RESET SOUND?`. A again resets. The knobs go to the plain sound of the synth, and the macro knobs
 to 00. SAMPLER and CRATE keep their samples. SOUNDFONT keeps its file and sound. MIDI OUT keeps its channel and
-CC numbers. The steps and the mixer strip stay. No real unit has it.
+CC numbers. The steps and the mixer strip stay.
 
 **CHORD.** A device that plays chords has a CHORD control for the step under the cursor: POLY, SUCKER, FM,
 MACRO, SAMPLER, SOUNDFONT and MIDI OUT. A sequencer cabled to such a device has it too.
