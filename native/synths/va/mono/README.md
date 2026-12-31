@@ -79,7 +79,10 @@ The values of the former model that `tools/tests/va_tests.cpp` checks come from 
 - GATE+TRIG with AUTO glide: a second key without legato, while the first is down, does not glide.
 - The LFO, the RANDOM wave and the noise source carry on from the track's last note. They do not run while no
   note sounds on the track.
-- A note does not reset the engine. The former model reset its circuit at each note that was not legato.
+- A note that follows one of the same instrument, still sounding on the track, plays on the same engine:
+  the oscillator and the filter go on, and the envelope starts again from its level (not where the
+  instrument has a VOL modulator). The first note, and a note after silence or KIL, starts a fresh engine.
+  The former model reset its circuit at each note that was not legato.
 - The voice reports finished when the gate is off, the ENV is down and the output stays under -90 dBFS for
   0.1 s.
 - Oversampling is 4x up to 50 kHz and 2x up to 100 kHz (upstream's). The former model ran 2x.
