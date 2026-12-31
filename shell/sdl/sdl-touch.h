@@ -10,12 +10,14 @@
 #include <SDL.h>
 
 #include "skin/button_feedback.h"
+#include "skin/faders.h"
 
 #include "ui/buttons.h"
 #include "ui/sticky_buttons.h"
 #include "ui/touch_layout.h"
 
 #include <cstdint>
+#include <functional>
 #include <unordered_map>
 
 class SdlInput;
@@ -46,6 +48,10 @@ public:
     void layout_portrait2(const SDL_Rect& cluster, const pt::ui::touch_layout::BoxRects& rects,
                           int outW, int outH);
 
+    // What the faders show this frame, and where a finger's move of one goes (0..SLIDER_TOP).
+    void set_faders(const ptshell::FaderFaces& faces) { faces_ = faces; }
+    std::function<void(int fader, int pos)> on_fader;
+
     // Down on a button presses it; up, or sliding off it, releases it. ONE HAND's locks change only
     // the click: none on the lift that locks, the release click on the press that lets go.
     void handle_finger(const SDL_Event& e, SdlInput& input, const pt::ui::StickyButtons& sticky,
@@ -60,6 +66,9 @@ public:
 private:
     // Window pixel → the button under it, if any.
     bool hit_window(int px, int py, Button& out) const;
+
+    // The faders in window pixels; false: not on one.
+    bool hit_fader(int px, int py, int& fader) const;
 
     void emit_feedback(Button b, bool down) const {
         if (feedback_) feedback_->play(b, down, fbSettings_);
@@ -89,6 +98,16 @@ private:
 
     // Which finger holds which button, so multi-touch holds (L+A) work; bound until it lifts or slides off.
     std::unordered_map<SDL_FingerID, Button> finger_;
+
+    // The faders, in the right box's or the cluster's pixels, and the fingers that hold their caps: a
+    // cap moves with the finger from where both were, and never jumps to it.
+    pt::ui::touch_layout::FaderRects faders_;
+    int                              faderX_ = 0, faderY_ = 0;
+    ptshell::FaderFaces              faces_{};
+    struct Grab {
+        int fader, y, pos;
+    };
+    std::unordered_map<SDL_FingerID, Grab> grab_;
 
     ptshell::ButtonFeedback*         feedback_ = nullptr;
     ptshell::ButtonFeedbackSettings  fbSettings_;

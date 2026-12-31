@@ -17,6 +17,7 @@
 
 #include <SDL.h>
 
+#include "skin/faders.h"
 #include "skin/skin.h"   // SkinArt, stored by value
 #include "ui/sticky_buttons.h"
 #include "ui/touch_layout.h"
@@ -58,6 +59,10 @@ public:
         return SDL_Rect{geom_.buttons.x, geom_.buttons.y, geom_.buttons.w, geom_.buttons.h};
     }
     const pt::ui::touch_layout::BoxRects& button_rects() const { return buttons_; }
+
+    // The faders, local to the cluster band like the buttons, and what they show this frame.
+    const pt::ui::touch_layout::FaderRects& fader_rects() const { return faders_; }
+    void set_faders(const FaderFaces& faces) { faces_ = faces; }
 
     // The selected skin's casing, label colour, bezel border (skin X-units) and art; defaults are amiga-2.
     void set_skin(uint32_t casingArgb, uint32_t labelRgb, float bezelThicknessX, SkinArt art) {
@@ -116,6 +121,8 @@ private:
 
     pt::ui::touch_layout::Portrait2Skin geom_{};     // the bands + frame + inner bezel, device pixels
     pt::ui::touch_layout::BoxRects      buttons_{};   // local to geom_.buttons
+    pt::ui::touch_layout::FaderRects    faders_{};    // and these
+    FaderFaces                          faces_{};
     SDL_Rect                            frame_{0, 0, 0, 0};
 };
 

@@ -4,6 +4,7 @@
 
 #include "skin/button_glyphs.h"  // shared with the portrait cluster
 
+#include <algorithm>
 #include <cstdio>
 
 namespace tl = pt::ui::touch_layout;
@@ -39,6 +40,7 @@ void SdlTouch::layout(const SDL_Rect& frame, int outW, int outH) {
     if (!active_) {
         left_.count  = 0;
         right_.count = 0;
+        faders_      = {};
         return;
     }
 
@@ -46,6 +48,9 @@ void SdlTouch::layout(const SDL_Rect& frame, int outW, int outH) {
     rightBox_ = {rightX, 0, rightW, outH};
     left_     = tl::left_rects(leftW, outH);
     right_    = tl::right_rects(rightW, outH);
+    faders_   = tl::right_faders(rightW, outH);
+    faderX_   = rightBox_.x;
+    faderY_   = rightBox_.y;
 }
 
 void SdlTouch::layout_portrait2(const SDL_Rect& cluster, const tl::BoxRects& rects, int outW, int outH) {
@@ -56,6 +61,21 @@ void SdlTouch::layout_portrait2(const SDL_Rect& cluster, const tl::BoxRects& rec
     portrait_rects_  = rects;
     // PortraitSkin fills rects only on a portrait output, so count 0 means nothing to press.
     active_ = enabled_ && rects.count > 0;
+    faders_ = active_ ? tl::portrait2_faders(cluster.w, cluster.h < 100 ? 100 : cluster.h) : tl::FaderRects{};
+    faderX_ = cluster.x;
+    faderY_ = cluster.y;
+}
+
+bool SdlTouch::hit_fader(int px, int py, int& fader) const {
+    for (int i = 0; active_ && i < tl::FADERS; ++i) {
+        const tl::LayoutRect& r = faders_.fader[i];
+        const int             x = px - faderX_, y = py - faderY_;
+        if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) {
+            fader = i;
+            return true;
+        }
+    }
+    return false;
 }
 
 bool SdlTouch::hit_window(int px, int py, Button& out) const {
@@ -83,7 +103,25 @@ void SdlTouch::handle_finger(const SDL_Event& e, SdlInput& input, const pt::ui::
     const int                   px = static_cast<int>(t.x * outW_);
     const int                   py = static_cast<int>(t.y * outH_);
 
+    // A finger that holds a fader's cap moves it until it lifts.
+    if (const auto held = grab_.find(t.fingerId); held != grab_.end()) {
+        if (e.type == SDL_FINGERMOTION && active_) {
+            const Grab& g      = held->second;
+            const int   travel = tl::fader_travel(faders_.fader[g.fader]);
+            const int   pos = std::clamp(g.pos + (g.y - py) * pt::ui::SLIDER_TOP / travel, 0, pt::ui::SLIDER_TOP);
+            if (on_fader) on_fader(g.fader, pos);
+        } else if (e.type != SDL_FINGERMOTION) {
+            grab_.erase(held);
+        }
+        return;
+    }
+
     if (e.type == SDL_FINGERDOWN) {
+        int fader = 0;
+        if (hit_fader(px, py, fader)) {
+            grab_[t.fingerId] = Grab{fader, py, faces_[static_cast<size_t>(fader)].pos};
+            return;
+        }
         Button b{};
         if (hit_window(px, py, b)) {
             input.touch_press(b, now_ms);
@@ -136,6 +174,7 @@ void SdlTouch::draw(SDL_Renderer* r, const SdlInput& input, const pt::ui::Sticky
     };
     draw_box(left_, leftBox_.x, leftBox_.y);
     draw_box(right_, rightBox_.x, rightBox_.y);
+    ptshell::draw_faders(r, faders_, faderX_, faderY_, faces_, nullptr, 0xC4C8CC, 0xFFFFFF);
 }
 
 uint64_t SdlTouch::signature(const SdlInput& input, const pt::ui::StickyButtons& sticky) const {
@@ -148,7 +187,8 @@ uint64_t SdlTouch::signature(const SdlInput& input, const pt::ui::StickyButtons&
     for (int i = 0; i < right_.count; ++i)
         if (down(right_.r[i].button)) bits |= (1ull << static_cast<int>(right_.r[i].button));
 
+    bits ^= ptshell::fader_signature(faces_) & 0x7FFFFFFFFFFFFFFFull;
     // Geometry too, so a resize repaints; bit 63 keeps it non-zero while active.
-    return bits | (static_cast<uint64_t>(outW_ & 0xFFFF) << 16) |
-           (static_cast<uint64_t>(outH_ & 0xFFFF) << 32) | (1ull << 63);
+    return (bits ^ (static_cast<uint64_t>(outW_ & 0xFFFF) << 16) ^
+            (static_cast<uint64_t>(outH_ & 0xFFFF) << 32)) | (1ull << 63);
 }

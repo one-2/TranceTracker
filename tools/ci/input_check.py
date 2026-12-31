@@ -31,6 +31,10 @@ RULES = [
      r"""\son(click|dblclick|contextmenu|wheel|mouse\w+|pointer\w+|touch\w+|drag\w*|drop)=""",
      {"shell/web/index.html": [
           """<canvas id="canvas" width="640" height="480" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>""",
+          # The three faders beside the screen: simulated hardware, like the buttons.
+          "track.addEventListener('pointerdown', (e) => {",
+          "track.addEventListener('pointermove', (e) => {",
+          "for (const type of ['pointerup', 'pointercancel']) track.addEventListener(type, () => { f.grab = null; });",
           "window.addEventListener('pointerdown', resumeAudio, true);",   # a browser's gesture before sound
           "$('reload').addEventListener('click', () => {"],
       "shell/web/stream/page.js": ["$('mute').onclick = () => {", "$('play').onclick = () => {"]}),

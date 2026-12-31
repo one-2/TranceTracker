@@ -7,6 +7,7 @@
 
 #include "ui/filesystem.h"
 #include "ui/platform_caps.h"
+#include "ui/slider_state.h"
 
 #include "factory-sounds.h"
 
@@ -37,7 +38,13 @@ class AudioOutputSelector {
 };
 
 // What the shared shell is given rather than decides; filled by the platform's `main` before `run()`.
+// A fader moved outside SDL's touch: an SDL_USEREVENT of this code, the fader and its place as data.
+inline constexpr int FADER_EVENT = 0x7A;
+
 struct AppConfig {
+    // Told what each fader shows, when it changes; null: only the case on screen draws them.
+    std::function<void(int fader, const pt::ui::SliderFace&)> showFader;
+
     // Both borrowed. ⚠️ `AudioEngine` must be heap-allocated — its scratch buffers blow a 1 MB stack.
     AudioEngine*  engine = nullptr;
     AudioBackend* audio  = nullptr;

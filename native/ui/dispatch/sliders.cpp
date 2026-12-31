@@ -421,7 +421,7 @@ SliderMap InputDispatcher::slider_target_here() const {
 
     if (const OverlayRow* top = top_overlay(s_); top && top->id == Overlay::TABLETOP) {
         const tt::State& t = s_.tabletop;
-        if (t.screen == tt::Screen::MACRO && t.panel()) {
+        if (t.screen == tt::Screen::MACRO && t.device < t.rig.count) {
             const tt::Macro& macro = t.rig.device[t.device].macro[t.cursor().macro];
             const int        at    = t.macroRow - 1;
             return make(SliderKind::TT_KNOB, t.device,
