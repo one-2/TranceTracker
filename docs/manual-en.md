@@ -1038,19 +1038,20 @@ moves the pulse width, and the `SUB` slider also moves when you change the SUB T
 | sliders, row 1 | `WAVE` first digit (PULSE), `WAVE` second digit (SAW), `SUB` first digit (which wave), `SUB` second digit (level), `HPF.NS` first digit (noise), `HPF.NS` second digit (HPF) |
 | sliders, row 2 | `PW`, `PWM`, `RESO`, `DEPTH` first digit (filter), `DEPTH` second digit (pitch), `LFO` first digit (speed), `LFO` second digit (pitch) |
 
-**Drawing cost.** This is the time of one call of the draw function, not of a whole frame. Before, the
-drawing had moving poses on a clock. Since the drawings follow the parameters (commit `bb608d09`), the
-size and the picture differ too.
+**Drawing cost.** This is the time of one call of the draw function, not of a whole frame. Before is the
+drawing with knobs (commit `8ac20fda`). The POLY drawing code is the same in both, so its difference is
+measurement noise.
 
-| Engine | Before (`a1c81ec3`), median (range) | Now, median (range) |
+| Engine | With knobs, median (range) | Now, median (range) |
 |---|---|---|
-| ACID | 4.6 µs (4.5 to 4.7) | 4.4 µs (4.4 to 4.5) |
-| POLY | 8.2 µs (8.0 to 8.6) | 5.6 µs (5.5 to 5.6) |
-| MONO | 7.8 µs (7.6 to 8.1) | 5.4 µs (5.3 to 5.4) |
-| SUCKER | 8.0 µs (7.8 to 8.2) | 6.4 µs (6.3 to 6.5) |
+| ACID | 4.5 µs (2.7 to 5.7) | 3.7 µs (2.2 to 4.7) |
+| POLY | 5.7 µs (3.2 to 6.9) | 5.3 µs (3.1 to 7.9) |
+| MONO | 5.5 µs (3.1 to 6.9) | 5.1 µs (2.9 to 6.3) |
+| SUCKER | 6.3 µs (3.7 to 8.4) | 6.0 µs (3.4 to 9.0) |
 
-Measured: n = 30 batches of 20,000 draws for each cell, old and new in turn, `g++ -O3`, one core of an
-AMD Threadripper PRO 9975WX (load average about 14 on 64 threads). No phone or handheld was measured.
+Measured: n = 30 runs for each cell, old and new in turn. Each run gives the median of 9 batches of 5,000
+draws. `g++ -O3`, one core of an AMD Threadripper PRO 9975WX (load average about 25 on 64 threads). No
+phone or handheld was measured.
 
 #### ACID
 
