@@ -505,6 +505,7 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
         switch (sv.row) {
             case tt::SeqRow::PATTERN:
                 if (device >= 0 && t.view[device].slot == tt::SLOT_REC) return HelpTopic::TT_REC;
+                if (device >= 0 && t.view[device].slot == tt::SLOT_SWING) return HelpTopic::TT_SWING;
                 return device >= 0 && t.view[device].slot == tt::SLOT_LENGTH ? HelpTopic::TT_SEQ_LENGTH
                                                                              : HelpTopic::TT_SEQ_PATTERN;
             case tt::SeqRow::PARTS: return HelpTopic::TT_SEQ_PART;
@@ -602,6 +603,7 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
     switch (t.cursor().row) {
         case tt::Row::PATTERN:
             if (t.cursor().slot == tt::SLOT_REC) return HelpTopic::TT_REC;
+            if (t.cursor().slot == tt::SLOT_SWING) return HelpTopic::TT_SWING;
             return t.cursor().slot == tt::SLOT_LENGTH ? HelpTopic::TT_LENGTH : HelpTopic::TT_PATTERN;
         case tt::Row::PADS:   return t.cursor().ac ? HelpTopic::TT_DRUM_ACCENT : HelpTopic::TT_DRUM_PAD;
         case tt::Row::KNOBS: {

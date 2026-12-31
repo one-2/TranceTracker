@@ -131,6 +131,25 @@ REC is the last button of the pattern row. R+START flips it from anywhere on a d
   after an empty row. A pass muted for more than half of it gets a silent chain.
 - L+B, or A+B on REC, undoes the last take. The tabletop keeps 32 takes until another song is loaded.
 
+### Swing
+
+`SWG` stands between `LEN` and `REC` on every device and sequencer. Hold A and press left or right: 50, 54,
+58, 62, 66, 71, 75. A+B gives 50. This is our convention, not a copy of one unit.
+
+- It is one value for all patterns of the device. It writes `GRV` on step 1 of each pattern, in the last
+  free FX column. A new pattern gets it too.
+- The groove is a 16TH groove of the tracker, in an unused slot (from 7F down) when no slot holds it.
+- `--` means a groove of your own on step 1. A turn replaces the command. The groove stays.
+- A step 1 with three commands refuses: `STEP 1 FULL, NO FREE FX COLUMN`.
+- MINIKEY keeps its arpeggio `SWING` knob. That one moves the notes that WRITE writes.
+
+### Tempo and metronome
+
+- The table shows the BPM on the sequencer screens only. PROJECT has TEMPO.
+- No device has a metronome button yet. No manual could be read for this work (ticket #76), so which units
+  have one is **not verified** here.
+- The metronome of SETTINGS is in no render and in no tape take.
+
 ### ORBIT
 
 ORBIT has one cable, to BOOM or CRATE. It has three rings. Each ring has one drum of the machine.

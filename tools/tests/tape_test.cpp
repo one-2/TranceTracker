@@ -182,6 +182,25 @@ void test_samples(bool threaded) {
     CHECK(!fsys::exists(path + ".tmp"));
 }
 
+// The metronome is heard and is not on the tape: with it on, the tape holds what it holds with it off.
+void test_no_click_on_tape() {
+    const auto take = [&](bool click, std::vector<int16_t>& heard) {
+        App          app;
+        TapeRecorder tape(false);
+        const std::string path = g_dir + "/click.wav";
+        app.engine->setMetronome(click, 0.5f);
+        CHECK(tape.start(app.engine->masterTap(), path, AudioEngine::SAMPLE_RATE));
+        app.host.play_song(0, 0);
+        heard = app.run(120, false);
+        CHECK(tape.stop().ok);
+        return samples(path);
+    };
+    std::vector<int16_t> with, without;
+    const std::vector<int16_t> on = take(true, with), off = take(false, without);
+    CHECK(with != without);
+    CHECK(on == off && off == without);
+}
+
 void test_audio_thread_allocates_nothing() {
     App          app;
     TapeRecorder tape(false);
@@ -496,6 +515,7 @@ int main() {
 
     test_samples(false);
     test_samples(true);
+    test_no_click_on_tape();
     test_audio_thread_allocates_nothing();
     test_slow_disk();
 #ifndef _WIN32

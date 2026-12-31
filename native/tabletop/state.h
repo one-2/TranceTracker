@@ -49,10 +49,11 @@ inline Row row_beside(DeviceKind kind, Row row, int by) {
     return row;
 }
 
-// The PATTERN row: the eight patterns, then LENGTH, then REC.
+// The PATTERN row: the eight patterns, then LENGTH, SWING and REC.
 inline constexpr int SLOT_LENGTH = PATTERNS;
-inline constexpr int SLOT_REC    = PATTERNS + 1;
-inline constexpr int SLOTS       = PATTERNS + 2;
+inline constexpr int SLOT_SWING  = PATTERNS + 1;
+inline constexpr int SLOT_REC    = PATTERNS + 2;
+inline constexpr int SLOTS       = PATTERNS + 3;
 
 // The drum pads left to right, by group (rig.h).
 inline constexpr int PADS = synth::drums::VOICES;

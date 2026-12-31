@@ -775,10 +775,7 @@ void AudioEngine::stopMetronome() {
 }
 
 void AudioEngine::renderMetronome(float* output, int numFrames, int channelCount, float sampleRate,
-                                  int64_t blockStartFrame, bool offlineRender) {
-    // No click in an export; drop the one in flight too.
-    if (offlineRender) { metroClickPos_ = -1; return; }
-
+                                  int64_t blockStartFrame) {
     const int64_t epoch = metronomeEpoch.load(std::memory_order_relaxed);
     const int64_t beat  = metronomeBeatFrames.load(std::memory_order_relaxed);
 

@@ -698,9 +698,10 @@ private:
     // the sample editor's UI-thread ops included. Repeat calls are free.
     static void setFlushToZeroForCurrentThread();
 
-    // Sum the click into a finished block, below the master chain. Silent during a render.
+    // Sum the click into a finished live block, below the master chain and the tape's end. A render
+    // and a tape take never hold it.
     void renderMetronome(float* output, int numFrames, int channelCount, float sampleRate,
-                         int64_t blockStartFrame, bool offlineRender);
+                         int64_t blockStartFrame);
 
     // The event granularity and the size of every per-block buffer.
     // ⚠️ A faded voice frees its slot only as it is mixed, so a larger block drops same-track
