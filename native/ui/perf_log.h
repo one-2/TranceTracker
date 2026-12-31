@@ -152,7 +152,7 @@ private:
     PerfWindow view_, record_;
     bool       started_ = false, logOn_ = false, opened_ = false;
     uint64_t   viewAt_ = 0, recordAt_ = 0, sendAt_ = 0, flushAt_ = 0;
-    long long  viewLate_ = 0, recordLate_ = 0, xrunsSeen_ = -1, recordXruns_ = -1, viewXruns_ = -1;
+    long long  viewLate_ = 0, recordLate_ = 0, recordXruns_ = -1, viewXruns_ = -1;
     bool       inFlight_ = false;
     uint64_t   flightEnd_ = 0;
     size_t     flightSize_ = 0;
