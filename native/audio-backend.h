@@ -37,6 +37,9 @@ class AudioBackend {
     // AAudio says.
     virtual bool deviceLost() const { return false; }
 
+    // Underruns the device has counted since the stream opened; -1 = it does not say.
+    virtual int underruns() const { return -1; }
+
     // An external output playing in place of the built-in one (a USB card on a handheld); empty = the
     // built-in or system output.
     virtual std::string outputName() const { return {}; }

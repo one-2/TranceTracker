@@ -33,6 +33,10 @@ inline int one_hand_hold_index(int ms) {
 // Everything SETTINGS edits; the shell round-trips it through settings.json. The counts sit beside
 // the indices because only the platform knows a cycle's range.
 struct SettingsValues {
+    // ── The performance log and the load view (perf_log.h) ───────────────────────────────────────
+    bool perfLog  = true;
+    bool loadView = false;
+
     // ── The device rows (Android; the shell hides them) ──────────────────────────────────────────
     int  layoutIndex       = 0;
     int  layoutCount       = 1;

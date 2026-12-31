@@ -100,7 +100,7 @@ https://github.com/conanizer/pockettracker
 
 ⚠️ **Pick one and stay with it.** F-Droid builds and signs its own copy, so its APK and the one from GitHub Releases carry different signatures. Android will not install either over the other — switching means uninstalling first, which takes your settings with it. Your projects and samples are untouched.
 
-PocketTracker requests **no permissions**. On first run, open a file browser and press **A** on the `ADD FOLDER...` row — Android's folder picker opens, and the folder you choose is where your projects, samples and renders live. See the [quick-start guide](docs/quick-start-guide.md).
+PocketTracker asks you for **no permissions**. A test build with a log server also has network access, for the [performance log](docs/perf-log.md). On first run, open a file browser and press **A** on the `ADD FOLDER...` row — Android's folder picker opens, and the folder you choose is where your projects, samples and renders live. See the [quick-start guide](docs/quick-start-guide.md).
 
 ### Linux handheld (PortMaster)
 

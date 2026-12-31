@@ -37,6 +37,8 @@ void TrackerLayout::draw(Canvas& c, const AppState& s) {
     draw_frame(c, s);
     if (s.project) draw_button_locks(c, s);
 
+    if (s.settings.loadView && s.project) draw_load_view(c, s);
+
     // These two are outside `draw_frame`, which the full-screen modules return from early.
     if (s.helpFull && s.project) helpOverlay_.draw(c, help_topic(s), s.theme);
     draw_loading_strip(c, s.loading, s.theme);
@@ -64,6 +66,18 @@ void TrackerLayout::draw_frame(Canvas& c, const AppState& s) {
         }
     }
     draw_overlays(c, s);
+}
+
+// ─── LOAD VIEW ───────────────────────────────────────────────────────────────────────────────────
+// Over the top of whatever is there, inside the screen. It gives way to a held button's help and to a
+// status message.
+void TrackerLayout::draw_load_view(Canvas& c, const AppState& s) {
+    if (s.helpFull || guide_held(s) || !s.statusMessage.empty() || s.loadViewLines[0].empty()) return;
+    c.fill_rect(SIDE_SPACER, SCREEN_SPACER, HelpPanelModule::WIDTH, 2 * ROW_HEIGHT + TEXT_PADDING,
+                s.theme.vizBackground);
+    for (int i = 0; i < 2; ++i)
+        c.text(s.loadViewLines[i], SIDE_SPACER + TEXT_PADDING, SCREEN_SPACER + TEXT_PADDING + i * ROW_HEIGHT,
+               s.theme.textValue);
 }
 
 // ─── The file browser, sample editor and rack: full screen, no furniture ─────────────────────────

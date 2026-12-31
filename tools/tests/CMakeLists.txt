@@ -65,6 +65,12 @@ if(EXISTS "${PT_NATIVE_DIR}/tabletop/rig.h")
     target_include_directories(onestep_test PRIVATE "${PT_NATIVE_DIR}")
     target_link_libraries(onestep_test PRIVATE pt-ui)
 endif()
+if(EXISTS "${PT_NATIVE_DIR}/ui/perf_log.h" AND UNIX)
+    pt_test_exe(perf_test)           # the performance log, LOAD VIEW and the desktop's sender
+    target_sources(perf_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../shell/perf-http.cpp")
+    target_include_directories(perf_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../shell" "${PT_NATIVE_DIR}")
+    target_link_libraries(perf_test PRIVATE pt-ui)
+endif()
 # The help screens' control lines, pressed on the button mapper.
 if(TARGET pt-ui AND EXISTS "${PT_NATIVE_DIR}/synths/va/va-voice.h")
     pt_test_exe(keys_test)

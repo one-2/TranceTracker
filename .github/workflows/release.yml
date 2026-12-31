@@ -22,6 +22,8 @@ on:
   # real execution is the release.
   workflow_dispatch:
 
+# No TT_PERF_URL here: a release sends no performance log. Test and preview builds do.
+
 jobs:
   windows:
     name: Windows desktop (x86-64)
@@ -60,7 +62,7 @@ jobs:
 
       # The script builds, checks the artifact, stages, tars and reads the tarball back out.
       - name: Build and package
-        run: docker run --rm -v "$PWD:/src" pockettracker-linux bash /src/shell/build-linux.sh
+        run: docker run --rm -e TT_PERF_URL -e GITHUB_SHA -v "$PWD:/src" pockettracker-linux bash /src/shell/build-linux.sh
 
       # Read off the shipped tarball: nothing else fails if the floor creeps up.
       - name: Check the glibc floor
@@ -92,11 +94,11 @@ jobs:
         run: docker build --target portmaster -t pockettracker-build -f shell/Dockerfile shell/
 
       - name: Build and package
-        run: docker run --rm -v "$PWD:/src" pockettracker-build bash /src/shell/build-portmaster.sh
+        run: docker run --rm -e TT_PERF_URL -e GITHUB_SHA -v "$PWD:/src" pockettracker-build bash /src/shell/build-portmaster.sh
 
       # The same binary, wrapped as a NextUI pak (TrimUI).
       - name: Package the NextUI pak
-        run: docker run --rm -v "$PWD:/src" pockettracker-build bash /src/shell/package-nextui.sh
+        run: docker run --rm -e TT_PERF_URL -e GITHUB_SHA -v "$PWD:/src" pockettracker-build bash /src/shell/package-nextui.sh
 
       - uses: actions/upload-artifact@v7
         with:

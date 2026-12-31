@@ -14,6 +14,10 @@ concurrency:
   group: preview-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # The performance log's server (docs/perf-log.md); unset: the builds send nothing.
+  TT_PERF_URL: ${{ vars.TT_PERF_URL }}
+
 jobs:
   build:
     runs-on: ubuntu-24.04

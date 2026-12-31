@@ -4166,6 +4166,21 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "*LVL* 80 leaves the level alone."},
      {"A+←/→ by 1, A+↑/↓ by 16",
       "A+B reset"}},
+    /* SET_PERF_LOG */    {"PERF LOG", "Notes how hard the app works.", "No names, no files.",
+     {"ON saves speed numbers twice a",
+      "minute. If this app has a test",
+      "server, it sends them there.",
+      "No song or file names go along.",
+      "OFF deletes what is saved."},
+     {"A+D-PAD on/off"}},
+    /* SET_LOAD_VIEW */   {"LOAD VIEW", "Shows how hard the app works,", "at the top of the screen.",
+     {"LOAD: sound work, usual/most.",
+      "LATE: sound made too late.",
+      "XRUN: gaps in the sound.",
+      "VOICE: notes that sound.",
+      "BUS: added effects.",
+      "DRAW: time to draw the screen."},
+     {"A+D-PAD on/off"}},
 };
 
 // ─── The guide's own lines (ui/guide.h) ──────────────────────────────────────────────────────────

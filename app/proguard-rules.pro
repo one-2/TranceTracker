@@ -39,6 +39,8 @@
     boolean safForgetRoot(java.lang.String);
     boolean safRequestRoot();
     void stopPlaybackService();
+    void perfPost(java.lang.String, byte[]);
+    int perfResult();
 }
 # The JNI natives: their class and method names ARE the C symbol names (android-main.cpp).
 -keepclasseswithmembernames class com.conanizer.pockettracker.MainActivity { native <methods>; }

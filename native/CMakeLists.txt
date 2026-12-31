@@ -484,6 +484,7 @@ add_library(pt-ui STATIC
         ui/modules/table_editor.cpp
         ui/modules/theme_editor.cpp
         ui/factory_files.cpp
+        ui/perf_log.cpp
         ${FM_BANK_HEADER}
 )
 target_include_directories(pt-ui PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
@@ -563,6 +564,8 @@ if(ANDROID)
     # is the only place it shows.
     include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/pt_version.cmake")
     target_compile_definitions(pockettracker-sdl PRIVATE "PT_VERSION_STRING=\"${PT_VERSION}\"")
+    include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/pt_perf.cmake")
+    pt_perf_definitions(pockettracker-sdl)
 
     # ⚠️ IEEE-exact, as songcore: app.cpp includes songcore/host.h, so the sequencer is compiled here,
     # beside the engine's aarch64 -ffast-math. Per target, never add_compile_options(): that would

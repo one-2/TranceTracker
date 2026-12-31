@@ -65,6 +65,8 @@ constexpr TableRow ROWS[] = {
     {SettingsRow::RESUME,    "RESUME",    flag(&V::autosaveResumeAuto, "AUTO", "ASK"), nullptr, NO_CELL},
     {SettingsRow::TRACE,     "TRACE",     flag(&V::traceEnabled), nullptr, NO_CELL},
     {SettingsRow::SYNTH_ART, "SYNTH ART", flag(&V::synthArt), nullptr, NO_CELL},
+    {SettingsRow::PERF_LOG,  "PERF LOG",  flag(&V::perfLog), nullptr, NO_CELL},
+    {SettingsRow::LOAD_VIEW, "LOAD VIEW", flag(&V::loadView), nullptr, NO_CELL},
 };
 
 const TableRow* table_row(SettingsRow row) {
