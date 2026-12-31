@@ -217,8 +217,7 @@ inline int ramp_value(const RampSpec& r, double t) {
 /** Does this phrase carry an AUS or AUF cell at all? A cheap skip — never a substitute for pairing. */
 inline bool phrase_has_ramp_cell(const Phrase& phrase) {
     for (const PhraseStep& authored : phrase.steps) {
-        const PhraseStep step = as_played(authored);
-        for (const FxSlot& f : step.fx)
+        for (const FxSlot& f : played_fx(authored.fx))
             if (f.type == FX_AUS || f.type == FX_AUF) return true;
     }
     return false;
@@ -240,7 +239,7 @@ inline int ramp_dest_note(const PhraseStep& aufStep) {
 // A step as the walk reads it: as played, before CHA/RND/RNL. `ausHere` false hides its AUS cells —
 // a HOP entered the phrase below them.
 inline RampRowFx ramp_step_fx(const PhraseStep& step, bool ausHere) {
-    RampRowFx fx = ramp_row_fx(as_played(step));
+    RampRowFx fx = ramp_row_fx(played_fx(step.fx));
     if (!ausHere)
         for (int slot = 1; slot <= 3; ++slot)
             if (fx.type[slot] == FX_AUS) fx.type[slot] = FX_NONE;

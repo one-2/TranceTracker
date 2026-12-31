@@ -74,6 +74,9 @@ jobs:
           head/bus_tests ../tools/tests/fixtures/v2_basic.ptp
           head/alloc_test ../tools/tests/fixtures/v2_basic.ptp
 
+      - name: Project writer tests
+        run: cd build && head/project_io_test
+
       - name: MIDI FEEL tests
         run: cd build && head/feel_test && head/feel_ui_test
 

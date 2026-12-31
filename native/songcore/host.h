@@ -125,7 +125,7 @@ class SongcoreHost {
     // ── data ──
     // Replace the project from .ptp JSON, in place: `project_` never moves, so the Sequencer's pointer
     // stays valid. A full parse; the app edits through edit_project() instead.
-    bool push_project(const std::string& blob);
+    bool push_project(std::string blob);
 
     // ── transport: each returns the frame it latched (the trace's session base) ──
     // CHAIN and PHRASE take the mixer track they play on.
@@ -474,7 +474,9 @@ class SongcoreHost {
 
     Project project_ = make_default_project();
     Phrase  standIn_;
-    std::string projectSha_ = "-";
+    // The pushed file, for the trace header's project= id. Hashed only when a trace starts: on every
+    // load SHA-1 was a fifth of the time.
+    std::string projectBlob_;
     // set_app_root() plus the last load_media(); both empty ⇒ no resolving (the tools' default)
     MediaRoots mediaRoots_;
     Routing routing_;

@@ -337,8 +337,13 @@ template <typename Row> bool has_fx(const Row& r, int type) { return slot_with_f
 // ⚠️ Playback reads a step or a table row through `as_played`. A reader that takes the raw slots
 // plays a command the user has switched off.
 
+// The commands alone, for a reader on the tick: a whole step also copies its `locks` and `more`.
+inline FxSlots played_fx(FxSlots fx) {
+    for (FxSlot& f : fx) if (f.off) f = FxSlot{};
+    return fx;
+}
 template <typename Row> Row as_played(Row r) {
-    for (FxSlot& f : r.fx) if (f.off) f = FxSlot{};
+    r.fx = played_fx(r.fx);
     return r;
 }
 // An empty slot is never off, so a command later typed or pasted into it starts on.
