@@ -871,6 +871,20 @@ void draw_knob_name(Canvas& c, const Theme& t, int slot, const char* name, bool 
     c.text(c.cased(name), 13, knob_y(slot) - 5, cursor ? t.textValue : t.textParam, TextSize::SMALL);
 }
 
+// The insert jack at the head of a strip, on the line under its name: the box in it, else `empty`.
+void draw_jack_line(Canvas& c, const Theme& t, int cx, const songcore::Insert& box, const std::string& empty,
+                    bool cursor) {
+    const songcore::InsertType* type = songcore::insert_type(box.type);
+    centred(c, type ? c.cased(type->name) : empty, cx, STRIP_NAME_Y + 19, type ? t.textValue : t.textParam,
+            TextSize::SMALL);
+    if (cursor) c.stroke_rect(cx - 29, STRIP_NAME_Y + 16, 58, 15, t.rowCursor, 2);
+}
+
+// The name of the jacks' row, beside the knobs' names.
+void draw_jack_name(Canvas& c, const Theme& t, bool cursor) {
+    c.text(c.cased("INS"), 13, STRIP_NAME_Y + 19, cursor ? t.textValue : t.textParam, TextSize::SMALL);
+}
+
 // A DRIVE knob in its cell; it is the channel's own, sound or none.
 void draw_drive(Canvas& c, const Theme& t, int left, int drive, bool cursor) {
     Face f;
@@ -915,6 +929,7 @@ void draw_mix_strip(Canvas& c, const DrawState& s) {
     const DeskRow row  = s.state.desk_row();
     centred(c, c.cased("MIX"), MIX_X, STRIP_NAME_Y, here ? t.textValue : t.textTitle);
     draw_bus_strip(c, s, -1, MIX_X, here);
+    draw_jack_line(c, t, MIX_X, insert_at(s.project, s.state.rig, STRIP_MIX), "---", here && row == DeskRow::INSERT);
     draw_fader(c, t, MIX_X, FADER_TOP, FADER_H, s.project.masterVolume, s.masterPeaks, 2,
                here && row == DeskRow::FADER);
     // The tape on the master output, where a mixer's recorder has its REC.
@@ -930,6 +945,7 @@ void draw_returns(Canvas& c, const DrawState& s) {
         draw_knob_name(c, t, knob_slot(k), KNOB_NAMES[k],
                        !is_mix_strip(s.state.strip) && static_cast<int>(row) == k);
     draw_knob_name(c, t, 1, "DRIV", row == DeskRow::DRIVE);
+    draw_jack_name(c, t, row == DeskRow::INSERT);
     for (int i = 1; i < STRIPS; ++i)
         c.fill_rect(STRIP_LEFT + i * STRIP_W - 1, PANEL_Y + 6, 2, PANEL_H - 12, t.textEmpty);
     c.fill_rect(STRIP_LEFT + STRIPS * STRIP_W + 2, PANEL_Y + 6, 4, PANEL_H - 12, t.textEmpty);
@@ -943,8 +959,9 @@ void draw_returns(Canvas& c, const DrawState& s) {
         const std::string name = strip_box_name(s.project, bus);   // past 3 letters the large font meets the next strip
         centred(c, c.cased(name), cx, STRIP_NAME_Y, here ? t.textValue : t.textParam,
                 name.size() > 3 ? TextSize::SMALL : TextSize::NORMAL);
-        centred(c, c.cased(aux < 0 ? std::string("RET") : "AUX" + std::to_string(aux + 1)), cx, STRIP_NAME_Y + 19,
-                t.textParam, TextSize::SMALL);
+        draw_jack_line(c, t, cx, insert_at(s.project, s.state.rig, STRIP_RETURN + bus),
+                       c.cased(aux < 0 ? std::string("RET") : "AUX" + std::to_string(aux + 1)),
+                       here && row == DeskRow::INSERT);
         draw_bus_strip(c, s, bus, cx, here);
 
         const float* peaks = aux < 0 ? (s.sendPeaks ? s.sendPeaks + bus * 2 : nullptr)
@@ -983,6 +1000,7 @@ void draw_desk(Canvas& c, const DrawState& s) {
         draw_knob_name(c, t, knob_slot(k), KNOB_NAMES[k],
                        s.state.strip != STRIP_MIX && static_cast<int>(row) == k);
     draw_knob_name(c, t, 1, "DRIV", row == DeskRow::DRIVE);
+    draw_jack_name(c, t, row == DeskRow::INSERT);
     for (int i = 1; i < STRIPS; ++i)
         c.fill_rect(STRIP_LEFT + i * STRIP_W - 1, PANEL_Y + 6, 2, PANEL_H - 12, t.textEmpty);
     c.fill_rect(STRIP_LEFT + STRIPS * STRIP_W + 2, PANEL_Y + 6, 4, PANEL_H - 12, t.textEmpty);
@@ -996,7 +1014,8 @@ void draw_desk(Canvas& c, const DrawState& s) {
         const std::vector<int> sounds = strip_sounds(s.project, s.state.rig, track);
         centred(c, c.cased(strip_name(s, track, strip_instrument(s.project, s.state.rig, track))), cx, STRIP_NAME_Y,
                 here ? t.textValue : t.textParam);
-        centred(c, "T" + std::to_string(track + 1), cx, STRIP_NAME_Y + 19, t.textParam, TextSize::SMALL);
+        draw_jack_line(c, t, cx, insert_at(s.project, s.state.rig, i), "T" + std::to_string(track + 1),
+                       here && row == DeskRow::INSERT);
         const int locked = channel_eq_lock(s, sounds);
         for (int k = 0; k < KNOB_COUNT; ++k)
             draw_cell(c, t, left, knob_y(knob_slot(k)), knob_face(c, s, sounds, static_cast<StripKnob>(k), locked));
@@ -1055,6 +1074,7 @@ void draw_live(Canvas& c, const DrawState& s) {
         draw_knob_name(c, t, knob_slot(k), KNOB_NAMES[static_cast<int>(live_knob(static_cast<LiveRow>(k)))],
                        s.state.channel < CHANNELS && static_cast<int>(s.state.liveRow) == k);
     draw_knob_name(c, t, 1, "DRIV", s.state.channel < CHANNELS && s.state.liveRow == LiveRow::DRIVE);
+    draw_jack_name(c, t, s.state.on_insert_row());
     for (int ch = 1; ch < CHANNELS; ++ch)
         c.fill_rect(CH_LEFT + ch * CH_STEP - 1, PANEL_Y + 6, 2, PANEL_H - 12, t.textEmpty);
 
@@ -1065,7 +1085,7 @@ void draw_live(Canvas& c, const DrawState& s) {
         const unsigned tracks = channel_tracks(s.project, rig, ch);
         const std::vector<int> ids = channel_instruments(s.project, rig, ch);
         centred(c, c.cased(CHANNEL_NAMES[ch]), cx, STRIP_NAME_Y, here ? t.textValue : t.textTitle);
-        centred(c, track_words(tracks), cx, STRIP_NAME_Y + 19, t.textParam, TextSize::SMALL);
+        draw_jack_line(c, t, cx, rig.insert[ch], track_words(tracks), here && row == LiveRow::INSERT);
 
         const int locked = channel_eq_lock(s, ids);
         // FILT is the channel's own knob: turned, it shows even while no sound is there to take it.
@@ -1104,6 +1124,7 @@ void draw_live(Canvas& c, const DrawState& s) {
     const bool   dust = s.project.masterBusFx != 0;
     c.fill_rect(x - 56, PANEL_Y + 6, 4, PANEL_H - 12, t.textEmpty);
     centred(c, c.cased("MIX"), x, STRIP_NAME_Y, here ? t.textValue : t.textTitle);
+    draw_jack_line(c, t, x, insert_at(s.project, rig, STRIP_MIX), "---", here && row == MixRow::INSERT);
     draw_button(c, t, x - 32, 74, 64, c.cased("OTT"), !dust, t.rowSelection);
     draw_button(c, t, x - 32, 98, 64, c.cased("DUST"), dust, t.rowSelection);
     if (here && row == MixRow::TYPE) c.stroke_rect(x - 35, 71, 70, 52, t.rowCursor, 3);
@@ -1124,11 +1145,22 @@ void draw_live(Canvas& c, const DrawState& s) {
     if (here && row == MixRow::TAPE) c.stroke_rect(x - 39, MUTE_Y - 3, 78, MUTE_H + 6, t.rowCursor, 3);
 }
 
+// The title's word for the cursor on an insert jack: the strip and what is in it.
+std::string insert_words(Canvas& c, const DrawState& s) {
+    const int                   at   = s.state.insert_here();
+    const songcore::InsertType* type = songcore::insert_type(insert_at(s.project, s.state.rig, at).type);
+    const std::string strip = at >= INSERT_LIVE || at < STRIPS || is_mix_strip(at)
+                                  ? insert_strip_name(s.project, s.state.rig, at)
+                                  : strip_box_name(s.project, strip_bus(at));
+    return c.cased(strip + " INSERT: " + (type ? type->name : "---"));
+}
+
 // LIVE 4's title: a message, or SHARED while the channel's sound is also in another one.
 void draw_live_title(Canvas& c, const DrawState& s) {
     const Theme& t = s.theme;
     c.text(c.cased("LIVE 4"), 10, 7, t.textTitle);
     std::string note = s.status;
+    if (note.empty() && s.state.on_insert_row()) note = insert_words(c, s);
     if (note.empty() && s.state.channel < CHANNELS) {
         const std::vector<int> mine = channel_instruments(s.project, s.state.rig, s.state.channel);
         for (int ch = 0; ch < CHANNELS; ++ch) {
@@ -1150,6 +1182,7 @@ void draw_desk_title(Canvas& c, const DrawState& s) {
     c.text(c.cased(MIXER_NAMES[static_cast<int>(s.state.rig.mixer)]), 10, 7, t.textTitle);
     std::string   note = s.status;
     const DeskRow row  = s.state.desk_row();
+    if (note.empty() && row == DeskRow::INSERT) note = insert_words(c, s);
     if (note.empty() && row >= DeskRow::HI && row <= DeskRow::LOW && s.state.strip >= STRIPS) {
         const int* slot = strip_eq_ref(s.project, strip_bus(s.state.strip));
         if (eq_locked(s.project, EqRefs{slot}) < 0) note = c.cased(eq_point_words(s.project, *slot, desk_knob(row)));
@@ -1321,6 +1354,16 @@ void draw_table(Canvas& c, const DrawState& s) {
 
 void draw_shelf(Canvas& c, const DrawState& s) {
     const Theme& t = s.theme;
+    if (s.state.insertFor >= 0) {   // for an insert jack: the boxes that go in one
+        for (int i = 0; i < songcore::INSERT_TYPE_LAST; ++i) {
+            const bool cursor = i == std::min(s.state.item, songcore::INSERT_TYPE_LAST - 1);
+            const int  y      = SHELF_Y + i * SHELF_ROW;
+            draw_face(c, t, 20, y, 600, SHELF_ROW - 6, cursor);
+            c.text(c.cased(songcore::INSERT_TYPES[i].name), 38, y + 8, cursor ? t.textValue : t.textTitle);
+            c.text(c.cased(INSERT_WORDS[i]), 210, y + 11, t.textParam, TextSize::SMALL);
+        }
+        return;
+    }
     for (int i = 0; i < SHELF_KINDS; ++i) {
         const int  x   = 20 + i * (TAB_W + 10);
         const bool lit = i == s.state.tab;
@@ -1417,9 +1460,12 @@ void draw_box(Canvas& c, const DrawState& s) {
         const bool cursor = s.state.boxRow == 0 && i == std::min(s.state.boxKnob, knobs - 1);
         const int  count  = box_knob_count(s.project, bus, i);
         const double turn = count > 1 ? box_value(s.project, bus, i) / static_cast<double>(count - 1) : 0.0;
-        pt::ui::draw_knob(c, cx, BOX_KNOB_Y, 22, turn, false, t);
+        const bool eq     = box_eq_band(s.project, bus, i) >= 0;
+        const int  locked = eq ? eq_locked(s.project, EqRefs{box_eq_ref(s.project, bus)}) : -1;
+        pt::ui::draw_knob(c, cx, BOX_KNOB_Y, 22, locked >= 0 ? 0.0 : turn, eq, t);
         centred(c, c.cased(box_knob_name(s.project, bus, i)), cx, BOX_KNOB_Y + 34, t.textParam, TextSize::SMALL);
-        centred(c, c.cased(box_text(s.project, bus, i)), cx, BOX_KNOB_Y + 48, cursor ? t.textValue : t.textTitle);
+        centred(c, locked >= 0 ? c.cased("EQ " + songcore::hex2(locked)) : c.cased(box_text(s.project, bus, i)), cx,
+                BOX_KNOB_Y + 48, cursor ? t.textValue : t.textTitle);
         if (cursor) c.stroke_rect(cx - w / 2 + 2, BOX_KNOB_Y - 34, w - 4, 104, t.rowCursor, 3);
     }
 
@@ -1443,6 +1489,12 @@ void draw_box(Canvas& c, const DrawState& s) {
     std::string info = s.status;
     if (info.empty() && !songcore::bus_runs(s.project, bus, s.busBudget)) info = c.cased("NO CPU FOR BUS");
     const songcore::BusFxType* fx = box_fx(s.project, bus);
+    if (info.empty() && s.state.boxRow == 0 && box_eq_band(s.project, bus, s.state.boxKnob) >= 0 &&
+        eq_locked(s.project, EqRefs{box_eq_ref(s.project, bus)}) < 0) {
+        const int band = box_eq_band(s.project, bus, s.state.boxKnob);
+        info = c.cased("IN " + eq_point_words(s.project, *box_eq_ref(s.project, bus),
+                                              band == 2 ? StripKnob::HI : band == 1 ? StripKnob::MID : StripKnob::LOW));
+    }
     if (info.empty() && fx && fx->type == songcore::BUS_MVERB) {
         const songcore::BusFxCells& cells = s.project.fxSlots[static_cast<size_t>(bus)].fx;
         info = c.cased(songcore::bus_mverb_name(cells[0], cells[songcore::BUS_MVERB_PROG]));
@@ -1459,6 +1511,40 @@ void draw_box_title(Canvas& c, const DrawState& s) {
     if (bus >= songcore::BUS_EXTRA_FIRST)
         c.text(c.cased("AUX ") + std::to_string(bus - songcore::BUS_EXTRA_FIRST + 1),
                std::max(150, 10 + c.text_width(name) + 12), 7, t.textParam);
+    draw_transport(c, s);
+}
+
+// ─── The box in an insert jack ───────────────────────────────────────────────────────────────────
+
+void draw_insert(Canvas& c, const DrawState& s) {
+    const Theme&                t    = s.theme;
+    const int                   at   = s.state.insertAt;
+    const songcore::InsertType* type = songcore::insert_type(insert_at(s.project, s.state.rig, at).type);
+    if (!type) return;
+    const int w = KNOBS_W / std::max(type->knobs, 4);
+    for (int i = 0; i < type->knobs; ++i) {
+        const int  cx     = KNOBS_X + (KNOBS_W - type->knobs * w) / 2 + i * w + w / 2;
+        const bool cursor = i == std::min(s.state.insertKnob, type->knobs - 1);
+        const int  count  = type->knob[i].count;
+        const int  value  = insert_value(s.project, s.state.rig, at, i);
+        pt::ui::draw_knob(c, cx, BOX_KNOB_Y, 22, value / static_cast<double>(count - 1), false, t);
+        centred(c, c.cased(type->knob[i].label), cx, BOX_KNOB_Y + 34, t.textParam, TextSize::SMALL);
+        centred(c, c.cased(insert_text(value, count)), cx, BOX_KNOB_Y + 48, cursor ? t.textValue : t.textTitle);
+        if (cursor) c.stroke_rect(cx - w / 2 + 2, BOX_KNOB_Y - 34, w - 4, 104, t.rowCursor, 3);
+    }
+    centred(c, c.cased(INSERT_WORDS[insert_at(s.project, s.state.rig, at).type - 1]), KNOBS_X + KNOBS_W / 2,
+            BOX_SEND_Y, t.textParam);
+    c.text(s.status, 20, BOX_INFO_Y, t.textTitle);
+}
+
+void draw_insert_title(Canvas& c, const DrawState& s) {
+    const Theme&                t    = s.theme;
+    const int                   at   = s.state.insertAt;
+    const songcore::InsertType* type = songcore::insert_type(insert_at(s.project, s.state.rig, at).type);
+    const std::string name = c.cased(type ? type->name : "INSERT");
+    c.text(name, 10, 7, t.textTitle);
+    c.text(c.cased(insert_strip_name(s.project, s.state.rig, at) + " INSERT"),
+           std::max(150, 10 + c.text_width(name) + 12), 7, t.textParam);
     draw_transport(c, s);
 }
 
@@ -2033,7 +2119,7 @@ void draw(Canvas& c, const DrawState& s) {
     c.fill_rect(0, 0, pt::ui::DESIGN_W, pt::ui::DESIGN_H, t.background);
     switch (screen) {
         case Screen::TABLE:  draw_table_title(c, s, "TABLETOP"); break;
-        case Screen::SHELF:  draw_table_title(c, s, "ADD DEVICE"); break;
+        case Screen::SHELF:  draw_table_title(c, s, s.state.insertFor >= 0 ? "INSERT" : "ADD DEVICE"); break;
         case Screen::DESK:
             if (s.state.live() && !on_returns_page(s.state.strip)) draw_live_title(c, s);
             else draw_desk_title(c, s);
@@ -2046,6 +2132,7 @@ void draw(Canvas& c, const DrawState& s) {
         case Screen::MACRO:  draw_title(c, s); break;
         case Screen::RACK:   draw_table_title(c, s, "BOXES"); break;
         case Screen::BOX:    draw_box_title(c, s); break;
+        case Screen::INSERT: draw_insert_title(c, s); break;
     }
     c.fill_rect(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, t.rowEvery4th);
     c.stroke_rect(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, t.textEmpty, 2);
@@ -2063,6 +2150,7 @@ void draw(Canvas& c, const DrawState& s) {
         case Screen::SEQ:    draw_seq(c, s); break;
         case Screen::RACK:   draw_rack(c, s); break;
         case Screen::BOX:    draw_box(c, s); break;
+        case Screen::INSERT: draw_insert(c, s); break;
         case Screen::MACRO:  draw_macro(c, s); break;
         case Screen::DEVICE:
             if (s.state.rig.device[s.state.device].kind == DeviceKind::DRUM) draw_drums(c, s);

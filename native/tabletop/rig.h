@@ -93,6 +93,7 @@ struct Rig {
     int channel[INPUTS]  = {-1, -1, -1, -1, -1, -1, -1, -1};
     int filter[CHANNELS] = {FILTER_MID, FILTER_MID, FILTER_MID, FILTER_MID};
     int drive[CHANNELS]  = {};   // LIVE 4's DRIVE knobs; DESK 8's are the tracks' own
+    songcore::Insert insert[CHANNELS] = {};   // LIVE 4's boxes; DESK 8's are the tracks' own
     std::vector<songcore::TableFilter> kept;
 };
 
@@ -647,6 +648,8 @@ inline songcore::TableLayout to_layout(const Rig& rig) {
         if (f != FILTER_MID) { out.filters.assign(rig.filter, rig.filter + CHANNELS); break; }
     for (const int d : rig.drive)
         if (d != 0) { out.drives.assign(rig.drive, rig.drive + CHANNELS); break; }
+    for (const songcore::Insert& box : rig.insert)
+        if (box.type != songcore::INSERT_NONE) { out.inserts.assign(rig.insert, rig.insert + CHANNELS); break; }
     out.kept = rig.kept;
     return out;
 }
@@ -721,6 +724,7 @@ inline Rig layout_rig(const songcore::Project& p) {
         rig.filter[i] = std::clamp(p.tabletop.filters[i], 0, 0xFF);
     for (size_t i = 0; i < p.tabletop.drives.size() && i < CHANNELS; ++i)
         rig.drive[i] = std::clamp(p.tabletop.drives[i], 0, 0xFF);
+    for (size_t i = 0; i < p.tabletop.inserts.size() && i < CHANNELS; ++i) rig.insert[i] = p.tabletop.inserts[i];
     for (const songcore::TableFilter& f : p.tabletop.kept)
         if (f.instrument >= 0 && f.instrument < static_cast<int>(p.instruments.size())) rig.kept.push_back(f);
     for (const songcore::TableSeq& t : p.tabletop.seqs) {

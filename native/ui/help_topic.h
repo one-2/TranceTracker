@@ -472,6 +472,9 @@ enum class HelpTopic {
     // The mixers' page of the returns, and the MIX strip: appended.
     SCREEN_TT_RETURNS, TT_STRIP_DRIVE, TT_STRIP_EQ, TT_STRIP_SEND, TT_STRIP_PAN, TT_STRIP_FILTER, TT_STRIP_FADER,
     TT_STRIP_POST, TT_STRIP_MUTE, TT_STRIP_MIX_FADER, TT_STRIP_NONE,
+    // The insert jacks, their boxes (in INSERT_TYPES order), and the input EQ of REV and DEL: appended.
+    TT_JACK_EMPTY, TT_JACK_BOX, TT_SHELF_INSERT,
+    TT_INS_COMP, TT_INS_LIMIT, TT_INS_CRUSH, TT_INS_DIST, TT_INS_OTT, TT_INS_DUST, TT_BOX_EQ,
     COUNT
 };
 

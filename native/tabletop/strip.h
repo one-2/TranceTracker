@@ -97,7 +97,7 @@ inline bool eq_used_elsewhere(const songcore::Project& p, int slot, const EqRefs
     };
     for (const songcore::Instrument& ins : p.instruments)
         if (other(ins.eqSlot)) return true;
-    if (p.reverbInputEq == slot || p.delayInputEq == slot || other(p.masterEqSlot)) return true;
+    if (other(p.reverbInputEq) || other(p.delayInputEq) || other(p.masterEqSlot)) return true;
     for (const songcore::BusSlot& bus : p.fxSlots)
         if (bus.inputEq == slot || other(bus.eqSlot)) return true;
     const auto names = [slot](const songcore::FxSlots& fx) {

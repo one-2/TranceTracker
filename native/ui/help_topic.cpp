@@ -482,6 +482,16 @@ HelpTopic tabletop_unwired(const pt::tabletop::State& t) {
     return HelpTopic::NONE;
 }
 
+// TABLETOP: the shelf of an insert jack and the screen of the box in one. Without a song, only the shelf.
+HelpTopic tabletop_insert(const pt::tabletop::State& t, const songcore::Project* project) {
+    namespace tt = pt::tabletop;
+    if (t.screen == tt::Screen::SHELF && t.insertFor >= 0) return HelpTopic::TT_SHELF_INSERT;
+    if (t.screen != tt::Screen::INSERT || !project) return HelpTopic::NONE;
+    const int type = tt::insert_at(*project, t.rig, t.insertAt).type;
+    if (!songcore::insert_type(type)) return HelpTopic::NONE;
+    return static_cast<HelpTopic>(static_cast<int>(HelpTopic::TT_INS_COMP) + type - songcore::INSERT_COMP);
+}
+
 // TABLETOP: the place under the table's cursor, or the row of a panel.
 HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* project) {
     namespace tt = pt::tabletop;
@@ -490,8 +500,11 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
         return project && songcore::bus_exists(*project, t.rack) ? HelpTopic::TT_RACK_BOX
                                                                  : HelpTopic::TT_RACK_EMPTY;
     }
+    if (const HelpTopic insert = tabletop_insert(t, project); insert != HelpTopic::NONE) return insert;
     if (t.screen == tt::Screen::BOX) {
         if (t.boxRow != 0) return HelpTopic::TT_BOX_SEND;
+        if (project && songcore::bus_exists(*project, t.rack) && tt::box_eq_band(*project, t.rack, t.boxKnob) >= 0)
+            return HelpTopic::TT_BOX_EQ;
         return project && songcore::bus_exists(*project, t.rack) && tt::box_is_drive(*project, t.rack, t.boxKnob)
                    ? HelpTopic::TT_BOX_DRIVE
                    : HelpTopic::TT_BOX_KNOB;
@@ -545,6 +558,10 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
         }
         return HelpTopic::TT_TABLE_ADD;
     }
+    // The insert jack of a strip, on either mixer.
+    if (t.desk() && project && t.on_insert_row())
+        return tt::insert_at(*project, t.rig, t.insert_here()).type == songcore::INSERT_NONE ? HelpTopic::TT_JACK_EMPTY
+                                                                                            : HelpTopic::TT_JACK_BOX;
     // A return's strip or MIX (tabletop/returns.h), on either mixer.
     if (t.desk() && project && (tt::on_returns_page(t.strip) || (!t.live() && t.strip == tt::STRIP_MIX))) {
         const int         bus = tt::strip_bus(t.strip);
@@ -568,6 +585,7 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
             case tt::DeskRow::SEND:   return HelpTopic::TT_STRIP_POST;
             case tt::DeskRow::MUTE:   return bus < 0 ? HelpTopic::TT_DESK_TAPE : HelpTopic::TT_STRIP_MUTE;
             case tt::DeskRow::TRIM:   break;   // desk_row gives no TRIM here
+            case tt::DeskRow::INSERT: break;   // above
         }
     }
     // A knob's place with no knob: most of its buttons would have nothing to turn.
@@ -592,6 +610,7 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
                 case tt::MixRow::FADER: return HelpTopic::TT_LIVE_MASTER;
                 case tt::MixRow::TAPE:  return HelpTopic::TT_LIVE_TAPE;
                 case tt::MixRow::DRIVE: return HelpTopic::TT_LIVE_MIX_DRIVE;
+                case tt::MixRow::INSERT: break;   // above
             }
         }
         switch (t.liveRow) {
@@ -606,6 +625,7 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
             case tt::LiveRow::SEND:   return HelpTopic::TT_LIVE_SEND;
             case tt::LiveRow::MUTE:   return HelpTopic::TT_LIVE_MUTE;
             case tt::LiveRow::DRIVE:  return HelpTopic::TT_LIVE_DRIVE;
+            case tt::LiveRow::INSERT: break;   // above
         }
     }
     if (t.desk()) {
@@ -624,6 +644,7 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
                 return t.strip == tt::STRIP_MIX ? HelpTopic::TT_DESK_MIX_DRIVE : HelpTopic::TT_DESK_DRIVE;
             case tt::DeskRow::MUTE:
                 return t.strip == tt::STRIP_MIX ? HelpTopic::TT_DESK_TAPE : HelpTopic::TT_DESK_MUTE;
+            case tt::DeskRow::INSERT: break;   // above
         }
     }
     if (t.cursor().row == tt::Row::RESET) return HelpTopic::TT_RESET;
@@ -673,6 +694,7 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
 HelpTopic tabletop_screen(const pt::tabletop::State& t) {
     namespace tt = pt::tabletop;
     if (t.screen == tt::Screen::RACK) return HelpTopic::SCREEN_TT_RACK;
+    if (const HelpTopic insert = tabletop_insert(t, nullptr); insert != HelpTopic::NONE) return insert;
     if (t.screen == tt::Screen::BOX) return HelpTopic::SCREEN_TT_BOX;
     if (t.screen == tt::Screen::SHELF) return HelpTopic::SCREEN_TT_SHELF;
     if (const HelpTopic unwired = tabletop_unwired(t); unwired != HelpTopic::NONE) return unwired;

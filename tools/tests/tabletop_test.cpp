@@ -868,6 +868,10 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
         expected.tracks[t].driveGroup = after.tracks[t].driveGroup;
     }
     expected.masterDrive = after.masterDrive;
+    // The insert jacks of every strip; MIX's LIMIT and its GAIN.
+    for (size_t t = 0; t < after.tracks.size(); ++t) expected.tracks[t].insert = after.tracks[t].insert;
+    expected.masterInsert   = after.masterInsert;
+    expected.limiterPreGain = after.limiterPreGain;
     // The strips of MIX and of the returns (tabletop/returns.h): level, FILT, PAN, EQ, PRE / POST and the
     // sends to REV and DEL.
     expected.masterFilter     = after.masterFilter;
@@ -885,6 +889,7 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
         songcore::BusSlot& e = expected.fxSlots[bus];
         const songcore::BusSlot& is = after.fxSlots[bus];
         e.wet = is.wet, e.drive = is.drive, e.filter = is.filter, e.pan = is.pan, e.sendPost = is.sendPost;
+        e.insert = is.insert;
         e.mute = is.mute, e.send[songcore::BUS_REV] = is.send[songcore::BUS_REV];
         e.send[songcore::BUS_DEL] = is.send[songcore::BUS_DEL];
         strip_eq(before.fxSlots[bus].eqSlot, is.eqSlot, e.eqSlot);
@@ -925,7 +930,7 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
     }
     for (int slot = 0; slot < static_cast<int>(after.eqPresets.size()); ++slot) {
         if (!mixers(preset(before, slot)) || !mixers(preset(after, slot))) continue;
-        if (before.reverbInputEq == slot || before.delayInputEq == slot) continue;
+        if (!boxes && (before.reverbInputEq == slot || before.delayInputEq == slot)) continue;
         expected.eqPresets[static_cast<size_t>(slot)] = preset(after, slot);
     }
     // A mixer's FILT: the instrument's filter, and the old one kept in the table. A device's own FILT and
@@ -945,6 +950,9 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
     // The rack: the buses themselves, REV's and DEL's returns, and every device's sends. A box taken
     // off takes every instrument's send to it.
     if (boxes) {
+        // The input EQ of REV and DEL, on their box screens.
+        strip_eq(before.reverbInputEq, after.reverbInputEq, expected.reverbInputEq);
+        strip_eq(before.delayInputEq, after.delayInputEq, expected.delayInputEq);
         expected.fxSlots   = after.fxSlots;
         expected.reverbWet = after.reverbWet;
         expected.delayWet  = after.delayWet;
@@ -2771,6 +2779,8 @@ void test_strip_random() {
         std::mt19937  rng(seed);
         const Button  way[] = {Button::DPAD_UP, Button::DPAD_DOWN, Button::DPAD_LEFT, Button::DPAD_RIGHT};
         for (int n = 0; n < 2000; ++n) {
+            const tt::Screen on_box = a.s.tabletop.screen;   // an insert jack's shelf or box: back first
+            if (on_box == tt::Screen::SHELF || on_box == tt::Screen::INSERT) a.tap(Button::B);
             if (!a.s.tabletop.desk()) a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
             switch (rng() % 6) {
                 case 0: case 1: a.tap(way[rng() % 4]); break;

@@ -401,6 +401,17 @@ void open_strip(Rig& r, int bus, pt::tabletop::DeskRow row) {
     r.s.tabletop.strip   = bus < 0 ? pt::tabletop::STRIP_MIX : pt::tabletop::STRIP_RETURN + bus;
     r.s.tabletop.deskRow = row;
 }
+// The desk with the cursor on track 1's insert jack; `type` above none: that box is in it.
+void open_jack(Rig& r, int type) {
+    open_desk(r);
+    r.s.tabletop.deskRow = pt::tabletop::DeskRow::INSERT;
+    if (type == songcore::INSERT_NONE) return;
+    r.a();
+    for (int i = songcore::INSERT_COMP; i < type; ++i) r.tap(Button::DPAD_DOWN);
+    r.a();
+    r.b();
+    r.quiet();
+}
 void open_cables(Rig& r) {
     open_tabletop(r);
     r.chord(Button::R_SHIFT, Button::DPAD_RIGHT);
@@ -889,7 +900,32 @@ bool feel_place(HelpTopic t, Setup& out) {
 bool screen_place(HelpTopic t, Setup& out) {
     if (arp_place(t, out) || rack_place(t, out) || feel_place(t, out)) return true;
     ScreenType screen;
+    if (t >= HelpTopic::TT_INS_COMP && t <= HelpTopic::TT_INS_DUST) {   // the box's own screen
+        const int type = songcore::INSERT_COMP + static_cast<int>(t) - static_cast<int>(HelpTopic::TT_INS_COMP);
+        out = [type](Rig& r) {
+            open_jack(r, type);
+            r.a();
+            r.quiet();
+        };
+        return true;
+    }
     switch (t) {
+        case HelpTopic::TT_JACK_EMPTY:
+            out = [](Rig& r) { open_jack(r, songcore::INSERT_NONE); };
+            return true;
+        case HelpTopic::TT_JACK_BOX:
+            out = [](Rig& r) { open_jack(r, songcore::INSERT_COMP); };
+            return true;
+        case HelpTopic::TT_SHELF_INSERT:
+            out = [](Rig& r) { open_jack(r, songcore::INSERT_NONE); r.a(); r.quiet(); };
+            return true;
+        case HelpTopic::TT_BOX_EQ:
+            out = [](Rig& r) {
+                open_box(r);
+                r.s.tabletop.rack    = songcore::BUS_REV;
+                r.s.tabletop.boxKnob = pt::tabletop::box_return(r.p(), songcore::BUS_REV) + 2;
+            };
+            return true;
         case HelpTopic::SCREEN_PARAM:
             out = [](Rig& r) {
                 r.s.currentScreen = ScreenType::PARAM;
@@ -2706,6 +2742,149 @@ int muted_tracks(Rig& r) {
     for (int t = 0; t < 8; ++t)
         if (r.p().tracks[static_cast<size_t>(t)].mute) mask |= 1 << t;
     return mask;
+}
+
+// The insert jacks, the boxes in them, and the input EQ of REV and DEL.
+void check_insert(const Line& line) {
+    const std::string& t  = line.text;
+    const HelpTopic    tp = line.topic;
+    using T = HelpTopic;
+    auto       r = at(tp);
+    tt::State& d = r->s.tabletop;
+    EXPECT(r->topic() == tp);
+    const auto jack = [&] { return tt::insert_at(r->p(), d.rig, d.insert_here()).type; };
+    const bool rows = tp == T::TT_JACK_EMPTY || tp == T::TT_JACK_BOX;
+    if (t == "\u2190/\u2192 pick a strip") {
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(d.strip == 1 && d.desk_row() == tt::DeskRow::INSERT);
+        r->tap(Button::DPAD_LEFT);
+        EXPECT(d.strip == 0);
+    } else if (t == "\u2191/\u2193 pick a row") {
+        r->tap(Button::DPAD_DOWN);
+        EXPECT(d.deskRow == tt::DeskRow::TRIM);
+        r->tap(Button::DPAD_UP);
+        EXPECT(d.deskRow == tt::DeskRow::INSERT);
+    } else if (t == "A pick a box") {
+        r->a();
+        EXPECT(d.screen == tt::Screen::SHELF && d.insertFor == 0 && jack() == songcore::INSERT_NONE);
+    } else if (t == "A open the box") {
+        r->a();
+        EXPECT(d.screen == tt::Screen::INSERT && jack() == songcore::INSERT_COMP);
+    } else if (t == "A+B take the box out") {
+        r->aB();
+        EXPECT(jack() == songcore::INSERT_NONE && d.desk() && r->p().tracks[0].insert.type == 0);
+    } else if (t == "\u2191/\u2193 pick a box") {
+        r->tap(Button::DPAD_DOWN);
+        EXPECT(d.item == 1);
+        r->tap(Button::DPAD_UP);
+        EXPECT(d.item == 0);
+    } else if (t == "A put it in") {
+        r->tap(Button::DPAD_DOWN);
+        r->a();
+        EXPECT(d.screen == tt::Screen::INSERT && r->p().tracks[0].insert.type == songcore::INSERT_LIMIT);
+    } else if (t == "B back to the mixer") {
+        r->b();
+        EXPECT(d.desk() && d.open && r->p().tracks[0].insert.type == 0);
+    } else if (t == "B or R+\u2191 go back") {
+        if (rows) {
+            r->b();
+            EXPECT(d.open && !d.desk());
+            return;
+        }
+        r->b();
+        EXPECT(d.desk() && d.open);
+        r->a();
+        r->chord(Button::R_SHIFT, Button::DPAD_UP);
+        EXPECT(d.desk() && d.open);
+    } else if (t == "START play, again stop") {
+        const tt::Screen screen = d.screen;
+        r->start(); r->run(30);
+        EXPECT(r->host.playing_song() && d.screen == screen);
+        r->start(); r->run(30);
+        EXPECT(!r->host.is_playing());
+    } else if (tp == T::TT_BOX_EQ) {
+        const auto gain = [&] { return tt::box_value(std::as_const(r->p()), d.rack, d.boxKnob); };
+        if (t == "A+\u2190/\u2192 1 dB, A+\u2191/\u2193 4 dB" || t == "A+B back to 0") {
+            EXPECT(gain() == tt::EQ_FLAT);
+            r->chord(Button::A, Button::DPAD_RIGHT);
+            EXPECT(gain() == tt::EQ_FLAT + 10 && r->p().reverbInputEq >= 0);
+            if (t == "A+B back to 0") r->aB();
+            else {
+                r->chord(Button::A, Button::DPAD_UP);
+                EXPECT(gain() == tt::EQ_FLAT + 50);
+                r->chord(Button::A, Button::DPAD_DOWN);
+                r->chord(Button::A, Button::DPAD_LEFT);
+            }
+            EXPECT(gain() == tt::EQ_FLAT && r->p().reverbInputEq == -1 && d.screen == tt::Screen::BOX);
+        } else if (t == "A move the band") {
+            r->a();
+            const int slot = r->p().reverbInputEq;
+            EXPECT(slot >= 0 && tt::eq_slot_freq(r->p(), slot, 2) == tt::EQ_FREQS[2][1]);
+        } else if (t == "\u2190/\u2192 pick a knob") {
+            r->tap(Button::DPAD_RIGHT);
+            EXPECT(tt::box_eq_band(r->p(), d.rack, d.boxKnob) == 1);
+            r->tap(Button::DPAD_LEFT);
+            r->tap(Button::DPAD_LEFT);
+            EXPECT(tt::box_is_return(r->p(), d.rack, d.boxKnob));
+        } else if (t == "\u2191/\u2193 knobs or sends") {
+            r->tap(Button::DPAD_DOWN);
+            EXPECT(d.boxRow == 1);
+            r->tap(Button::DPAD_UP);
+            EXPECT(d.boxRow == 0);
+        } else if (t == "R+\u2190/\u2192 next or last box") {
+            r->chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+            EXPECT(d.rack == songcore::BUS_DEL && tt::box_eq_band(r->p(), d.rack, d.boxKnob) == 2);
+            r->chord(Button::R_SHIFT, Button::DPAD_LEFT);
+            EXPECT(d.rack == songcore::BUS_REV);
+        } else if (t == "R+\u2193 mixer") {
+            r->chord(Button::R_SHIFT, Button::DPAD_DOWN);
+            EXPECT(d.desk());
+        } else if (t == "B or R+\u2191 back to boxes") {
+            r->b();
+            EXPECT(d.screen == tt::Screen::RACK);
+            r->a();
+            r->chord(Button::R_SHIFT, Button::DPAD_UP);
+            EXPECT(d.screen == tt::Screen::RACK);
+        } else {
+            EXPECT(!"an input EQ line with no check");
+        }
+    } else {   // a box's knobs
+        const int                   type = d.screen == tt::Screen::INSERT ? tt::insert_at(r->p(), d.rig, d.insertAt).type : 0;
+        const songcore::InsertType* box  = songcore::insert_type(type);
+        EXPECT(box != nullptr);
+        if (!box) return;
+        const auto value = [&] { return tt::insert_value(r->p(), d.rig, d.insertAt, d.insertKnob); };
+        const int  def = box->knob[0].def, top = box->knob[0].count - 1;
+        const int  big = def + 1 + 16 > top ? top : def + 17;
+        if (t == "A+\u2190/\u2192 by 1, A+\u2191/\u2193 by 16" || t == "A+\u2190/\u2192 by 1, A+\u2191/\u2193 to the end" ||
+            t == "A+B reset to default") {
+            EXPECT(value() == def);
+            r->chord(Button::A, Button::DPAD_RIGHT);
+            EXPECT(value() == def + 1);
+            r->chord(Button::A, Button::DPAD_UP);
+            EXPECT(value() == (t == "A+\u2190/\u2192 by 1, A+\u2191/\u2193 to the end" ? top : big));
+            if (t == "A+B reset to default") {
+                r->aB();
+                EXPECT(value() == def);
+            } else {
+                r->chord(Button::A, Button::DPAD_DOWN);
+                const int low = std::max(0, (t == "A+\u2190/\u2192 by 1, A+\u2191/\u2193 to the end" ? top : big) - 16);
+                EXPECT(value() == low);
+                r->chord(Button::A, Button::DPAD_LEFT);
+                EXPECT(value() == std::max(0, low - 1));
+            }
+            EXPECT(d.screen == tt::Screen::INSERT);
+        } else if (t == "\u2190/\u2192 pick a knob") {
+            r->tap(Button::DPAD_RIGHT);
+            EXPECT(d.insertKnob == 1 && box->knobs > 1);
+            r->tap(Button::DPAD_LEFT);
+            r->tap(Button::DPAD_LEFT);
+            EXPECT(d.insertKnob == box->knobs - 1);
+        } else {
+            std::printf("NO CHECK topic %d \"%s\"\n", static_cast<int>(tp), t.c_str());
+            ++g_failures;
+        }
+    }
 }
 
 // The desk's help lines.
@@ -4781,7 +4960,7 @@ bool check_strip(const Line& line) {
     const std::string& t  = line.text;
     const T            tp = line.topic;
     const bool         mine = tp >= T::SCREEN_TT_RETURNS && tp <= T::TT_STRIP_NONE;
-    if (!mine && t != "A move the band") return false;
+    if (tp == T::TT_BOX_EQ || (!mine && t != "A move the band")) return false;
     auto       r = at(tp);
     tt::State& d = r->s.tabletop;
     if (tp != T::SCREEN_TT_RETURNS) EXPECT(r->topic() == tp);   // a screen's help is not under a cursor
@@ -4906,6 +5085,7 @@ bool check_tabletop(const Line& line) {
     using T = HelpTopic;
     const bool boom = tp >= T::TT_DRUM_ACCENT && tp <= T::TT_DRUM_SWITCH;
     const bool drive = tp >= T::TT_DESK_DRIVE && tp <= T::TT_BOX_DRIVE;
+    if (tp >= T::TT_JACK_EMPTY && tp <= T::TT_BOX_EQ) { check_insert(line); return true; }
     if (tp == T::TT_CRATE_KIT) { check_kit(line); return true; }
     if (tp == T::TT_PATCH || tp == T::TT_RESET) { check_patch(line); return true; }
     if (tp != T::PROJECT_TABLETOP && !boom && !drive && (tp < T::SCREEN_TT_DRUM || tp > T::TT_MACRO_ADD)) return false;

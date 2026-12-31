@@ -33,6 +33,7 @@ void InputDispatcher::open_tabletop() {
     t.groupFader = tt::GroupFader{};
     t.jack       = 0;
     t.boxFor     = -1;
+    t.insertFor  = -1;
     t.rec.end();
     t.rec.armed  = false;
     t.rec.device = -1;
@@ -83,6 +84,8 @@ int InputDispatcher::tabletop_focus() const {
 int InputDispatcher::tabletop_track() const {
     const tt::State& t = s_.tabletop;
     if (t.desk()) return t.live() ? -1 : t.strip_track();   // LIVE 4 mutes whole groups; a return: -1
+    if (t.screen == tt::Screen::INSERT)
+        return t.insertAt >= 0 && t.insertAt < tt::STRIPS ? t.rig.input[t.insertAt] : -1;
     if (t.screen == tt::Screen::TABLE) {
         if (tt::table_item(t.rig, t.cell) != tt::Item::DEVICE) return -1;
         return t.rig.device[t.cell].trackCount > 0 ? t.rig.device[t.cell].tracks[0] : -1;
@@ -1150,6 +1153,10 @@ void InputDispatcher::tabletop_desk_turn(int by, bool reset) {
     const tt::State& t   = s_.tabletop;
     const tt::DeskRow row = t.desk_row();
     if (row == tt::DeskRow::MUTE) return;
+    if (row == tt::DeskRow::INSERT) {   // a jack: nothing to turn, and empty is its default
+        if (reset) tabletop_take_insert();
+        return;
+    }
     if (t.strip >= tt::STRIPS) {
         tabletop_return_turn(by, reset, /*step=*/false);
         return;
@@ -1256,7 +1263,9 @@ void InputDispatcher::tabletop_desk_gesture(Gesture g) {
 
         case Gesture::A:
         case Gesture::A_A:
-            if (tt::is_mix_strip(t.strip) && t.desk_row() == tt::DeskRow::MUTE) {
+            if (t.desk_row() == tt::DeskRow::INSERT) {
+                tabletop_open_insert();
+            } else if (tt::is_mix_strip(t.strip) && t.desk_row() == tt::DeskRow::MUTE) {
                 toggle_tape();
             } else if (t.desk_row() == tt::DeskRow::MUTE) {
                 toggle_mute_solo(/*solo=*/false);
@@ -1312,7 +1321,11 @@ void InputDispatcher::tabletop_place_mixer(tt::MixerKind kind) {
 // The knob or fader under LIVE 4's cursor: `by` up or down, or back to its default.
 void InputDispatcher::tabletop_live_turn(int by, bool reset) {
     tt::State& t = s_.tabletop;
-    Project&   p = host_.edit_project();
+    if (t.on_insert_row()) {
+        if (reset) tabletop_take_insert();
+        return;
+    }
+    Project& p = host_.edit_project();
 
     if (t.channel == tt::LIVE_MIX) {
         int* value = nullptr;
@@ -1329,6 +1342,7 @@ void InputDispatcher::tabletop_live_turn(int by, bool reset) {
             case tt::MixRow::FADER: value = &p.masterVolume; def = 0xFF; break;
             case tt::MixRow::DRIVE: value = &p.masterDrive; break;
             case tt::MixRow::TAPE:  return;   // a button: nothing to turn
+            case tt::MixRow::INSERT: return;   // above
         }
         if (value) {
             const int now = reset ? def : std::clamp(*value + by, 0, 255);
@@ -1396,7 +1410,8 @@ void InputDispatcher::tabletop_live_turn(int by, bool reset) {
         case tt::LiveRow::SEND:
             if (reset) tabletop_set_send(tracks, /*post=*/true);
             break;
-        case tt::LiveRow::MUTE: break;
+        case tt::LiveRow::MUTE:
+        case tt::LiveRow::INSERT: break;
     }
 }
 
@@ -1422,7 +1437,8 @@ void InputDispatcher::tabletop_live_gesture(Gesture g) {
 
         case Gesture::A:
         case Gesture::A_A:
-            if (mix && t.mixRow == tt::MixRow::TYPE) tabletop_live_turn(1, false);
+            if (t.on_insert_row()) tabletop_open_insert();
+            else if (mix && t.mixRow == tt::MixRow::TYPE) tabletop_live_turn(1, false);
             else if (mix && t.mixRow == tt::MixRow::TAPE) toggle_tape();
             else if (!mix && t.liveRow == tt::LiveRow::SEND) {
                 // The whole group after the fader, or, when it all is, before it.
@@ -1825,6 +1841,7 @@ void InputDispatcher::tabletop_table_gesture(Gesture g) {
                 case tt::Item::ADD:
                     t.screen = tt::Screen::SHELF;
                     t.boxFor = -1;
+                    t.insertFor = -1;
                     break;
             }
             break;
@@ -1847,6 +1864,22 @@ void InputDispatcher::tabletop_shelf_gesture(Gesture g) {
     tt::DeviceKind list[tt::KIND_COUNT];
     tt::shelf_list(t.tab, s_.caps.midi, list);
     const int n = tt::shelf_count(t.tab, s_.caps.midi);
+    if (t.insertFor >= 0) {   // opened for an insert jack: the boxes that go in one, no tabs
+        switch (g) {
+            case Gesture::DPAD_UP:   t.item = step_wrapping(t.item, -1, songcore::INSERT_TYPE_LAST); break;
+            case Gesture::DPAD_DOWN: t.item = step_wrapping(t.item, +1, songcore::INSERT_TYPE_LAST); break;
+            case Gesture::A:
+            case Gesture::A_A:    tabletop_fit_insert(songcore::INSERT_COMP + t.item); break;
+            case Gesture::B:
+                t.insertFor = -1;
+                t.screen    = tt::Screen::DESK;
+                break;
+            case Gesture::START:  tabletop_start(); break;
+            case Gesture::SELECT: s_.helpFull = true; break;
+            default:              break;
+        }
+        return;
+    }
     switch (g) {
         case Gesture::DPAD_UP:   t.item = step_wrapping(t.item, -1, n); break;
         case Gesture::DPAD_DOWN: t.item = step_wrapping(t.item, +1, n); break;
@@ -2493,6 +2526,7 @@ GestureResult InputDispatcher::tabletop_layer(Gesture g) {
         case tt::Screen::SEQ:    tabletop_seq_gesture(g); break;
         case tt::Screen::RACK:   tabletop_rack_gesture(g); break;
         case tt::Screen::BOX:    tabletop_box_gesture(g); break;
+        case tt::Screen::INSERT: tabletop_insert_gesture(g); break;
         case tt::Screen::MACRO:
             if (s_.tabletop.device < s_.tabletop.rig.count) tabletop_macro_gesture(g);
             else s_.tabletop.screen = tt::Screen::TABLE;

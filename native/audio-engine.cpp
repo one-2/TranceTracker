@@ -742,6 +742,8 @@ void AudioEngine::resetEffectState() {
         if (bus) bus->reset(sr);
     masterChain.reset(sr);
     resetDeskDrives(sr);
+    for (auto& box : insertOwned_)
+        if (box) box->reset(sr);
     // Not replayed here: a render must depend on the project alone.
     LOGD("🎬 Effect chains reset to clean state");
 }

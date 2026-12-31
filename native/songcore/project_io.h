@@ -126,6 +126,20 @@ inline std::vector<int> parse_int_array(const json& j, const char* k, const std:
     return v;
 }
 
+// An insert jack's box: {"type":1,"fx":[...]}; {"type":0} is an empty jack.
+inline Insert parse_insert_object(const json& o) {
+    Insert out;
+    out.type = std::max(0, get_int(o, "type", 0));
+    const std::vector<int> fx = parse_int_array(o, "fx", {});
+    for (size_t i = 0; i < fx.size() && i < out.fx.size(); ++i) out.fx[i] = std::clamp(fx[i], 0, 0xFF);
+    return out;
+}
+inline Insert parse_insert(const json& j, const char* key, const Insert& fallback) {
+    const auto it = j.find(key);
+    return it == j.end() || !it->is_object() ? fallback : parse_insert_object(*it);
+}
+
+
 inline Chain parse_chain(const json& j, int index) {
     Chain c(get_int(j, "id", index));
     c.phraseRefs      = parse_int_array(j, "phraseRefs",      c.phraseRefs);
@@ -255,6 +269,7 @@ inline Track parse_track(const json& j, int index) {
     t.sendPost = get_bool(j, "sendPost", false);   // no key: PRE, as the file has always sounded
     t.drive      = std::clamp(get_int(j, "drive", 0), 0, 0xFF);
     t.driveGroup = std::clamp(get_int(j, "driveGroup", 0), 0, 8);
+    t.insert     = parse_insert(j, "insert", t.insert);
     return t;
 }
 
@@ -500,7 +515,7 @@ inline std::vector<T> parse_pool(const json& j, const char* k, F&& parse_elem) {
 inline bool is_fx_bus_key(const std::string& key) {
     for (const char* k : {"type", "algo", "size", "decay", "damp", "pre", "width", "mod", "pong", "sync",
                           "time", "feedback", "tone", "wobble", "wet", "inputEq", "mute", "preset", "send", "deskDrive",
-                          "deskEq", "deskFilter", "deskPan", "deskPost"})
+                          "deskInsert", "deskEq", "deskFilter", "deskPan", "deskPost"})
         if (key == k) return true;
     return false;
 }
@@ -539,6 +554,7 @@ inline void parse_fx_buses(const json& j, Project& p) {
         s.delay.wobble   = get_int(e, "wobble", s.delay.wobble);
         s.wet     = get_int(e, "wet", s.wet);
         s.drive   = std::clamp(get_int(e, "deskDrive", s.drive), 0, 0xFF);
+        s.insert   = parse_insert(e, "deskInsert", s.insert);
         s.eqSlot   = get_int(e, "deskEq", s.eqSlot);
         s.filter   = std::clamp(get_int(e, "deskFilter", s.filter), 0, 0xFF);
         s.pan      = std::clamp(get_int(e, "deskPan", s.pan), 0, 0xFF);
@@ -653,6 +669,8 @@ inline void parse_tabletop(const json& j, Project& p) {
     t.channels = parse_int_array(*it, "channels", {});
     t.filters  = parse_int_array(*it, "filters", {});
     t.drives   = parse_int_array(*it, "drives", {});
+    if (const auto boxes = it->find("inserts"); boxes != it->end() && boxes->is_array())
+        for (const json& box : *boxes) t.inserts.push_back(box.is_object() ? parse_insert_object(box) : Insert{});
     auto kept = it->find("kept");
     if (kept != it->end() && kept->is_array())
         for (const auto& e : *kept) {
@@ -687,6 +705,7 @@ inline Project parse_project(const json& j) {
     p.transpose       = get_int(j, "transpose", p.transpose);
     p.masterVolume    = get_int(j, "masterVolume", p.masterVolume);
     p.masterDrive     = std::clamp(get_int(j, "masterDrive", 0), 0, 0xFF);
+    p.masterInsert    = parse_insert(j, "masterInsert", p.masterInsert);
     p.masterFilter    = std::clamp(get_int(j, "masterFilter", KNOB_MID), 0, 0xFF);
     p.masterPan       = std::clamp(get_int(j, "masterPan", KNOB_MID), 0, 0xFF);
     p.ottDepth        = get_int(j, "ottDepth", p.ottDepth);
@@ -1004,6 +1023,18 @@ inline void emit_phrase_step(JsonWriter& w, const PhraseStep& s) {
     w.end_object();
 }
 
+inline void emit_insert(JsonWriter& w, const Insert& box) {
+    w.begin_object();
+    w.field_int("type", box.type);
+    if (box.fx != BusFxCells{}) {
+        w.key("fx");
+        w.begin_array();
+        for (int v : box.fx) { w.element(); w.value_int(v); }
+        w.end_array();
+    }
+    w.end_object();
+}
+
 inline void emit_int_array(JsonWriter& w, const char* key, const std::vector<int>& a) {
     w.key(key);
     w.begin_array();
@@ -1141,6 +1172,7 @@ inline void emit_track(JsonWriter& w, const Track& t) {
     if (t.sendPost)       w.field_bool("sendPost", t.sendPost);
     if (t.drive != 0)      w.field_int("drive", t.drive);
     if (t.driveGroup != 0) w.field_int("driveGroup", t.driveGroup);
+    if (t.insert != Insert{}) { w.key("insert"); emit_insert(w, t.insert); }
     w.end_object();
 }
 
@@ -1356,6 +1388,7 @@ inline void emit_fx_bus(JsonWriter& w, const BusSlot& s) {
     if (s.delay.wobble != d.delay.wobble)     w.field_int("wobble", s.delay.wobble);
     if (s.wet != d.wet)                       w.field_int("wet", s.wet);
     if (s.drive != d.drive)                   w.field_int("deskDrive", s.drive);
+    if (s.insert != d.insert)               { w.key("deskInsert"); emit_insert(w, s.insert); }
     if (s.eqSlot != d.eqSlot)                 w.field_int("deskEq", s.eqSlot);
     if (s.filter != d.filter)                 w.field_int("deskFilter", s.filter);
     if (s.pan != d.pan)                       w.field_int("deskPan", s.pan);
@@ -1394,6 +1427,7 @@ inline std::string serialize_project(const Project& p) {
     if (p.transpose != 0)       w.field_int("transpose", p.transpose);
     if (p.masterVolume != 0xFF) w.field_int("masterVolume", p.masterVolume);
     if (p.masterDrive != 0)     w.field_int("masterDrive", p.masterDrive);
+    if (p.masterInsert != insert_box(INSERT_LIMIT)) { w.key("masterInsert"); emit_insert(w, p.masterInsert); }
     if (p.masterFilter != KNOB_MID) w.field_int("masterFilter", p.masterFilter);
     if (p.masterPan != KNOB_MID)    w.field_int("masterPan", p.masterPan);
     if (p.ottDepth != 0)        w.field_int("ottDepth", p.ottDepth);
@@ -1551,6 +1585,12 @@ inline std::string serialize_project(const Project& p) {
         if (!t.channels.empty()) ints("channels", t.channels);
         if (!t.filters.empty()) ints("filters", t.filters);
         if (!t.drives.empty()) ints("drives", t.drives);
+        if (!t.inserts.empty()) {
+            w.key("inserts");
+            w.begin_array();
+            for (const Insert& box : t.inserts) { w.element(); emit_insert(w, box); }
+            w.end_array();
+        }
         if (!t.kept.empty()) {
             w.key("kept");
             w.begin_array();
