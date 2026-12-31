@@ -566,6 +566,7 @@ void AudioEngine::mixDesk(const BlockMix& b) {
         DeskChannel& d = deskChannels[c];
         d.drive.process(d.l, d.r, numFrames);   // off: nothing, but its next turn glides
         if (b.desk[c] != c) continue;
+        if (c < 8) runInsert(c, d.l, d.r, numFrames);
         const bool toOutput = stemsMode == 0 || c == stemsMode - 1;
         float peakL = 0.0f, peakR = 0.0f;
         for (int i = 0; i < numFrames; i++) {
@@ -860,7 +861,8 @@ void AudioEngine::walkDeskDrives(BlockMix& b) {
     }
     for (int lane = 0; lane < SF_VOICE_COUNT; lane++) {
         const int c = lane < 8 ? head[lane] : lane;
-        b.desk[lane] = deskChannels[c].drive.active() ? c : -1;
+        // A channel with a box is summed as a driven one is; the preview lane has none.
+        b.desk[lane] = deskChannels[c].drive.active() || (c < 8 && blockInsert_[c]) ? c : -1;
         const float fs = b.deskFaderStart[c], fe = b.deskFaderEnd[c];
         b.deskShareStart[lane] = fs > 0.0f ? b.trackVolStart[lane] / fs : 1.0f;
         b.deskShareEnd[lane]   = fe > 0.0f ? b.trackVolEnd[lane] / fe : 1.0f;
@@ -2281,13 +2283,15 @@ void AudioEngine::mixMaster(const BlockMix& b) {
                         b.panCutStart[STRIP_MIX][1] != 0.0f || b.panCutEnd[STRIP_MIX][1] != 0.0f;
     const bool mixFilter = stripFilterKnob_[STRIP_MIX].load(std::memory_order_relaxed) != 0 ||
                            stripFilter_[STRIP_MIX].enabled() || stripFilter_[STRIP_MIX].typeFade.moving();
-    if (stemsMode == 0 && (deskMaster.active() || mixFilter || mixPan)) {
+    const bool mixBox = blockInsert_[insertMix()] != nullptr;
+    if (stemsMode == 0 && (deskMaster.active() || mixBox || mixFilter || mixPan)) {
         float left[PROCESS_SUBBLOCK], right[PROCESS_SUBBLOCK];
         for (int i = 0; i < numFrames; i++) {
             left[i]  = output[i * channelCount];
             right[i] = output[i * channelCount + 1];
         }
         deskMaster.process(left, right, numFrames);
+        runInsert(insertMix(), left, right, numFrames);
         stripFilter(STRIP_MIX, left, right, numFrames, b.sampleRate);
         for (int i = 0; mixPan && i < numFrames; i++) {
             const float at = (float)(i + 1) / (float)numFrames;
@@ -2324,9 +2328,10 @@ void AudioEngine::mixMaster(const BlockMix& b) {
     }
 
     // Master EQ → bus FX → limiter; a stems render takes the limiter only.
+    masterChain.limit = masterLimiter_.load(std::memory_order_relaxed) || masterChain.limiter.preGain > 1.0f;
     if (stemsMode == 0)
         masterChain.process(output, numFrames, channelCount);
-    else
+    else if (masterChain.limit)
         masterChain.limiter.process(output, numFrames, channelCount);
 
     // Only when an instrument is being monitored (EQ screen), and never block on the UI read.

@@ -14,6 +14,7 @@
 #include <vector>
 #include <algorithm>
 #include <array>
+#include "effects/insert-box.h"
 #include "master-tap.h"
 #include "songcore/bus_fx.h"
 #include "songcore/bus_graph.h"
@@ -414,6 +415,13 @@ public:
     // does nothing), and its bus sends after the fader. MIX's EQ is setMasterEqSlot.
     void setBusStrip(int bus, int eqSlot, int filterKnob, int panKnob, bool post);
     void setMasterStrip(int filterKnob, int panKnob);
+    // The box in an insert jack (songcore/insert_fx.h): a track's (slot 0..7, above its channel's fader), a
+    // send return's (insertBus, below its DRIVE) or MIX's (insertMix, below the master DRIVE). No box costs
+    // nothing. The master limiter is apart: it runs while `fitted`, or while its pre-gain is above unity.
+    static constexpr int insertBus(int bus) { return 8 + bus; }
+    static constexpr int insertMix() { return 8 + songcore::BUS_COUNT; }
+    void setInsert(int slot, const songcore::Insert& box);
+    void setMasterLimiter(bool fitted) { masterLimiter_.store(fitted, std::memory_order_relaxed); }
 
     // Route the preview lane through a track's fader (0..7), or -1 for unity.
     void setPreviewTrack(int trackId);
@@ -1193,6 +1201,15 @@ private:
     float stripPostL_[PROCESS_SUBBLOCK], stripPostR_[PROCESS_SUBBLOCK];
     void stripFilter(int strip, float* l, float* r, int numFrames, float sampleRate);
     void stripTone(int bus, float* l, float* r, int numFrames, float sampleRate);   // EQ, then FILTER
+
+    // The insert jacks. Control thread: what exists. The audio thread sees it through `insert_`, taken
+    // once a block into `blockInsert_`.
+    static constexpr int INSERT_SLOTS = 9 + songcore::BUS_COUNT;
+    std::unique_ptr<InsertBox> insertOwned_[INSERT_SLOTS];
+    std::atomic<InsertBox*>    insert_[INSERT_SLOTS] = {};
+    InsertBox*                 blockInsert_[INSERT_SLOTS] = {};
+    std::atomic<bool>          masterLimiter_{true};
+    void runInsert(int slot, float* l, float* r, int n);
     void resetDeskDrives(float sampleRate);
     // A VTR/VMV glide is under way: an export snaps a fader, but not one the song is moving.
     bool trackVolSongMove[8] = {};

@@ -233,7 +233,8 @@ InputDispatcher::SliderCell InputDispatcher::slider_cell(const SliderMap& m) {
                     case tt::MixRow::FADER: set("MIX", p.masterVolume, 0, 255); break;
                     case tt::MixRow::DRIVE: set("MIX DRIV", p.masterDrive, 0, 255); break;
                     case tt::MixRow::TYPE:
-                    case tt::MixRow::TAPE: break;   // no value to hold
+                    case tt::MixRow::TAPE:
+                    case tt::MixRow::INSERT: break;   // no value to hold
                 }
                 break;
             }
@@ -261,6 +262,8 @@ InputDispatcher::SliderCell InputDispatcher::slider_cell(const SliderMap& m) {
             const std::string box = tt::box_name(p, m.a) + " ";
             if (m.b == 0) {
                 if (m.c < 0 || m.c >= tt::box_knobs(p, m.a)) break;
+                // An input EQ the knobs may not write has no slider.
+                if (tt::box_eq_band(p, m.a, m.c) >= 0 && tt::eq_locked(p, tt::EqRefs{tt::box_eq_ref(p, m.a)}) >= 0) break;
                 set(box + tt::box_knob_name(p, m.a, m.c), tt::box_value(p, m.a, m.c), 0,
                     tt::box_knob_count(p, m.a, m.c) - 1);
             } else {
@@ -435,7 +438,9 @@ void InputDispatcher::slider_write_table(const SliderMap& m, const SliderCell& c
     // An EQ knob turns in dB, 15 at most a turn; FILT stops in its middle on the way across.
     const bool eq = (m.kind == SliderKind::TT_DESK && m.b <= static_cast<int>(tt::DeskRow::LOW) && m.b > 0) ||
                     (m.kind == SliderKind::TT_LIVE && m.a != tt::LIVE_MIX &&
-                     m.b <= static_cast<int>(tt::LiveRow::LOW) && m.b > 0);
+                     m.b <= static_cast<int>(tt::LiveRow::LOW) && m.b > 0) ||
+                    (m.kind == SliderKind::TT_BOX && m.b == 0 &&
+                     tt::box_eq_band(host_.project(), m.a, m.c) >= 0);
     for (int i = 0, now = cell.value; there && i < 4 && now != value; ++i) {
         int step = value - now;
         if (eq) step = std::clamp((step + (step > 0 ? tt::EQ_PER_DB / 2 : -tt::EQ_PER_DB / 2)) / tt::EQ_PER_DB, -15, 15);

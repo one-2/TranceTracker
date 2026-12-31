@@ -107,6 +107,7 @@ See [tools/bench/README.md](tools/bench/README.md).
   (`sendPost` in the file). A new song
   is POST on every track; a file without the key is PRE. MUTE stops them in both. Check: `send_test`.
 - There is no sidechain, no group bus, and no per-part width. The limiter has no fixed ceiling.
+  On the TABLETOP it is a box (LIMIT) in the MIX insert; a song can take it out.
 
 ## Sounds and licences
 

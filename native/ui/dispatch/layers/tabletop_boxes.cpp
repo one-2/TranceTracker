@@ -3,6 +3,7 @@
 #include "ui/dispatch/dispatch_common.h"
 
 #include "tabletop/boxes.h"
+#include "tabletop/insert.h"
 
 namespace pt::ui {
 
@@ -69,6 +70,90 @@ void InputDispatcher::tabletop_rack_gesture(Gesture g) {
     }
 }
 
+// ─── The insert jacks ────────────────────────────────────────────────────────────────────────────
+
+void InputDispatcher::tabletop_open_insert() {
+    tt::State& t  = s_.tabletop;
+    const int  at = t.insert_here();
+    if (at >= tt::INSERT_LIVE &&
+        tt::channel_tracks(host_.project(), t.rig, at - tt::INSERT_LIVE) == 0) {
+        set_status(s_, "NO SOUND HERE", false);
+        return;
+    }
+    t.insertAt   = at;
+    t.insertKnob = 0;
+    if (tt::insert_at(host_.project(), t.rig, at).type != songcore::INSERT_NONE) {
+        t.screen = tt::Screen::INSERT;
+    } else {
+        t.insertFor = at;
+        t.item      = 0;
+        t.screen    = tt::Screen::SHELF;
+    }
+}
+
+void InputDispatcher::tabletop_write_insert(int at, const songcore::Insert& box) {
+    tt::put_insert(host_.edit_project(), s_.tabletop.rig, at, box);
+    if (at >= tt::INSERT_LIVE) tabletop_save_layout();
+    host_.push_globals();
+    mark_modified();
+}
+
+void InputDispatcher::tabletop_fit_insert(int type) {
+    tt::State& t = s_.tabletop;
+    tabletop_write_insert(t.insertFor, songcore::insert_box(type));
+    t.insertFor = -1;
+    t.screen    = tt::Screen::INSERT;
+}
+
+void InputDispatcher::tabletop_take_insert() {
+    tt::State& t  = s_.tabletop;
+    const int  at = t.insert_here();
+    const int  was = tt::insert_at(host_.project(), t.rig, at).type;
+    if (was == songcore::INSERT_NONE) return;
+    tabletop_write_insert(at, songcore::Insert{});
+    // MIX without its limiter: a loud mix clips at the output.
+    if (tt::is_mix_strip(at) && was == songcore::INSERT_LIMIT) set_status(s_, "NO LIMIT: CAN CLIP", false);
+}
+
+void InputDispatcher::tabletop_insert_turn(int by, bool reset) {
+    tt::State&             t   = s_.tabletop;
+    const int              at  = t.insertAt;
+    const songcore::Insert box = tt::insert_at(host_.project(), t.rig, at);
+    const songcore::InsertType* type = songcore::insert_type(box.type);
+    if (!type) return;
+    const int                  k    = std::min(t.insertKnob, type->knobs - 1);
+    const songcore::InsertKnob knob = type->knob[k];
+    const int                  was  = tt::insert_value(host_.project(), t.rig, at, k);
+    const int                  now  = reset ? knob.def : std::clamp(was + by, 0, knob.count - 1);
+    if (now == was) return;
+    tt::set_insert_value(host_.edit_project(), t.rig, at, k, now);
+    if (at >= tt::INSERT_LIVE) tabletop_save_layout();
+    host_.push_globals();
+    mark_modified();
+}
+
+void InputDispatcher::tabletop_insert_gesture(Gesture g) {
+    tt::State&                  t    = s_.tabletop;
+    const songcore::InsertType* type = songcore::insert_type(tt::insert_at(host_.project(), t.rig, t.insertAt).type);
+    if (!type) {   // taken out, or the song changed
+        t.screen = tt::Screen::DESK;
+        return;
+    }
+    const int k = std::min(t.insertKnob, type->knobs - 1);
+    switch (g) {
+        case Gesture::DPAD_LEFT:  t.insertKnob = step_wrapping(k, -1, type->knobs); break;
+        case Gesture::DPAD_RIGHT: t.insertKnob = step_wrapping(k, +1, type->knobs); break;
+        case Gesture::A_LEFT:  tabletop_insert_turn(-1, false); break;
+        case Gesture::A_RIGHT: tabletop_insert_turn(+1, false); break;
+        case Gesture::A_DOWN:  tabletop_insert_turn(-16, false); break;
+        case Gesture::A_UP:    tabletop_insert_turn(+16, false); break;
+        case Gesture::A_B:     tabletop_insert_turn(0, true); break;
+        case Gesture::B:
+        case Gesture::R_UP:    t.screen = tt::Screen::DESK; break;
+        default:               tabletop_common(g); break;
+    }
+}
+
 // The knob or the send under the cursor: `by`, or back to its default.
 void InputDispatcher::tabletop_box_turn(int by, bool reset) {
     tt::State& t   = s_.tabletop;
@@ -76,6 +161,10 @@ void InputDispatcher::tabletop_box_turn(int by, bool reset) {
     if (t.boxRow == 0) {
         const Project& p     = host_.project();
         const int      knob  = std::min(t.boxKnob, tt::box_knobs(p, bus) - 1);
+        if (tt::box_eq_band(p, bus, knob) >= 0) {
+            tabletop_box_eq(by, reset, /*step=*/false);
+            return;
+        }
         const int      was   = tt::box_value(p, bus, knob);
         const int      count = tt::box_knob_count(p, bus, knob);
         const int      now   = reset ? tt::box_default(p, bus, knob) : std::clamp(was + by, 0, count - 1);
@@ -108,6 +197,20 @@ void InputDispatcher::tabletop_box_turn(int by, bool reset) {
     mark_modified();
 }
 
+// HI, MID or LOW of the input EQ of REV or DEL, as a strip's. `step`: A on it, the band's next point.
+void InputDispatcher::tabletop_box_eq(int by, bool reset, bool step) {
+    tt::State& t    = s_.tabletop;
+    const int  bus  = t.rack;
+    const int  band = tt::box_eq_band(host_.project(), bus, t.boxKnob);
+    if (t.boxRow != 0 || band < 0) return;
+    Project&         p    = host_.edit_project();
+    const tt::Turned done = tt::turn_eq_refs(p, {tt::box_eq_ref(p, bus)}, band, by, reset, step);
+    if (!done.refused.empty()) set_status(s_, done.refused, false);
+    if (!done.any()) return;
+    host_.push_globals();   // the preset goes with it
+    mark_modified();
+}
+
 void InputDispatcher::tabletop_box_gesture(Gesture g) {
     tt::State&     t = s_.tabletop;
     const Project& p = host_.project();
@@ -119,7 +222,7 @@ void InputDispatcher::tabletop_box_gesture(Gesture g) {
         // Along the screen: box_knob_at is its own inverse.
         const int knobs = tt::box_knobs(p, t.rack);
         if (t.boxRow == 0) {
-            const int place = tt::box_knob_at(p, t.rack, std::min(t.boxKnob, knobs - 1));
+            const int place = tt::box_knob_place(p, t.rack, std::min(t.boxKnob, knobs - 1));
             t.boxKnob       = tt::box_knob_at(p, t.rack, step_wrapping(place, by, knobs));
         }
         else if (t.rig.count > 0) t.sendKnob = step_wrapping(std::min(t.sendKnob, t.rig.count - 1), by, t.rig.count);
@@ -134,6 +237,8 @@ void InputDispatcher::tabletop_box_gesture(Gesture g) {
                 t.sendKnob = std::min(t.sendKnob, t.rig.count - 1);
             }
             break;
+        case Gesture::A:
+        case Gesture::A_A:     tabletop_box_eq(0, false, /*step=*/true); break;
         case Gesture::A_LEFT:  tabletop_box_turn(-1, false); break;
         case Gesture::A_RIGHT: tabletop_box_turn(+1, false); break;
         case Gesture::A_DOWN:  tabletop_box_turn(-16, false); break;
@@ -144,10 +249,13 @@ void InputDispatcher::tabletop_box_gesture(Gesture g) {
             // The box before or after; REV and DEL are always there, so one is found. RET and DRIVE stay
             // RET and DRIVE, whatever number they have there.
             const bool drive = tt::box_is_drive(p, t.rack, t.boxKnob), ret = tt::box_is_return(p, t.rack, t.boxKnob);
+            const int  band = tt::box_eq_band(p, t.rack, t.boxKnob);
             do t.rack = step_wrapping(t.rack, g == Gesture::R_LEFT ? -1 : 1, tt::RACK_SLOTS);
             while (!songcore::bus_exists(p, t.rack));
             t.boxKnob = drive ? tt::box_return(p, t.rack) + 1
                         : ret ? tt::box_return(p, t.rack)
+                        : band >= 0 && tt::box_has_eq(t.rack)
+                            ? tt::box_return(p, t.rack) + 2 + (tt::EQ_BANDS - 1 - band)
                               : std::min(t.boxKnob, tt::box_return(p, t.rack));
             break;
         }

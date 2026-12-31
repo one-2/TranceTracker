@@ -91,12 +91,41 @@ void AudioEngine::getFxBusPeaks(float* outBuffer) {
     }
 }
 
+void AudioEngine::setInsert(int slot, const songcore::Insert& box) {
+    if (slot < 0 || slot >= INSERT_SLOTS) return;
+    const int type = songcore::insert_type(box.type) ? box.type : songcore::INSERT_NONE;
+    std::unique_ptr<InsertBox>& owned = insertOwned_[slot];
+    const bool rebuild = (owned ? owned->type : songcore::INSERT_NONE) != type;
+    std::unique_ptr<InsertBox> built;
+    if (rebuild && type != songcore::INSERT_NONE)
+        built = std::make_unique<InsertBox>(type, static_cast<float>(getSampleRate()));
+    if (InsertBox* target = rebuild ? built.get() : owned.get()) target->published.publish(box.fx);
+    if (rebuild) {
+        insert_[slot].store(built.get());    // seq_cst, as the wait below
+        waitForAudioBlockBoundary();         // the old one is out of every block now
+        owned = std::move(built);            // and is freed here
+    }
+}
+
+// In place; nothing in the jack: the samples are not touched.
+void AudioEngine::runInsert(int slot, float* l, float* r, int n) {
+    InsertBox* const box = blockInsert_[slot];
+    if (!box) return;
+    copy_finite(l, l, n);   // a box keeps state: nothing broken goes in
+    copy_finite(r, r, n);
+    box->process(l, r, n);
+}
+
 // ─── Audio thread ────────────────────────────────────────────────────────────────────────────────
 
 // Which buses this block has, and the routing. Neither allocates nor waits.
 void AudioEngine::syncFxBuses() {
     for (int k = 0; k < songcore::BUS_EXTRA_COUNT; ++k) blockBus_[k] = fxBus_[k].load();
     routingPublisher_.read(routing_, routingSeen_);
+    for (int i = 0; i < INSERT_SLOTS; ++i) {
+        blockInsert_[i] = insert_[i].load();
+        if (blockInsert_[i]) blockInsert_[i]->take();
+    }
 }
 
 // The cells in the order applyBusSettings applies the reverb's and the delay's.
@@ -183,6 +212,7 @@ void AudioEngine::processBuses(const BlockMix& b) {
         ran[at] = true;
         if (!wetL) continue;
         if (at != songcore::BUS_DEL) deskBus[at].process(wetL, wetR, numFrames);   // the send's DRIVE, above its feeds and its WET
+        runInsert(insertBus(at), wetL, wetR, numFrames);
         stripTone(at, wetL, wetR, numFrames, b.sampleRate);
 
         // The return's fader and gate, for a POST send and for PAN.

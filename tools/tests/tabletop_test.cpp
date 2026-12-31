@@ -868,6 +868,10 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
         expected.tracks[t].driveGroup = after.tracks[t].driveGroup;
     }
     expected.masterDrive = after.masterDrive;
+    // The insert jacks of every strip; MIX's LIMIT and its GAIN.
+    for (size_t t = 0; t < after.tracks.size(); ++t) expected.tracks[t].insert = after.tracks[t].insert;
+    expected.masterInsert   = after.masterInsert;
+    expected.limiterPreGain = after.limiterPreGain;
     // The strips of MIX and of the returns (tabletop/returns.h): level, FILT, PAN, EQ, PRE / POST and the
     // sends to REV and DEL.
     expected.masterFilter     = after.masterFilter;
@@ -885,6 +889,7 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
         songcore::BusSlot& e = expected.fxSlots[bus];
         const songcore::BusSlot& is = after.fxSlots[bus];
         e.wet = is.wet, e.drive = is.drive, e.filter = is.filter, e.pan = is.pan, e.sendPost = is.sendPost;
+        e.insert = is.insert;
         e.mute = is.mute, e.send[songcore::BUS_REV] = is.send[songcore::BUS_REV];
         e.send[songcore::BUS_DEL] = is.send[songcore::BUS_DEL];
         strip_eq(before.fxSlots[bus].eqSlot, is.eqSlot, e.eqSlot);
@@ -925,7 +930,7 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
     }
     for (int slot = 0; slot < static_cast<int>(after.eqPresets.size()); ++slot) {
         if (!mixers(preset(before, slot)) || !mixers(preset(after, slot))) continue;
-        if (before.reverbInputEq == slot || before.delayInputEq == slot) continue;
+        if (!boxes && (before.reverbInputEq == slot || before.delayInputEq == slot)) continue;
         expected.eqPresets[static_cast<size_t>(slot)] = preset(after, slot);
     }
     // A mixer's FILT: the instrument's filter, and the old one kept in the table. A device's own FILT and
@@ -945,6 +950,9 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
     // The rack: the buses themselves, REV's and DEL's returns, and every device's sends. A box taken
     // off takes every instrument's send to it.
     if (boxes) {
+        // The input EQ of REV and DEL, on their box screens.
+        strip_eq(before.reverbInputEq, after.reverbInputEq, expected.reverbInputEq);
+        strip_eq(before.delayInputEq, after.delayInputEq, expected.delayInputEq);
         expected.fxSlots   = after.fxSlots;
         expected.reverbWet = after.reverbWet;
         expected.delayWet  = after.delayWet;
@@ -2771,6 +2779,8 @@ void test_strip_random() {
         std::mt19937  rng(seed);
         const Button  way[] = {Button::DPAD_UP, Button::DPAD_DOWN, Button::DPAD_LEFT, Button::DPAD_RIGHT};
         for (int n = 0; n < 2000; ++n) {
+            const tt::Screen on_box = a.s.tabletop.screen;   // an insert jack's shelf or box: back first
+            if (on_box == tt::Screen::SHELF || on_box == tt::Screen::INSERT) a.tap(Button::B);
             if (!a.s.tabletop.desk()) a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
             switch (rng() % 6) {
                 case 0: case 1: a.tap(way[rng() % 4]); break;
@@ -3748,6 +3758,44 @@ void return_shots() {
         a.s.tabletop.deskRow = tt::DeskRow::FILTER;
         for (int i = 0; i < 3; ++i) a.chord(Button::A, Button::DPAD_DOWN);
         shot(a, "94-" + name + "-mix");
+    }
+}
+
+// The insert jacks, the shelf and each box, and the input EQ on REV's box screen.
+void insert_shots() {
+    for (const bool live : {false, true}) {
+        App a;
+        a.open();
+        beat(a);
+        if (live) a.place_mixer(tt::MixerKind::LIVE);
+        while (a.s.tabletop.screen != tt::Screen::TABLE) a.tap(Button::B);
+        a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
+        const std::string name = live ? "live" : "desk";
+        if (live) {
+            a.s.tabletop.channel = 0;
+            a.s.tabletop.liveRow = tt::LiveRow::INSERT;
+        } else {
+            a.s.tabletop.strip   = 0;
+            a.s.tabletop.deskRow = tt::DeskRow::INSERT;
+        }
+        shot(a, "95-" + name + "-jack");
+        a.a();
+        shot(a, "96-" + name + "-insert-shelf");
+        a.a();
+        shot(a, "97-" + name + "-comp");
+        a.s.helpFull = true;
+        shot(a, "98-" + name + "-comp-help");
+        a.s.helpFull = false;
+        a.tap(Button::B);
+        shot(a, "99-" + name + "-jack-full");
+        a.s.tabletop.strip   = tt::STRIP_MIX_RETURNS;
+        a.s.tabletop.deskRow = tt::DeskRow::INSERT;
+        shot(a, "100-" + name + "-mix-jack");
+        a.s.tabletop.screen = tt::Screen::BOX;
+        a.s.tabletop.rack   = songcore::BUS_REV;
+        a.s.tabletop.boxKnob = 2;
+        a.chord(Button::A, Button::DPAD_UP);
+        shot(a, "101-" + name + "-rev-eq");
     }
 }
 
@@ -4937,6 +4985,7 @@ int main(int argc, char** argv) {
         synth_shots();
         desk_shots();
         return_shots();
+        insert_shots();
         table_shots();
         seq_shots();
         live_shots();

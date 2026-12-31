@@ -158,14 +158,20 @@ void push_mixer(Engine& engine, const Project& project, MixerHeld held = {}) {
         engine.setTrackMuted(i, !track_audible(project, i));
         engine.setTrackSendPost(i, track_send_post(project, i));
         engine.setTrackDrive(i, project.tracks[i].drive, project.tracks[i].driveGroup);
+        engine.setInsert(i, project.tracks[i].insert);
     }
     for (int bus = 0; bus < BUS_COUNT; ++bus) {
         const BusSlot& s = project.fxSlots[static_cast<size_t>(bus)];
         engine.setBusDrive(bus, s.drive);
         engine.setBusStrip(bus, s.eqSlot, s.filter, s.pan, s.sendPost);
+        engine.setInsert(engine.insertBus(bus), bus_exists(project, bus) ? s.insert : Insert{});
     }
     engine.setMasterDrive(project.masterDrive);
     engine.setMasterStrip(project.masterFilter, project.masterPan);
+    // LIMIT in MIX's insert is the master chain's own limiter, not a box here.
+    const bool limit = project.masterInsert.type == INSERT_LIMIT;
+    engine.setMasterLimiter(limit);
+    engine.setInsert(engine.insertMix(), limit ? Insert{} : project.masterInsert);
     // The other channels the chords can name; ungated for the same reason.
     engine.setBusMutes(project.reverbMute, project.delayMute, project.dryMute);
     for (int bus = BUS_EXTRA_FIRST; bus < BUS_COUNT; ++bus)
@@ -236,6 +242,7 @@ void apply_master_bus_for_render(Engine& engine, const Project& project) {
     engine.setMasterFx(project.masterBusFx);
     if (project.masterBusFx == 0) engine.setOttDepthForRender(project.ottDepth);
     else                          engine.setDustDepthForRender(project.dustDepth);
+    engine.setMasterLimiter(project.masterInsert.type == INSERT_LIMIT);
     engine.setLimiterPreGain(project.limiterPreGain);
     engine.setMasterEqSlot(project.masterEqSlot);
 }

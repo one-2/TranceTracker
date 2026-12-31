@@ -345,16 +345,15 @@ and the MIX strip. The EFFECTS screen keeps the setup of the sends.
 
 | Strip | Controls, top to bottom |
 |---|---|
-| Return | DRIV, HI, MID, LOW, REV, DEL, PAN, FILT, meter and fader (RET level), PRE / POST, MUTE |
-| MIX | DRIV, HI, MID, LOW, PAN, FILT, meter and fader, TAPE |
+| Return | INS, DRIV, HI, MID, LOW, REV, DEL, PAN, FILT, meter and fader (RET level), PRE / POST, MUTE |
+| MIX | INS, DRIV, HI, MID, LOW, PAN, FILT, meter and fader, TAPE |
 
-- Signal order of a return: the box, drive, EQ, filter, PRE send, fader, pan, POST send.
+- Signal order of a return: the box, drive, insert, EQ, filter, PRE send, fader, pan, POST send.
 - A return starts at PRE. PRE sends ignore the fader, MUTE and PAN. POST sends follow them.
 - REV has no REV knob. DEL has no DEL knob. A send that makes a loop is refused.
 - PAN is a balance: it lowers the far side.
 - MIX EQ is the master EQ of the song. MIX has no sends. OTT and DUST stay after the EQ.
 - A neutral knob does nothing and leaves the audio as it was.
-- A rack box as an insert on a strip is not built.
 
 A on an EQ knob moves its band, on each strip. The top of the screen names the point. The 80 Hz,
 2.5 kHz and 12 kHz points are the bands of the Mackie 1402VLZ4 (manual, page 14,
@@ -366,6 +365,37 @@ and the switch are our design.
 | HI | 6, 12, 4 kHz |
 | MID | 1, 2.5 kHz, 500 Hz |
 | LOW | 150, 300, 80 Hz |
+
+#### Insert jack
+
+Each strip has one insert jack, `INS`. A on an empty jack opens the shelf. A on a box opens its knobs.
+A+B takes the box out. A tracker song has no boxes, so it sounds as before.
+
+| Box | Knobs | Effect of the engine |
+|---|---|---|
+| COMP | THR, RAT, ATK, REL, GAIN | COMP bus |
+| LIMIT | GAIN | Master limiter |
+| CRUSH | BITS, RATE | Instrument crush |
+| DIST | DRIV | Instrument drive |
+| OTT | DPTH | Master OTT |
+| DUST | DPTH | Master DUST. It delays its strip by 100 samples |
+
+| Strip | Place of the jack |
+|---|---|
+| Channel | After DRIV, before the fader. HI, MID, LOW and FILT are instrument values, so they come first |
+| Return | After DRIV, before EQ |
+| MIX | After DRIV, before FILT and PAN. The MIX EQ is in the master chain, so it comes after the box |
+| MIX with LIMIT | LIMIT stays at the end of the master chain. GAIN is the LIM value of the tracker |
+
+- A new song and an existing song have LIMIT on MIX. Take it out to free the jack. Loud mixes then clip.
+  A LIM value above 00 runs the limiter also with the jack empty.
+- On DESK 8 the box belongs to the track. On LIVE 4 the group has one box for the sum of its tracks. A
+  change of mixer takes the channel boxes out.
+- An empty jack costs no CPU. No CPU budget limits the boxes.
+- The knobs of a box do not map to the case sliders.
+
+The box screens of REV and DEL have HI, MID and LOW for the input EQ of the bus. A user-made EQ preset
+shows `EQ` and the slot number, and the knobs do not write it.
 
 ### Drum machines
 

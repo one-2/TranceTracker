@@ -15,6 +15,7 @@ struct MasterChain {
 
     int   masterFx  = 0;
     float dustDepth = 0.f;
+    bool  limit     = true;   // false: the limiter box is out of MIX's insert
 
     // No default rate: every module bakes it in.
     void reset(float sampleRate) {
@@ -66,7 +67,7 @@ struct MasterChain {
             const int n = numFrames - at < CHUNK ? numFrames - at : CHUNK;
             processFx(buf + at * channelCount, n, channelCount);
         }
-        limiter.process(buf, numFrames, channelCount);
+        if (limit) limiter.process(buf, numFrames, channelCount);
     }
 
   private:

@@ -4,6 +4,7 @@
 
 #include "songcore/arp.h"
 #include "tabletop/boxes.h"
+#include "tabletop/insert.h"
 #include "tabletop/live.h"
 #include "tabletop/orbit.h"
 #include "tabletop/record.h"
@@ -17,7 +18,7 @@ namespace pt::tabletop {
 
 // What fills the screen: the table, the shelf of devices to add, one device's panel, the mixer, the
 // cables, a sequencer, the rack of effect boxes, or one box.
-enum class Screen { TABLE, SHELF, DEVICE, DESK, CABLES, SEQ, RACK, BOX, MACRO };
+enum class Screen { TABLE, SHELF, DEVICE, DESK, CABLES, SEQ, RACK, BOX, MACRO, INSERT };
 
 // The rows of a device panel, top to bottom (BOOM: its knobs stand above its pads, row_beside).
 enum class Row { RESET, PATCH, PATTERN, PADS, KNOBS, MACRO, CHORD, STEPS, ACCENT, SLIDE };
@@ -77,25 +78,26 @@ inline constexpr int PAD_VOICE[PADS] = {
 // switch of the sends and MUTE. A return's strip (returns.h) has no TRIM, and MIX has no TRIM, sends or
 // PRE / POST and TAPE on MUTE's row.
 // ⚠️ A saved slider names a row by its number: DRIVE is last here, and stands under TRIM (DESK_ROWS).
-enum class DeskRow { TRIM, HI, MID, LOW, REV, DEL, PAN, FILTER, FADER, SEND, MUTE, DRIVE };
+enum class DeskRow { TRIM, HI, MID, LOW, REV, DEL, PAN, FILTER, FADER, SEND, MUTE, DRIVE, INSERT };
 inline constexpr int STRIPS = 8, STRIP_MIX = STRIPS;
 
 // The rows of LIVE 4's channels, and of its MIX: top to bottom as they stand.
-enum class LiveRow { TRIM, HI, MID, LOW, REV, DEL, FILTER, FADER, SEND, MUTE, DRIVE };
-enum class MixRow { TYPE, DEPTH, ECHO, FADER, TAPE, DRIVE };
-// The order on the screen, which is the signal's: DRIVE is the input stage.
-inline constexpr DeskRow DESK_ROWS[] = {DeskRow::TRIM, DeskRow::DRIVE, DeskRow::HI,     DeskRow::MID,
+enum class LiveRow { TRIM, HI, MID, LOW, REV, DEL, FILTER, FADER, SEND, MUTE, DRIVE, INSERT };
+enum class MixRow { TYPE, DEPTH, ECHO, FADER, TAPE, DRIVE, INSERT };
+// The order on the screen: the insert jack at the head of the strip, then the signal's: DRIVE is the input
+// stage. (INSERT is after DRIVE in the signal.)
+inline constexpr DeskRow DESK_ROWS[] = {DeskRow::INSERT, DeskRow::TRIM, DeskRow::DRIVE, DeskRow::HI,     DeskRow::MID,
                                         DeskRow::LOW,  DeskRow::REV,   DeskRow::DEL,    DeskRow::PAN,
                                         DeskRow::FILTER, DeskRow::FADER, DeskRow::SEND, DeskRow::MUTE};
-inline constexpr DeskRow DESK_RETURN_ROWS[] = {DeskRow::DRIVE,  DeskRow::HI,    DeskRow::MID,  DeskRow::LOW,
+inline constexpr DeskRow DESK_RETURN_ROWS[] = {DeskRow::INSERT, DeskRow::DRIVE,  DeskRow::HI,    DeskRow::MID,  DeskRow::LOW,
                                                DeskRow::REV,    DeskRow::DEL,   DeskRow::PAN,  DeskRow::FILTER,
                                                DeskRow::FADER,  DeskRow::SEND,  DeskRow::MUTE};
-inline constexpr DeskRow DESK_MIX_ROWS[] = {DeskRow::DRIVE, DeskRow::HI,     DeskRow::MID,   DeskRow::LOW,
+inline constexpr DeskRow DESK_MIX_ROWS[] = {DeskRow::INSERT, DeskRow::DRIVE, DeskRow::HI,     DeskRow::MID,   DeskRow::LOW,
                                             DeskRow::PAN,   DeskRow::FILTER, DeskRow::FADER, DeskRow::MUTE};
-inline constexpr LiveRow LIVE_ROWS[] = {LiveRow::TRIM, LiveRow::DRIVE,  LiveRow::HI,    LiveRow::MID,
+inline constexpr LiveRow LIVE_ROWS[] = {LiveRow::INSERT, LiveRow::TRIM, LiveRow::DRIVE,  LiveRow::HI,    LiveRow::MID,
                                         LiveRow::LOW,  LiveRow::REV,    LiveRow::DEL,   LiveRow::FILTER,
                                         LiveRow::FADER, LiveRow::SEND,  LiveRow::MUTE};
-inline constexpr MixRow LIVE_MIX_ROWS[] = {MixRow::TYPE,  MixRow::DEPTH, MixRow::ECHO,
+inline constexpr MixRow LIVE_MIX_ROWS[] = {MixRow::INSERT, MixRow::TYPE,  MixRow::DEPTH, MixRow::ECHO,
                                            MixRow::DRIVE, MixRow::FADER, MixRow::TAPE};
 
 // The row `by` below `row` in that order; the end one at an end.
@@ -345,6 +347,20 @@ struct State {
     int        boxRow   = 0;       // the box's screen: 0 its knobs, 1 the sends into it
     int        boxKnob  = 0;
     int        sendKnob = 0;       // a device
+    int        insertAt   = 0;     // the jack of the box on screen (tabletop/insert.h)
+    int        insertKnob = 0;
+    int        insertFor  = -1;    // the empty jack the shelf was opened for, or -1
+
+    // The jack of the mixer strip under the cursor.
+    int insert_here() const {
+        if (!live() || on_returns_page(strip)) return strip;
+        return channel == LIVE_MIX ? STRIP_MIX : INSERT_LIVE + channel;
+    }
+    // And is the cursor on it?
+    bool on_insert_row() const {
+        if (!live() || on_returns_page(strip)) return desk_row() == DeskRow::INSERT;
+        return channel == LIVE_MIX ? mixRow == MixRow::INSERT : liveRow == LiveRow::INSERT;
+    }
 
     DeviceView&       cursor() { return view[device]; }
     const DeviceView& cursor() const { return view[device]; }

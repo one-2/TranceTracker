@@ -17,6 +17,7 @@
 #include <optional>
 
 // For the CC-slot ids `resolve_cc_param` translates; event.h is a leaf, so no cycle.
+#include "insert_fx.h"
 #include "event.h"
 #include "voice_codes.h"
 #include "program.h"   // PROGRAM_SLOTS — the engine's program table is one row per instrument
@@ -463,6 +464,7 @@ struct Track {
     // DESK DRIVE of its tabletop mixer channel, 00 off. Tracks of one `driveGroup` above 0 are one
     // channel (LIVE 4's): one stage over their sum.
     int  drive = 0, driveGroup = 0;
+    Insert insert;   // the box in that channel's insert jack
     Track() = default;
     explicit Track(int id_) : id(id_) {}
 };
@@ -709,6 +711,7 @@ struct BusSlot {
     int         drive = 0;          // DESK DRIVE on what the bus gives back, 00 off
     // Its TABLETOP mixer strip, after `drive`: the EQ preset (-1 none), FILTER and PAN, and whether `send`
     // is taken after the fader (`wet`, with the mute and PAN) and not above it.
+    Insert      insert;   // between `drive` and the EQ
     int         eqSlot = -1, filter = KNOB_MID, pan = KNOB_MID;
     bool        sendPost = false;
     // A newer build's number keys on a type this one does not know: saved as they were loaded.
@@ -717,8 +720,8 @@ struct BusSlot {
 inline bool operator==(const BusSlot& a, const BusSlot& b) {
     return a.type == b.type && a.reverb == b.reverb && a.delay == b.delay && a.wet == b.wet &&
            a.inputEq == b.inputEq && a.mute == b.mute && a.preset == b.preset && a.send == b.send &&
-           a.fx == b.fx && a.drive == b.drive && a.eqSlot == b.eqSlot && a.filter == b.filter &&
-           a.pan == b.pan && a.sendPost == b.sendPost && a.unknown == b.unknown;
+           a.fx == b.fx && a.drive == b.drive && a.insert == b.insert && a.eqSlot == b.eqSlot &&
+           a.filter == b.filter && a.pan == b.pan && a.sendPost == b.sendPost && a.unknown == b.unknown;
 }
 inline bool operator!=(const BusSlot& a, const BusSlot& b) { return !(a == b); }
 
@@ -846,12 +849,13 @@ struct TableLayout {
     std::vector<int> channels;     // LIVE 4: the channel each track is cabled to, -1 by its sound
     std::vector<int> filters;      // LIVE 4: its four FILTER knobs; empty: all in the middle
     std::vector<int> drives;       // LIVE 4: its four DRIVE knobs; empty: all off
+    std::vector<Insert> inserts;   // LIVE 4: the four boxes; empty: none
     std::vector<TableFilter> kept; // and the filters its instruments had before
 
     bool operator==(const TableLayout& o) const {
         return present == o.present && devices == o.devices && inputs == o.inputs && seqs == o.seqs &&
                mixer == o.mixer && channels == o.channels && filters == o.filters && drives == o.drives &&
-               kept == o.kept;
+               inserts == o.inserts && kept == o.kept;
     }
     bool operator!=(const TableLayout& o) const { return !(*this == o); }
 };
@@ -866,6 +870,9 @@ struct Project {
     int transpose = 0;
     int masterVolume = 0xFF;
     int masterDrive  = 0;   // DESK DRIVE on the mix sum, 00 off
+    // MIX's insert. LIMIT is the master limiter, at the end of the chain; every song starts with it. The
+    // limiter also runs while LIM (limiterPreGain) is above 00.
+    Insert masterInsert = insert_box(INSERT_LIMIT);
     int masterFilter = KNOB_MID, masterPan = KNOB_MID;   // the MIX strip's; its EQ is masterEqSlot
     int ottDepth = 0, masterBusFx = 0, dustDepth = 0, limiterPreGain = 0;
     std::vector<EqPreset> eqPresets;              // 128, filled by the factory

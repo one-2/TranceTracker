@@ -1205,6 +1205,13 @@ class InputDispatcher {
     void          tabletop_place_box(int type);
     void          tabletop_rack_gesture(Gesture g);
     void          tabletop_box_gesture(Gesture g);
+    void          tabletop_box_eq(int by, bool reset, bool step);
+    void          tabletop_open_insert();             // A on a strip's insert jack
+    void          tabletop_fit_insert(int type);      // from the shelf into the jack
+    void          tabletop_take_insert();             // the box out of the jack under the cursor
+    void          tabletop_write_insert(int at, const songcore::Insert& box);
+    void          tabletop_insert_turn(int by, bool reset);
+    void          tabletop_insert_gesture(Gesture g);
     void          tabletop_box_turn(int by, bool reset);
     // Recording (layers/tabletop_record.cpp). The device on screen is the one armed.
     int           tabletop_record_device() const;    // -1: none on screen
