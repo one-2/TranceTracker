@@ -223,7 +223,7 @@ The most noticeable is first. The order is my judgement. No user test was made.
 |---|---|---|
 | TB-303 | A rest is one step with no sound. The GATE output is off in a rest. A normal note's gate is a little shorter than its written length | [303 p49, p51, p79] |
 | TB-303, slide | A slide does not work across a rest. Slide between two equal pitches gives a tied note | [303 p43, p44] |
-| SH-101 sequencer | REST stores a rest. LEGATO stores a slur or tie. All other notes play non-legato. **What a rest does to the sounding note: not verified.** The text does not say it. Test: read the timing figure in the printed section "Playing" | [SH "Sequencer", "Loading", "Playing"] |
+| SH-101 sequencer | REST stores a rest. LEGATO stores a slur or tie. All other notes play non-legato. In a rest the GATE signal is off, and the envelope releases in GATE+TRIG mode | [SH "Sequencer", "Loading", "Playing"; figure "Playing (cont'd)", printed page 35, rest marked in the GATE line] |
 | SQ-1 | A step with GATE off sends no signal from CV/GATE. An ACTIVE STEP off step is left out of the sequence. DUTY sets the gate length (not in two modes, where channel B sets it) | [SQ p1] |
 | SQ-1, inferred | The note before an off step ends at its own DUTY time. It does not continue into the off step | from the row above |
 | Juno-106 | ENV sends an envelope when you press a key. R sets the time to reach zero (1.5 ms to 12 s). The VCA switch selects ENV or GATE. Poly 2: only the last note or notes get the full release | [J106 "ENV", "VCA", "Assign Mode", "Specifications"] |
