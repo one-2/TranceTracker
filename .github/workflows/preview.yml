@@ -96,6 +96,7 @@ jobs:
           export CHROMIUM_BIN="${CHROMIUM_BIN:-$(command -v chromium || command -v google-chrome)}"
           "$CHROMIUM_BIN" --version
           node shell/web/smoke.mjs site screenshots
+          NO_WEBGL=1 node shell/web/smoke.mjs site screenshots/no-webgl
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

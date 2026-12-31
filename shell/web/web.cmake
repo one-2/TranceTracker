@@ -26,7 +26,8 @@ target_link_options(pockettracker-sdl PRIVATE
         -sALLOW_MEMORY_GROWTH=1
         -sENVIRONMENT=web
         -sFORCE_FILESYSTEM=1
-        -sEXPORTED_RUNTIME_METHODS=FS
+        # createContext: SDL's software renderer (a browser without WebGL) calls Module.createContext.
+        -sEXPORTED_RUNTIME_METHODS=FS,createContext
         -sASSERTIONS=1
         -lidbfs.js
         "SHELL:--pre-js ${CMAKE_CURRENT_SOURCE_DIR}/web/pre.js"
