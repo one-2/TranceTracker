@@ -1,6 +1,7 @@
 // Smoke test of the built site in headless Chromium, over the DevTools protocol. No packages:
 // Node 22 (fetch, WebSocket), python3 for the server, the runner's own browser.
 //   node shell/web/smoke.mjs <site dir> <screenshot dir>
+// NO_WEBGL=1: the same test in a browser without WebGL.
 
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -15,12 +16,13 @@ const ip = Object.values(networkInterfaces()).flat()
   .find((i) => i.family === 'IPv4' && !i.internal)?.address ?? '127.0.0.1';
 const url = `http://${ip}:8000/`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const noWebGl = process.env.NO_WEBGL === '1';
 
 const children = [
   spawn('python3', ['-m', 'http.server', '8000', '--bind', ip, '--directory', site], { stdio: 'ignore' }),
   spawn(process.env.CHROMIUM_BIN || 'chromium', [
     '--headless=new', '--no-sandbox', '--remote-debugging-port=9222', '--window-size=1400,1400',
-    '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-first-run',
+    ...(noWebGl ? ['--disable-3d-apis'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']), '--no-first-run',
     `--user-data-dir=${mkdtempSync(join(tmpdir(), 'pt-chrome-'))}`, 'about:blank',
   ], { stdio: 'inherit' }),
 ];
@@ -209,6 +211,11 @@ async function run() {
   await waitForApp();
   await checkScreenHeld('once the app runs');
   check(true, 'the page loads and the canvas is not blank');
+  if (noWebGl) {
+    check(await evaluate(`!document.createElement('canvas').getContext('webgl') &&
+      !document.createElement('canvas').getContext('webgl2')`), 'the browser has no WebGL');
+    check(await evaluate(`window.ptLog.includes('video:   software')`), 'the app draws in software');
+  }
   await checkDemoLoaded();
 
   // A click: the gesture the browser wants before sound.
