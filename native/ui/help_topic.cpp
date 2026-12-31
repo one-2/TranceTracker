@@ -504,6 +504,7 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
             case tt::SeqRow::KEYS:
                 if (!t.arp) return HelpTopic::TT_MINI_KEY;
                 return sv.key == tt::KEY_WRITE ? HelpTopic::TT_ARP_WRITE : HelpTopic::TT_ARP_KEY;
+            case tt::SeqRow::CHORD: return HelpTopic::TT_SEQ_CHORD;
             case tt::SeqRow::STEPS:
                 return t.seq == static_cast<int>(tt::SeqKind::KNOB_ROW) ? HelpTopic::TT_KNOBROW_STEP
                                                                        : HelpTopic::TT_SEQ_STEP;
@@ -588,6 +589,7 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
             return t.cursor().slot == tt::SLOT_LENGTH ? HelpTopic::TT_LENGTH : HelpTopic::TT_PATTERN;
         case tt::Row::PADS:   return HelpTopic::TT_DRUM_PAD;
         case tt::Row::KNOBS:  return HelpTopic::TT_KNOB;
+        case tt::Row::CHORD:  return HelpTopic::TT_CHORD;
         case tt::Row::ACCENT: return HelpTopic::TT_ACCENT;
         case tt::Row::SLIDE:  return HelpTopic::TT_SLIDE;
         case tt::Row::STEPS:  break;

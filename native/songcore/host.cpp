@@ -442,7 +442,7 @@ void SongcoreHost::clear_previews() {
 }
 
 void SongcoreHost::preview_note(int instrumentId, const Note& note, int64_t durationFrames,
-                                bool rootAudition, int tableIdOverride) {
+                                bool rootAudition, int tableIdOverride, int chord) {
     if (!engine_) return;
     if (!note_is_pitch(note)) return;   // A on an empty cell or an OFF must not thump the lane
     if (instrumentId < 0 || instrumentId >= static_cast<int>(project_.instruments.size())) return;
@@ -472,6 +472,12 @@ void SongcoreHost::preview_note(int instrumentId, const Note& note, int64_t dura
     n.start = -1; n.slice = -1; n.tableId = tableIdOverride; n.tableRow = -1;
     n.transpose = 0; n.pit = 0; n.arp = 0;
     n.pslOffBits = n.pslDurBits = n.pbnRateBits = n.vibSpdBits = n.vibDepBits = f32_bits(0.0f);
+    if (chord >= 0) {
+        int       semitones[CHORD_MAX_NOTES] = {};
+        const int count = chord_notes(chord, n.note, /*scale=*/nullptr, 0, semitones);
+        n.chordCount    = static_cast<uint8_t>(count);
+        for (int i = 0; i < count; ++i) n.chord[i] = static_cast<int8_t>(semitones[i]);
+    }
 
     // ⚠️ Whatever the routing: on a lane last used by an EXTERNAL instrument this ends the cable's note.
     external_.consume(ev);

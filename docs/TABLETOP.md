@@ -261,6 +261,16 @@ Each instrument type is one device with knobs and its own 16 steps.
 | SOUNDFONT | ATK, DEC, SUS, REL, CUT, RES | A 4-note chord |
 | MIDI OUT | CC A–D | Depends on the gear |
 
+**CHORD.** A device that plays chords has a CHORD control for the step under the cursor: POLY, SUCKER, FM,
+MACRO, SAMPLER, SOUNDFONT and MIDI OUT. A sequencer cabled to such a device has it too.
+
+- Press up from the step to reach it. Hold A and press left or right: none, or one of the 16 `CHD` shapes.
+  A+B takes the chord off. Left and right alone move the step.
+- It writes `CHD` in a free FX slot of the step. A step with three commands shows `CHORD: FX FULL`.
+- A step with no note has no chord. A note that is taken off takes its `CHD` with it.
+- An inversion set on PHRASE stays when the shape changes.
+- ACID and MONO play one note. Their screens say so. BOOM and CRATE have no CHORD.
+
 ### Boxes
 
 A box is a send bus: FILTER, COMP, CHORUS, FLANGER, PREAMP or MVERB, plus the fixed REV and DEL. Cable a

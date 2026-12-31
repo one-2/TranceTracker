@@ -1058,6 +1058,7 @@ class InputDispatcher {
     void          tabletop_pitch(int semitones);
     void          tabletop_accent();
     void          tabletop_slide();
+    void          tabletop_chord(int by, bool reset);   // the CHD of the step under the cursor
     void          tabletop_knob(int by, bool reset);
     songcore::PhraseStep* tabletop_own_note();     // the cursor's step when it has the device's note
     void          tabletop_device(int by);

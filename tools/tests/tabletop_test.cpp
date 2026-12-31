@@ -562,6 +562,137 @@ void test_boxes() {
     std::printf("ok: the rack adds, turns, sends into and takes off boxes, within AUX and CPU\n");
 }
 
+// ─── CHORD ───────────────────────────────────────────────────────────────────────────────────────
+
+int lone_device(App& a, tt::DeviceKind kind);
+void on(App& a, tt::Row row, int step);
+
+int fx_of(const Project& p, int track, int at, int type) {
+    const PhraseStep* s = tt::find_step(p, track, 0, at);
+    const int         i = s ? tt::fx_at(*s, type) : -1;
+    return i < 0 ? -1 : s->fx[static_cast<size_t>(i)].value;
+}
+
+void test_chords() {
+    // The tabletop offers a chord exactly where the engine plays one.
+    for (int k = 0; k < tt::KIND_COUNT; ++k) {
+        const tt::DeviceKind kind = static_cast<tt::DeviceKind>(k);
+        if (const synth::va::Engine* e = tt::engine_of(kind)) CHECK(tt::plays_chords(kind) == e->chords);
+        CHECK(tt::kind_has_row(kind, tt::Row::CHORD) == tt::plays_chords(kind));
+    }
+    // One press up from the step, A with a direction: the chord is on the step, and it sounds.
+    for (const tt::DeviceKind kind : {tt::DeviceKind::POLY, tt::DeviceKind::SUCKER, tt::DeviceKind::FM,
+                                      tt::DeviceKind::MACRO, tt::DeviceKind::SAMPLER, tt::DeviceKind::SOUNDFONT}) {
+        App       a;
+        const int track = lone_device(a, kind);
+        on(a, tt::Row::STEPS, 0);
+        a.tap(Button::DPAD_UP);
+        CHECK(a.view().row == tt::Row::CHORD && a.view().step == 0);
+        const Project     one   = a.p();
+        const std::string plain = a.r.render(one);
+        a.r.load(one);
+        a.chord(Button::A, Button::DPAD_RIGHT);
+        CHECK(fx_of(a.p(), track, 0, songcore::FX_CHD) == 0x00);   // MAJOR
+        a.chord(Button::A, Button::DPAD_RIGHT);
+        CHECK(fx_of(a.p(), track, 0, songcore::FX_CHD) == 0x10);   // MINOR
+        const Project     chorded = a.p();
+        const std::string heard   = a.r.render(chorded);
+        CHECK(audible(heard) && heard != plain);
+        a.r.load(chorded);
+        a.chord(Button::A, Button::B);
+        CHECK(fx_of(a.p(), track, 0, songcore::FX_CHD) == -1 && a.blob() == songcore::serialize_project(one));
+    }
+
+    App       a;
+    const int track = lone_device(a, tt::DeviceKind::POLY);
+    on(a, tt::Row::CHORD, 0);
+    // The ends stop, and an inversion made on PHRASE stays.
+    for (int i = 0; i < 20; ++i) a.chord(Button::A, Button::DPAD_RIGHT);
+    CHECK(fx_of(a.p(), track, 0, songcore::FX_CHD) == 0xF0);
+    for (int i = 0; i < 20; ++i) a.chord(Button::A, Button::DPAD_LEFT);
+    CHECK(fx_of(a.p(), track, 0, songcore::FX_CHD) == -1);
+    a.chord(Button::A, Button::DPAD_RIGHT);
+    PhraseStep* step = tt::make_step(a.p(), track, 0, 0);
+    step->fx[static_cast<size_t>(tt::fx_at(*step, songcore::FX_CHD))].value = 0x06;
+    a.chord(Button::A, Button::DPAD_RIGHT);
+    CHECK(fx_of(a.p(), track, 0, songcore::FX_CHD) == 0x16);
+    // The note goes, and its chord with it.
+    on(a, tt::Row::STEPS, 0);
+    a.a();
+    CHECK(!songcore::step_has_note(*tt::find_step(a.p(), track, 0, 0)) &&
+          fx_of(a.p(), track, 0, songcore::FX_CHD) == -1);
+    // No note, no chord.
+    on(a, tt::Row::CHORD, 3);
+    const std::string empty = a.blob();
+    a.chord(Button::A, Button::DPAD_RIGHT);
+    CHECK(a.blob() == empty && a.s.statusMessage.find("NO NOTE") != std::string::npos);
+    // Three commands on the step: it says so and writes nothing.
+    on(a, tt::Row::STEPS, 4);
+    a.a();
+    step = tt::make_step(a.p(), track, 0, 4);
+    for (songcore::FxSlot& f : step->fx) f = songcore::FxSlot{songcore::FX_KILL, 0x06, false};
+    on(a, tt::Row::CHORD, 4);
+    const std::string full = a.blob();
+    a.chord(Button::A, Button::DPAD_RIGHT);
+    CHECK(a.blob() == full && a.s.statusMessage.find("STEP FULL") != std::string::npos);
+    // A CHA that gates the note stays first.
+    on(a, tt::Row::STEPS, 8);
+    a.a();
+    step        = tt::make_step(a.p(), track, 0, 8);
+    step->fx[0] = songcore::FxSlot{songcore::FX_CHA, 0x8F, false};
+    on(a, tt::Row::CHORD, 8);
+    a.chord(Button::A, Button::DPAD_RIGHT);
+    step = tt::make_step(a.p(), track, 0, 8);
+    CHECK(step->fx[0].type == songcore::FX_CHA && tt::fx_at(*step, songcore::FX_CHD) == 1);
+
+    // ACID and MONO play one note: no CHORD, and the rows are as they were.
+    for (const tt::DeviceKind kind : {tt::DeviceKind::ACID, tt::DeviceKind::MONO}) {
+        App b;
+        lone_device(b, kind);
+        on(b, tt::Row::STEPS, 0);
+        b.tap(Button::DPAD_UP);
+        CHECK(b.view().row == tt::Row::KNOBS);
+    }
+
+    // A sequencer cabled to POLY writes it too; on a part with one note the cursor leaves CHORD.
+    for (const tt::SeqKind seq : {tt::SeqKind::QUADKEY, tt::SeqKind::MINIKEY, tt::SeqKind::KNOB_ROW}) {
+        App b;
+        b.open_table();
+        CHECK(b.place(tt::DeviceKind::POLY));
+        b.place_seq(seq);
+        const int q = static_cast<int>(seq);
+        b.s.tabletop.rig.seq[q].part[0] = 3;
+        b.open_seq(seq);
+        b.seq_view().row = tt::SeqRow::STEPS;
+        b.s.tabletop.view[3].step = 2;
+        b.a();
+        b.tap(Button::DPAD_UP);
+        if (seq == tt::SeqKind::MINIKEY) CHECK(b.seq_view().row == tt::SeqRow::CHORD);
+        while (b.seq_view().row != tt::SeqRow::CHORD) b.tap(Button::DPAD_UP);
+        b.chord(Button::A, Button::DPAD_RIGHT);
+        const int t = b.s.tabletop.rig.device[3].tracks[0];
+        CHECK(fx_of(b.p(), t, 2, songcore::FX_CHD) == 0x00);
+        if (seq == tt::SeqKind::MINIKEY) {   // WRITE asks before it takes the chord off
+            b.s.tabletop.arp  = true;
+            b.seq_view().row  = tt::SeqRow::KEYS;
+            b.seq_view().key  = 0;
+            b.a();
+            b.seq_view().key = tt::KEY_WRITE;
+            const std::string before = b.blob();
+            b.a();
+            CHECK(b.s.confirm.is_open() && b.blob() == before);
+            continue;
+        }
+        if (seq == tt::SeqKind::QUADKEY) {
+            b.s.tabletop.rig.seq[q].part[0] = 1;   // ACID
+            b.tap(Button::DPAD_RIGHT);
+            CHECK(b.seq_view().row == tt::SeqRow::STEPS);
+        }
+    }
+    std::filesystem::remove(StdFileSystem{g_dir}.soundfonts_directory() + "/Factory.sf2");
+    std::printf("ok: CHORD writes CHD where a device plays chords, from its panel and from a sequencer\n");
+}
+
 // ─── PRE / POST ──────────────────────────────────────────────────────────────────────────────────
 
 // The peak of a render of `p`: the sends alone, the fader of `track` all the way down.
@@ -799,9 +930,10 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
         if (shown[id].empty()) continue;
         // BOOM's panel shows HIT; a synth's shows LEG (the slide) and OFF. All show HOP 00.
         // CRATE's panel shows the notes of its pads, and no command but HOP.
-        bool drum = false, synth = false;
+        bool drum = false, synth = false, chords = false;
         std::vector<int> instruments;
         for (const size_t k : shown[id]) {
+            chords = chords || tt::plays_chords(devices[k].kind);
             if (devices[k].kind == tt::DeviceKind::DRUM) drum = true;
             else if (devices[k].kind != tt::DeviceKind::CRATE) synth = true;
             instruments.push_back(devices[k].instrument);
@@ -817,6 +949,8 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
             const auto shownFx = [&](const FxSlot& f, bool writes) {
                 return f.type == songcore::FX_NONE || (drum && f.type == songcore::FX_HIT) ||
                        (synth && f.type == songcore::FX_LEG && (!writes || (f.value == 0 && !f.off))) ||
+                       // CHORD writes on a device that plays chords; taking a note off clears it on any.
+                       (synth && f.type == songcore::FX_CHD && !f.off && (!writes || chords)) ||
                        // A sequencer also shows the gate, the shift, the chance and the arpeggio.
                        (sequencers && synth && !f.off &&
                         (f.type == songcore::FX_KILL || f.type == songcore::FX_LAT || f.type == songcore::FX_CHA ||
@@ -3490,6 +3624,49 @@ void send_shots() {
     shot(a, "64-live-send-both");
 }
 
+void chord_shots() {
+    App a;
+    a.open_table();
+    CHECK(a.place(tt::DeviceKind::POLY));
+    a.a();
+    for (int i = 0; i < 16; i += 4) {
+        on(a, tt::Row::STEPS, i);
+        a.a();
+    }
+    on(a, tt::Row::STEPS, 0);
+    a.tap(Button::DPAD_UP);
+    for (int i = 0; i < 8; ++i) a.chord(Button::A, Button::DPAD_RIGHT);
+    a.s.statusMessage.clear();
+    shot(a, "65-poly-chord");
+    a.s.helpFull = true;
+    shot(a, "66-chord-help");
+    a.s.helpFull = false;
+    a.tap(Button::B);
+    a.place_seq(tt::SeqKind::QUADKEY);
+    a.s.tabletop.rig.seq[static_cast<int>(tt::SeqKind::QUADKEY)].part[0] = 3;
+    a.open_seq(tt::SeqKind::QUADKEY);
+    a.s.statusMessage.clear();
+    a.seq_view().row = tt::SeqRow::CHORD;
+    shot(a, "67-quadkey-chord");
+    a.tap(Button::B);
+    a.place_seq(tt::SeqKind::KNOB_ROW);
+    a.s.tabletop.rig.seq[static_cast<int>(tt::SeqKind::KNOB_ROW)].part[0] = 3;
+    a.open_seq(tt::SeqKind::KNOB_ROW);
+    a.s.statusMessage.clear();
+    a.seq_view().row = tt::SeqRow::CHORD;
+    shot(a, "68-knobrow-chord");
+    a.tap(Button::B);
+    a.s.tabletop.rig.seq[static_cast<int>(tt::SeqKind::QUADKEY)].part[0] = 1;
+    a.open_seq(tt::SeqKind::QUADKEY);
+    a.s.statusMessage.clear();
+    shot(a, "69-quadkey-acid-no-chord");
+    a.tap(Button::B);
+    a.s.tabletop.cell = 1;
+    a.a();
+    a.s.statusMessage.clear();
+    shot(a, "69-acid-no-chord");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -3516,6 +3693,7 @@ int main(int argc, char** argv) {
     test_synth();
     test_desk();
     test_strip_sounds();
+    test_chords();
     test_strip_guards();
     test_strip_groups();
     test_strip_random();
@@ -3552,6 +3730,7 @@ int main(int argc, char** argv) {
         orbit_shots();
         knob_row_shots();
         send_shots();
+        chord_shots();
     }
     std::filesystem::remove_all(g_dir);
     return 0;

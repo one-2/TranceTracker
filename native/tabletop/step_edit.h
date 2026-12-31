@@ -182,11 +182,31 @@ inline bool set_chance(songcore::PhraseStep& s, int chance) {
     return true;
 }
 
+// ─── Chord ───────────────────────────────────────────────────────────────────────────────────────
+
+inline constexpr int CHORD_NONE = -1, CHORD_TOP = 15;   // and 0..15, the shapes of songcore/chords.h
+
+inline int chord_of(const songcore::PhraseStep& s) {
+    const int at = fx_at(s, songcore::FX_CHD);
+    return at < 0 ? CHORD_NONE : s.fx[static_cast<size_t>(at)].value >> 4 & 0xF;
+}
+
+// Keeps the layout (inversion) a CHD already has. False, with `s` as it was, when no column is free.
+inline bool set_chord(songcore::PhraseStep& s, int shape) {
+    if (shape == CHORD_NONE) {
+        clear_fx(s, songcore::FX_CHD);
+        return true;
+    }
+    const int at     = fx_at(s, songcore::FX_CHD);
+    const int layout = at < 0 ? 0 : s.fx[static_cast<size_t>(at)].value & 0xF;
+    return set_fx(s, songcore::FX_CHD, shape << 4 | layout);
+}
+
 // A command a sequencer writes. The arpeggio writes over a step only when it holds no other.
 inline bool sequencer_writes(const songcore::FxSlot& f) {
     if (f.off) return false;
     for (const int mine : {songcore::FX_NONE, songcore::FX_LEG, songcore::FX_KILL, songcore::FX_LAT,
-                           songcore::FX_CHA, songcore::FX_ARC, songcore::FX_ARPEGGIO, songcore::FX_REPEAT})
+                           songcore::FX_CHA, songcore::FX_CHD, songcore::FX_ARC, songcore::FX_ARPEGGIO, songcore::FX_REPEAT})
         if (f.type == mine) return true;
     return false;
 }

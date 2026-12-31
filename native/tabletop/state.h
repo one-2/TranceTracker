@@ -17,7 +17,7 @@ namespace pt::tabletop {
 enum class Screen { TABLE, SHELF, DEVICE, DESK, CABLES, SEQ, RACK, BOX };
 
 // The rows of a device panel, top to bottom.
-enum class Row { PATTERN, PADS, KNOBS, STEPS, ACCENT, SLIDE };
+enum class Row { PATTERN, PADS, KNOBS, CHORD, STEPS, ACCENT, SLIDE };
 
 // Top to bottom on each kind: the drum machines have pads, the synths knobs, and lanes under the steps.
 // CRATE has both.
@@ -27,6 +27,7 @@ inline bool kind_has_row(DeviceKind kind, Row row) {
         case Row::STEPS:  return true;
         case Row::PADS:   return is_drum(kind);
         case Row::KNOBS:  return kind != DeviceKind::DRUM;
+        case Row::CHORD:  return plays_chords(kind);
         case Row::SLIDE:  return !is_drum(kind);
         case Row::ACCENT: return kind == DeviceKind::ACID || kind == DeviceKind::CRATE;
     }
@@ -85,13 +86,14 @@ struct DeviceView {
 // A sequencer shows the device its part is cabled to: the pattern, the page and the step are that
 // device's view. Only the row, the knob and the key are its own.
 
-enum class SeqRow { PATTERN, PARTS, KNOBS, KEYS, STEPS };
+enum class SeqRow { PATTERN, PARTS, KNOBS, KEYS, CHORD, STEPS };
 
 // QUADKEY has parts, MINIKEY keys. ORBIT's lanes are its knobs, and it has no step row. On KNOB ROW a
-// knob and its step are one place.
+// knob and its step are one place. CHORD is there only when the part's device plays chords: the caller
+// knows which device that is.
 inline bool seq_has_row(SeqKind kind, SeqRow row) {
     if (kind == SeqKind::ORBIT) return row == SeqRow::PATTERN || row == SeqRow::KNOBS;
-    if (kind == SeqKind::KNOB_ROW) return row == SeqRow::PATTERN || row == SeqRow::STEPS;
+    if (kind == SeqKind::KNOB_ROW) return row == SeqRow::PATTERN || row == SeqRow::CHORD || row == SeqRow::STEPS;
     if (row == SeqRow::PARTS) return kind == SeqKind::QUADKEY;
     if (row == SeqRow::KEYS) return kind == SeqKind::MINIKEY;
     return true;

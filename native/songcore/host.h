@@ -350,8 +350,9 @@ class SongcoreHost {
     // ⚠️ Through `plan_note_on`, the sequencer's own derivation — a hand-rolled copy would drift.
     // ⚠️ It reaches the CABLE through `external_` directly: via `router_` it would land in the trace.
     // `durationFrames <= 0` rings until stop_preview(). `tableIdOverride`: the TABLE screen's table.
+    // `chord`: the value of a CHD on the step, -1: the note alone.
     void preview_note(int instrumentId, const Note& note, int64_t durationFrames,
-                      bool rootAudition = false, int tableIdOverride = -1);
+                      bool rootAudition = false, int tableIdOverride = -1, int chord = -1);
 
     // Audition an instrument at its own ROOT until the next button press.
     // ⚠️ A root audition: the SoundFont path must know, or its 60 − root transpose plays a flat C-4.

@@ -448,6 +448,8 @@ enum class HelpTopic {
     TT_DESK_TRIM, TT_DESK_EQ, TT_DESK_FILTER, TT_LIVE_TRIM, TT_LIVE_EQ, TT_DESK_NO_KNOB, TT_LIVE_NO_KNOB,
     // The mixers' PRE / POST switch.
     TT_DESK_SEND, TT_LIVE_SEND,
+    // The CHORD control of a step, on a panel and on a sequencer.
+    TT_CHORD, TT_SEQ_CHORD,
     COUNT
 };
 

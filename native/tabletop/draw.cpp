@@ -30,6 +30,9 @@ constexpr int LANE_Y = 222, LANE_H = 9;
 // The synths: two rows of knobs, a line, the accent and slide lanes, the note names.
 constexpr int KNOB_Y = 92, KNOB_ROW_H = 72, KNOB_R = 16, KNOBS_X = 8, KNOBS_W = 624;
 constexpr int SYNTH_INFO_Y = 226, ACCENT_Y = 258, SLIDE_Y = 280, FLAG_H = 14, NAME_Y = 306;
+// CHORD: on a panel between the knobs and the lanes, on a sequencer at the right of its line of words.
+constexpr int CHORD_X = 16, CHORD_Y = 247, CHORD_W = 290, CHORD_H = 24, SEQ_CHORD_X = 420, SEQ_CHORD_W = 204;
+static_assert(CHORD_Y + CHORD_H + 3 < SLIDE_Y && SYNTH_INFO_Y + 16 <= CHORD_Y - 3, "CHORD fits between");
 constexpr int LED_Y = 325, STEP_Y = 338, STEP_H = 56, STEP_W = 33, NUMBER_Y = STEP_Y + STEP_H + 8;
 // The mixers: a channel is a column of small knobs, a meter beside its fader, the PRE / POST switch of
 // its sends and MUTE. The names of the knobs stand left of the first channel.
@@ -284,6 +287,29 @@ void draw_knobs(Canvas& c, const DrawState& s) {
                 t.textTitle, TextSize::SMALL);
 }
 
+// The chord of the step under the cursor, by name.
+void draw_chord(Canvas& c, const DrawState& s, const Device& d, const DeviceView& v, int x, int y, int w,
+                TextSize size, bool cursor) {
+    const Theme& t     = s.theme;
+    const songcore::PhraseStep* st =
+        d.trackCount > 0 ? find_step(s.project, d.tracks[0], v.pattern, v.at()) : nullptr;
+    const bool own   = st && songcore::step_has_note(*st) && st->instrument == d.instrument;
+    const int  shape = own ? chord_of(*st) : CHORD_NONE;
+    const std::string words = !own                  ? "CHORD ---"
+                              : shape != CHORD_NONE ? std::string("CHORD ") + songcore::CHORDS[shape].name
+                              : free_fx(*st) < 0    ? "CHORD: FX FULL"
+                                                    : "CHORD NONE";
+    c.stroke_rect(x, y, w, CHORD_H, own ? t.textParam : t.textEmpty, 2);
+    centred(c, c.cased(words), x + w / 2, y + (size == TextSize::SMALL ? 7 : 5), own ? t.textValue : t.textParam,
+            size);
+    if (cursor) c.stroke_rect(x - 3, y - 3, w + 6, CHORD_H + 6, t.rowCursor, 3);
+}
+
+// Why a device has no CHORD.
+std::string no_chord_words(const Device& d) {
+    return std::string("NO CHORD: ") + kind_def(d.kind).name + " PLAYS ONE NOTE";
+}
+
 void draw_synth(Canvas& c, const DrawState& s) {
     const Theme&      t      = s.theme;
     const Device&     d      = s.state.rig.device[s.state.device];
@@ -312,6 +338,10 @@ void draw_synth(Canvas& c, const DrawState& s) {
     }
     c.text(info, 20, SYNTH_INFO_Y, s.status.empty() ? t.textValue : t.textTitle);
     draw_uses(c, s, track, SYNTH_INFO_Y);
+    if (plays_chords(d.kind))
+        draw_chord(c, s, d, v, CHORD_X, CHORD_Y, CHORD_W, TextSize::NORMAL, v.row == Row::CHORD);
+    else
+        c.text(c.cased(no_chord_words(d)), 20, CHORD_Y - 1, t.textParam, TextSize::SMALL);
     // The lanes' colours.
     if (s.status.empty()) {
         if (acid) {
@@ -1549,6 +1579,18 @@ void draw_orbit(Canvas& c, const DrawState& s, const Device& d, int length) {
 constexpr int KROW_X = 52, KROW_STEP = 76, KROW_Y = 108, KROW_H = 152, KROW_R = 22;
 static_assert(KROW_Y + 2 * KROW_H - 24 <= PANEL_Y + PANEL_H, "the knobs fit");
 
+// CHORD on a sequencer's line of words, or why there is none. A long message takes the whole line.
+void draw_seq_chord(Canvas& c, const DrawState& s, const Device& d, const std::string& info, int line) {
+    if (20 + static_cast<int>(info.size()) * pt::ui::CHAR_W > SEQ_CHORD_X - 8) return;
+    const DeviceView& v = s.state.view[s.state.device];
+    if (plays_chords(d.kind))
+        draw_chord(c, s, d, v, SEQ_CHORD_X, line - 5, SEQ_CHORD_W, TextSize::SMALL,
+                   s.state.seqView[s.state.seq].row == SeqRow::CHORD);
+    else
+        centred(c, c.cased(std::string(kind_def(d.kind).name) + ": NO CHORDS"), SEQ_CHORD_X + SEQ_CHORD_W / 2,
+                line + 3, s.theme.textParam, TextSize::SMALL);
+}
+
 void draw_knob_row(Canvas& c, const DrawState& s, const Device& d, int length) {
     const Theme&      t     = s.theme;
     const DeviceView& v     = s.state.view[s.state.device];
@@ -1561,6 +1603,7 @@ void draw_knob_row(Canvas& c, const DrawState& s, const Device& d, int length) {
     if (info.empty()) info = c.cased("STEP ") + std::to_string(v.at() + 1);
     c.text(info, 20, 76, s.status.empty() ? t.textValue : t.textTitle);
     draw_uses(c, s, track, 76);
+    draw_seq_chord(c, s, d, info, 76);
 
     for (int i = 0; i < BLOCK; ++i) {
         const int  step = first + i;
@@ -1641,6 +1684,7 @@ void draw_seq(Canvas& c, const DrawState& s) {
     }
     c.text(info, 20, SEQ_INFO_Y, s.status.empty() ? t.textValue : t.textTitle);
     draw_uses(c, s, track, SEQ_INFO_Y);
+    draw_seq_chord(c, s, d, info, SEQ_INFO_Y);
 
     if (kind == SeqKind::QUADKEY) draw_quadkey(c, s, d, length, sv.row == SeqRow::KNOBS);
     else draw_minikey(c, s, d, length, sv.row == SeqRow::KNOBS, sv.row == SeqRow::KEYS);

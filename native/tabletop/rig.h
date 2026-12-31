@@ -127,6 +127,11 @@ inline const KindDef& kind_def(DeviceKind kind) { return KINDS[static_cast<int>(
 
 inline bool is_drum(DeviceKind kind) { return kind == DeviceKind::DRUM || kind == DeviceKind::CRATE; }
 
+// Can a step of this kind play a chord (`CHD`)? ACID and MONO play one note; a drum pad is a hit.
+inline bool plays_chords(DeviceKind kind) {
+    return !is_drum(kind) && kind != DeviceKind::ACID && kind != DeviceKind::MONO;
+}
+
 // The kind as the file names it: by its instrument type, but CRATE plays samplers too.
 inline std::string stored_name(DeviceKind kind) {
     return kind == DeviceKind::CRATE ? std::string(CRATE_TYPE)
