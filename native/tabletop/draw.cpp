@@ -553,14 +553,17 @@ void draw_crate(Canvas& c, const DrawState& s) {
 
 // What a strip is called: the drum group, the synth, else the start of its instrument's type.
 std::string strip_name(const DrawState& s, int track, int instrument) {
-    static const char* const GROUPS[MAX_DEVICE_TRACKS] = {"BD", "SD", "HH"};
+    static const char* const GROUPS[] = {"BD", "SD", "HH"};
     static const char* const SHORT[KIND_COUNT] = {"",    "ACD", "MON", "PLY", "SCK", "FM",
                                                   "MCR", "SMP", "SF",  "MID", "CR"};
     for (int k = 0; k < s.state.rig.count; ++k) {
         const Device& d = s.state.rig.device[k];
         for (int i = 0; i < d.trackCount; ++i)
             if (d.tracks[i] == track)
-                return d.kind == DeviceKind::DRUM    ? std::string(GROUPS[i])
+                // A track taken for a second sound has no group of its own.
+                return is_drum(d.kind) && i >= kind_def(d.kind).tracks
+                           ? std::string(d.kind == DeviceKind::DRUM ? "DR+" : "CR+")
+                       : d.kind == DeviceKind::DRUM ? std::string(GROUPS[i])
                        : d.kind == DeviceKind::CRATE ? "CR" + std::to_string(i + 1)
                                                      : std::string(SHORT[static_cast<int>(d.kind)]);
     }
@@ -948,13 +951,13 @@ void draw_cell_device(Canvas& c, const DrawState& s, int index, int x, int y, bo
     c.text(name, x + 14, y + 10, cursor ? t.textValue : t.textTitle,
            c.text_width(name) > CELL_W - 24 ? TextSize::SMALL : TextSize::NORMAL);
 
-    std::string tracks;
-    bool        mute = d.trackCount > 0;
+    unsigned tracks = 0;
+    bool     mute   = d.trackCount > 0;
     for (int i = 0; i < d.trackCount; ++i) {
-        tracks += (i ? " T" : "T") + std::to_string(d.tracks[i] + 1);
+        tracks |= 1u << d.tracks[i];
         mute = mute && s.project.tracks[static_cast<size_t>(d.tracks[i])].mute;
     }
-    c.text(tracks.empty() ? std::string("---") : tracks, x + 14, y + 34, t.textParam, TextSize::SMALL);
+    c.text(track_words(tracks), x + 14, y + 34, t.textParam, TextSize::SMALL);
     if (mute) c.text(c.cased("MUTE"), x + CELL_W - 56, y + 34, t.meterHigh, TextSize::SMALL);
     draw_cell_knobs(c, s, d, x, y + 70);
 
@@ -1210,8 +1213,9 @@ void draw_midi_cables(Canvas& c, const DrawState& s) {
 
 // What a drum machine's track is, after the machine's name.
 const char* group_words(DeviceKind kind, int group) {
-    static const char* const BOOM[MAX_DEVICE_TRACKS]  = {" BD", " SD", " HH"};
-    static const char* const CRATE[MAX_DEVICE_TRACKS] = {" 1-4", " 5-8", ""};
+    static const char* const BOOM[]  = {" BD", " SD", " HH"};
+    static const char* const CRATE[] = {" 1-4", " 5-8"};
+    if (is_drum(kind) && group >= kind_def(kind).tracks) return " +";
     return kind == DeviceKind::DRUM ? BOOM[group] : kind == DeviceKind::CRATE ? CRATE[group] : "";
 }
 
@@ -1524,7 +1528,7 @@ void draw_orbit(Canvas& c, const DrawState& s, const Device& d, int length) {
     for (int lane = 0; lane < ORBIT_LANES; ++lane) {
         const int  pad   = seq.voice[lane] % (crate ? CRATE_PADS : PADS);
         const int  voice = crate ? pad : PAD_VOICE[pad];
-        const LaneSteps now = lane_steps(s.project, d, voice, v.pattern, length);
+        const LaneSteps now = lane_steps(s.project, s.state.rig, d, voice, v.pattern, length);
         Ring       ring;
         const bool made = ring_of(now, s.state.ring[v.pattern][lane], ring);
         const bool here = lanes && sv.key == lane;

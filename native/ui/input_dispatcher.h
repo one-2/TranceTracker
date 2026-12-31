@@ -1059,6 +1059,11 @@ class InputDispatcher {
     void          tabletop_accent();
     void          tabletop_slide();
     void          tabletop_chord(int by, bool reset);   // the CHD of the step under the cursor
+    // A drum or pad machine's hit: the step it goes on, on a track the machine takes when its own are full.
+    songcore::PhraseStep* tabletop_hit_step(int device, int slot, int voice, int pattern, int at, int length);
+    void          tabletop_take_spare(int device, int track, int like);
+    void          tabletop_release_spares(int device);
+    int           tabletop_focus() const;   // the device of the panel or the cabled part, or -1
     void          tabletop_knob(int by, bool reset);
     songcore::PhraseStep* tabletop_own_note();     // the cursor's step when it has the device's note
     void          tabletop_device(int by);

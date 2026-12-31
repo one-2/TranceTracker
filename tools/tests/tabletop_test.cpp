@@ -1122,6 +1122,140 @@ bool mash(App& a, unsigned seed, int presses, std::vector<tt::Device>& seen, boo
     return sequencers || tt::seq_count(a.s.tabletop.rig) > 0;
 }
 
+// ─── Two sounds on one step ──────────────────────────────────────────────────────────────────────
+
+void test_second_sounds() {
+    // CRATE: a second pad of the same half takes a free track, and both play.
+    App a;
+    a.open_table();
+    CHECK(a.place(tt::DeviceKind::CRATE));
+    a.a();
+    const tt::Device& d = a.s.tabletop.rig.device[3];
+    CHECK(d.trackCount == 2 && d.tracks[0] == 5 && d.tracks[1] == 6);
+    const auto step = [&](int track, int i) { return tt::find_step(a.p(), track, 0, i); };
+    const auto hit  = [&](int pad, int i) {
+        a.view().row  = tt::Row::STEPS;
+        a.view().pad  = pad;
+        a.view().step = i;
+        a.a();
+    };
+    hit(0, 0);
+    a.p().tracks[5].volume   = 0xC0;
+    a.p().tracks[5].sendPost = true;
+    const Project     one   = a.p();
+    const std::string kick  = a.r.render(one);
+    a.r.load(one);
+    hit(1, 0);
+    CHECK(a.s.statusMessage == "ONE MORE TRACK: T8" && d.trackCount == 3 && d.tracks[2] == 7);
+    CHECK(step(5, 0)->instrument == d.pads[0] && step(7, 0)->instrument == d.pads[1]);
+    CHECK(a.p().tracks[7].volume == 0xC0 && a.p().tracks[7].sendPost);   // as the track beside it
+    CHECK(a.p().tabletop.devices[3].tracks == std::vector<int>({5, 6, 7}));
+    CHECK(tt::track_sounds(a.p(), d, 7) == std::vector<int>({d.pads[1]}));
+    const Project     two  = a.p();
+    const std::string both = a.r.render(two);
+    CHECK(audible(both) && both != kick);
+    a.r.load(two);
+    // The group's mute covers the track it took.
+    hit(0, 0);   // the kick off, and on again: it goes back to its own track
+    hit(0, 0);
+    CHECK(step(5, 0)->instrument == d.pads[0]);
+    a.latch(Button::B);
+    CHECK(a.p().tracks[5].mute && a.p().tracks[7].mute && !a.p().tracks[6].mute);
+    a.latch(Button::B);
+    CHECK(!a.p().tracks[5].mute && !a.p().tracks[7].mute);
+    // The file keeps the track, and the popup opened again has it.
+    {
+        App b(&a.p());
+        b.open_table();
+        CHECK(b.s.tabletop.rig.device[3].trackCount == 3 && b.s.tabletop.rig.device[3].tracks[2] == 7);
+    }
+    // The second hit off again: the track goes back as it was, and so does the song.
+    hit(1, 0);
+    CHECK(d.trackCount == 2 && a.p().tracks[7].volume == songcore::Track{}.volume && !a.p().tracks[7].sendPost);
+    {   // but for the sampler the second pad made
+        Project now     = a.p();
+        now.tabletop    = {};
+        now.instruments = one.instruments;
+        Project then    = one;
+        then.tabletop   = {};
+        CHECK(tt::track_is_free(a.p(), 7) && songcore::serialize_project(now) == songcore::serialize_project(then));
+    }
+
+    // No free track: the first hit stays, and nothing is written. The last track has a note below the
+    // patterns, so it is the song's own.
+    a.p().tracks[7].chainRefs.assign(21, -1);
+    a.p().tracks[7].chainRefs[20]        = 200;
+    a.p().chains[200].phraseRefs[0]      = 200;
+    a.p().phrases[200].steps[0].note     = Note{0, 4};
+    const std::string full = a.blob();
+    hit(1, 0);
+    CHECK(a.blob() == full && a.s.statusMessage == "NO FREE TRACK FOR 2 SOUNDS" && d.trackCount == 2);
+
+    // Recording: two pads on one step, and undo gives the track back.
+    {
+        App b;
+        b.open_table();
+        CHECK(b.place(tt::DeviceKind::CRATE));
+        b.a();
+        const tt::Device& crate = b.s.tabletop.rig.device[3];
+        b.chord(Button::R_SHIFT, Button::START);   // REC
+        for (const int pad : {0, 1}) {
+            b.view().row  = tt::Row::PADS;
+            b.view().pad  = pad;
+            b.view().step = 0;
+            b.a();
+        }
+        CHECK(crate.trackCount == 3 && tt::find_step(b.p(), 7, 0, 0)->instrument == crate.pads[1]);
+        CHECK(tt::find_step(b.p(), 5, 0, 0)->instrument == crate.pads[0]);
+        for (int i = 0; i < 4 && crate.trackCount == 3; ++i) b.chord(Button::L_SHIFT, Button::B);
+        CHECK(crate.trackCount == 2 && tt::track_is_free(b.p(), 7));
+    }
+
+    // While the song plays, the track the machine takes joins it.
+    {
+        App b;
+        b.open_table();
+        CHECK(b.place(tt::DeviceKind::CRATE));
+        b.a();
+        b.view().row  = tt::Row::STEPS;
+        b.view().step = 0;
+        b.a();
+        b.tap(Button::START);
+        b.run(40);
+        b.view().pad = 1;
+        b.a();
+        b.run(900);
+        CHECK(b.s.tabletop.rig.device[3].trackCount == 3 && b.r.host.playheads(7).songRow == 0);
+        b.tap(Button::START);
+    }
+
+    // BOOM: the closed hat stops the open one on its track, so the two go on two tracks.
+    App c;
+    c.open();
+    c.view().pad = PAD_CH;
+    c.hit(PAD_CH, 0);
+    const int         id     = c.drum().instrument;
+    const Project     closed = c.p();
+    const std::string chh    = c.r.render(closed);
+    Project           same   = closed;   // both on the one track, as PHRASE could write them
+    songcore::drum_step_set(*tt::make_step(same, 2, 0, 0), id, 1 << drums::CH | 1 << drums::OH);
+    const auto differs = [](const std::string& x, const std::string& y) {
+        size_t n = x.size() > y.size() ? x.size() - y.size() : y.size() - x.size();
+        for (size_t i = 0; i < x.size() && i < y.size(); ++i) n += x[i] != y[i];
+        return n;
+    };
+    const size_t cut = differs(c.r.render(same), chh);   // why: only the fade of the open hat is left
+    c.r.load(closed);
+    c.hit(PAD_CH + 1, 0);
+    CHECK(c.drum().trackCount == 4 && c.drum().tracks[3] == 7);
+    CHECK(tt::find_step(c.p(), 2, 0, 0)->note.pitch == drums::CH);
+    CHECK(tt::find_step(c.p(), 7, 0, 0)->note.pitch == drums::OH);
+    const size_t apart = differs(c.r.render(c.p()), chh);
+    std::printf("open hat beside the closed one: %zu bytes differ on one track, %zu on two\n", cut, apart);
+    CHECK(apart > 20 * cut);
+    std::printf("ok: a second sound on a step takes a free track, or the first stays and it says so\n");
+}
+
 // ORBIT: rings onto the drum machines' steps, and read back from them.
 void test_orbit() {
     App a;
@@ -1175,9 +1309,9 @@ void test_orbit() {
         b.open_seq(tt::SeqKind::ORBIT);
         const tt::Device& d = b.s.tabletop.rig.device[0];
         tt::Ring ring;
-        CHECK(tt::ring_of(tt::lane_steps(b.p(), d, tt::PAD_VOICE[0], 0, tt::BLOCK), tt::Ring{}, ring) &&
+        CHECK(tt::ring_of(tt::lane_steps(b.p(), b.s.tabletop.rig, d, tt::PAD_VOICE[0], 0, tt::BLOCK), tt::Ring{}, ring) &&
               ring == (tt::Ring{16, 4, 0}));
-        CHECK(tt::ring_of(tt::lane_steps(b.p(), d, tt::PAD_VOICE[4], 0, tt::BLOCK), tt::Ring{}, ring) &&
+        CHECK(tt::ring_of(tt::lane_steps(b.p(), b.s.tabletop.rig, d, tt::PAD_VOICE[4], 0, tt::BLOCK), tt::Ring{}, ring) &&
               ring == (tt::Ring{16, 4, 2}));
     }
 
@@ -1194,7 +1328,7 @@ void test_orbit() {
     a.tap(Button::A);
     CHECK(!a.s.confirm.is_open() && hits(0).substr(0, 4) == "x..x");
 
-    // Another sound's step is left as it is.
+    // Another sound's step is left as it is; the ring's hit there goes on a track the machine takes.
     turn(0, tt::OrbitColumn::VOICE, Button::DPAD_LEFT, 0);
     const int hat_track = tt::drum_track(rig.device[0], tt::PAD_VOICE[4]);
     songcore::PhraseStep* other = tt::make_step(a.p(), hat_track, 0, 3);
@@ -1202,7 +1336,8 @@ void test_orbit() {
     other->instrument = 40;
     a.s.statusMessage.clear();
     turn(1, tt::OrbitColumn::PULSES, Button::DPAD_UP, 3);   // every step
-    CHECK(hits(4) == "xxx.xxxxxxxxxxxx" && a.s.statusMessage == "SOME STEPS ARE TAKEN");
+    CHECK(hits(4) == "xxxxxxxxxxxxxxxx" && rig.device[0].trackCount == 4);
+    CHECK(a.s.statusMessage == "ONE MORE TRACK: T8");
     other = tt::make_step(a.p(), hat_track, 0, 3);
     CHECK(other->instrument == 40);
     other->note       = songcore::Note::EMPTY();
@@ -1214,7 +1349,7 @@ void test_orbit() {
     a.tap(Button::DPAD_LEFT);
     a.tap(Button::DPAD_RIGHT);
     turn(1, tt::OrbitColumn::PULSES, Button::DPAD_DOWN, 4);
-    CHECK(hits(4) == std::string(tt::BLOCK, '.'));
+    CHECK(hits(4) == std::string(tt::BLOCK, '.') && rig.device[0].trackCount == 3);   // the track is given back
     turn(2, tt::OrbitColumn::VOICE, Button::DPAD_LEFT);
     CHECK(seq.voice[2] == 1);
     turn(2, tt::OrbitColumn::VOICE, Button::DPAD_LEFT);
@@ -1248,7 +1383,7 @@ void test_orbit() {
     a.a();
     CHECK(rig.device[seq.part[0]].kind == tt::DeviceKind::CRATE);
 
-    // CRATE's track plays one pad at a time: a ring puts nothing on another pad's step.
+    // CRATE's track plays one pad at a time: a second pad on a step goes on a track the machine takes.
     a.open_seq(tt::SeqKind::ORBIT);
     seq.voice[0] = 0;
     seq.voice[1] = 4;
@@ -1256,7 +1391,8 @@ void test_orbit() {
     turn(0, tt::OrbitColumn::PULSES, Button::DPAD_UP);
     CHECK(hits(0) == "x...x...x...x...");
     turn(2, tt::OrbitColumn::PULSES, Button::DPAD_UP, 4);
-    CHECK(hits(2) == ".xxx.xxx.xxx.xxx" && hits(0) == "x...x...x...x...");
+    CHECK(hits(2) == "xxxxxxxxxxxxxxxx" && hits(0) == "x...x...x...x...");
+    CHECK(rig.device[seq.part[0]].trackCount == 3);
     CHECK(a.p().instruments[static_cast<size_t>(rig.device[seq.part[0]].pads[2])].instrumentType ==
           InstrumentType::SAMPLER);
 
@@ -1643,21 +1779,25 @@ void test_refusals() {
     a.hit(PAD_BD, 1);
     CHECK(!songcore::step_has_note(*s) && s->fx[1].type == songcore::FX_CHA && s->fx[1].value == 0x40);
 
-    // Another sound's note stays.
+    // Another sound's note stays; the kick goes on a track the machine takes, and both play.
     s = tt::make_step(a.p(), 0, 0, 2);
     s->note = Note{0, 4};
     s->instrument = 5;
-    std::string before = a.blob();
     a.hit(PAD_BD, 2);
-    CHECK(a.blob() == before && a.s.statusMessage == "STEP HAS ANOTHER SOUND");
+    CHECK(s->note.pitch == 0 && s->instrument == 5 && a.drum().trackCount == 4 && a.drum().tracks[3] == 7);
+    CHECK(tt::find_step(a.p(), 7, 0, 2)->instrument == id);
+    CHECK(a.s.statusMessage == "ONE MORE TRACK: T8");
+    a.hit(PAD_BD, 2);   // off again: the track goes back
+    CHECK(a.drum().trackCount == 3 && s->instrument == 5);
 
-    // No free command column: the third group has seven drums, so eight commands' worth never fits.
+    // No free command column: the step still takes its first drum, the next needs a further track.
     s = tt::make_step(a.p(), 2, 0, 3);
     for (FxSlot& f : s->fx) f = FxSlot{songcore::FX_VOLUME, 0x40, false};
     a.hit(PAD_CH, 3);
-    before = a.blob();
-    a.hit(PAD_CH + 1, 3);   // the open hat would need a HIT
-    CHECK(a.blob() == before && a.s.statusMessage == "STEP FULL, NO FREE FX COLUMN");
+    a.hit(10, 3);   // the cow bell (pad 10) would need a HIT
+    CHECK(s->note.pitch == drums::CH && a.drum().trackCount == 4);
+    CHECK(tt::find_step(a.p(), 7, 0, 3)->note.pitch == drums::CB);
+    std::string before;
 
     // No free track: every track plays the synth, so there is no drum machine and none can be added.
     Project full = busy_song(8, 7);
@@ -2656,9 +2796,12 @@ void test_crate() {
     CHECK(step(5, 0)->instrument == d.pads[0] && step(5, 0)->volume == 0x60 && step(5, 0)->note == (Note{0, 4}));
     hit(4, 0);   // the hat is on the other track
     CHECK(step(6, 0)->instrument == d.pads[4] && step(5, 0)->instrument == d.pads[0]);
-    hit(1, 0);   // the snare takes the kick's place
-    CHECK(step(5, 0)->instrument == d.pads[1]);
+    hit(1, 0);   // the snare takes a further track: the kick stays, and both play
+    CHECK(step(5, 0)->instrument == d.pads[0] && d.trackCount == 3 && d.tracks[2] == 7);
+    CHECK(step(7, 0)->instrument == d.pads[1]);
     hit(1, 0);
+    CHECK(d.trackCount == 2 && !songcore::step_has_note(*step(5, 1)));
+    hit(0, 0);
     CHECK(!songcore::step_has_note(*step(5, 0)));
     for (int i = 0; i < 16; i += 4) hit(0, i);
     a.view().row  = tt::Row::ACCENT;
@@ -2709,7 +2852,7 @@ void test_crate() {
     CHECK(a.s.tabletop.rig.device[3].pads[0] == kick && a.s.tabletop.rig.device[3].tracks[0] == 5 && a.music() == music);
 
     // The desk turns every pad of a track, and LIVE 4 puts CRATE with the drums.
-    CHECK(tt::track_sounds(a.s.tabletop.rig.device[3], 5).size() == 2);   // the kick and the snare
+    CHECK(tt::track_sounds(a.p(), a.s.tabletop.rig.device[3], 5).size() == 2);   // the kick and the snare
     a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
     a.s.tabletop.strip   = 5;
     a.s.tabletop.deskRow = tt::DeskRow::REV;
@@ -3078,7 +3221,7 @@ void beat(App& a) {
     for (int i = 0; i < 16; i += 4) a.hit(PAD_BD, i);
     for (int i = 4; i < 16; i += 8) a.hit(PAD_SD, i);
     for (int i = 2; i < 16; i += 2) a.hit(PAD_CH, i);
-    a.hit(PAD_CH + 1, 14);
+    a.hit(PAD_CH + 1, 15);   // not with the closed hat: that would take a track
 }
 
 void shots() {
@@ -3624,6 +3767,35 @@ void send_shots() {
     shot(a, "64-live-send-both");
 }
 
+void second_shots() {
+    App a;
+    a.open_table();
+    CHECK(a.place(tt::DeviceKind::CRATE));
+    a.a();
+    for (int i = 0; i < 16; i += 4) {
+        a.view().row  = tt::Row::STEPS;
+        a.view().pad  = 0;
+        a.view().step = i;
+        a.a();
+    }
+    a.view().pad  = 1;
+    a.view().step = 4;
+    a.a();
+    shot(a, "70-crate-second-pad");
+    a.s.helpFull = true;
+    shot(a, "71-crate-step-help");
+    a.s.helpFull = false;
+    a.tap(Button::B);
+    a.s.statusMessage.clear();
+    shot(a, "72-table-took-a-track");
+    a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
+    a.s.tabletop.strip = 7;
+    shot(a, "73-desk-took-a-track");
+    a.tap(Button::B);
+    a.chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+    shot(a, "74-cables-took-a-track");
+}
+
 void chord_shots() {
     App a;
     a.open_table();
@@ -3709,6 +3881,7 @@ int main(int argc, char** argv) {
     test_record_song();
     test_boxes();
     test_send_switch();
+    test_second_sounds();
     test_orbit();
     test_knob_row();
     test_sequencers();
@@ -3731,6 +3904,7 @@ int main(int argc, char** argv) {
         knob_row_shots();
         send_shots();
         chord_shots();
+        second_shots();
     }
     std::filesystem::remove_all(g_dir);
     return 0;

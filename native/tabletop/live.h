@@ -66,7 +66,7 @@ inline std::vector<int> channel_instruments(const songcore::Project& p, const Ri
         if (!(tracks >> t & 1)) continue;
         const int k = track_device(rig, t);
         if (k >= 0) {
-            for (const int id : track_sounds(rig.device[k], t)) add(id);
+            for (const int id : track_sounds(p, rig.device[k], t)) add(id);
             continue;
         }
         for (int pattern = 0; pattern < PATTERNS; ++pattern)

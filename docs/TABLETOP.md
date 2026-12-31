@@ -118,8 +118,9 @@ ORBIT has one cable, to BOOM or CRATE. It has three rings. Each ring has one dru
 - PULSES, ROTATE and STEPS (1 to 16) make the ring. A turn writes that drum's hits over the whole pattern.
 - The song holds the hits only. ORBIT reads the ring back from them.
 - Hits that no ring makes show `--`. The first turn asks `OVERWRITE?`.
-- A step that another sound has stays as it is. The ring shows an empty circle there.
-- CRATE plays one pad at a time on each of its 2 tracks. Two rings on one track cannot share a step.
+- A step that another sound has stays as it is. The ring's hit goes on a further track (see Two sounds on
+  one step).
+- With no free track, the ring shows an empty circle there and says `SOME STEPS ARE TAKEN`.
 
 ### KNOB ROW
 
@@ -199,6 +200,28 @@ Every knob is a value of the instrument, so it is saved in the song:
   decides that. I did not listen to `DRUM` as `RIM` or `TOM`.
 - No 909 model. An 808-type voice comes in only if it is faithful.
 - LEVEL is the instrument volume. It does not lower the sends (read).
+
+### Two sounds on one step
+
+A step of a track plays one note. These cases put two drum sounds on one track:
+
+| Case | Without a further track |
+|---|---|
+| CRATE: two pads of 1-4, or two of 5-8 | The second pad replaces the first |
+| BOOM: closed and open hat | One circuit: the closed hat stops the open one |
+| BOOM: the step has no free FX slot for `HIT` | The drum is refused |
+| Another sound has the step | The drum is refused |
+
+The machine then takes a free track and puts the second sound on it. The table shows the track. This holds
+for a button, a ring of ORBIT and a recorded hit.
+
+- A free track has no device and nothing in any SONG row.
+- The track starts with the fader, mute, PRE / POST and LIVE 4 cable of the machine's own track.
+- With no free track, the first sound stays. The status line says `NO FREE TRACK FOR 2 SOUNDS`.
+- When the last hit on the track goes, the machine gives the track back.
+- R+B and R+A on a drum panel also hold for the track that has hits of that drum's group.
+- The layout stores the track. An older build reads only the first tracks of the machine; the song plays
+  the same.
 
 ### Sequencers: what the two models do
 
@@ -345,7 +368,7 @@ steps stay. The key changes no rendered byte.
 | Limit | Value | Where it binds | Change needed to lift it |
 |---|---|---|---|
 | Tracks | 8 | THUMP takes 3. Then 5 one-track instruments fit | 16 tracks: file format, SONG and MIXER screens, 8 engine voices, CPU, upstream compatibility |
-| Notes per track | 1, or one 4-note chord | 2 voices of a drum group on one step | A new multi-note step |
+| Notes per track | 1, or one 4-note chord | A drum machine takes a further track | A new multi-note step |
 | Steps per phrase | 16 | Longer patterns use chains. Device steps page by 16 | None |
 | FX slots per step | 3 | Gate, shift and chance fill a step | A 4th slot: file format and PHRASE screen width |
 | Phrases | 256 | 8 tracks × 16 patterns × 1 phrase = 128. 8 × 8 × 4 = 256, the whole pool. 8 × 16 × 4 = 512 does not fit | A wider pool breaks the 2-digit hex numbers |

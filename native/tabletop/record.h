@@ -250,7 +250,7 @@ struct Recorder {
         int ticks = 0, muted = 0;   // of the pass running
         bool whole = false;  // the pass started at its first step
         bool done  = false;  // one loop is in
-    } seen[3];
+    } seen[8];   // one a track of the device
 
     std::vector<Take> takes;
 

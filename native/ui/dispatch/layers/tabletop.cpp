@@ -67,6 +67,12 @@ void InputDispatcher::close_tabletop() {
 
 // The track that R+B and R+A act on: the desk's strip, or the device's. On BOOM's panel it is the one
 // the drum under the cursor plays on. -1: none.
+int InputDispatcher::tabletop_focus() const {
+    const tt::State& t = s_.tabletop;
+    if (t.screen == tt::Screen::SEQ) return t.rig.seq[t.seq].part[t.seqView[t.seq].part];
+    return t.panel() ? t.device : -1;
+}
+
 int InputDispatcher::tabletop_track() const {
     const tt::State& t = s_.tabletop;
     if (t.desk()) return t.live() ? -1 : t.strip_track();   // LIVE 4 mutes whole groups
@@ -75,9 +81,7 @@ int InputDispatcher::tabletop_track() const {
         return t.rig.device[t.cell].trackCount > 0 ? t.rig.device[t.cell].tracks[0] : -1;
     }
     // The device on screen: a panel's, or the one the sequencer's part is cabled to.
-    const int device = t.screen == tt::Screen::SEQ ? t.rig.seq[t.seq].part[t.seqView[t.seq].part]
-                       : t.panel()                 ? t.device
-                                                   : -1;
+    const int device = tabletop_focus();
     if (device < 0) return -1;
     const tt::Device& d = t.rig.device[device];
     if (d.kind == tt::DeviceKind::DRUM) return tt::drum_track(d, tt::PAD_VOICE[t.view[device].pad]);
@@ -259,6 +263,125 @@ songcore::PhraseStep* InputDispatcher::tabletop_step(int track, int length) {
     return step;
 }
 
+namespace {
+
+const char* length_words(tt::LengthError e) {
+    switch (e) {
+        case tt::LengthError::TOO_LONG:  return "PATTERN IS OVER 64 STEPS";
+        case tt::LengthError::OWN_HOP:   return "PHRASE HAS ITS OWN HOP";
+        case tt::LengthError::REPEATS:   return "CHAIN REPEATS THE PHRASE";
+        case tt::LengthError::STEP_FULL: return "STEP FULL, NO FREE FX COLUMN";
+        case tt::LengthError::NO_PHRASE: return "NO FREE PHRASE";
+        case tt::LengthError::NONE:      break;
+    }
+    return "";
+}
+
+}  // namespace
+
+// ─── A second sound on a step ────────────────────────────────────────────────────────────────────
+
+// The machine takes a free track. It sounds as the track `like` does, and joins it in LIVE mode.
+void InputDispatcher::tabletop_take_spare(int device, int track, int like) {
+    tt::State& t = s_.tabletop;
+    Project&   p = host_.edit_project();
+    songcore::Track&       now  = p.tracks[static_cast<size_t>(track)];
+    const songcore::Track& from = p.tracks[static_cast<size_t>(like)];
+    t.spare[track] = {true, now.volume, t.rig.channel[track], now.mute, now.sendPost};
+    tt::take_track(t.rig.device[device], track);
+    now.volume          = from.volume;
+    now.mute            = from.mute;
+    now.sendPost        = from.sendPost;
+    t.rig.channel[track] = t.rig.channel[like];
+    if (host_.playing_song()) {
+        const int row = host_.playheads(like).songRow;
+        if (row >= 0 && row < tt::PATTERNS && songcore::chain_at(p, track, row) >= 0) {
+            host_.set_live_mode(true);
+            host_.queue_live(track, row, false);
+        }
+    }
+    host_.push_globals();
+    tabletop_save_layout();
+    mark_modified();
+    set_status(s_, "ONE MORE TRACK: T" + std::to_string(track + 1), true);
+}
+
+// A taken track with no hit left on it goes back, with the mixer values it had.
+void InputDispatcher::tabletop_release_spares(int device) {
+    tt::State&  t = s_.tabletop;
+    tt::Device& d = t.rig.device[device];
+    if (!tt::is_drum(d.kind)) return;
+    bool gone = false;
+    for (int i = d.trackCount - 1; i >= tt::kind_def(d.kind).tracks; --i) {
+        const int track = d.tracks[i];
+        Project&  p     = host_.edit_project();
+        if (!tt::spare_is_empty(p, track)) continue;
+        // Its cells in the patterns, and the chains no other cell names.
+        std::vector<int>& refs = p.tracks[static_cast<size_t>(track)].chainRefs;
+        for (int row = 0; row < tt::PATTERNS && row < static_cast<int>(refs.size()); ++row) {
+            const int chain = refs[static_cast<size_t>(row)];
+            refs[static_cast<size_t>(row)] = -1;
+            bool named = false;
+            for (const songcore::Track& other : p.tracks)
+                for (const int ref : other.chainRefs) named = named || ref == chain;
+            if (chain >= 0 && !named)
+                for (int& phrase : p.chains[static_cast<size_t>(chain)].phraseRefs) phrase = -1;
+        }
+        while (!refs.empty() && refs.back() < 0) refs.pop_back();
+        for (int k = i; k + 1 < d.trackCount; ++k) d.tracks[k] = d.tracks[k + 1];
+        d.tracks[--d.trackCount] = -1;
+        tt::SpareWas& was = t.spare[track];
+        if (was.known) {
+            songcore::Track& now = p.tracks[static_cast<size_t>(track)];
+            now.volume           = was.volume;
+            now.mute             = was.mute;
+            now.sendPost         = was.post;
+            t.rig.channel[track] = was.channel;
+            was                  = tt::SpareWas{};
+        }
+        gone = true;
+    }
+    if (!gone) return;
+    host_.push_globals();
+    tabletop_save_layout();
+    mark_modified();
+}
+
+// The step for a hit of `voice` that no step holds yet, ready to write; null when it has no place, and
+// the status line says why. `slot` is BOOM's instrument.
+songcore::PhraseStep* InputDispatcher::tabletop_hit_step(int device, int slot, int voice, int pattern, int at,
+                                                         int length) {
+    tt::State&        t = s_.tabletop;
+    const tt::Device& d = t.rig.device[device];
+    Project&          p = host_.edit_project();
+    const tt::HitTrack to = tt::hit_track(p, t.rig, d, slot, voice, pattern, at);
+    if (to.track < 0) {
+        set_status(s_, "NO FREE TRACK FOR 2 SOUNDS", false);
+        return nullptr;
+    }
+    // A new or a shorter track gets the pattern's length first.
+    if (songcore::chain_at(p, to.track, pattern) < 0 ? length != tt::BLOCK
+                                                     : !tt::step_heard(p, to.track, pattern, at)) {
+        int             needs = 0;
+        tt::LengthError e     = tt::check_length(p, to.track, pattern, length, t.stash, needs);
+        if (e == tt::LengthError::NONE && needs > tt::free_phrases(p)) e = tt::LengthError::NO_PHRASE;
+        if (e != tt::LengthError::NONE) {
+            set_status(s_, length_words(e), false);
+            return nullptr;
+        }
+        tt::set_length(p, to.track, pattern, length, t.stash);
+    }
+    songcore::PhraseStep* step = tt::make_step(p, to.track, pattern, at);
+    if (!step) {
+        set_status(s_, "NO FREE PHRASE", false);
+        return nullptr;
+    }
+    if (to.take)
+        tabletop_take_spare(device, to.track,
+                            d.kind == tt::DeviceKind::CRATE ? tt::crate_track(d, voice) : tt::drum_track(d, voice));
+    return step;
+}
+
 // The drum under the cursor on the step under it: on, or off. `remove` only takes it off.
 void InputDispatcher::tabletop_toggle(bool remove) {
     tt::Device&           d     = s_.tabletop.rig.device[s_.tabletop.device];
@@ -277,13 +400,13 @@ void InputDispatcher::tabletop_toggle(bool remove) {
         if (step && songcore::drum_step_set(*step, d.instrument, mask & ~(1 << voice))) removed = true;
     }
     if (removed) {
+        tabletop_release_spares(s_.tabletop.device);
         mark_modified();
         return;
     }
     if (remove) return;
 
-    const int track = tt::drum_track(d, voice);
-    if (track < 0) {
+    if (tt::drum_track(d, voice) < 0) {
         set_status(s_, "NO FREE TRACK", false);
         return;
     }
@@ -297,22 +420,11 @@ void InputDispatcher::tabletop_toggle(bool remove) {
         set_status(s_, "NO FREE INSTRUMENT", false);
         return;
     }
-    // Asked of a copy, so a refusal writes nothing at all.
-    const songcore::PhraseStep* has = tt::find_step(p, track, v.pattern, at);
-    songcore::PhraseStep next = has ? *has : songcore::PhraseStep{};
-    if (songcore::drum_step_taken(next, id)) {
-        set_status(s_, "STEP HAS ANOTHER SOUND", false);
-        return;
-    }
-    if (!songcore::drum_step_set(next, id, songcore::drum_step_mask(next, id) | 1 << voice)) {
-        set_status(s_, "STEP FULL, NO FREE FX COLUMN", false);
-        return;
-    }
-    songcore::PhraseStep* step = tabletop_step(track, length);
+    songcore::PhraseStep* step = tabletop_hit_step(s_.tabletop.device, id, voice, v.pattern, at, length);
     if (!step) return;
     // Before the step names the slot: from then on it is not free.
     tabletop_instrument();
-    *step = next;
+    songcore::drum_step_set(*step, id, songcore::drum_step_mask(*step, id) | 1 << voice);
     mark_modified();
     // A new hit is heard, unless the song already plays.
     if (!host_.is_playing()) tabletop_hear();
@@ -346,21 +458,26 @@ int InputDispatcher::tabletop_pad_instrument(int pad) {
 
 // The pad under the cursor on the step under it: on, or off. `remove` only takes it off.
 void InputDispatcher::tabletop_crate_toggle(bool remove) {
-    tt::Device&     d     = s_.tabletop.rig.device[s_.tabletop.device];
-    tt::DeviceView& v     = s_.tabletop.cursor();
-    const int       track = tt::crate_track(d, v.pad);
-    if (track < 0) {
+    tt::Device&     d = s_.tabletop.rig.device[s_.tabletop.device];
+    tt::DeviceView& v = s_.tabletop.cursor();
+    if (tt::crate_track(d, v.pad) < 0) {
         set_status(s_, "NO FREE TRACK", false);
         return;
     }
-    const Project&              p   = host_.project();
-    const songcore::PhraseStep* has = tt::find_step(p, track, v.pattern, v.at());
-    const bool note = has && songcore::step_has_note(*has);
-    if (note && d.pads[v.pad] >= 0 && has->instrument == d.pads[v.pad]) {
-        songcore::PhraseStep* step = tt::make_step(host_.edit_project(), track, v.pattern, v.at());   // it is there
+    const Project& p = host_.project();
+    // Off, from whichever of the machine's tracks has it.
+    bool removed = false;
+    for (int i = 0; d.pads[v.pad] >= 0 && i < d.trackCount; ++i) {
+        const songcore::PhraseStep* has = tt::find_step(p, d.tracks[i], v.pattern, v.at());
+        if (!has || !songcore::step_has_note(*has) || has->instrument != d.pads[v.pad]) continue;
+        songcore::PhraseStep* step = tt::make_step(host_.edit_project(), d.tracks[i], v.pattern, v.at());   // it is there
         step->note       = songcore::Note::EMPTY();
         step->instrument = 0;
         step->volume     = songcore::PhraseStep{}.volume;
+        removed          = true;
+    }
+    if (removed) {
+        tabletop_release_spares(s_.tabletop.device);
         mark_modified();
         return;
     }
@@ -370,16 +487,11 @@ void InputDispatcher::tabletop_crate_toggle(bool remove) {
         set_status(s_, "STEP IS PAST THE END", false);
         return;
     }
-    // Another pad of the track is replaced; another sound is not.
-    if (note && tt::crate_pad_on(d, *has) < 0) {
-        set_status(s_, "STEP HAS ANOTHER SOUND", false);
-        return;
-    }
     if (d.pads[v.pad] < 0 && tt::free_instrument(p, s_.tabletop.rig) < 0) {
         set_status(s_, "NO FREE INSTRUMENT", false);
         return;
     }
-    songcore::PhraseStep* step = tabletop_step(track, length);
+    songcore::PhraseStep* step = tabletop_hit_step(s_.tabletop.device, -1, v.pad, v.pattern, v.at(), length);
     if (!step) return;
     const int id     = tabletop_pad_instrument(v.pad);   // before the step names the slot
     step->note       = songcore::note_from_midi(tt::CRATE_NOTE);
@@ -390,22 +502,19 @@ void InputDispatcher::tabletop_crate_toggle(bool remove) {
 }
 
 void InputDispatcher::tabletop_crate_accent() {
-    const tt::Device&           d     = s_.tabletop.rig.device[s_.tabletop.device];
-    const tt::DeviceView&       v     = s_.tabletop.cursor();
-    const int                   track = tt::crate_track(d, v.pad);
-    const songcore::PhraseStep* has =
-        track < 0 ? nullptr : tt::find_step(host_.project(), track, v.pattern, v.at());
-    if (!has || !songcore::step_has_note(*has) || d.pads[v.pad] < 0 || has->instrument != d.pads[v.pad]) {
-        set_status(s_, "NO HIT ON THIS STEP", false);
+    const tt::Device&     d = s_.tabletop.rig.device[s_.tabletop.device];
+    const tt::DeviceView& v = s_.tabletop.cursor();
+    for (int i = 0; d.pads[v.pad] >= 0 && i < d.trackCount; ++i) {
+        const songcore::PhraseStep* has = tt::find_step(host_.project(), d.tracks[i], v.pattern, v.at());
+        if (!has || !songcore::step_has_note(*has) || has->instrument != d.pads[v.pad]) continue;
+        songcore::PhraseStep* step = tt::make_step(host_.edit_project(), d.tracks[i], v.pattern, v.at());
+        step->volume = step->volume >= tt::CRATE_ACCENT ? tt::CRATE_PLAIN : tt::CRATE_ACCENT;
+        mark_modified();
         return;
     }
-    songcore::PhraseStep* step = tt::make_step(host_.edit_project(), track, v.pattern, v.at());
-    step->volume = step->volume >= tt::CRATE_ACCENT ? tt::CRATE_PLAIN : tt::CRATE_ACCENT;
-    mark_modified();
+    set_status(s_, "NO HIT ON THIS STEP", false);
 }
 
-// The knob under CRATE's cursor, of the pad's instrument: `small` by one, `big` by sixteen or, on
-// TUNE, by an octave; else back to its default.
 void InputDispatcher::tabletop_crate_knob(int small, int big, bool reset) {
     tt::Device&         d    = s_.tabletop.rig.device[s_.tabletop.device];
     const tt::DeviceView& v  = s_.tabletop.cursor();
@@ -959,22 +1068,6 @@ void InputDispatcher::tabletop_live_cable_gesture(Gesture g) {
 }
 
 // ─── Length ──────────────────────────────────────────────────────────────────────────────────────
-
-namespace {
-
-const char* length_words(tt::LengthError e) {
-    switch (e) {
-        case tt::LengthError::TOO_LONG:  return "PATTERN IS OVER 64 STEPS";
-        case tt::LengthError::OWN_HOP:   return "PHRASE HAS ITS OWN HOP";
-        case tt::LengthError::REPEATS:   return "CHAIN REPEATS THE PHRASE";
-        case tt::LengthError::STEP_FULL: return "STEP FULL, NO FREE FX COLUMN";
-        case tt::LengthError::NO_PHRASE: return "NO FREE PHRASE";
-        case tt::LengthError::NONE:      break;
-    }
-    return "";
-}
-
-}  // namespace
 
 bool InputDispatcher::tabletop_length_fits(int track, int length) {
     int needs = 0;

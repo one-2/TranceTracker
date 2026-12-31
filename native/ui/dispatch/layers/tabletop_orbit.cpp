@@ -30,7 +30,7 @@ void InputDispatcher::tabletop_orbit_write(int lane, tt::Ring ring, bool confirm
     const bool      crate   = d.kind == tt::DeviceKind::CRATE;
     const Project&  p       = host_.project();
     const int       length  = tt::pattern_length(p, d, pattern);
-    const tt::LaneSteps now = tt::lane_steps(p, d, voice, pattern, length);
+    const tt::LaneSteps now = tt::lane_steps(p, t.rig, d, voice, pattern, length);
 
     tt::Ring made;
     if (!confirmed && !tt::ring_of(now, t.ring[pattern][lane], made)) {
@@ -56,11 +56,6 @@ void InputDispatcher::tabletop_orbit_write(int lane, tt::Ring ring, bool confirm
         set_status(s_, "NO FREE INSTRUMENT", false);
         return;
     }
-    // A new or a shorter track gets the pattern's length first.
-    if (adds && (songcore::chain_at(p, track, pattern) < 0 || !tt::step_heard(p, track, pattern, length - 1))) {
-        if (!tabletop_length_fits(track, length)) return;
-        tt::set_length(host_.edit_project(), track, pattern, length, t.stash);
-    }
     // Before a step names the slot: from then on it is not free.
     const int id = !adds ? (crate ? d.pads[pad] : d.instrument)
                    : crate ? tabletop_pad_instrument(pad) : tabletop_instrument();
@@ -69,34 +64,37 @@ void InputDispatcher::tabletop_orbit_write(int lane, tt::Ring ring, bool confirm
     for (int s = 0; s < now.length; ++s) {
         const bool want = tt::ring_on(ring, s % ring.steps) && !now.blocked[s];
         if (want == now.hit[s]) continue;
-        Project& q = host_.edit_project();
-        if (crate) {
-            songcore::PhraseStep* step = tt::make_step(q, track, pattern, s);
-            if (!step) {
-                set_status(s_, "NO FREE PHRASE", false);
-                break;
+        if (want) {
+            songcore::PhraseStep* step = tabletop_hit_step(t.device, id, crate ? pad : voice, pattern, s, length);
+            if (!step) break;
+            if (crate) {
+                step->note       = songcore::note_from_midi(tt::CRATE_NOTE);
+                step->instrument = id;
+                step->volume     = tt::CRATE_PLAIN;
+                wrote            = true;
+            } else {
+                wrote = songcore::drum_step_set(*step, id, songcore::drum_step_mask(*step, id) | 1 << voice) || wrote;
             }
-            step->note       = want ? songcore::note_from_midi(tt::CRATE_NOTE) : songcore::Note::EMPTY();
-            step->instrument = want ? id : 0;
-            step->volume     = want ? tt::CRATE_PLAIN : songcore::PhraseStep{}.volume;
-            wrote            = true;
-        } else if (want) {
-            songcore::PhraseStep* step = tt::make_step(q, track, pattern, s);
-            if (!step) {
-                set_status(s_, "NO FREE PHRASE", false);
-                break;
-            }
-            wrote = songcore::drum_step_set(*step, id, songcore::drum_step_mask(*step, id) | 1 << voice) || wrote;
-        } else {   // off, from whichever of the machine's tracks has it
-            for (int i = 0; i < d.trackCount; ++i) {
-                const songcore::PhraseStep* has = tt::find_step(q, d.tracks[i], pattern, s);
-                const int mask = has ? songcore::drum_step_mask(*has, id) : 0;
-                if (!(mask >> voice & 1)) continue;
-                songcore::PhraseStep* step = tt::make_step(q, d.tracks[i], pattern, s);
-                wrote = songcore::drum_step_set(*step, id, mask & ~(1 << voice)) || wrote;
+            continue;
+        }
+        Project& q = host_.edit_project();   // off, from whichever of the machine's tracks has it
+        for (int i = 0; i < d.trackCount; ++i) {
+            const songcore::PhraseStep* has = tt::find_step(q, d.tracks[i], pattern, s);
+            const bool hit = has && (crate ? songcore::step_has_note(*has) && has->instrument == id
+                                           : (songcore::drum_step_mask(*has, id) >> voice & 1) != 0);
+            if (!hit) continue;
+            songcore::PhraseStep* step = tt::make_step(q, d.tracks[i], pattern, s);
+            if (crate) {
+                step->note       = songcore::Note::EMPTY();
+                step->instrument = 0;
+                step->volume     = songcore::PhraseStep{}.volume;
+                wrote            = true;
+            } else {
+                wrote = songcore::drum_step_set(*step, id, songcore::drum_step_mask(*step, id) & ~(1 << voice)) || wrote;
             }
         }
     }
+    tabletop_release_spares(t.device);
     t.ring[pattern][lane] = ring;
     if (wrote) mark_modified();
     if (taken) set_status(s_, "SOME STEPS ARE TAKEN", false);
@@ -169,7 +167,7 @@ void InputDispatcher::tabletop_orbit_gesture(Gesture g) {
 
     // The lane's ring as the song holds it; where no ring makes its hits, as many pulses on 16 steps.
     const auto ring = [&] {
-        const tt::LaneSteps now = tt::lane_steps(host_.project(), d, voice_of(d, pad), v.pattern, length());
+        const tt::LaneSteps now = tt::lane_steps(host_.project(), t.rig, d, voice_of(d, pad), v.pattern, length());
         tt::Ring            out;
         if (!tt::ring_of(now, t.ring[v.pattern][lane], out))
             out = tt::Ring{tt::ORBIT_STEPS, std::min(now.hits, tt::ORBIT_STEPS), 0};

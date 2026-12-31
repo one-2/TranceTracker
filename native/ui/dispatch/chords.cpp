@@ -197,6 +197,15 @@ void InputDispatcher::mute_solo_targets(int (&out)[8], int& count) const {
                 if (mask >> track & 1) out[count++] = track;
         } else if (tabletop_track() >= 0) {
             out[count++] = tabletop_track();
+            // A drum group's second sounds: the tracks the machine took for them go with it.
+            const int device = t.desk() ? -1 : tabletop_focus();
+            if (device >= 0 && tabletop::is_drum(t.rig.device[device].kind)) {
+                const tabletop::Device& d     = t.rig.device[device];
+                const int               pad   = t.view[device].pad;
+                const int               voice = d.kind == tabletop::DeviceKind::CRATE ? pad : tabletop::PAD_VOICE[pad];
+                for (int i = tabletop::home_tracks(d); i < d.trackCount && count < 8; ++i)
+                    if (tabletop::holds_group(host_.project(), d, d.tracks[i], voice)) out[count++] = d.tracks[i];
+            }
         }
         return;
     }
