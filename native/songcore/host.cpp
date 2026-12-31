@@ -43,7 +43,7 @@ json parse_repairing_utf8(const std::string& blob) {
 
 }  // namespace
 
-bool SongcoreHost::push_project(const std::string& blob) {
+bool SongcoreHost::push_project(std::string blob) {
     // allow_exceptions=false: a malformed blob leaves the previous project intact.
     json j = parse_repairing_utf8(blob);
     if (j.is_discarded() || !j.is_object()) return false;
@@ -51,7 +51,7 @@ bool SongcoreHost::push_project(const std::string& blob) {
     Project parsed = parse_project(j);
     normalize_and_migrate(parsed);   // pool repair + v0→1 table-volume migration
     project_ = std::move(parsed);
-    projectSha_ = sha1_hex(blob);
+    projectBlob_ = std::move(blob);
     // Table data may have changed, so the consumer's "already sent" cache must go.
     consumer_.invalidate_tables();
     return true;
@@ -362,7 +362,7 @@ bool SongcoreHost::load_project_file(const std::string& path, const std::string&
     const bool wasPlaying = seq_.is_playing();
     stop();
 
-    if (!push_project(blob)) return false;
+    if (!push_project(std::move(blob))) return false;
 
     mediaRoots_.projectDir = path_dir(path);
 
@@ -543,7 +543,7 @@ void SongcoreHost::set_trace(bool enabled, const std::string& path) {
         traceFile_.open(path, std::ios::binary | std::ios::trunc);
         if (!traceFile_.is_open()) return;
         traceBuf_.clear();
-        writer_.begin(&traceBuf_, projectSha_);
+        writer_.begin(&traceBuf_, projectBlob_.empty() ? "-" : sha1_hex(projectBlob_));
         router_.add_consumer(&writer_);
         traceEnabled_ = true;
     } else {
