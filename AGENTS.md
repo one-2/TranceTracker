@@ -25,6 +25,9 @@ It adds send buses, effects, synth engines, a web preview and a phone test chann
    Checks: `screen_test`, `shell/web/smoke.mjs`, `shell/web/stream/smoke.mjs`.
 10. **No touch or mouse input on the screen.** The only touch input is on the simulated buttons. No tap,
     no drag. Checks: `screen_test`, `tools/ci/input_check.py`.
+11. **TABLETOP: we rebuild hardware.** Each mixer, box, instrument and control does what the real unit
+    does: the same controls, in the same signal order. Where a choice is open, do what the hardware
+    does. The mix bus is one more channel strip. The tracker screens keep their own way.
 
 ## Branches
 

@@ -9,6 +9,17 @@ This is a design. No app code changes. The images are drawings, not screenshots 
 Labels in this document: **measured** (I ran it), **read** (in the code or manual of this tree),
 **reported** (search result summaries of web pages), **inferred**, **assumed**.
 
+## Principle: we rebuild hardware
+
+This rule of the owner comes before the design below. Each mixer, box, instrument and control of
+TABLETOP does what the real unit does: the same controls, in the same signal order. Where a choice is
+open, do what the hardware does. Model on open projects of real units.
+
+The mixer follows it: the mix bus is one more channel strip, with the same controls as the other
+channels. It has no sends.
+
+The tracker screens keep their own way.
+
 ## Contents
 
 1. [Screens and jam flow](#1-screens-and-jam-flow)
