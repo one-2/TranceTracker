@@ -616,7 +616,7 @@ class Sequencer {
     };
 
     // `effective`: the row after CHA/RND/RNL, drawn by the walk, which needs its GRV first.
-    ScheduleStepResult scheduleStepWithEffects(const PhraseStep& step, const PhraseStep& effective, bool skipNote,
+    ScheduleStepResult scheduleStepWithEffects(const PhraseStep& step, PhraseStep effective, bool skipNote,
                                                int64_t targetFrame, int64_t stepDuration, int trackId,
                                                int transposeSemitones, TrackState& trackState);
 

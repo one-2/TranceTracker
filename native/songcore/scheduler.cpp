@@ -986,12 +986,12 @@ int64_t Sequencer::walk_phrase_row(int trackId, int64_t framesPerStep) {
         const int stepIndex = w.row;
         // A row its NTH holds back this pass is walked as an empty one: it takes its time, and its
         // note, its commands, its GRV and its HOP are not there.
-        const PhraseStep played = as_played(phrase.steps[stepIndex]);
-        const PhraseStep step   = step_plays_on_pass(played, w.pass) ? played : PhraseStep{};
+        PhraseStep step = as_played(phrase.steps[stepIndex]);
+        if (!step_plays_on_pass(step.fx, w.pass)) step = PhraseStep{};
 
         // CHA/RND/RNL first: a GRV is the one the row plays, and it times its own row. The last GRV wins.
         bool skipNote = false;
-        const PhraseStep effective = applyChanceAndRandomize(step, trackState, skipNote);
+        PhraseStep effective = applyChanceAndRandomize(step, trackState, skipNote);
         for (const FxSlot& f : effective.fx) {
             if (f.type == FX_GRV) {
                 trackState.grooveId = f.value;
@@ -1019,8 +1019,8 @@ int64_t Sequencer::walk_phrase_row(int trackId, int64_t framesPerStep) {
 
         stepRamps_ = w.ramps.empty() ? nullptr : &w.ramps;
         stepIndex_ = stepIndex;
-        ScheduleStepResult stepResult = scheduleStepWithEffects(step, effective, skipNote, targetFrame,
-                                                                stepDuration, trackId, w.transpose, trackState);
+        ScheduleStepResult stepResult = scheduleStepWithEffects(step, std::move(effective), skipNote,
+                                                                targetFrame, stepDuration, trackId, w.transpose, trackState);
         stepRamps_ = nullptr;
 
         // ⚠️ A HOP row costs nothing — no time, marker or ramp tic; the groove step carries over.
@@ -1045,7 +1045,7 @@ int64_t Sequencer::walk_phrase_row(int trackId, int64_t framesPerStep) {
         if (locked || trackState.stepParamsOn) {
             uint16_t rows = 0;
             for (int r = 0; locked && r <= stepIndex; ++r)
-                if (step_plays_on_pass(as_played(phrase.steps[static_cast<size_t>(r)]), w.pass))
+                if (step_plays_on_pass(played_fx(phrase.steps[static_cast<size_t>(r)].fx), w.pass))
                     rows |= static_cast<uint16_t>(1u << r);
             router_.ext_step_params(targetFrame, trackId, w.phraseId, stepIndex, rows);
             trackState.stepParamsOn = locked;
@@ -1294,13 +1294,13 @@ PhraseStep Sequencer::applyChanceAndRandomize(const PhraseStep& step, TrackState
     return effectiveStep;
 }
 
-Sequencer::ScheduleStepResult Sequencer::scheduleStepWithEffects(const PhraseStep& step, const PhraseStep& effective,
+Sequencer::ScheduleStepResult Sequencer::scheduleStepWithEffects(const PhraseStep& step, PhraseStep effective,
                                                                  bool skipNote, int64_t targetFrame,
                                                                  int64_t stepDuration, int trackId,
                                                                  int transposeSemitones, TrackState& trackState) {
     StepPlay s(step, trackState, targetFrame, stepDuration, trackId, transposeSemitones);
     end_repeat_and_arpeggio(s);
-    s.effectiveStep = effective;
+    s.effectiveStep = std::move(effective);
     s.skipNote      = skipNote;
     resolve_step(s);
     if (s.params.hopValue.has_value()) return take_hop(s);
@@ -1315,7 +1315,8 @@ Sequencer::ScheduleStepResult Sequencer::scheduleStepWithEffects(const PhraseSte
     schedule_repeat(s);
     schedule_arpeggio(s);
     remember_column_fx(s);
-    return ScheduleStepResult{s.triggers(), false, s.scheduledNoteFrame, s.voiceFxFrame, s.effectiveStep};
+    return ScheduleStepResult{s.triggers(), false, s.scheduledNoteFrame, s.voiceFxFrame,
+                              std::move(s.effectiveStep)};
 }
 
 Note Sequencer::transposed(const Note& note, int semitones) {
@@ -1378,7 +1379,7 @@ Sequencer::ScheduleStepResult Sequencer::take_hop(StepPlay& s) {
     else                            s.ts.hopTargetRow = *s.params.hopValue & 0x0F;
     ScheduleStepResult hop;
     hop.hopTriggered  = true;
-    hop.effectiveStep = s.effectiveStep;
+    hop.effectiveStep = std::move(s.effectiveStep);
     return hop;
 }
 

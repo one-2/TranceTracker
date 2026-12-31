@@ -80,11 +80,11 @@ struct RampRowFx {
     int value[4] = {};
 };
 
-template <typename Row> inline RampRowFx ramp_row_fx(const Row& r) {
+template <typename Slots> inline RampRowFx ramp_row_fx(const Slots& slots) {
     RampRowFx fx;
     for (int slot = 1; slot <= 3; ++slot) {
-        fx.type[slot]  = r.fx[static_cast<size_t>(slot - 1)].type;
-        fx.value[slot] = r.fx[static_cast<size_t>(slot - 1)].value;
+        fx.type[slot]  = slots[slot - 1].type;
+        fx.value[slot] = slots[slot - 1].value;
     }
     return fx;
 }
