@@ -110,7 +110,7 @@ SAMPLER has no SAMPLE knob (`tt/synth.h`, `SAMPLER_KNOBS`). The Digitakt has a s
 | Waveform is a switch with 2 positions [303 p34, p74] | WAVE is a knob 00–FF, a blend | no |
 | The control list has no slide time and no distortion [303 p89] | SLIDE and DIST knobs | no |
 | You write a slide on the first of two notes [303 p43, p44] | SLIDE marks the second note (`tt/synth.h:3`, `ui/help_text.h:3168`) | no |
-| A tie makes a note one step longer [303 p51] | No tie control. A note without OFF continues | no |
+| A tie makes a note one step longer [303 p51] | No tie button. A+B takes the OFF after a note away: the note holds on | partly |
 | A rest is one silent step [303 p51, p79] | A new note and a step taken off write an OFF (`tt/step_edit.h`) | same |
 | Pitch and time are written in two separate modes [303 p5, p11–16] | One step holds note and time | no |
 | Transpose down and up while you write pitch [303 p20] | A+up/down moves the step one octave (`tabletop.cpp`, `turn`) | same function |

@@ -1611,6 +1611,8 @@ void test_knob_row() {
     std::printf("ok: KNOB ROW turns and switches the synth's notes\n");
 }
 
+void shot(App&, const std::string&);
+
 // A rest is silent on ACID, MONO and KNOB ROW (ticket #87): the OFF that starts it is written with the note.
 void test_rests() {
     const auto note = [](App& a, int track, int i) {
@@ -1652,6 +1654,12 @@ void test_rests() {
         CHECK(note(a, track, 5) == "OFF" && note(a, track, 6) == "--");
         press(15);   // the pattern loops
         CHECK(note(a, track, 0) == "OFF");
+        if (kind == tt::DeviceKind::ACID) {
+            shot(a, "84-acid-rest");
+            a.s.helpFull = true;
+            shot(a, "85-acid-step-help");
+            a.s.helpFull = false;
+        }
     }
     // KNOB ROW on a synth with no rest of its own: an off step still ends the note before it.
     App a;
@@ -1671,6 +1679,10 @@ void test_rests() {
     CHECK(note(a, track, 1) == "note" && note(a, track, 2) == "OFF");
     a.a();
     CHECK(note(a, track, 1) == "OFF" && note(a, track, 2) == "--");
+    shot(a, "86-knobrow-rest");
+    a.s.helpFull = true;
+    shot(a, "87-knobrow-step-help");
+    a.s.helpFull = false;
     std::printf("ok: a rest is silent on ACID, MONO and KNOB ROW\n");
 }
 
