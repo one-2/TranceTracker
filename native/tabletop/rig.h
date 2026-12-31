@@ -267,6 +267,13 @@ inline int* pad_volume(songcore::PhraseStep& s, int instrument) {
     return nullptr;
 }
 
+// The volume of the further hit of `instrument` on the step, or 0.
+inline int more_volume(const songcore::PhraseStep& s, int instrument) {
+    for (const songcore::StepHit& hit : s.more)
+        if (hit.instrument == instrument) return hit.volume;
+    return 0;
+}
+
 // Is `instrument` on a step of `track`, in one of the patterns?
 inline bool track_names(const songcore::Project& p, int track, int instrument) {
     for (int pattern = 0; pattern < PATTERNS; ++pattern)

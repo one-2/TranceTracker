@@ -1456,6 +1456,13 @@ void test_second_sounds() {
     const std::string all = a.r.render(Project(a.p()));
     CHECK(audible(all) && all != kick);
     a.r.load(Project(a.p()));
+    {   // The panel draws all eight: a mark in each pad's lane, at step 1.
+        TrackerLayout layout;
+        Canvas        canvas;
+        layout.draw(canvas, a.s);
+        for (int pad = 0; pad < tt::CRATE_PADS; ++pad)
+            CHECK(canvas.pixels()[(208 + pad * 10 + 3) * 640 + 30] != a.s.theme.background);
+    }
     // The file keeps them.
     CHECK(songcore::serialize_project(a.p()).find("\"more\"") != std::string::npos);
     // ACCENT is the pad's own.
@@ -3484,7 +3491,7 @@ void beat(App& a) {
     for (int i = 0; i < 16; i += 4) a.hit(PAD_BD, i);
     for (int i = 4; i < 16; i += 8) a.hit(PAD_SD, i);
     for (int i = 2; i < 16; i += 2) a.hit(PAD_CH, i);
-    a.hit(PAD_CH + 1, 15);   // not with the closed hat: that would take a track
+    a.hit(PAD_CH + 1, 15);   // not with the closed hat: it stops the open one
 }
 
 void shots() {
@@ -4050,13 +4057,13 @@ void second_shots() {
     a.s.helpFull = false;
     a.tap(Button::B);
     a.s.statusMessage.clear();
-    shot(a, "72-table-took-a-track");
+    shot(a, "72-table-two-pads");
     a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
     a.s.tabletop.strip = 7;
-    shot(a, "73-desk-took-a-track");
+    shot(a, "73-desk-two-pads");
     a.tap(Button::B);
     a.chord(Button::R_SHIFT, Button::DPAD_RIGHT);
-    shot(a, "74-cables-took-a-track");
+    shot(a, "74-cables-two-pads");
 }
 
 void front_shots() {
