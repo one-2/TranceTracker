@@ -77,6 +77,9 @@ jobs:
       - name: MIDI FEEL tests
         run: cd build && head/feel_test && head/feel_ui_test
 
+      - name: Desk drive follows its reference curve
+        run: build/head/drive_test
+
       - name: Synth engine tests
         run: |
           build/head/va_tests

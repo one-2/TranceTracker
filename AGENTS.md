@@ -45,6 +45,7 @@ cmake --build build/head -j 4
 (cd build && head/bus_tests ../tools/tests/fixtures/v2_basic.ptp)
 (cd build && head/alloc_test ../tools/tests/fixtures/v2_basic.ptp)
 build/head/va_tests && (cd build && head/va_tracker_test)
+build/head/drive_test
 python3 tools/demo/make_demo.py build/demo.ptp && cmp build/demo.ptp shell/web/demo.ptp
 build/head/demo_test shell/web/demo.ptp build/demo.wav build/demo-resaved.json
 python3 tools/ci/demo_check.py shell/web/demo.ptp build/demo-resaved.json build/demo.wav
