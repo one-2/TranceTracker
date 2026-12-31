@@ -423,16 +423,18 @@ struct Screen {
 // ─── The frame loop ──────────────────────────────────────────────────────────────────────────────
 //
 // Two rates: input, MIDI and the sequencer refill every POLL_MS (POLL_IDLE_MS while idle); drawing
-// once per display frame. ⚠️ Under vsync SDL_RenderPresent blocks until the vblank and nothing is
-// polled meanwhile, so the next frame is scheduled half a period after the present returns and the
-// wait happens in the loop's own pacing — this assumes a frame draws in under half a refresh.
-// FRAME_MS is the fallback where no refresh rate is reported.
+// once per display frame, at most about DRAW_HZ. ⚠️ Under vsync SDL_RenderPresent blocks until the
+// vblank and nothing is polled meanwhile, so the next frame is scheduled half a period before the
+// vblank it is for and the wait happens in the loop's own pacing — this assumes a frame draws in
+// under half a refresh. FRAME_MS is the fallback where no refresh rate is reported.
 constexpr Uint64 POLL_MS      = 4;
 constexpr Uint64 POLL_IDLE_MS = 16;
 // Off the screen (Android): the idle rate serves a playing song's lookahead pump.
 constexpr Uint64 BACKGROUND_IDLE_MS = 250;
 constexpr Uint64 QUIET_MS     = 1000;   // input this recent still counts as something arriving
 constexpr Uint64 FRAME_MS     = 16;
+// A faster screen is drawn on every second (or fourth) refresh.
+constexpr Uint64 DRAW_HZ      = 60;
 
 // An Android rotation resizes the surface over several frames, not all reported, so a few full redraws
 // are forced after the size last changed.
@@ -1271,7 +1273,9 @@ void FrameLoop::draw_frame(Uint64 now) {
         if (didPresent) {
             const Uint64 hz     = static_cast<Uint64>(screen.video.refresh_hz());
             const Uint64 period = (hz >= 30 && hz <= 240) ? 1000ull / hz : FRAME_MS;
-            nextFrameMs = SDL_GetTicks64() + period - period / 2;
+            // + 5: a 120 Hz panel may report 119. 90 Hz stays at 90.
+            const Uint64 every  = std::max<Uint64>(1, (hz + 5) / DRAW_HZ);
+            nextFrameMs = SDL_GetTicks64() + every * period - period / 2;
         }
     } else {
         ++counts.skipped;

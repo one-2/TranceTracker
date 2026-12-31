@@ -172,7 +172,15 @@ void Canvas::fill_rect(int x, int y, int w, int h, Argb color) {
         if (opaque) {
             std::fill(row + x0, row + x1, color);
         } else {
-            for (int px = x0; px < x1; ++px) row[px] = blend(row[px], color);
+            // What lies under is mostly flat colour, so one blend serves a run of it.
+            uint32_t under = row[x0], over = blend(under, color);
+            for (int px = x0; px < x1; ++px) {
+                if (row[px] != under) {
+                    under = row[px];
+                    over  = blend(under, color);
+                }
+                row[px] = over;
+            }
         }
     }
 }

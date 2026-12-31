@@ -86,6 +86,9 @@ private:
     SDL_Rect dest_rect() const;
     int      frame_top(int outH, int h) const;
 
+    // Sends the rows of `canvas` that differ from the texture; how many, or -1 if the upload failed.
+    int upload_changed_rows(const pt::ui::Canvas& canvas);
+
     // The shared body: pixel gate, upload, clear → underlay → frame → overlay → flip.
     bool present_impl(const pt::ui::Canvas& canvas, uint32_t clearArgb, const SDL_Rect& dest,
                       const std::function<void(SDL_Renderer*)>& underlay,

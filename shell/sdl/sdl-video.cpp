@@ -139,6 +139,7 @@ bool SdlVideo::create_texture() {
         std::fprintf(stderr, "SDL_CreateTexture failed: %s\n", SDL_GetError());
         return false;
     }
+    haveLast_ = false;   // a new texture holds nothing yet
     return true;
 }
 
@@ -205,6 +206,35 @@ void SdlVideo::invalidate_backbuffer(bool texture_lost) {
     haveLast_ = false;
 }
 
+// A playing tracker screen differs from the last in about 50 of its 480 rows (the scope, a playhead row,
+// the note monitor), so only those runs are compared, copied and sent. Without a last frame, all of it.
+int SdlVideo::upload_changed_rows(const Canvas& canvas) {
+    lastFrame_.resize(static_cast<size_t>(DESIGN_W) * DESIGN_H);
+    const auto changed = [&](int y) {
+        const size_t at = static_cast<size_t>(y) * DESIGN_W;
+        return !haveLast_ || std::memcmp(&lastFrame_[at], canvas.pixels() + at, canvas.pitch_bytes()) != 0;
+    };
+
+    int sent = 0;
+    for (int y = 0; y < DESIGN_H; ++y) {
+        if (!changed(y)) continue;
+        int end = y + 1;
+        while (end < DESIGN_H && changed(end)) ++end;
+
+        const size_t   at = static_cast<size_t>(y) * DESIGN_W;
+        const SDL_Rect run{0, y, DESIGN_W, end - y};
+        if (SDL_UpdateTexture(texture_, &run, canvas.pixels() + at, canvas.pitch_bytes()) != 0) {
+            haveLast_ = false;   // the texture and the copy may differ now
+            return -1;
+        }
+        std::memcpy(&lastFrame_[at], canvas.pixels() + at,
+                    static_cast<size_t>(run.h) * canvas.pitch_bytes());
+        sent += run.h;
+        y = end;   // the row at `end` is unchanged, or past the last
+    }
+    return sent;
+}
+
 bool SdlVideo::present(const Canvas& canvas, uint32_t letterboxArgb,
                        const std::function<void(SDL_Renderer*)>& overlay, uint64_t overlaySig,
                        uint32_t modalScrimArgb) {
@@ -242,33 +272,14 @@ bool SdlVideo::present_impl(const Canvas& canvas, uint32_t clearArgb, const SDL_
     // app.cpp decides when not to draw; this, when a drawn frame is not worth sending — a net no
     // forgotten state field can fool. ⚠️ Everything outside the canvas that changes the screen is
     // compared too.
-    const size_t n = static_cast<size_t>(DESIGN_W) * DESIGN_H;
-    if (haveLast_ && clearArgb == lastLetterbox_ && overlaySig == lastOverlaySig_ &&
+    const int rows = upload_changed_rows(canvas);
+    if (rows < 0) return false;
+    if (rows == 0 && haveLast_ && clearArgb == lastLetterbox_ && overlaySig == lastOverlaySig_ &&
         modalScrimArgb == lastModalScrim_ &&
         dest.x == lastDest_.x && dest.y == lastDest_.y && dest.w == lastDest_.w &&
-        dest.h == lastDest_.h &&
-        std::memcmp(lastFrame_.data(), canvas.pixels(), n * sizeof(uint32_t)) == 0) {
+        dest.h == lastDest_.h) {
         return false;
     }
-
-    // The whole frame every time: 1.2 MB costs microseconds, and Canvas tracks no dirty rects.
-    void* dst   = nullptr;
-    int   pitch = 0;
-    if (SDL_LockTexture(texture_, nullptr, &dst, &pitch) != 0) return false;
-
-    const auto* src = reinterpret_cast<const uint8_t*>(canvas.pixels());
-    const int   row = canvas.pitch_bytes();
-    if (pitch == row) {
-        SDL_memcpy(dst, src, static_cast<size_t>(row) * DESIGN_H);
-    } else {
-        // A driver may hand back a padded pitch.
-        auto* out = reinterpret_cast<uint8_t*>(dst);
-        for (int y = 0; y < DESIGN_H; ++y) {
-            SDL_memcpy(out + static_cast<size_t>(y) * pitch, src + static_cast<size_t>(y) * row,
-                       static_cast<size_t>(row));
-        }
-    }
-    SDL_UnlockTexture(texture_);
 
     // The bars in the live theme's background (or the casing), so the window reads as one surface.
     SDL_SetRenderDrawColor(renderer_, static_cast<Uint8>((clearArgb >> 16) & 0xFF),
@@ -310,9 +321,7 @@ bool SdlVideo::present_impl(const Canvas& canvas, uint32_t clearArgb, const SDL_
 
     SDL_RenderPresent(renderer_);
 
-    // What is now on screen — taken after the present, so a failed present cannot make it lie.
-    if (lastFrame_.size() != n) lastFrame_.resize(n);
-    std::memcpy(lastFrame_.data(), canvas.pixels(), n * sizeof(uint32_t));
+    // What is now on screen around the frame (`upload_changed_rows` keeps the frame's copy).
     lastLetterbox_  = clearArgb;
     lastDest_       = dest;
     lastOverlaySig_ = overlaySig;
