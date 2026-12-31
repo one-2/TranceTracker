@@ -8,6 +8,7 @@
 #include <cstring>
 #include <filesystem>
 
+#include "songcore/drum_steps.h"
 #include "songcore/project_io.h"
 #include "tabletop/rig.h"
 #include "tabletop/state.h"
@@ -43,7 +44,7 @@ struct App {
         d         = std::make_unique<InputDispatcher>(s, r.host, fs);
     }
     void event(Button b, bool down) {
-        bool* f = b == Button::A ? &held.a : b == Button::B ? &held.b : nullptr;
+        bool* f = b == Button::A ? &held.a : b == Button::B ? &held.b : b == Button::R_SHIFT ? &held.r : nullptr;
         if (f) *f = down;
         now += 20;
         d->set_now(static_cast<long long>(now));
@@ -214,6 +215,72 @@ void full_table(const char* name, const std::vector<tt::DeviceKind>& kinds, std:
     CHECK(largest <= tolerance);
 }
 
+// The song plays on until `track` starts step `step`.
+void run_to(App& a, int track, int step) {
+    float out[512];
+    for (int i = 0; i < 4000 && a.r.host.playheads(track).phraseStep != step; ++i) {
+        if (i % 3 == 0) {
+            a.now += 16;
+            a.d->set_now(static_cast<long long>(a.now));
+            a.r.host.poll();
+        }
+        a.r.engine->processLiveBlock(out, 256, 2, static_cast<float>(AudioEngine::SAMPLE_RATE));
+    }
+    CHECK(a.r.host.playheads(track).phraseStep == step);
+}
+
+// Live record: every pad of a drum machine, played at one time, lands on the one step.
+void live_record() {
+    App a;
+    a.open_table();
+    for (const tt::DeviceKind kind : {tt::DeviceKind::DRUM, tt::DeviceKind::CRATE, tt::DeviceKind::ACID, tt::DeviceKind::POLY})
+        a.place(kind);
+    for (int k = 0; k < 2; ++k) {
+        a.up_to_table();
+        a.s.tabletop.cell = k;
+        a.a();
+        const tt::Device& d = a.s.tabletop.rig.device[k];
+        a.s.tabletop.cursor().row = tt::Row::PADS;
+        a.event(Button::R_SHIFT, true);   // REC
+        a.tap(Button::START);
+        a.event(Button::R_SHIFT, false);
+        a.tap(Button::START);
+        CHECK(a.r.host.playing_song() && a.s.tabletop.rec.armed);
+        run_to(a, d.tracks[0], 3);
+        const int voices = k == 0 ? tt::PADS : tt::CRATE_PADS;
+        for (int pad = 0; pad < voices; ++pad) {
+            a.s.tabletop.cursor().pad = pad;
+            a.s.statusMessage.clear();
+            a.tap(Button::A);
+            if (!a.s.statusMessage.empty() && a.s.statusMessage.rfind("ONE MORE TRACK", 0) != 0)
+                std::fprintf(stderr, "live, %s pad %d: %s\n", tt::kind_def(d.kind).name, pad + 1, a.s.statusMessage.c_str());
+            CHECK(a.s.statusMessage.empty() || a.s.statusMessage.rfind("ONE MORE TRACK", 0) == 0);
+        }
+        a.tap(Button::START);
+        const Project p = a.r.host.project();
+        int found = 0;
+        for (int t = 0; t < d.trackCount; ++t)
+            if (const songcore::PhraseStep* s = tt::find_step(p, d.tracks[t], 0, 3)) {
+                if (k == 0)
+                    for (int pad = 0; pad < voices; ++pad)
+                        found += songcore::drum_step_mask(*s, d.instrument) >> tt::PAD_VOICE[pad] & 1;
+                else {
+                    // From the file's words, which the tree without the change writes too.
+                    const auto js   = nlohmann::json::parse(songcore::serialize_project(p));
+                    const auto step = js["phrases"][static_cast<size_t>(tt::step_phrase(p, d.tracks[t], 0, 3))]["steps"][3];
+                    for (int pad = 0; pad < voices; ++pad) {
+                        bool on = songcore::step_has_note(*s) && s->instrument == d.pads[pad];
+                        for (const auto& hit : step.value("more", nlohmann::json::array()))
+                            on = on || hit.value("instrument", -1) == d.pads[pad];
+                        found += on;
+                    }
+                }
+            }
+        CHECK(found == voices);
+    }
+    std::puts("live record: every pad of each drum machine is on the one step");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -238,6 +305,7 @@ int main(int argc, char** argv) {
     full_table("samples and MIDI", {K::SAMPLER, K::SOUNDFONT, K::MIDI, K::DRUM, K::CRATE, K::POLY, K::ACID, K::FM});
     full_table("eight CRATEs", std::vector<K>(8, K::CRATE));
     full_table("eight drum machines", std::vector<K>(8, K::DRUM));
+    live_record();
     std::filesystem::remove_all(g_dir);
     std::puts("ok: onestep");
     return 0;
