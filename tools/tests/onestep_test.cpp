@@ -94,7 +94,8 @@ void write(App& a) {
     a.s.statusMessage.clear();
     a.a();
     const bool changed = songcore::serialize_project(a.r.host.project()) != before;
-    if (!changed || !a.s.statusMessage.empty()) {
+    // "ONE MORE TRACK" (the tree without the change) is not a refusal.
+    if (!changed || (!a.s.statusMessage.empty() && a.s.statusMessage.rfind("ONE MORE TRACK", 0) != 0)) {
         const tt::Device& d = a.s.tabletop.rig.device[a.s.tabletop.device];
         std::fprintf(stderr, "device %d, %s, step %d: \"%s\"\n", a.s.tabletop.device + 1, tt::kind_def(d.kind).name,
                      a.s.tabletop.cursor().step + 1, a.s.statusMessage.c_str());
