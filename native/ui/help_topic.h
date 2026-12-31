@@ -444,6 +444,8 @@ enum class HelpTopic {
     SCREEN_TT_ORBIT, TT_ORBIT_VOICE, TT_ORBIT_KNOB, TT_ORBIT_NO_CABLE,
     // KNOB ROW. With no cable it shows MINIKEY's entry.
     SCREEN_TT_KNOBROW, TT_KNOBROW_STEP,
+    // The mixers' TRIM, EQ and FILT knobs.
+    TT_DESK_TRIM, TT_DESK_EQ, TT_DESK_FILTER, TT_LIVE_TRIM, TT_LIVE_EQ, TT_DESK_NO_KNOB, TT_LIVE_NO_KNOB,
     COUNT
 };
 

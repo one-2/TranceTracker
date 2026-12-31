@@ -2,8 +2,8 @@
 
 // LIVE 4, the second mixer: four channels, each a group of tracks. A track goes to the channel its
 // cable is plugged into, else to the one of its sound. FILTER writes the filter of the channel's
-// instruments and keeps the old one in the layout; REV their reverb send; the fader the track volumes,
-// MIX the song's master values. No drawing.
+// instruments and keeps the old one in the layout; the other knobs are in strip.h; the fader writes the
+// track volumes, MIX the song's master values. No drawing.
 
 #include <algorithm>
 #include <string>
@@ -113,7 +113,9 @@ inline std::vector<int> apply_filters(songcore::Project& p, Rig& rig) {
     std::vector<int> wanted(p.instruments.size(), FILTER_MID);
     for (int c = CHANNELS - 1; c >= 0; --c)
         if (rig.filter[c] != FILTER_MID)
-            for (const int id : channel_instruments(p, rig, c)) wanted[static_cast<size_t>(id)] = rig.filter[c];
+            for (const int id : channel_instruments(p, rig, c))
+                if (p.instruments[static_cast<size_t>(id)].instrumentType != songcore::InstrumentType::EXTERNAL)
+                    wanted[static_cast<size_t>(id)] = rig.filter[c];
 
     std::vector<int> changed;
     const auto       write = [&](int id, const std::string& type, int cut) {
@@ -126,7 +128,9 @@ inline std::vector<int> apply_filters(songcore::Project& p, Rig& rig) {
     for (size_t i = rig.kept.size(); i-- > 0;) {
         const songcore::TableFilter f = rig.kept[i];
         if (wanted[static_cast<size_t>(f.instrument)] != FILTER_MID) continue;
-        write(f.instrument, f.type, f.cut);
+        // A knob leaves lp or hp: anything else was set on INSTRUMENT since, and stays.
+        const std::string& now = p.instruments[static_cast<size_t>(f.instrument)].filterType;
+        if (now == "lp" || now == "hp") write(f.instrument, f.type, f.cut);
         rig.kept.erase(rig.kept.begin() + static_cast<long>(i));
     }
     for (int id = 0; id < static_cast<int>(wanted.size()); ++id) {

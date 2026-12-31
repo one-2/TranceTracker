@@ -151,13 +151,29 @@ All names are ours. No maker logo or brand lettering appears.
 |---|---|---|
 | Type | Line desk | Performance mixer |
 | Channels | 8, one per track | 4, each a group of tracks |
-| Channel controls | REV, DEL, PAN, MUTE, fader, meter | FILTER, REV, MUTE, fader, meter |
-| Master | Fader, meters | OTT or DUST with DEPTH, ECHO feedback, fader |
-| Behaviour | Sends come before the fader (read). A muted channel stops its sends (read) | One FILTER knob: left is low-pass, right is high-pass, middle is off. The group fader keeps the balance of its tracks |
-| Writes | Track volume and mute; instrument sends and pan | Instrument filter, track volumes, song master values |
+| Channel controls, top to bottom | TRIM, HI, MID, LOW, REV, DEL, PAN, FILT, meter and fader, MUTE | TRIM, HI, MID, LOW, REV, DEL, FILT, meter and fader, MUTE |
+| Master | Fader, meters | OTT or DUST with DEPTH, ECHO feedback, fader, meters |
+| Behaviour | Sends come before the fader (read). A muted channel stops its sends (read) | A knob moves every sound of the group by the same amount. The group fader keeps the balance of its tracks |
+| Writes | Track volume and mute; the instrument values below | The same, and the song master values |
 
-When LIVE 4 FILTER returns to the middle, the instrument gets its own filter back. The layout keeps
-the old value. The engine runs one master effect, OTT or DUST (read).
+Every knob is a value of the instrument, so it is saved in the song:
+
+| Knob | Instrument value |
+|---|---|
+| TRIM | Volume. It does not lower the sends (read) |
+| HI, MID, LOW | An EQ preset: high shelf near 6 kHz, bell near 1 kHz, low shelf near 150 Hz. 1 dB a press, 4 dB up or down, ±12 dB |
+| REV, DEL | The sends |
+| PAN | Pan (DESK 8 only) |
+| FILT | Filter. Left of the middle is low-pass, right is high-pass, the middle is off |
+
+- MIDI OUT has TRIM and PAN only. The other places show `---`.
+- The EQ knobs make an EQ preset, from slot 7F down, when an instrument has none. All three at 0 take it off
+  again.
+- The EQ knobs write no preset of another shape, and none that another instrument, a bus, the master EQ or
+  an `EQN` or `EQM` command also uses. The strip shows `EQ` and the slot number there.
+- When FILT returns to the middle, the instrument gets its own filter back. The layout keeps the old value.
+  A change of mixer takes all FILT knobs off. A filter type that no knob makes, set on INSTRUMENT since, stays.
+- The engine runs one master effect, OTT or DUST (read).
 
 ### Drum machines
 
