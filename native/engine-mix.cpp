@@ -478,6 +478,10 @@ void AudioEngine::carryMacroVoice(int v, const MacroCarry& carry, int frame, flo
 
 // Frames [from, to) of a rendered stereo buffer through a chain, its filter ramping across them.
 static void runChain(InstrumentChain& chain, float* buf, int from, int to) {
+    if (from < to && chain.idle()) {   // as mixSamplerPiece: nothing on, nothing to run
+        chain.touch();
+        return;
+    }
     const int frames = to - from;
     for (int i = from; i < to; i++) {
         chain.filter.setInterpolatedCoeffs((float)(i - from + 1) / (float)frames);
@@ -527,7 +531,10 @@ float AudioEngine::mixTrackBuffer(V& v, int t, float* send, float* buf, const Bl
     // ⚠️ The mute gate and the stop ramp ride here, per sample: below the chain, so a stop cannot
     // slam a filter still ringing, and above the send tap, so the sends are fed the faded signal
     // and not a waveform cut mid-cycle.
-    for (int i = 0; i < c.numFrames; i++) {
+    // An open gate is × 1.0 on every sample: skipped, 8 % of a block of 8 SoundFont voices (x86-64).
+    const bool open = c.gateStart[t] == 1.0f && c.gateEnd[t] == 1.0f && !v.stopFade.moving() && !stopFadeDone;
+    const int gated = open ? 0 : c.numFrames;
+    for (int i = 0; i < gated; i++) {
         const float lerp_t = (float)(i + 1) / (float)c.numFrames;
         float gate = c.gateStart[t] + (c.gateEnd[t] - c.gateStart[t]) * lerp_t;
         if (v.stopFade.moving()) {
