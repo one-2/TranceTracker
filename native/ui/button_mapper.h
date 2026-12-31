@@ -122,6 +122,7 @@ Chord handle_button(const ButtonEvent& e, Dispatcher& d, MapperState& ms, uint64
             case Button::DPAD_RIGHT: ms.aPressedAlone = false; d.on_a_right(); return {};   // +1
             case Button::DPAD_LEFT:  ms.aPressedAlone = false; d.on_a_left();  return {};   // −1
             case Button::START:      ms.aPressedAlone = false; d.on_a_start(); return {};   // audition
+            case Button::SELECT:     ms.aPressedAlone = false; d.on_a_select(); return {};  // the FX list's why
             default: break;
         }
     }

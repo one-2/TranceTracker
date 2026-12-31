@@ -321,12 +321,22 @@ public:
     // ── Live per-note and mixer FX, through the sample-accurate param queue ──
     // A per-voice controller (PAN, REV, DEL, CUT, …) by its CC id (songcore/event.h); `value` is 0-1.
     void scheduleVoiceCc(int64_t targetFrame, int trackId, int cc, float value);
+
+    // ── A phrase's parameter changes (songcore/param_lock.h): a track's synth plays `values` for the
+    // parameters in `mask`, the instrument's own for the rest, on engine `engine` only. A lane is a
+    // track or PREVIEW_LANE. No allocation.
+    void scheduleSynthParams(int64_t targetFrame, int trackId, int engine, uint16_t mask, const uint8_t* values);
+    // A control moved by hand while a take runs: now, on the parameters in `mask`, and what was already
+    // scheduled before `holdUntil` does not take them back.
+    void holdSynthParams(int trackId, int engine, uint16_t mask, const uint8_t* values, int64_t holdUntil);
+    void clearSynthParams();   // every lane, now
     void scheduleVoiceReverse(int64_t targetFrame, int trackId, bool reverse, bool restart);  // BCK
     void scheduleVoiceEqSlot(int64_t targetFrame, int trackId, int slot);              // EQN xx
     void scheduleMasterEqSlot(int64_t targetFrame, int slot);                          // EQM xx
     // An AUS/AUF morph tick carries band values, not a slot: a point between two presets.
     void scheduleVoiceEqBands(int64_t targetFrame, int trackId, const EqBandsHex& bands);
-    void scheduleVoiceChordGlide(int64_t targetFrame, int trackId, const float semis[4], uint32_t frames);
+    void scheduleVoiceChordGlide(int64_t targetFrame, int trackId,
+                                 const float semis[songcore::CHORD_MAX_NOTES], uint32_t frames);
     void scheduleMasterEqBands(int64_t targetFrame, const EqBandsHex& bands);
     void scheduleTrackVolume(int64_t targetFrame, int trackId, float volume);          // VTR xx
     void scheduleMasterVolume(int64_t targetFrame, float volume);                      // VMV xx
@@ -812,7 +822,7 @@ private:
             double   position  = 0.0;
             int      lanes[TABLE_LANES] = {-1, -1, -1};
             // A virtual-analog voice's MIDI notes, a chord's several; −1 none.
-            int8_t   vaNotes[1 + Voice::CHORD_EXTRA] = {-1, -1, -1, -1};
+            int8_t   vaNotes[1 + Voice::CHORD_EXTRA] = {-1, -1, -1, -1, -1};
         } sampler[MAX_VOICES];
         struct Sf {
             bool active = false;
@@ -971,6 +981,19 @@ private:
     NoteQueue noteQueue;
     KillQueue killQueue;
     ParamUpdateQueue paramUpdateQueue;
+    // Audio thread only (and a paused render): what each lane's synth plays over its instrument.
+    struct SynthOverride {
+        int      engine = -1;
+        uint16_t mask = 0;
+        uint8_t  value[16] = {};
+        int64_t  holdUntil[16] = {};
+    };
+    SynthOverride synthOverride_[SF_VOICE_COUNT];
+    uint32_t      synthSeq_ = 0;   // the sending thread's
+    const SynthOverride* synthOverride(int lane, int engine) const {
+        return lane >= 0 && lane < SF_VOICE_COUNT && synthOverride_[lane].engine == engine ? &synthOverride_[lane]
+                                                                                        : nullptr;
+    }
     // Each queue is drained once per block into these; reused, so no allocation after warm-up.
     std::vector<ScheduledNote>        noteBatch;
     std::vector<ScheduledKill>        killBatch;

@@ -32,7 +32,8 @@ using namespace songcore;
 
 struct Count { long allocations, frees; };
 
-static Count measure(const Project& p) {
+// `during` runs after the first block and before the count: what a player sends while it plays.
+static Count measure(const Project& p, void (*during)(AudioEngine&) = nullptr) {
     Rig rig;
     rig.load(p);
     rig.host.prepare_render(0, 0);
@@ -40,6 +41,7 @@ static Count measure(const Project& p) {
     CHECK(frames > 0);
     float out[256 * 2];
     rig.engine->renderOffline(256, out, 48000);   // the first block settles lazy statics
+    if (during) during(*rig.engine);
     allocations = frees = 0;
     counting = true;
     for (int64_t at = 256; at < frames + 48000; at += 256) rig.engine->renderOffline(256, out, 48000);
@@ -116,6 +118,24 @@ int main(int argc, char** argv) {
                 single.allocations, single.frees);
     CHECK(chord.allocations == single.allocations);
     CHECK(chord.frees == single.frees);
+
+    // Knob changes on steps (songcore/param_lock.h), then a knob turned by hand and all let go.
+    Project locked = notes;
+    for (int t = 0; t < 2; ++t)
+        for (int row : {0, 4, 8}) {
+            auto& locks = locked.phrases[static_cast<size_t>(t)].steps[static_cast<size_t>(row)].locks;
+            const synth::va::Engine& e = synth::va::engine(va_engine_index(locked.instruments[static_cast<size_t>(t)].instrumentType));
+            for (int i = 0; i < e.paramCount; ++i) locks[std::string(e.key()) + ":" + e.params[i].name] = 0x20 + row;
+        }
+    const Count changes = measure(locked, [](AudioEngine& e) {
+        const uint8_t values[16] = {0x10, 0x20, 0x30};
+        e.holdSynthParams(0, va_engine_index(InstrumentType::POLY), 7, values, 48000);
+        e.clearSynthParams();
+        e.holdSynthParams(1, va_engine_index(InstrumentType::HOOVER), 7, values, 48000);
+    });
+    std::printf("knob changes: %ld new, %ld delete\n", changes.allocations, changes.frees);
+    CHECK(changes.allocations == single.allocations);
+    CHECK(changes.frees == single.frees);
 
     // A new UNIT or PROG while the bus runs.
     auto bus = std::make_unique<FxBus>(BUS_MVERB, 48000.0f);

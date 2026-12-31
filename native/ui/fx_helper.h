@@ -33,6 +33,7 @@ inline constexpr int FX_SEQUENCE_CODES[] = {
     songcore::FX_INS,   // beside RND/RNL, which drive it
     songcore::FX_ARC, songcore::FX_ARPEGGIO,
     songcore::FX_CHD,   // beside ARP, which moves the whole chord
+    songcore::FX_CH5,
     songcore::FX_SCA,   // the track scale; SCG is in GLOBAL
 };
 
@@ -200,6 +201,8 @@ struct FxHelperState {
     int      cursorRow = 0;   // row within that group
     int      cursorCol = 0;
     FxLayout layout    = fx_layout_full();
+    // A command the instrument's panel does the same as (fx_on_panel): drawn grey, still pickable.
+    int      onPanel   = songcore::FX_NONE;
 
     const FxGroup* open_group() const {
         if (group < 0 || group >= layout.count()) return nullptr;
@@ -292,7 +295,7 @@ inline const std::vector<std::vector<std::string>>& effect_descriptions() {
     static const std::vector<std::vector<std::string>> d = {
         /* 00 --- */ {"---: No effect", "Empty FX slot"},
         /* 1 ARC */ {"ARC: Arpeggio config", "x=mode(0=UP 1=DN 2=PP 3=RND)", "y=speed in ticks",
-                     "right of CHD: strums it, y0=no"},
+                     "right of CHD/CH5: strums, y0=no"},
         /* 2 CHA */ {"CHA: Chance for its neighbours", "x=nearest FX left, or the note", "y=nearest FX right",
                      "0=never F=always 8=about half"},
         /* 3 LAT */ {"LAT: Latency (delay trigger)", "xx=ticks before note fires"},
@@ -355,6 +358,8 @@ inline const std::vector<std::vector<std::string>>& effect_descriptions() {
         /* SN6 */ {"SN6: Send to bus 6", "xx=send level (00-FF)", "this note only"},
         /* SN7 */ {"SN7: Send to bus 7", "xx=send level (00-FF)", "this note only"},
         /* SN8 */ {"SN8: Send to bus 8", "xx=send level (00-FF)", "this note only"},
+        /* CH5 */ {"CH5: 5-note chord", "x=chord 0=min 1=maj .. F=m7", "y=0-3 inversion, +4 drop-2",
+                   "+8 drop-3, +C spread"},
         /* HIT */ {"HIT: More drums on the step", "BOOM only. xy=two drums", "1 BD 2 SD 3 LT 4 MT 5 HT",
                    "6 RS 7 CP 8 CB 9 CY A OH B CH"},
         /* 50 LPO */ {"LPO: Loop window slide", "moves the whole loop, both ends", "10=one loop 01=a 16th", "F0=back a loop  adds up"},
@@ -368,9 +373,20 @@ inline const std::vector<std::vector<std::string>>& effect_descriptions() {
     return d;
 }
 
+// The command a synth's panel does the same as, or FX_NONE. Only FIN, on ACID: it and the TUNE knob add
+// the same semitone either way to the note. The other commands work after the synth (CUT, RES, the
+// filters, DRV, CRU, the sends, VOL, PAN) or move the pitch in ways no control does (PIT, PSL, PBN,
+// PVB, PVX, LEG), so none of those is one.
+inline int fx_on_panel(songcore::InstrumentType type) {
+    return type == songcore::InstrumentType::ACID ? songcore::FX_FIN : songcore::FX_NONE;
+}
+
 // The highlighted effect's lines (a cell holds a code, so through `effect_type_index`).
 inline const std::vector<std::string>& fx_description_lines(const FxHelperState& s) {
     static const std::vector<std::string> kNone{"---", "No effect"};
+    static const std::vector<std::string> kTune{"FIN: Fine tune", "Grey: the ACID TUNE knob",
+                                                "does the same. A+SELECT tells", "how to use the knob"};
+    if (s.onPanel != songcore::FX_NONE && s.selected_effect_code() == s.onPanel) return kTune;
     const auto& all = effect_descriptions();
     const int   i   = songcore::effect_type_index(s.selected_effect_code());
     if (i < 0 || i >= static_cast<int>(all.size())) return kNone;

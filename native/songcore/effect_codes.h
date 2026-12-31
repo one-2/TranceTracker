@@ -153,6 +153,15 @@ constexpr int FX_SN6      = 0x46;
 constexpr int FX_SN7      = 0x47;
 constexpr int FX_SN8      = 0x48;
 
+// CH5 xy: as CHD, with up to five notes and its own sixteen chords (chords.h).
+constexpr int FX_CH5      = 0x49;
+
+constexpr int CHORD_MAX_NOTES = 5;      // the most notes a chord plays
+constexpr int CHD_NOTES       = 4;      // CHD always plays four
+constexpr int CHORD_FIVE      = 0x100;  // set on a chord value that is CH5's byte
+
+/** CHD or CH5. */
+inline constexpr bool fx_is_chord(int code) { return code == FX_CHD || code == FX_CH5; }
 // HIT xy: a BOOM instrument's note sounds with voices x and y as well. A digit is the voice's number
 // from 1 (1 BD, 2 SD, … B CH: synths/drums order, and the note's semitone + 1); 0 is none. Phrase only.
 constexpr int FX_HIT      = 0x50;

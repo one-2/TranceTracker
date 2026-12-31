@@ -16,6 +16,7 @@
 #include "ui/app_state.h"
 #include "ui/autosave.h"
 #include "ui/clipboard.h"
+#include "ui/param_history.h"
 #include "ui/cursor.h"
 #include "ui/dispatch/gesture.h"
 #include "ui/grid_cursor.h"
@@ -79,6 +80,9 @@ class InputDispatcher {
     // The folder-stepped preset rows (`AppState::presetRows`): where the values on screen sit in their
     // folder's list, read again when the screen changed. Once a frame.
     void poll_preset_rows();
+    void on_a_select();   // A held, SELECT: the FX list answers it
+    // Once a frame, after the preset rows: the rack's take follows the playhead, and ends with its loop.
+    void poll_param_record();
 
     // Will timed work change the screen on its own? The shell skips drawing idle frames.
     // ⚠️ It goes false on the frame that must be drawn: the caller owes the active→idle edge a redraw.
@@ -397,6 +401,7 @@ class InputDispatcher {
     bool recover_from_autosave();
 
     Clipboard clip_{};
+    ParamHistory paramHistory_{};
 
     // ── The MUTE/SOLO chord's undo: all ten channels (8 tracks + 2 returns) as the chord found them ──
     // ⚠️ Taken on the chord's first toggle, or muting three channels in turn could only undo the last.
@@ -911,6 +916,26 @@ class InputDispatcher {
     int  chain_clip(ClipOp op, const SelectionBounds& b);
     int  phrase_clip(ClipOp op, const SelectionBounds& b);
     int  table_clip(ClipOp op, const SelectionBounds& b);
+    int  param_clip(ClipOp op, const SelectionBounds& b);
+
+    // ── PARAM, and the rack's transport and take (ui/dispatch/screens/param.cpp) ────────────────
+    GestureResult param_screen(Gesture g);
+    CursorContext param_context() const;
+    bool          param_edit(const InputAction& action);
+    void          open_param();
+    void          leave_param();
+    void          open_step_panel();
+    void          leave_step_panel();
+    // Every change to the phrase's slots between the two calls is one entry a step, in `group`.
+    std::vector<StepLocks> param_snapshot(int phrase) const;
+    void                   param_record(int phrase, const std::vector<StepLocks>& before, uint32_t group);
+    void                   param_undo(bool redo, bool wholeGroup);
+    // The step on the panel, or -1: PARAM's, or the one a running take is at.
+    int                    rack_step_on_panel(int& phrase) const;
+    bool                   rack_taking() const;   // armed, and the transport runs
+    void                   rack_press_button(int button);
+    void                   rack_end_take(const char* status);
+    bool                   rack_change_step(int phrase, int step, const InputAction& action, bool remove);
 
     // What the four share: L+B marks a selection; inside one B copies, A+B deletes, L+A cuts.
     // Outside one L+A pastes into item `pasteTarget`, and A+B is the cell's own delete.

@@ -28,6 +28,7 @@
 #include <cstdint>
 #include <cstring>
 
+#include "effect_codes.h"  // CHORD_MAX_NOTES
 #include "voice_codes.h"   // FilterType
 
 namespace songcore {
@@ -66,6 +67,7 @@ enum EventType : uint8_t {
     EV_EXT_EQ_MORPH        = 0x07,  // an AUS/AUF tick over EQN
     EV_EXT_MASTER_EQ_MORPH = 0x08,  // an AUS/AUF tick over EQM (track = TRACK_GLOBAL)
     EV_EXT_CHORD_GLIDE     = 0x09,  // an AUS/AUF tick over CHD
+    EV_EXT_STEP_PARAMS     = 0x0A,  // a phrase's parameter changes at one row (param_lock.h)
     EV_NOTE_OFF       = 0x80,
     EV_NOTE_ON        = 0x90,
     EV_CC             = 0xB0,
@@ -182,9 +184,9 @@ struct NoteOnPayload {
     uint32_t pbnRateBits; // pbnRate   f32ᵇ raw PBN byte /16, sign = direction
     uint32_t vibSpdBits;  // vibSpd    f32ᵇ Hz, tempo-scaled at emit
     uint32_t vibDepBits;  // vibDep    f32ᵇ semitones
-    uint8_t  chordCount;  // chord     0 | 1-4 notes; the trace prints this field only when non-zero
-    int8_t   chord[4];    //           semitones, ascending; the first chordCount are used
-    uint8_t  strumOrder[4]; // strum   ARC on the chord's row: chord[i] sounds strumOrder[i] × strumStep
+    uint8_t  chordCount;  // chord     0 | 1-5 notes; the trace prints this field only when non-zero
+    int8_t   chord[CHORD_MAX_NOTES];      // semitones, ascending; the first chordCount are used
+    uint8_t  strumOrder[CHORD_MAX_NOTES]; // strum  ARC on the chord's row: chord[i] sounds strumOrder[i] × strumStep
     uint32_t strumStep;   //           frames after the note-on; 0 = all at once (printed only then)
     uint8_t  legato;      // leg       0 | 1; the trace prints legatoTicks, and only when legato
     uint8_t  legatoTicks; //           the slide's length, tics; 0 = at once
@@ -225,9 +227,19 @@ struct ExtEqMorphPayload {                                         // type0..2 f
 
 // Where each note of the track's chord goes, lowest first, in hundredths of a semitone from the note
 // the track plays, slid to over `frames`. A voice with fewer notes takes the first ones.
-struct ExtChordGlidePayload {                                      // cents0..3 frames
-    int16_t  cents[4];
+// `count` is how many the trace prints: 4 for CHD, 5 for CH5. All five cents are set.
+struct ExtChordGlidePayload {                                      // cents0..count-1 frames
+    int16_t  cents[CHORD_MAX_NOTES];
+    uint8_t  count;
     uint32_t frames;
+};
+
+// The parameter changes in force at row `step` of phrase `phrase`; `rows` has a bit for each row that
+// plays on this pass, 0 = none are in force. Only a phrase with changes, and the first row after one,
+// raise it.
+struct ExtStepParamsPayload {                                      // phrase step rows
+    uint8_t  phrase, step;
+    uint16_t rows;
 };
 
 // ─── The record ─────────────────────────────────────────────────────────────────────────────────
@@ -252,6 +264,7 @@ struct Event {
         ExtMasterEqPayload  extMasterEq;
         ExtEqMorphPayload   extEqMorph;      // EV_EXT_EQ_MORPH and EV_EXT_MASTER_EQ_MORPH both
         ExtChordGlidePayload extChordGlide;
+        ExtStepParamsPayload extStepParams;
     };
 };
 

@@ -161,7 +161,9 @@ inline NavResult navigate_right(const NavState& s) {
 // ─── Applying it ─────────────────────────────────────────────────────────────────────────────────
 
 inline NavState nav_state_of(const AppState& s) {
-    return NavState{s.currentScreen, s.previousColumn, s.instrumentFromPool};
+    // PARAM is PHRASE's right-hand page: R+DPAD moves from it as from PHRASE.
+    const ScreenType at = s.currentScreen == ScreenType::PARAM ? ScreenType::PHRASE : s.currentScreen;
+    return NavState{at, s.previousColumn, s.instrumentFromPool};
 }
 
 // A screen's cursor back to its top-left cell: REFRESH on entry, NEW and LOAD on every screen.

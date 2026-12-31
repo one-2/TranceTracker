@@ -42,6 +42,9 @@ void InputDispatcher::reset_editing_context() {
 
     // ⚠️ Not the SETTINGS cursor and not poolCursorColumn: both persist on purpose.
     s_.selection = Selection{};
+    paramHistory_.clear();   // the old project's steps
+    s_.rack = {};
+    s_.paramCursor = GRID_HOME;
 
     // ⚠️ Under NAV = SONG the SONG and CHAIN cursors are the pointer, and row 0 / track 1 may be empty.
     clamp_song_pointer(s_);

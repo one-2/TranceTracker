@@ -1146,6 +1146,7 @@ void FrameLoop::draw_frame(Uint64 now) {
     // Everything the UI reads back from the engine; after isPlaying, which the waveform's decay uses.
     feed.poll(engineRef, host, state, static_cast<long long>(now));
     dispatch.poll_preset_rows();
+    dispatch.poll_param_record();
 
     // Read every frame so no edit site has to push it. 0x80 lands at -12 dBFS, below the limiter.
     engineRef.setMetronome(state.settings.metronomeEnabled,

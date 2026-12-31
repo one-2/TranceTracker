@@ -160,7 +160,7 @@ inline GroupSend group_send(const songcore::Project& p, unsigned tracks) {
     int count = 0, post = 0;
     for (int t = 0; t < INPUTS; ++t)
         if (tracks >> t & 1) ++count, post += songcore::track_send_post(p, t);
-    return post == 0 ? GroupSend::PRE : post == count ? GroupSend::POST : GroupSend::BOTH;
+    return post == count ? GroupSend::POST : post == 0 ? GroupSend::PRE : GroupSend::BOTH;   // no track: POST, the default
 }
 
 // ─── The group fader ─────────────────────────────────────────────────────────────────────────────

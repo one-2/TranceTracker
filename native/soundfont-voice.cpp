@@ -209,7 +209,7 @@ void SoundfontVoice::fireStrumKeys(tsf* h, int atFrame) {
             continue;
         }
         tsf_channel_note_on(h, _trackId, strumKeys[k], strumVel);
-        if (strumKeys[k] != chordWith && chordKeyCount < 3) chordKeys[chordKeyCount++] = strumKeys[k];
+        if (strumKeys[k] != chordWith && chordKeyCount < songcore::CHORD_MAX_NOTES - 1) chordKeys[chordKeyCount++] = strumKeys[k];
     }
     strumCount = kept;
 }
@@ -360,19 +360,19 @@ void SoundfontVoice::fireArmedNote(tsf* h, int atFrame) {
 }
 
 void SoundfontVoice::legatoChord(const int8_t* semis, int count, float frames) {
-    float to[4];
-    for (int i = 0; i < 4; ++i) to[i] = (float)semis[std::min(i, count - 1)];
+    float to[songcore::CHORD_MAX_NOTES];
+    for (int i = 0; i < songcore::CHORD_MAX_NOTES; ++i) to[i] = (float)semis[std::min(i, count - 1)];
     chordGlideTo(to, frames);
 }
 
-void SoundfontVoice::chordGlideTo(const float semis[4], float frames) {
+void SoundfontVoice::chordGlideTo(const float semis[songcore::CHORD_MAX_NOTES], float frames) {
     if (chordKeyCount == 0) return;
-    int keys[4] = {}, n = 0;
+    int keys[songcore::CHORD_MAX_NOTES] = {}, n = 0;
     if (chordWith >= 0) keys[n++] = chordWith;
-    for (int k = 0; k < chordKeyCount && n < 4; ++k) keys[n++] = chordKeys[k];
+    for (int k = 0; k < chordKeyCount && n < songcore::CHORD_MAX_NOTES; ++k) keys[n++] = chordKeys[k];
     for (int i = 1; i < n; ++i)
         for (int j = i; j > 0 && keys[j - 1] > keys[j]; --j) std::swap(keys[j - 1], keys[j]);
-    float was[4] = {};
+    float was[songcore::CHORD_MAX_NOTES] = {};
     for (int i = 0; i < n; ++i)
         for (int j = 0; j < keyShiftCount; ++j)
             if (keyShiftKey[j] == keys[i]) was[i] = keyShift[j] + keyGlide[j];

@@ -76,6 +76,10 @@ inline PhraseStep parse_phrase_step(const json& j) {
     s.volume     = get_int(j, "volume",     s.volume);
     parse_fx_slots(j, s.fx);
     drop_off_from_empty(s);
+    if (auto it2 = j.find("params"); it2 != j.end() && it2->is_object())
+        for (const auto& item : it2->items())
+            if (item.value().is_number_integer())
+                s.locks[item.key()] = std::clamp(item.value().get<int>(), 0, 255);
     return s;
 }
 
@@ -236,7 +240,7 @@ inline Track parse_track(const json& j, int index) {
     }
     t.volume = get_int(j, "volume", t.volume);
     t.mute   = get_bool(j, "mute",  t.mute);
-    t.sendPost = get_bool(j, "sendPost", t.sendPost);
+    t.sendPost = get_bool(j, "sendPost", false);   // no key: PRE, as the file has always sounded
     return t;
 }
 
@@ -726,6 +730,7 @@ inline bool normalize_project(Project& p) {
         return false;
     }
     Project d = make_default_project();
+    for (Track& t : d.tracks) t.sendPost = false;   // a track the file leaves out is PRE, as one without the key
     auto fix = [](auto& pool, auto& def, int n) {
         std::decay_t<decltype(pool)> out;
         out.reserve(n);
@@ -912,6 +917,12 @@ inline void emit_phrase_step(JsonWriter& w, const PhraseStep& s) {
     if (s.instrument != 0x00)     w.field_int("instrument", s.instrument);
     if (s.volume     != 0x7F)     w.field_int("volume",     s.volume);
     emit_fx_slots(w, s.fx);
+    if (!s.locks.empty()) {   // only then: a project without changes saves byte for byte as before
+        w.key("params");
+        w.begin_object();
+        for (const auto& [key, value] : s.locks) w.field_int(key.c_str(), value);
+        w.end_object();
+    }
     w.end_object();
 }
 

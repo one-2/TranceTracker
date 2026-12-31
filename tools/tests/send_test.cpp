@@ -260,9 +260,20 @@ static void test_export() {
 }
 
 static void test_file() {
-    const Project plain = make_default_project();
+    Project fresh;
+    new_project(fresh);
+    for (int t = 0; t < 8; ++t) CHECK(track_send_post(fresh, t));   // a new song is POST on every track
+
+    Project plain = make_default_project();
+    for (Track& t : plain.tracks) t.sendPost = false;
     const std::string before = serialize_project(plain);
     CHECK(before.find("sendPost") == std::string::npos);   // PRE writes nothing: an old song keeps its bytes
+
+    Rig old;   // a file without the key, a short track list, and no track list are all PRE
+    for (const char* file : {"{}", "{\"tracks\":[]}", "{\"tracks\":[{\"id\":0}]}"}) {
+        CHECK(old.host.push_project(file));
+        for (int t = 0; t < 8; ++t) CHECK(!track_send_post(old.host.project(), t));
+    }
 
     Project p = plain;
     CHECK(!track_send_post(p, 0));

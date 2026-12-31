@@ -95,7 +95,8 @@ void AudioEngine::triggerSoundfontNote(const ScheduledNote& note, int frame, int
         sv.legatoShift = shift;
         // A CHD on the row reshapes a sounding chord, key by key; without one it moves as a whole.
         if (note.noteOn.chordCount > 0 && sv.chordKeyCount > 0)
-            sv.legatoChord(note.noteOn.chord, std::min<int>(note.noteOn.chordCount, 4), note.legatoFrames);
+            sv.legatoChord(note.noteOn.chord, std::min<int>(note.noteOn.chordCount, songcore::CHORD_MAX_NOTES),
+                           note.legatoFrames);
         return;
     }
     // ⚠️ Read before `armNote`, which sets both: is a note still sounding here, and is this the block's
@@ -116,8 +117,8 @@ void AudioEngine::triggerSoundfontNote(const ScheduledNote& note, int frame, int
         return;     // …and the voice keeps whatever it was already playing
     }
     // A chord: every key on the channel, at one note's power in all (÷√n).
-    int chordSemis[4] = {}, chordWait[4] = {};
-    const int chordCount = std::min<int>(note.noteOn.chordCount, 4);
+    int chordSemis[songcore::CHORD_MAX_NOTES] = {}, chordWait[songcore::CHORD_MAX_NOTES] = {};
+    const int chordCount = std::min<int>(note.noteOn.chordCount, songcore::CHORD_MAX_NOTES);
     for (int k = 0; k < chordCount; ++k) {
         chordSemis[k] = note.noteOn.chord[k];
         chordWait[k]  = (int)(note.noteOn.strumOrder[k] * note.noteOn.strumStep);
@@ -898,6 +899,31 @@ void AudioEngine::applyParamUpdate(const ScheduledParamUpdate& upd, BlockMix& b)
             forEachTrackVoice(upd.trackId, [&](auto& v) { v.chordGlideTo(upd.chordSemis, upd.value); });
             break;
         }
+        case PARAM_UPDATE_SYNTH_PARAMS: {
+            if (upd.trackId < 0 || upd.trackId >= SF_VOICE_COUNT) break;
+            SynthOverride& o = synthOverride_[upd.trackId];
+            if (upd.synthHoldUntil < 0) {          // the transport stopped
+                o = SynthOverride{};
+            } else if (upd.synthHoldUntil > 0) {   // by hand
+                if (o.engine != upd.synthEngine) o = SynthOverride{};
+                o.engine = upd.synthEngine;
+                o.mask |= upd.synthMask;
+                for (int i = 0; i < 16; ++i)
+                    if (upd.synthMask >> i & 1) {
+                        o.value[i]     = upd.synthValue[i];
+                        o.holdUntil[i] = upd.synthHoldUntil;
+                    }
+            } else {                               // a row of the phrase: all of them, as of that row
+                if (upd.synthEngine >= 0) o.engine = upd.synthEngine;
+                for (int i = 0; i < 16; ++i) {
+                    if (upd.targetFrame < o.holdUntil[i]) continue;
+                    const uint16_t bit = static_cast<uint16_t>(1u << i);
+                    o.mask = static_cast<uint16_t>((o.mask & ~bit) | (upd.synthMask & bit));
+                    o.value[i] = upd.synthValue[i];
+                }
+            }
+            break;
+        }
         case PARAM_UPDATE_MASTER_EQ_BANDS: {      // EQM under AUS/AUF (global)
             applyEqBandsToModule(masterChain.masterEq, upd.eqBands);
             break;
@@ -1133,6 +1159,9 @@ static int collectVolMods(const Voice& voice, VolMod (&out)[4]) {
     return n;
 }
 
+static_assert(synth::FmVoice::NOTES > Voice::CHORD_EXTRA && MacroBank::NOTES > Voice::CHORD_EXTRA,
+              "FM and MACRO need one oscillator a chord note");
+
 // One piece of one sampler voice — frames [from, to) of the block — into the output and sends.
 void AudioEngine::mixSamplerPiece(Voice& voice, const BlockMix& b, int from, int to) {
     const bool chord = voice.chordExtra > 0;
@@ -1222,10 +1251,13 @@ void AudioEngine::startVaVoice(int v, const ScheduledNote& note, bool sounding) 
     if (index < 0 || !vaReady[index].load(std::memory_order_acquire)) return;   // renders silence, and ends
     const synth::va::Engine&     e  = synth::va::engine(index);
     const songcore::SynthParams& sp = instrumentParams[note.sampleId].synth;
+    const SynthOverride* const o = synthOverride(note.trackId, index);
     const float unit = std::sqrt(std::max(note.volume, 0.0f));
     voice.vaVelocity = std::clamp((int)std::lround(unit * 127.0f), 1, 127);
-    for (int i = 0; i < e.paramCount && i < synth::va::PARAMS; ++i)
+    for (int i = 0; i < e.paramCount && i < synth::va::PARAMS; ++i) {
         voice.vaParams[i] = sp.vaEngine == index ? sp.va[i] : e.params[i].def;
+        if (o && (o->mask >> i & 1)) voice.vaParams[i] = o->value[i];
+    }
     voice.vaSounded = sounding;
     startVaNotes(voice, index);
 }
@@ -1260,12 +1292,16 @@ void AudioEngine::renderVaSource(Voice& voice, float* out, int n, float rate, co
         return;
     }
     // An edit reaches the sounding note; an instrument that is no longer this engine's leaves it alone.
+    // The phrase's parameter changes go over it.
+    const SynthOverride* const o = synthOverride(voice.trackId, index);
     if (sp.vaEngine == index)
-        for (int i = 0; i < synth::va::engine(index).paramCount && i < synth::va::PARAMS; ++i)
-            if (sp.va[i] != voice.vaParams[i]) {
-                voice.vaParams[i] = sp.va[i];
-                for (int k = 0; k <= voice.chordExtra; ++k) voice.vaOf(k)->set(i, sp.va[i]);
+        for (int i = 0; i < synth::va::engine(index).paramCount && i < synth::va::PARAMS; ++i) {
+            const uint8_t want = o && (o->mask >> i & 1) ? o->value[i] : sp.va[i];
+            if (want != voice.vaParams[i]) {
+                voice.vaParams[i] = want;
+                for (int k = 0; k <= voice.chordExtra; ++k) voice.vaOf(k)->set(i, want);
             }
+        }
     voice.vaNote = 60.0f + 12.0f * log2f(fmaxf(rate, 1.0e-6f));
     bool finished = true;
     if (voice.chordExtra == 0 && !voice.vaPending) {

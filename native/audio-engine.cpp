@@ -93,6 +93,7 @@ void AudioEngine::stopAll() {
         sfVoices[t].hardStop();
     }
     resetTic00Cursors();   // PLAY starts every table at row 0
+    for (SynthOverride& o : synthOverride_) o = SynthOverride{};
     LOGD("stopAll: voices and SF notes cleared, stream stays running");
 }
 
@@ -362,6 +363,36 @@ void AudioEngine::scheduleVoiceCc(int64_t targetFrame, int trackId, int cc, floa
     paramUpdateQueue.schedule({ targetFrame, trackId, cc, value, PARAM_UPDATE_VOICE_CC, 0.0f });
 }
 
+void AudioEngine::scheduleSynthParams(int64_t targetFrame, int trackId, int engine, uint16_t mask,
+                                      const uint8_t* values) {
+    ScheduledParamUpdate u{ targetFrame, trackId, 0, 0.0f, PARAM_UPDATE_SYNTH_PARAMS, 0.0f };
+    u.synthEngine = static_cast<int8_t>(engine);
+    u.synthMask   = mask;
+    for (int i = 0; i < 16; ++i) u.synthValue[i] = values ? values[i] : 0;
+    u.synthSeq = ++synthSeq_;
+    paramUpdateQueue.schedule(u);
+}
+
+void AudioEngine::holdSynthParams(int trackId, int engine, uint16_t mask, const uint8_t* values,
+                                  int64_t holdUntil) {
+    ScheduledParamUpdate u{ getCurrentFrame(), trackId, 0, 0.0f, PARAM_UPDATE_SYNTH_PARAMS, 0.0f };
+    u.synthEngine    = static_cast<int8_t>(engine);
+    u.synthMask      = mask;
+    for (int i = 0; i < 16; ++i) u.synthValue[i] = values ? values[i] : 0;
+    u.synthHoldUntil = std::max<int64_t>(1, holdUntil);
+    u.synthSeq       = ++synthSeq_;
+    paramUpdateQueue.schedule(u);
+}
+
+void AudioEngine::clearSynthParams() {
+    for (int lane = 0; lane < SF_VOICE_COUNT; ++lane) {
+        ScheduledParamUpdate u{ getCurrentFrame(), lane, 0, 0.0f, PARAM_UPDATE_SYNTH_PARAMS, 0.0f };
+        u.synthHoldUntil = -1;
+        u.synthSeq       = ++synthSeq_;
+        paramUpdateQueue.schedule(u);
+    }
+}
+
 void AudioEngine::scheduleVoiceReverse(int64_t targetFrame, int trackId, bool reverse, bool restart) {  // BCK
     paramUpdateQueue.schedule({ targetFrame, trackId, 0, reverse ? 1.0f : 0.0f,
                                 PARAM_UPDATE_REVERSE, restart ? 1.0f : 0.0f });
@@ -379,10 +410,11 @@ void AudioEngine::scheduleVoiceEqBands(int64_t targetFrame, int trackId, const E
     paramUpdateQueue.schedule({ targetFrame, trackId, 0, 0.0f, PARAM_UPDATE_EQ_BANDS, 0.0f, bands });
 }
 
-void AudioEngine::scheduleVoiceChordGlide(int64_t targetFrame, int trackId, const float semis[4],
+void AudioEngine::scheduleVoiceChordGlide(int64_t targetFrame, int trackId,
+                                          const float semis[songcore::CHORD_MAX_NOTES],
                                           uint32_t frames) {                                  // CHD + AUS/AUF
     ScheduledParamUpdate u{ targetFrame, trackId, 0, (float)frames, PARAM_UPDATE_CHORD_GLIDE, 0.0f };
-    for (int i = 0; i < 4; ++i) u.chordSemis[i] = semis[i];
+    for (int i = 0; i < songcore::CHORD_MAX_NOTES; ++i) u.chordSemis[i] = semis[i];
     paramUpdateQueue.schedule(u);
 }
 
