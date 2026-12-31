@@ -94,6 +94,10 @@ void InputDispatcher::paint_progress() {
 
 void InputDispatcher::export_song(bool stems) {
     if (s_.isRendering) return;   // a second press while one runs is a mis-press, not a request
+    if (tape_.on()) {             // a render silences the output the tape is taking
+        set_status(s_, "STOP TAPE FIRST", false);
+        return;
+    }
 
     host_.stop();                                    // the session ends; a render is not playback
     if (render_.suspend_audio) render_.suspend_audio(true);
@@ -114,14 +118,16 @@ void InputDispatcher::export_song(bool stems) {
     range.endRow   = render_dialog_end_row(s_.renderDialog, host_.project());
     range.repeat   = s_.renderDialog.repeat;
 
-    const ActionResult r = stems ? render_stems(host_, fs_, s_, range, progress)
-                                 : render_mix(host_, fs_, s_, range, progress);
+    std::vector<std::string> written;
+    const ActionResult r = stems ? render_stems(host_, fs_, s_, range, progress, &written)
+                                 : render_mix(host_, fs_, s_, range, progress, &written);
 
     s_.isRendering    = false;
     s_.renderProgress = 0.0f;
     set_status(s_, r.message, r.ok);
 
     if (render_.suspend_audio) render_.suspend_audio(false);
+    if (r.ok && !written.empty()) open_take(written, /*recorded=*/false, "");
 }
 
 // ─── COLLECT ─────────────────────────────────────────────────────────────────────────────────────
@@ -148,6 +154,10 @@ void InputDispatcher::collect_song(const std::string& folder) {
 void InputDispatcher::resample_selection(const std::string& customBaseName) {
     if (s_.isRendering) return;         // a render is already running — a second APPLY is a mis-press
     if (!s_.selection.active) return;   // the selection lapsed between opening the keyboard and APPLY
+    if (tape_.on()) {
+        set_status(s_, "STOP TAPE FIRST", false);
+        return;
+    }
 
     // The selected TRACKS: SONG column − 1, clamped to the eight that exist.
     const SelectionBounds b = s_.selection.bounds();

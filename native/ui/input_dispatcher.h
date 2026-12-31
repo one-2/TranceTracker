@@ -11,6 +11,8 @@
 //
 // The clock is injected (`set_now()` once a frame) so tests can move time.
 
+#include "songcore/mp3_export.h"
+#include "songcore/tape.h"
 #include "songcore/host.h"
 #include "songcore/midi_map.h"
 #include "ui/app_state.h"
@@ -88,10 +90,24 @@ class InputDispatcher {
     // ⚠️ It goes false on the frame that must be drawn: the caller owes the active→idle edge a redraw.
     // A new screen-changing timer belongs in this expression.
     bool has_pending_timed_work() const {
-        return statusDismissAtMs_ != 0 || browserStatusDismissAtMs_ != 0 || autosave_.pending();
+        return statusDismissAtMs_ != 0 || browserStatusDismissAtMs_ != 0 || autosave_.pending() || tape_.on() ||
+               s_.take.converting;
     }
 
     // ── The lifecycle: what only the shell knows. The autosave is otherwise internal ──
+
+    // ── The tape, and the popup after a take or a render (layers/take.cpp) ──
+    // Once a frame: the take's file, and the MP3 being made.
+    void poll_tape();
+    // Ends a running take and keeps it; `why` shows on the popup.
+    void finish_tape(const std::string& why);
+    bool converting_take() const { return s_.take.converting; }
+
+    // Hands the files to another app (a phone's share sheet, a browser's download); unset where the
+    // files simply stay on disk.
+    std::function<void(const std::vector<std::string>&)> shareFiles;
+    // The host's MP3 encoder; unset in a build that has none.
+    std::function<std::unique_ptr<songcore::Mp3Encoder>()> makeMp3Encoder;
 
     // The shell's way to the system's web browser; unset where there is none.
     std::function<void(const std::string&)> openUrl;
@@ -370,6 +386,18 @@ class InputDispatcher {
     long long               loadStartMs_ = 0;       // when the load in flight opened
     long long               lastLoadPaintMs_ = 0;   // …and when it was last drawn
     RenderHooks             render_{};
+
+    // The tape and the popup (layers/take.cpp). A browser has no threads: the frame writes there.
+    void          toggle_tape();
+    void          open_take(std::vector<std::string> files, bool recorded, const std::string& note);
+    GestureResult take_layer(Gesture g);
+    void          take_choose();
+    void          hand_over_take();
+    void          convert_take();
+    songcore::TapeRecorder           tape_;
+    std::unique_ptr<songcore::Mp3Job> mp3Job_;
+    std::vector<std::string>          mp3Done_;
+    long long                         mp3Bytes_ = 0;
 
     // At the top of anything that holds the UI thread long enough to be heard (a load, a sample editor
     // op): fills the sequencer deeper than the frame poll does, so a playing song keeps going.

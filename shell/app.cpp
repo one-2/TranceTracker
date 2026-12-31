@@ -9,6 +9,7 @@
 #include "audio-backend.h"
 #include "audio-engine.h"
 #include "common/load_progress.h"   // set_load_tick
+#include "mp3/lame-encoder.h"
 #include "songcore/host.h"
 #include "ui/app_state.h"
 #include "ui/button_mapper.h"
@@ -105,6 +106,7 @@ int SDLCALL on_app_event(void* userdata, SDL_Event* e) {
         if (c->console) std::printf("lifecycle: backgrounded - still playing, under the service\n");
     } else {
         if (bp && bp->end) bp->end();   // a service onPause started for a song that has since stopped
+        c->dispatch->finish_tape("");   // the process may not live to close the file
         if (c->host->is_playing()) {
             c->host->stop();
             if (c->console) std::printf("lifecycle: backgrounded - playback stopped\n");
@@ -1151,6 +1153,9 @@ void FrameLoop::pump_midi_and_sequencer(Uint64 now) {
     // The lookahead refill; returns at once while the buffer is deep enough. MIDI in is drained by
     // the audio thread — this publishes what it routes against and takes back what it handled.
     host.poll();
+    // The tape's clock and an MP3 being made; here and not in draw_frame, so that the tape ends by
+    // itself off the screen too.
+    dispatch.poll_tape();
     if (bg.playingInBackground && cfg.background.aheadMs > 0) host.keep_walking(cfg.background.aheadMs);
 
     // A MIDI message keeps the fast poll rate, as a button press does.
@@ -1321,7 +1326,7 @@ void FrameLoop::print_status(Uint64 now) {
 // due, or animation steps twice in one frame and then not at all.
 void FrameLoop::pace_tick() {
     const Uint64 t    = SDL_GetTicks64();
-    const bool   busy = state.isPlaying || audibleEdge ||
+    const bool   busy = state.isPlaying || audibleEdge || dispatch.converting_take() ||
                         (cfg.midiIn && cfg.midiIn->open_index() >= 0 && cfg.midiIn->polled()) ||
                         t - lastInputMs < QUIET_MS;
     Uint64 due = lastPollMs + (busy ? POLL_MS : POLL_IDLE_MS);
@@ -1482,6 +1487,8 @@ int run(const AppConfig& cfg) {
     //
     // Export and resample are synchronous. ⚠️ The audio device is paused, not just the transport, so
     // the callback cannot touch the engine mid-render.
+    dispatch.shareFiles = cfg.shareFiles;
+    dispatch.makeMp3Encoder = ptmp3::make_lame_encoder;
     ui::InputDispatcher::RenderHooks hooks;
     hooks.suspend_audio = [&audio](bool suspend) { audio.setPaused(suspend); };
     hooks.repaint       = [&loop] { loop.repaint(); };

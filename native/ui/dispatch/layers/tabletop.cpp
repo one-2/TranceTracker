@@ -764,16 +764,20 @@ void InputDispatcher::tabletop_desk_gesture(Gesture g) {
         case Gesture::DPAD_LEFT:  t.strip = step_wrapping(t.strip, -1, tt::STRIPS + 1); break;
         case Gesture::DPAD_RIGHT: t.strip = step_wrapping(t.strip, +1, tt::STRIPS + 1); break;
         case Gesture::DPAD_UP:
-            if (t.strip != tt::STRIP_MIX) t.deskRow = static_cast<tt::DeskRow>(std::max(row - 1, 0));
+            t.deskRow = t.strip == tt::STRIP_MIX ? tt::DeskRow::FADER
+                                                 : static_cast<tt::DeskRow>(std::max(row - 1, 0));
             break;
-        case Gesture::DPAD_DOWN:
-            if (t.strip != tt::STRIP_MIX)
-                t.deskRow = static_cast<tt::DeskRow>(std::min(row + 1, static_cast<int>(tt::DeskRow::MUTE)));
+        case Gesture::DPAD_DOWN:   // MIX: from the fader straight down to TAPE
+            t.deskRow = t.strip == tt::STRIP_MIX
+                            ? tt::DeskRow::MUTE
+                            : static_cast<tt::DeskRow>(std::min(row + 1, static_cast<int>(tt::DeskRow::MUTE)));
             break;
 
         case Gesture::A:
         case Gesture::A_A:
-            if (t.desk_row() == tt::DeskRow::MUTE) {
+            if (t.strip == tt::STRIP_MIX && t.desk_row() == tt::DeskRow::MUTE) {
+                toggle_tape();
+            } else if (t.desk_row() == tt::DeskRow::MUTE) {
                 toggle_mute_solo(/*solo=*/false);
                 on_r_combo_commit();   // not part of an R chord: nothing to take back
             } else if (t.desk_row() == tt::DeskRow::SEND) {
@@ -830,6 +834,7 @@ void InputDispatcher::tabletop_live_turn(int by, bool reset) {
             case tt::MixRow::DEPTH: value = p.masterBusFx == 0 ? &p.ottDepth : &p.dustDepth; break;
             case tt::MixRow::ECHO:  value = &p.delay.feedback; def = ::kDelayPresets[0].cells.feedback; break;
             case tt::MixRow::FADER: value = &p.masterVolume; def = 0xFF; break;
+            case tt::MixRow::TAPE:  return;   // a button: nothing to turn
         }
         if (value) {
             const int now = reset ? def : std::clamp(*value + by, 0, 255);
@@ -894,7 +899,7 @@ void InputDispatcher::tabletop_live_gesture(Gesture g) {
     const auto up_down = [&](int by) {
         if (mix)
             t.mixRow = static_cast<tt::MixRow>(
-                std::clamp(static_cast<int>(t.mixRow) + by, 0, static_cast<int>(tt::MixRow::FADER)));
+                std::clamp(static_cast<int>(t.mixRow) + by, 0, static_cast<int>(tt::MixRow::TAPE)));
         else
             t.liveRow = static_cast<tt::LiveRow>(
                 std::clamp(static_cast<int>(t.liveRow) + by, 0, static_cast<int>(tt::LiveRow::MUTE)));
@@ -908,6 +913,7 @@ void InputDispatcher::tabletop_live_gesture(Gesture g) {
         case Gesture::A:
         case Gesture::A_A:
             if (mix && t.mixRow == tt::MixRow::TYPE) tabletop_live_turn(1, false);
+            else if (mix && t.mixRow == tt::MixRow::TAPE) toggle_tape();
             else if (!mix && t.liveRow == tt::LiveRow::SEND) {
                 // The whole group after the fader, or, when it all is, before it.
                 const unsigned tracks = tt::channel_tracks(host_.project(), t.rig, t.channel);

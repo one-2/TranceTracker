@@ -11,6 +11,7 @@ GestureResult InputDispatcher::layer_handle(Overlay o, Gesture g) {
         case Overlay::LOADING:       return loading_layer(g);
         case Overlay::CONFIRM:       return confirm_layer(g);
         case Overlay::SAMPLE_CLOSE:  return sample_close_layer(g);
+        case Overlay::TAKE:          return take_layer(g);
         case Overlay::RENDER_DIALOG: return render_dialog_layer(g);
         case Overlay::HELP_FULL:     return help_layer(g);
         case Overlay::QWERTY:        return qwerty_layer(g);

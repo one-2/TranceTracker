@@ -4164,6 +4164,31 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "BUS: added effects.",
       "DRAW: time to draw the screen."},
      {"A+D-PAD on/off"}},
+    // ── The tape ─────────────────────────────────────────────────────────────────────────────────
+    /* PROJECT_EXPORT_TAPE */    {"TAPE: record what you hear", "A starts the tape. Play, then", "come back and A stops it.",
+     {"It takes all that comes out,",
+      "knob turns too, as a WAV in the",
+      "Renders folder. Then pick WAV",
+      "or a small MP3."},
+     {"A tape on or off"}},
+    /* TT_DESK_TAPE */    {"TAPE: record what you hear", "A starts the tape. A again", "stops it.",
+     {"It takes all that comes out of",
+      "MIX, knob turns too. Then pick",
+      "WAV or a small MP3."},
+     {"A tape on or off",
+      "↑ go to the MIX fader",
+      "←/→ pick a track",
+      "START play, again stop",
+      "B or R+↑ go back"}},
+    /* TT_LIVE_TAPE */    {"TAPE: record what you hear", "A starts the tape. A again", "stops it.",
+     {"It takes all that comes out of",
+      "MIX, knob turns too. Then pick",
+      "WAV or a small MP3."},
+     {"A tape on or off",
+      "↑ go to the MIX fader",
+      "←/→ pick a group",
+      "START play, again stop",
+      "B or R+↑ go back"}},
 };
 
 // ─── The guide's own lines (ui/guide.h) ──────────────────────────────────────────────────────────
@@ -4213,6 +4238,9 @@ inline constexpr const char* GUIDE_LIVE_R = "R+B mute, R+A solo, R+START stop";
 inline constexpr GuidePair GUIDE_RENDER   = {"D-PAD pick row, A+D-PAD change", "B close"};
 inline constexpr GuidePair GUIDE_RENDER_A = {"A+D-PAD change", "A on RENDER: write the file"};
 inline constexpr GuidePair GUIDE_RENDER_R = {"R+↑/↓ other part of song", "B close"};
+// The popup after a take or a render; the second while an MP3 is made.
+inline constexpr GuidePair GUIDE_TAKE      = {"↑/↓ pick, A choose", "B close"};
+inline constexpr GuidePair GUIDE_TAKE_BUSY = {"B stop the MP3", ""};
 // The effect list and the knob destination list: up while A is held.
 inline constexpr GuidePair GUIDE_PICK = {"A+D-PAD pick", "let go of A: set it"};
 // The TSTRETCH box, for the buttons its cell says nothing about.
@@ -4304,7 +4332,7 @@ constexpr bool help_table_ok() {
         if (!help_line_ok(l.line[0]) || !help_line_ok(l.line[1])) return false;
     for (const char* const* pair : {GUIDE_R_NOWHERE, GUIDE_L_ELSEWHERE, GUIDE_SELECT, GUIDE_SELECTION,
                                     GUIDE_LIVE, GUIDE_LIVE_L, GUIDE_RENDER, GUIDE_RENDER_A, GUIDE_RENDER_R,
-                                    GUIDE_PICK, GUIDE_STRETCH})
+                                    GUIDE_PICK, GUIDE_STRETCH, GUIDE_TAKE, GUIDE_TAKE_BUSY})
         if (!help_line_ok(pair[0]) || !help_line_ok(pair[1])) return false;
     return help_line_ok(GUIDE_R_TITLE) && help_line_ok(GUIDE_LIVE_TITLE) && help_line_ok(GUIDE_LIVE_R);
 }

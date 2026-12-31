@@ -57,6 +57,9 @@ class SafFileSystem : public pt::ui::FileSystem {
     // goes — `config_path()` answers "" with no grant.
     std::string home_root_path();
 
+    // What another app can be granted: the document's URI for a `pt://` path, else the path itself.
+    std::string shareable(const std::string& path);
+
     // ── The app's directories ───────────────────────────────────────────────────────────────────
     std::string projects_directory() override;
     std::string samples_directory() override;

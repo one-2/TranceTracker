@@ -14,6 +14,7 @@
 #include <vector>
 #include <algorithm>
 #include <array>
+#include "master-tap.h"
 #include "songcore/bus_fx.h"
 #include "songcore/bus_graph.h"
 #include "songcore/device_clock.h"
@@ -233,6 +234,9 @@ public:
     // All real-time DSP lives here; processLiveBlock and renderOffline only wrap it.
     // ⚠️ The sample editor's offline DSP runs on the UI thread and needs flush-to-zero armed there too.
     void processAudioBlock(float* output, int numFrames, int channelCount, float sampleRate);
+
+    // What processLiveBlock gives out, for the tape recorder.
+    MasterTap& masterTap() { return masterTap_; }
 
     // The backend's audio callback: flush-to-zero, silence during a render, chunk into
     // PROCESS_SUBBLOCK calls, capture scopes and peaks.
@@ -1105,6 +1109,7 @@ private:
     float masterPeakR = 0.0f;
     float sendPeakRevL = 0.0f, sendPeakRevR = 0.0f;
     float sendPeakDelL = 0.0f, sendPeakDelR = 0.0f;
+    MasterTap  masterTap_;
     std::mutex peakMutex;
     static constexpr float PEAK_DECAY = 0.95f;  // per callback
 

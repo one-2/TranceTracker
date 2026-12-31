@@ -36,6 +36,7 @@ class SongcoreHost {
   public:
     // `engine` may be null (a trace-only host for tests). The rate is re-read from it on every verb.
     SongcoreHost(AudioEngine* engine, int sampleRate);
+    AudioEngine* engine() const { return engine_; }
 
     // ⚠️ Close the audio stream first: the engine's live-input pointer names a member of this object.
     ~SongcoreHost();

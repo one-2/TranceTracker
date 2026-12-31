@@ -87,9 +87,10 @@ void InputDispatcher::project_action() {
         }
 
         case ProjectRow::EXPORT:
-            // Both open the RENDER panel; the button picks MIX or STEMS.
+            // MIX and STEMS open the RENDER panel; TAPE records what plays, until pressed again.
             if (s_.projectCursor.column == 1)      open_render_dialog(RenderDialogState::Output::MIX);
             else if (s_.projectCursor.column == 2) open_render_dialog(RenderDialogState::Output::STEMS);
+            else if (s_.projectCursor.column == 3) toggle_tape();
             break;
 
         case ProjectRow::COMPACT:

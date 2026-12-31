@@ -201,7 +201,8 @@ InputDispatcher::SliderCell InputDispatcher::slider_cell(const SliderMap& m) {
                     case tt::MixRow::DEPTH: set("MIX DEPTH", p.masterBusFx == 0 ? p.ottDepth : p.dustDepth, 0, 255); break;
                     case tt::MixRow::ECHO: set("MIX ECHO", p.delay.feedback, 0, 255); break;
                     case tt::MixRow::FADER: set("MIX", p.masterVolume, 0, 255); break;
-                    case tt::MixRow::TYPE: break;
+                    case tt::MixRow::TYPE:
+                    case tt::MixRow::TAPE: break;   // no value to hold
                 }
                 break;
             }

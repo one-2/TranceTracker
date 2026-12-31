@@ -26,10 +26,14 @@ inline int16_t float_to_int16(float v) {
 
 class WavStreamWriter {
   public:
-    WavStreamWriter(const std::string& path, int sampleRate, int channels = 2)
-        : path_(path), tmpPath_(path + ".tmp"), sampleRate_(sampleRate), channels_(channels) {
+    // `keepPartial` (the tape recorder): a failed append does not lose the take — finish() publishes what
+    // was written before it. The stream is unbuffered then, so a successful append is in the file.
+    WavStreamWriter(const std::string& path, int sampleRate, int channels = 2, bool keepPartial = false)
+        : path_(path), tmpPath_(path + ".tmp"), sampleRate_(sampleRate), channels_(channels),
+          keepPartial_(keepPartial) {
         file_ = pt_fopen(tmpPath_.c_str(), "wb");
         if (!file_) return;
+        if (keepPartial_) std::setvbuf(file_, nullptr, _IONBF, 0);
         uint8_t header[44];
         build_header(header, 0);
         // Placeholder sizes, patched in finish(). No room for 44 bytes fails here as "could not open".
@@ -45,23 +49,17 @@ class WavStreamWriter {
 
     // Append interleaved float frames ([L0, R0, L1, R1, …]), converted to 16-bit.
     void append_interleaved(const float* data, int frames) {
-        if (!file_ || frames <= 0) return;
-        const int samples = frames * channels_;
-        // Little-endian bytes assembled explicitly (WAV is little-endian by spec, whatever the host).
-        // One fwrite per chunk.
-        buf_.resize(static_cast<size_t>(samples) * 2);
-        for (int i = 0; i < samples; ++i) {
-            const uint16_t u = static_cast<uint16_t>(float_to_int16(data[i]));
-            buf_[static_cast<size_t>(i) * 2 + 0] = static_cast<uint8_t>(u & 0xFF);
-            buf_[static_cast<size_t>(i) * 2 + 1] = static_cast<uint8_t>((u >> 8) & 0xFF);
-        }
-        // ⚠️ Sticky: a card filling mid-render lands here, and finish() must not publish a short file.
-        if (std::fwrite(buf_.data(), 1, buf_.size(), file_) != buf_.size()) {
-            writeFailed_ = true;
-            return;
-        }
-        framesWritten_ += frames;
+        append(frames, [data](int i) { return float_to_int16(data[i]); });
     }
+
+    // The same for samples that are 16-bit already (the tape).
+    void append_int16(const int16_t* data, int frames) {
+        append(frames, [data](int i) { return data[i]; });
+    }
+
+    // True after a short write: nothing more goes in.
+    bool failed() const { return writeFailed_; }
+    int64_t frames() const { return framesWritten_; }
 
     // Patch the RIFF/data sizes, close, rename into place. False on I/O failure or a > 2 GB data size;
     // the temp is removed either way.
@@ -70,7 +68,8 @@ class WavStreamWriter {
 
         const int64_t dataSize = framesWritten_ * bytes_per_frame();
         // A failed append makes every count below a lie: drop the temp.
-        if (writeFailed_ || dataSize > static_cast<int64_t>(INT32_MAX) - 44) {
+        if ((writeFailed_ && (!keepPartial_ || framesWritten_ == 0)) ||
+            dataSize > static_cast<int64_t>(INT32_MAX) - 44) {
             close_and_remove();
             return false;
         }
@@ -108,6 +107,26 @@ class WavStreamWriter {
 
 
   private:
+    template <typename Sample>
+    void append(int frames, Sample&& sample) {
+        if (!file_ || frames <= 0 || writeFailed_) return;
+        const int samples = frames * channels_;
+        // Little-endian bytes assembled explicitly (WAV is little-endian by spec, whatever the host).
+        // One fwrite per chunk.
+        buf_.resize(static_cast<size_t>(samples) * 2);
+        for (int i = 0; i < samples; ++i) {
+            const uint16_t u = static_cast<uint16_t>(sample(i));
+            buf_[static_cast<size_t>(i) * 2 + 0] = static_cast<uint8_t>(u & 0xFF);
+            buf_[static_cast<size_t>(i) * 2 + 1] = static_cast<uint8_t>((u >> 8) & 0xFF);
+        }
+        // ⚠️ Sticky: a card filling mid-render lands here, and finish() must not publish a short file.
+        if (std::fwrite(buf_.data(), 1, buf_.size(), file_) != buf_.size()) {
+            writeFailed_ = true;
+            return;
+        }
+        framesWritten_ += frames;
+    }
+
     int bytes_per_frame() const { return channels_ * 2; }   // 16-bit
 
     void close_and_remove() {
@@ -159,6 +178,7 @@ class WavStreamWriter {
     // Sticky: set by any short write, read by finish() — the only way a mid-render disk failure is
     // reported.
     bool     writeFailed_ = false;
+    bool keepPartial_ = false;
 };
 
 // ─── The sample editor's writer: whole buffers, plus the `cue ` chunk ────────────────────────────

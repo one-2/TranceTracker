@@ -2154,6 +2154,8 @@ void AudioEngine::processLiveBlock(float* output, int numFrames, int channelCoun
         processed += chunk;
     }
 
+    masterTap_.push(output, numFrames, channelCount);
+
     // The master scope and the meters below take their mutex with try_lock, as the spectrum does:
     // the audio thread never waits for the UI, and one block missing from either is invisible.
     {
