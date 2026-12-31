@@ -132,6 +132,7 @@ void InputDispatcher::tabletop_save_layout() {
     const songcore::TableLayout layout = tt::to_layout(s_.tabletop.rig);
     if (host_.project().tabletop == layout) return;
     host_.edit_project().tabletop = layout;
+    host_.push_globals();   // a song with a table has more voice slots
     mark_modified();
 }
 
@@ -282,74 +283,6 @@ const char* length_words(tt::LengthError e) {
 
 }  // namespace
 
-// ─── A second sound on a step ────────────────────────────────────────────────────────────────────
-
-// The machine takes a free track. It sounds as the track `like` does, and joins it in LIVE mode.
-void InputDispatcher::tabletop_take_spare(int device, int track, int like) {
-    tt::State& t = s_.tabletop;
-    Project&   p = host_.edit_project();
-    songcore::Track&       now  = p.tracks[static_cast<size_t>(track)];
-    const songcore::Track& from = p.tracks[static_cast<size_t>(like)];
-    t.spare[track] = {true, now.volume, t.rig.channel[track], now.mute, now.sendPost};
-    tt::take_track(t.rig.device[device], track);
-    now.volume          = from.volume;
-    now.mute            = from.mute;
-    now.sendPost        = from.sendPost;
-    t.rig.channel[track] = t.rig.channel[like];
-    if (host_.playing_song()) {
-        const int row = host_.playheads(like).songRow;
-        if (row >= 0 && row < tt::PATTERNS && songcore::chain_at(p, track, row) >= 0) {
-            host_.set_live_mode(true);
-            host_.queue_live(track, row, false);
-        }
-    }
-    host_.push_globals();
-    tabletop_save_layout();
-    mark_modified();
-    set_status(s_, "ONE MORE TRACK: T" + std::to_string(track + 1), true);
-}
-
-// A taken track with no hit left on it goes back, with the mixer values it had.
-void InputDispatcher::tabletop_release_spares(int device) {
-    tt::State&  t = s_.tabletop;
-    tt::Device& d = t.rig.device[device];
-    if (!tt::is_drum(d.kind)) return;
-    bool gone = false;
-    for (int i = d.trackCount - 1; i >= tt::kind_def(d.kind).tracks; --i) {
-        const int track = d.tracks[i];
-        Project&  p     = host_.edit_project();
-        if (!tt::spare_is_empty(p, track)) continue;
-        // Its cells in the patterns, and the chains no other cell names.
-        std::vector<int>& refs = p.tracks[static_cast<size_t>(track)].chainRefs;
-        for (int row = 0; row < tt::PATTERNS && row < static_cast<int>(refs.size()); ++row) {
-            const int chain = refs[static_cast<size_t>(row)];
-            refs[static_cast<size_t>(row)] = -1;
-            bool named = false;
-            for (const songcore::Track& other : p.tracks)
-                for (const int ref : other.chainRefs) named = named || ref == chain;
-            if (chain >= 0 && !named)
-                for (int& phrase : p.chains[static_cast<size_t>(chain)].phraseRefs) phrase = -1;
-        }
-        while (!refs.empty() && refs.back() < 0) refs.pop_back();
-        for (int k = i; k + 1 < d.trackCount; ++k) d.tracks[k] = d.tracks[k + 1];
-        d.tracks[--d.trackCount] = -1;
-        tt::SpareWas& was = t.spare[track];
-        if (was.known) {
-            songcore::Track& now = p.tracks[static_cast<size_t>(track)];
-            now.volume           = was.volume;
-            now.mute             = was.mute;
-            now.sendPost         = was.post;
-            t.rig.channel[track] = was.channel;
-            was                  = tt::SpareWas{};
-        }
-        gone = true;
-    }
-    if (!gone) return;
-    host_.push_globals();
-    tabletop_save_layout();
-    mark_modified();
-}
-
 // The step for a hit of `voice` that no step holds yet, ready to write; null when it has no place, and
 // the status line says why. `slot` is BOOM's instrument.
 songcore::PhraseStep* InputDispatcher::tabletop_hit_step(int device, int slot, int voice, int pattern, int at,
@@ -357,31 +290,28 @@ songcore::PhraseStep* InputDispatcher::tabletop_hit_step(int device, int slot, i
     tt::State&        t = s_.tabletop;
     const tt::Device& d = t.rig.device[device];
     Project&          p = host_.edit_project();
-    const tt::HitTrack to = tt::hit_track(p, t.rig, d, slot, voice, pattern, at);
-    if (to.track < 0) {
-        set_status(s_, "NO FREE TRACK FOR 2 SOUNDS", false);
+    const int         track = tt::hit_track(p, d, slot, voice, pattern, at);
+    if (track < 0) {
+        set_status(s_, "STEP HAS ANOTHER SOUND", false);
         return nullptr;
     }
     // A new or a shorter track gets the pattern's length first.
-    if (songcore::chain_at(p, to.track, pattern) < 0 ? length != tt::BLOCK
-                                                     : !tt::step_heard(p, to.track, pattern, at)) {
+    if (songcore::chain_at(p, track, pattern) < 0 ? length != tt::BLOCK
+                                                     : !tt::step_heard(p, track, pattern, at)) {
         int             needs = 0;
-        tt::LengthError e     = tt::check_length(p, to.track, pattern, length, t.stash, needs);
+        tt::LengthError e     = tt::check_length(p, track, pattern, length, t.stash, needs);
         if (e == tt::LengthError::NONE && needs > tt::free_phrases(p)) e = tt::LengthError::NO_PHRASE;
         if (e != tt::LengthError::NONE) {
             set_status(s_, length_words(e), false);
             return nullptr;
         }
-        tt::set_length(p, to.track, pattern, length, t.stash);
+        tt::set_length(p, track, pattern, length, t.stash);
     }
-    songcore::PhraseStep* step = tt::make_step(p, to.track, pattern, at);
+    songcore::PhraseStep* step = tt::make_step(p, track, pattern, at);
     if (!step) {
         set_status(s_, "NO FREE PHRASE", false);
         return nullptr;
     }
-    if (to.take)
-        tabletop_take_spare(device, to.track,
-                            d.kind == tt::DeviceKind::CRATE ? tt::crate_track(d, voice) : tt::drum_track(d, voice));
     return step;
 }
 
@@ -403,7 +333,6 @@ void InputDispatcher::tabletop_toggle(bool remove) {
         if (step && songcore::drum_step_set(*step, d.instrument, mask & ~(1 << voice))) removed = true;
     }
     if (removed) {
-        tabletop_release_spares(s_.tabletop.device);
         mark_modified();
         return;
     }
@@ -472,15 +401,11 @@ void InputDispatcher::tabletop_crate_toggle(bool remove) {
     bool removed = false;
     for (int i = 0; d.pads[v.pad] >= 0 && i < d.trackCount; ++i) {
         const songcore::PhraseStep* has = tt::find_step(p, d.tracks[i], v.pattern, v.at());
-        if (!has || !songcore::step_has_note(*has) || has->instrument != d.pads[v.pad]) continue;
+        if (!has || !tt::step_plays(*has, d.pads[v.pad])) continue;
         songcore::PhraseStep* step = tt::make_step(host_.edit_project(), d.tracks[i], v.pattern, v.at());   // it is there
-        step->note       = songcore::Note::EMPTY();
-        step->instrument = 0;
-        step->volume     = songcore::PhraseStep{}.volume;
-        removed          = true;
+        removed = tt::remove_pad(*step, d.pads[v.pad]) || removed;
     }
     if (removed) {
-        tabletop_release_spares(s_.tabletop.device);
         mark_modified();
         return;
     }
@@ -497,9 +422,7 @@ void InputDispatcher::tabletop_crate_toggle(bool remove) {
     songcore::PhraseStep* step = tabletop_hit_step(s_.tabletop.device, -1, v.pad, v.pattern, v.at(), length);
     if (!step) return;
     const int id     = tabletop_pad_instrument(v.pad);   // before the step names the slot
-    step->note       = songcore::note_from_midi(tt::CRATE_NOTE);
-    step->instrument = id;
-    step->volume     = tt::CRATE_PLAIN;
+    tt::add_pad(*step, songcore::note_from_midi(tt::CRATE_NOTE), id, tt::CRATE_PLAIN, d.trackCount == 1);
     mark_modified();
     if (!host_.is_playing()) tabletop_hear();
 }
@@ -509,9 +432,10 @@ void InputDispatcher::tabletop_crate_accent() {
     const tt::DeviceView& v = s_.tabletop.cursor();
     for (int i = 0; d.pads[v.pad] >= 0 && i < d.trackCount; ++i) {
         const songcore::PhraseStep* has = tt::find_step(host_.project(), d.tracks[i], v.pattern, v.at());
-        if (!has || !songcore::step_has_note(*has) || has->instrument != d.pads[v.pad]) continue;
+        if (!has || !tt::step_plays(*has, d.pads[v.pad])) continue;
         songcore::PhraseStep* step = tt::make_step(host_.edit_project(), d.tracks[i], v.pattern, v.at());
-        step->volume = step->volume >= tt::CRATE_ACCENT ? tt::CRATE_PLAIN : tt::CRATE_ACCENT;
+        int& volume = *tt::pad_volume(*step, d.pads[v.pad]);
+        volume      = volume >= tt::CRATE_ACCENT ? tt::CRATE_PLAIN : tt::CRATE_ACCENT;
         mark_modified();
         return;
     }

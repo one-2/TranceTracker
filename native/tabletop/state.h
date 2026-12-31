@@ -231,13 +231,6 @@ inline int shelf_count(int tab, bool midi) {
            : tab == SHELF_BOXES ? BOX_KINDS : shelf_list(tab, midi, list);
 }
 
-// The mixer values a free track had before a drum machine took it, to give back with the track.
-struct SpareWas {
-    bool known = false;
-    int  volume = 0, channel = -1;
-    bool mute = false, post = false;
-};
-
 struct State {
     bool       open   = false;
     Screen     screen = Screen::TABLE;
@@ -252,7 +245,6 @@ struct State {
     int        device = 0;         // the panel on screen, and the one START plays the pattern of
     DeviceView view[MAX_DEVICES];
     Stash      stash;              // phrases a shorter length took off
-    SpareWas   spare[INPUTS];      // by track
     int        strip = 0;          // the desk's cursor: an input, or STRIP_MIX
     int        jack  = 0;          // the cables' cursor: a mixer input
     int        held  = -1;         // the input whose cable is in the hand, or -1

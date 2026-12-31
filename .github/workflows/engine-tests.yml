@@ -77,6 +77,9 @@ jobs:
       - name: MIDI FEEL tests
         run: cd build && head/feel_test && head/feel_ui_test
 
+      - name: Desk drive follows its reference curve
+        run: build/head/drive_test
+
       - name: Synth engine tests
         run: |
           build/head/va_tests
@@ -116,6 +119,7 @@ jobs:
       - name: TABLETOP writes only what it shows
         run: |
           (cd build && head/tabletop_test ../sounds ../shell/web/demo.ptp ../tools/tests/fixtures/v2_basic.ptp)
+          (cd build && head/onestep_test ../sounds)
           (cd build && head/slider_test)
 
       - name: Every help line does what it says

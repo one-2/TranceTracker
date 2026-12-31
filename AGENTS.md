@@ -28,6 +28,13 @@ It adds send buses, effects, synth engines, a web preview and a phone test chann
 11. **TABLETOP: we rebuild hardware.** Each mixer, box, instrument and control does what the real unit
     does: the same controls, in the same signal order. Where a choice is open, do what the hardware
     does. The mix bus is one more channel strip. The tracker screens keep their own way.
+12. **TABLETOP: imitate the hardware controls.** A control works as it does on the real unit (knob,
+    button, hold, combination). A function that no real unit has follows a common convention.
+13. **TABLETOP: few and simple controls.** The player builds muscle memory and forgets the screen. Add no
+    control that the job does not need.
+14. **Hardware facts come from manuals.** A fact about a real unit comes from its manual, service notes
+    or an official page that you read, with a citation (document, page, URL). Never from a search
+    summary or from memory.
 
 ## Branches
 
@@ -48,6 +55,7 @@ cmake --build build/head -j 4
 (cd build && head/bus_tests ../tools/tests/fixtures/v2_basic.ptp)
 (cd build && head/alloc_test ../tools/tests/fixtures/v2_basic.ptp)
 build/head/va_tests && (cd build && head/va_tracker_test)
+build/head/drive_test
 python3 tools/demo/make_demo.py build/demo.ptp && cmp build/demo.ptp shell/web/demo.ptp
 build/head/demo_test shell/web/demo.ptp build/demo.wav build/demo-resaved.json
 python3 tools/ci/demo_check.py shell/web/demo.ptp build/demo-resaved.json build/demo.wav

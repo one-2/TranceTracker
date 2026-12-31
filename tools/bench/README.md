@@ -27,7 +27,7 @@ cost is its block mean minus the block mean of its baseline.
 | baseline | content | parts measured against it |
 |---|---|---|
 | base-idle | no note | ACID, POLY, MONO, HOOVER, each with 1 voice and 8 voices, default parameters (HOOVER with L2 and L3 at FF, so the voice does not fall silent); POLY and HOOVER also with a four-note chord on each voice (`chord` rows) |
-| base-source | one looped sampler voice, no effect | one send bus that the voice feeds: REVERB (each of 5 algorithms), DELAY (ping-pong, wobble), FILTER (LP, HP), COMP, CHORUS (I+II), FLANGER, PREAMP, MVERB (each unit) |
+| base-source | one looped sampler voice, no effect | one send bus that the voice feeds: REVERB (each of 5 algorithms), DELAY (ping-pong, wobble), FILTER (LP, HP), COMP, CHORUS (I+II), FLANGER, PREAMP, BBD (default and TIME 00), MVERB (each unit) |
 
 For MVERB, pt-bench first times every program of a unit for one second of noise, 3 times. The program
 with the largest minimum is the one it measures. The row name holds its number and name.

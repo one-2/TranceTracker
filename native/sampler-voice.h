@@ -160,6 +160,7 @@ struct Voice : public IAudioVoice {
     double position = 0;
     int trackId = -1;
     int instrId = -1;                  // = sampleId; names the instrument for its spectrum
+    int lane = 0;                      // one voice a track and lane (NoteOnPayload::lane)
     uint32_t sampleGen = 0;            // AudioEngine::sampleGen[instrId] when triggered; the mix ends a stale one
     float playbackRate = 1.0f;
     float basePlaybackRate = 1.0f;     // without table transpose

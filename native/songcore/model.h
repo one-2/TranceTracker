@@ -254,6 +254,15 @@ inline bool operator!=(const FxSlot& a, const FxSlot& b) { return !(a == b); }
 inline constexpr int FX_SLOTS = 3;
 using FxSlots = std::array<FxSlot, FX_SLOTS>;
 
+// A further note on a step, beside the step's own: TABLETOP's pads. It sounds on its instrument's own
+// lane of the track, so it cuts nothing but itself.
+struct StepHit {
+    Note note       = Note::EMPTY();
+    int  instrument = 0x00;
+    int  volume     = 0x7F;
+    bool operator==(const StepHit& o) const { return note == o.note && instrument == o.instrument && volume == o.volume; }
+};
+
 struct PhraseStep {
     Note note = Note::EMPTY();
     int  instrument = 0x00;
@@ -261,6 +270,10 @@ struct PhraseStep {
     FxSlots fx{};
     // Parameter changes from this row on (songcore/param_lock.h): control key → the value it shows.
     std::map<std::string, int> locks{};
+    // TABLETOP only, and only on a step with a note. The tracker's screens neither show nor write them.
+    std::vector<StepHit> more{};
+    int  hits    = 0;       // BOOM voices beside the note and the HIT cells, bit v
+    bool ownLane = false;   // the note sounds on its instrument's lane, as `more` does
 };
 
 /** A step that triggers a note — an OFF does not, and neither does its instrument column. */
