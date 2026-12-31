@@ -439,6 +439,7 @@ struct Track {
     std::vector<int> chainRefs;   // empty default
     int  volume = 0xFF;
     bool mute   = false;   // the one switch R+B flips and R+A sets; mute and solo are not two states
+    bool sendPost = false; // sends taken after the fader (POST), not before it (PRE)
     Track() = default;
     explicit Track(int id_) : id(id_) {}
 };
@@ -919,6 +920,18 @@ inline int tempo_in_force(const Project& p) { return p.clockTempo > 0 ? p.clockT
 inline bool track_audible(const Project& p, int trackId) {
     if (trackId < 0 || trackId >= static_cast<int>(p.tracks.size())) return false;
     return !p.tracks[static_cast<size_t>(trackId)].mute;
+}
+
+// A track's sends (REV, DEL, added buses): PRE, the default, leaves them alone when the track's volume
+// moves; POST turns them down with it. MUTE stops them in both. A screen that sets it then pushes the
+// mixer, as a mute does (`SongcoreHost::push_globals`).
+inline bool track_send_post(const Project& p, int trackId) {
+    if (trackId < 0 || trackId >= static_cast<int>(p.tracks.size())) return false;
+    return p.tracks[static_cast<size_t>(trackId)].sendPost;
+}
+inline void set_track_send_post(Project& p, int trackId, bool post) {
+    if (trackId < 0 || trackId >= static_cast<int>(p.tracks.size())) return;
+    p.tracks[static_cast<size_t>(trackId)].sendPost = post;
 }
 
 // The mixer's channels: 0-7 the tracks, then one per send return in bus order (8 reverb, 9 delay,

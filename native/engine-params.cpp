@@ -158,6 +158,11 @@ void AudioEngine::setTrackMuted(int trackId, bool muted) {
     LOGD("🔇 Track %d %s", trackId, muted ? "muted" : "unmuted");
 }
 
+void AudioEngine::setTrackSendPost(int trackId, bool post) {
+    if (trackId < 0 || trackId >= 8) return;
+    trackSendPost[trackId].store(post, std::memory_order_relaxed);
+}
+
 void AudioEngine::setBusMutes(bool revMuted, bool dlyMuted, bool dryBusMuted) {
     revReturnMuted.store(revMuted, std::memory_order_relaxed);
     delayReturnMuted.store(dlyMuted, std::memory_order_relaxed);

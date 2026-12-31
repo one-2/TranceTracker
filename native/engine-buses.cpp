@@ -61,6 +61,14 @@ void AudioEngine::publishBusRouting() {
     routingPublisher_.publish(r);
 }
 
+const float* AudioEngine::busInput(int bus, int channel) const {
+    if (bus == songcore::BUS_REV) return channel ? revSendBufR : revSendBufL;
+    if (bus == songcore::BUS_DEL) return channel ? dlySendBufR : dlySendBufL;
+    const int k = bus - songcore::BUS_EXTRA_FIRST;
+    if (k < 0 || k >= songcore::BUS_EXTRA_COUNT || !blockBus_[k]) return nullptr;
+    return channel ? blockBus_[k]->inR : blockBus_[k]->inL;
+}
+
 void AudioEngine::setFxBusMute(int bus, bool muted) {
     const int k = bus - songcore::BUS_EXTRA_FIRST;
     if (k < 0 || k >= songcore::BUS_EXTRA_COUNT) return;

@@ -469,6 +469,22 @@ static void runChain(InstrumentChain& chain, float* buf, int from, int to) {
     }
 }
 
+// What the fader makes of a send, `post` of the way from PRE (1, untouched) to POST (the fader).
+static inline float sendFader(float fader, float post) { return 1.0f + (fader - 1.0f) * post; }
+
+// Frames [from, to) of a SoundFont voice's send tap under its track fader, ramped across the whole block
+// as addDry ramps it. A PRE track's samples are not touched.
+static void fadeSend(float* buf, int from, int to, float fStart, float fEnd, float postStart, float postEnd,
+                     int numFrames) {
+    if (postStart == 0.0f && postEnd == 0.0f) return;
+    for (int i = from; i < to; i++) {
+        const float at = (float)(i + 1) / (float)numFrames;
+        const float g  = sendFader(fStart + (fEnd - fStart) * at, postStart + (postEnd - postStart) * at);
+        buf[i * 2]     *= g;
+        buf[i * 2 + 1] *= g;
+    }
+}
+
 // Frames [from, to) of what feeds the sends, added onto the dry buffer through the instrument's VOL
 // (ramped across these frames) and the track fader (across the whole block).
 // ⚠️ Both on the rendered samples, not on the TSF channel: a channel volume is one value per render
@@ -485,7 +501,8 @@ static void addDry(const float* buf, float* dry, int from, int to, float gFrom, 
 }
 
 // One track's chained stereo buffers onto the bus, once per block: the mute gate and the
-// transport-stop ramp on both, the sends from `send` (before the instrument's VOL and the fader),
+// transport-stop ramp on both, the sends from `send` (before the instrument's VOL; a POST track's has
+// had the fader already),
 // the output, meters and scopes from `dry`. Returns the louder of the two's peak, so a note heard
 // only through its sends is not taken for silent; `stopFadeDone` is set when the stop ramp reached
 // zero inside this block.
@@ -639,6 +656,8 @@ void AudioEngine::walkMixerRamps(BlockMix& b) {
             walk_fader(trackVolRamp[t], trackVolumes[t].load(std::memory_order_relaxed), trackVolSongMove[t],
                        b.trackVolStart[t], b.trackVolEnd[t]);
             walk_gate(trackGate[t], trackMuted[t].load(std::memory_order_relaxed), b.gateStart[t], b.gateEnd[t]);
+            walk(trackPostRamp[t], trackSendPost[t].load(std::memory_order_relaxed) ? 1.0f : 0.0f, faderStep, true,
+                 b.postStart[t], b.postEnd[t]);
         }
         walk_gate(revReturnGate,   revReturnMuted.load(std::memory_order_relaxed),   b.revGateStart, b.revGateEnd);
         walk_gate(delayReturnGate, delayReturnMuted.load(std::memory_order_relaxed), b.dlyGateStart, b.dlyGateEnd);
@@ -674,6 +693,8 @@ void AudioEngine::walkMixerRamps(BlockMix& b) {
     b.trackVolEnd[PREVIEW_LANE]   = b.previewBorrows ? b.trackVolEnd[previewTrack]   : 1.0f;
     b.gateStart[PREVIEW_LANE]     = b.previewBorrows ? b.gateStart[previewTrack]     : 1.0f;
     b.gateEnd[PREVIEW_LANE]       = b.previewBorrows ? b.gateEnd[previewTrack]       : 1.0f;
+    b.postStart[PREVIEW_LANE]     = b.previewBorrows ? b.postStart[previewTrack]     : 0.0f;
+    b.postEnd[PREVIEW_LANE]       = b.previewBorrows ? b.postEnd[previewTrack]       : 0.0f;
 }
 
 // The meters, the send buses and the visualizer accumulators, zeroed for this block. The
@@ -1394,6 +1415,9 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
     const float faderStep = faderTo - faderFrom;
     const float gateFrom  = onTrack ? b.gateStart[trackId] : 1.0f;
     const float gateStep  = onTrack ? b.gateEnd[trackId] - b.gateStart[trackId] : 0.0f;
+    const float postFrom  = onTrack ? b.postStart[trackId] : 0.0f;
+    const float postStep  = onTrack ? b.postEnd[trackId] - b.postStart[trackId] : 0.0f;
+    const bool  anyPost   = onTrack && (b.postStart[trackId] != 0.0f || b.postEnd[trackId] != 0.0f);
 
     const int dsPrev     = voice.dsPrev;
     Ramp      dsFade     = voice.dsFade;
@@ -1542,8 +1566,8 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
         }
         if (!stereo) procR = procL;   // a mono sample feeds both lanes
 
-        // Sends are tapped below the velocity and the VOL mods, ABOVE the instrument's VOL and the
-        // track fader — but below the mute, so a muted track stops feeding the reverb and delay.
+        // Sends are tapped below the velocity and the VOL mods, ABOVE the instrument's VOL and, on a
+        // PRE track, the fader — but below the mute, so a muted track stops feeding the reverb and delay.
         float scalar = volume * volLevel;
         if constexpr (Chord) scalar *= chordOut;
         procL *= scalar;
@@ -1563,21 +1587,23 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
             }
         }
 
+        const float sendGate = anyPost ? gate * sendFader(faderFrom + faderStep * tBlock, postFrom + postStep * tBlock)
+                                       : gate;
         if (toReverb || toDelay) {
             if (toReverb) {
-                const float rev = revLevel.next() * gate;
+                const float rev = revLevel.next() * sendGate;
                 revL[i] += procL * voiceFade * panL * rev;
                 revR[i] += procR * voiceFade * panR * rev;
             }
             if (toDelay) {
-                const float dly = dlyLevel.next() * gate;
+                const float dly = dlyLevel.next() * sendGate;
                 dlyL[i] += procL * voiceFade * panL * dly;
                 dlyR[i] += procR * voiceFade * panR * dly;
             }
         }
         for (int e = 0; e < extraCount; e++) {
             FxBus& bus = *blockBus_[extra[e]];
-            const float level = voice.busSend[extra[e]].next() * gate;
+            const float level = voice.busSend[extra[e]].next() * sendGate;
             bus.inL[i] += procL * voiceFade * panL * level;
             bus.inR[i] += procR * voiceFade * panR * level;
         }
@@ -1798,6 +1824,7 @@ void AudioEngine::renderSoundfontPiece(SoundfontVoice& sv, int t, tsf* h, const 
     // The note sounding here keeps the fader it had when a VTR on the next note's step moved it.
     const float faderStart = sv.faderHeld ? sv.faderHeldStart : b.trackVolStart[t];
     const float faderEnd   = sv.faderHeld ? sv.faderHeldEnd   : b.trackVolEnd[t];
+    const float postStart = b.postStart[t], postEnd = b.postEnd[t];
     if (!sv.hasArmedNote) {
         // A note-off dispatched mid-block is sent between two renders, so TSF's release begins on
         // its frame: TSF steps its envelope from a render call's first frame.
@@ -1819,6 +1846,7 @@ void AudioEngine::renderSoundfontPiece(SoundfontVoice& sv, int t, tsf* h, const 
         applyGainRamp(sfBuf + from * 2, to - from, sv.volGainFrom, sv.volGainTo);
         runChain(sv.chain, sfBuf, from, to);
         addDry(sfBuf, sfDryBuf, from, to, sv.instrGainFrom, sv.instrGainTo, faderStart, faderEnd, numFrames);
+        fadeSend(sfBuf, from, to, faderStart, faderEnd, postStart, postEnd, numFrames);
     } else {
         // ⚠️ A steal renders the two notes apart, each through its own chain, VOL and fader, and adds them:
         // the old one up to `fadeEnd` (past the new onset) through `cutChain`, faded at its output — TSF's
@@ -1840,6 +1868,7 @@ void AudioEngine::renderSoundfontPiece(SoundfontVoice& sv, int t, tsf* h, const 
             sfBuf[i * 2 + 1] *= g;
         }
         addDry(sfBuf, sfDryBuf, from, fadeEnd, sv.instrGain, sv.instrGain, faderStart, faderEnd, numFrames);
+        fadeSend(sfBuf, from, fadeEnd, faderStart, faderEnd, postStart, postEnd, numFrames);
         sv.cutting   = false;
         sv.faderHeld = false;
         // Now the old voices can be cut: the samples they contributed are already at zero.
@@ -1853,6 +1882,7 @@ void AudioEngine::renderSoundfontPiece(SoundfontVoice& sv, int t, tsf* h, const 
             runChain(sv.chain, note, sfStart, to);
             addDry(note, sfDryBuf, sfStart, to, sv.instrGainFrom, sv.instrGainTo, b.trackVolStart[t],
                    b.trackVolEnd[t], numFrames);
+            fadeSend(note, sfStart, to, b.trackVolStart[t], b.trackVolEnd[t], postStart, postEnd, numFrames);
             for (int i = sfStart * 2; i < to * 2; i++) sfBuf[i] += note[i];
         }
     }
