@@ -59,7 +59,8 @@ void InputDispatcher::on_start() {
         case ScreenType::PROJECT:
         case ScreenType::SETTINGS:
         case ScreenType::MIDI:
-        case ScreenType::MIDI_MAP: host_.play_song(0); break;
+        case ScreenType::MIDI_MAP:
+        case ScreenType::MIDI_FEEL: host_.play_song(0); break;
 
         // The rest play the phrase, through the chain on screen (one phrase may sit in five chains).
         default:

@@ -1,0 +1,544 @@
+# TABLETOP: design
+
+TABLETOP is a popup inside the tracker. It shows a table with a mixer, drum machines, sequencers and
+instruments. You cable them and play them with the ten buttons. It owns no notes: every step is in a
+phrase, so the tracker screens and the tabletop show one song.
+
+This is a design. No app code changes. The images are drawings, not screenshots of a working screen.
+
+Labels in this document: **measured** (I ran it), **read** (in the code or manual of this tree),
+**reported** (search result summaries of web pages), **inferred**, **assumed**.
+
+## Contents
+
+1. [Screens and jam flow](#1-screens-and-jam-flow)
+2. [Devices](#2-devices)
+3. [Song data](#3-song-data)
+4. [Platforms](#4-platforms)
+5. [Build plan and choices](#5-build-plan-and-choices)
+
+## 1. Screens and jam flow
+
+### Rules
+
+- The popup covers the whole 640×480 screen. The screen size does not change.
+- Only the buttons control it. There is no touch or mouse action on the screen.
+- A drum machine or an instrument (a **sound device**) owns tracks and instrument slots. Two sound devices
+  do not share them. Sequencers and mixers own none.
+- The two lines at the bottom say what the buttons do on the control under the cursor.
+
+### Screens
+
+| Image | Screen |
+|---|---|
+| ![Table](tabletop/01-table.png) | **Table.** The devices you placed, their tracks and some of their cables. `TRACKS 7/8` is the track budget. |
+| ![Shelf](tabletop/02-shelf.png) | **Add device.** Five kinds. Each device shows how many tracks it uses. |
+| ![Cables](tabletop/03-cables.png) | **Cables.** MIDI from a sequencer part to a device. Audio from a device to a mixer input. |
+| ![THUMP](tabletop/04-drum.png) | **Drum machine.** Voices, knobs, all 8 lanes, 16 steps of one voice. |
+| ![QUADKEY](tabletop/05-quadkey.png) | **Sequencer with 4 parts.** Step edit: pitch, gate, velocity, shift, chance. |
+| ![MINIKEY](tabletop/06-minikey.png) | **Small sequencer and arpeggiator.** |
+| ![ORBIT](tabletop/07-orbit.png) | **Ring sequencer**. |
+| ![KNOB ROW](tabletop/08-knobrow.png) | **16-knob sequencer**. |
+| ![ACID](tabletop/09-synth.png) | **Instrument.** Knobs and its own 16 steps. |
+| ![DESK 8](tabletop/10-desk.png) | **Mixer 1.** Line desk. |
+| ![LIVE 4](tabletop/11-live4.png) | **Mixer 2.** Performance mixer. |
+| ![PHOSPHOR](tabletop/12-drum-phosphor.png) | The drum machine in the PHOSPHOR theme. |
+| ![AMBER](tabletop/13-desk-amber.png) | The desk in the AMBER theme. |
+| ![Phone](tabletop/14-phone.png) | Pixel 8 Pro layout at half size. The button art is a stand-in. |
+
+Draw the images again with `python3 docs/tabletop/make.py`. It needs a C++17 compiler. It uses the
+canvas, fonts and themes of the tracker.
+
+### Jam flow
+
+1. On PROJECT, move to the `TABLETOP` row and press A.
+2. On an empty place, press A. Choose a device. The tabletop refuses a device that needs more tracks
+   than are free.
+3. The tabletop cables the new device to the first free mixer inputs, one per track. Change cables on the
+   cable screen.
+4. Press START. The song plays in LIVE mode.
+5. Open a device. Move to a step and press A.
+6. Move to a pattern button and press A. The pattern starts when the current one ends. Press A again to
+   start it at the next bar. This is how LIVE mode queues (read).
+7. Mute with R+B. Solo with R+A. Release R first to keep it. L+R plays all again. These are the chords
+   of the tracker (read).
+8. Move to a knob. Hold A and press a direction.
+9. Record (section 5, step 7):
+   - **Step record:** enter notes at the cursor.
+   - **Live record:** play pads or a MIDI keyboard. The notes go to the nearest step.
+   - **Take:** each track writes the chains it played into its SONG column, below an empty row. A muted
+     bar writes a silent chain. A column holds 256 rows: 7.4 minutes of 1-bar chains at 138 BPM.
+   - Knob-move recording comes from its own branch. Audio goes out with the existing RENDER.
+
+### Buttons
+
+| Buttons | Action |
+|---|---|
+| D-pad | Move the cursor |
+| A | Step on or off. Press a button. Take or plug a cable |
+| Hold A, press left or right | Value −1 or +1. A note moves 1 semitone |
+| Hold A, press up or down | Value +16 or −16. A note moves 1 octave |
+| A and B | Delete a step, a device or a cable. On an empty step: note OFF |
+| B | Back. On the table: close the popup |
+| Hold B, press left or right | Steps 1–16, 17–32, 33–48, 49–64 |
+| Hold B, press up or down | Queue the next or previous pattern |
+| Hold R, press left or right | Previous or next device |
+| Hold R, press up or down | Table, or mixer |
+| R+B, R+A, L+R | Mute, solo, play all |
+| R+START | REC on or off |
+| L+B | Undo the last take |
+| START | Play or stop |
+| L+START | Queue the whole pattern row |
+| SELECT | Help for the control under the cursor |
+
+B acts when you release it, because B also pages. Each line of this table needs a help entry in
+`help_text.h` and a check in `keys_test`.
+
+### Record
+
+REC is the last button of the pattern row. R+START flips it from anywhere on a device or a sequencer.
+
+| Setting | A+direction on REC | Default |
+|---|---|---|
+| What a take writes: the pattern's notes, or SONG rows | left, right | Notes |
+| Where it ends: after one loop, or at REC off or STOP | up, down | One loop |
+
+- Only the device on screen records. REC follows the screen.
+- Stopped, a pad or a MIDI key writes the step under the cursor. The cursor moves on. Keys held together
+  share a step.
+- Playing, the note goes to the nearest step. A synth key that is let go writes an OFF on a later empty step.
+- A take to SONG writes the chain each track of the device played, one row a pass, below the patterns and
+  after an empty row. A pass muted for more than half of it gets a silent chain.
+- L+B, or A+B on REC, undoes the last take. The tabletop keeps 32 takes until another song is loaded.
+
+### ORBIT
+
+ORBIT has one cable, to BOOM or CRATE. It has three rings. Each ring has one drum of the machine.
+
+- PULSES, ROTATE and STEPS (1 to 16) make the ring. A turn writes that drum's hits over the whole pattern.
+- The song holds the hits only. ORBIT reads the ring back from them.
+- Hits that no ring makes show `--`. The first turn asks `OVERWRITE?`.
+- A step that another sound has stays as it is. The ring's hit goes on a further track (see Two sounds on
+  one step).
+- With no free track, the ring shows an empty circle there and says `SOME STEPS ARE TAKEN`.
+
+### KNOB ROW
+
+KNOB ROW has one cable, to a synth. It has 16 knobs, one for each step of the page.
+
+- A turns a step on or off. A with a direction turns the knob: by a semitone, or by an octave.
+- A step that is off keeps the note of its knob until you close the song. The song does not hold it.
+- A step that is off adds no note. The note before it plays on, as on the other sequencers.
+
+### Front knobs
+
+The table has 3 knobs below the devices. Each one turns one knob of one device. A table place is
+100 px high to make room. The screen size does not change.
+
+| Buttons | On a front knob |
+|---|---|
+| D-pad down from the lowest device | Go to the front knobs. D-pad up goes back |
+| A, on an empty knob | Connect. Left and right pick the knob. Up and down pick the device |
+| A again, B | Keep the connection, or cancel |
+| Hold A, press an arrow | Turn the knob of the device. The steps are those of the device panel |
+| A and B | Disconnect |
+
+- A front knob shows the device, the knob name and the value. Two devices of one kind also show the
+  track.
+- The pick starts on the knob where the cursor is on the device panel.
+- A synth, a sampler, SOUNDFONT and MIDI OUT offer each knob of their panel. CRATE offers TUNE, START,
+  END, REV and DEL for each of its 8 pads. It does not offer SAMPLE. BOOM has no knob.
+- The `tabletop` key keeps the connections (`front`). A removed device takes its connection with it.
+
+### Macro knobs
+
+Each synth, SAMPLER, SOUNDFONT and MIDI OUT panel has 2 macro knobs, `M1` and `M2`, on the step line.
+BOOM and CRATE have none. A macro knob moves up to 8 knobs of its device.
+
+| Buttons | On `M1` or `M2` |
+|---|---|
+| A | Open its list |
+| Hold A, press an arrow | Turn it. Left and right: 1. Up and down: 16 |
+| A and B | Turn it to 00 |
+
+The list has one row for each knob: the knob, FROM, TO and the value now.
+
+| Buttons | In the list |
+|---|---|
+| A on `+ ADD A KNOB` | Add the knob under the panel cursor, or the next one |
+| Hold A, press an arrow | Change the knob, FROM or TO |
+| A and B | Take the knob out. The knob keeps its value |
+| Hold R, press left or right | `M1` or `M2` |
+| B | Back to the panel |
+
+- A turn from 00 to FF moves each knob from FROM to TO. TO below FROM turns the knob the other way.
+- A new knob has FROM at its value and TO at the top, so it does not move until the macro turns. A knob
+  at the top gets TO at the bottom.
+- A turn writes the knob values on the instrument. The engine has no macro.
+- A CC knob with no CC stays as it is.
+- A front knob connects to `M1` or `M2` as to any knob.
+- The `tabletop` key keeps the lists. A device that goes off the table loses its lists. Its knob values
+  stay on the instrument.
+
+### Related branches
+
+I did not read these branches. They are not in this clone. The notes on the board name them.
+
+| Branch work | Use here |
+|---|---|
+| Rack panel per synth engine, small synth drawings | The instrument screens |
+| MIDI cable screen with a timing model | The MIDI half of the cable screen |
+| Knob-move recording | Jam flow step 9 |
+| Drum machines from open-source code | Voices for THUMP |
+| Arpeggio generator | The ARP mode of MINIKEY and QUADKEY |
+
+## 2. Devices
+
+All names are ours. No maker logo or brand lettering appears.
+
+### Mixers
+
+| | DESK 8 | LIVE 4 |
+|---|---|---|
+| Type | Line desk | Performance mixer |
+| Channels | 8, one per track | 4, each a group of tracks |
+| Channel controls, top to bottom | TRIM, HI, MID, LOW, REV, DEL, PAN, FILT, meter and fader, PRE / POST, MUTE | TRIM, HI, MID, LOW, REV, DEL, FILT, meter and fader, PRE / POST, MUTE |
+| Master | Fader, meters | OTT or DUST with DEPTH, ECHO feedback, fader, meters |
+| Behaviour | PRE: the fader leaves the sends as they are. POST: the fader turns them. A muted channel stops its sends | A knob moves every sound of the group by the same amount. The group fader keeps the balance of its tracks |
+| Writes | Track volume, mute and PRE / POST; the instrument values below | The same, and the song master values |
+
+PRE / POST is a value of the track, so it is saved in the song. It starts at PRE. A switches it. A+B sets
+PRE. It holds for REV, DEL and the boxes. On LIVE 4 it holds for all tracks of the channel. A channel whose
+tracks differ shows `BOTH`, and A sets all of them to POST.
+
+Every knob is a value of the instrument, so it is saved in the song:
+
+| Knob | Instrument value |
+|---|---|
+| TRIM | Volume. It does not lower the sends (read) |
+| HI, MID, LOW | An EQ preset: high shelf near 6 kHz, bell near 1 kHz, low shelf near 150 Hz. 1 dB a press, 4 dB up or down, ±12 dB |
+| REV, DEL | The sends |
+| PAN | Pan (DESK 8 only) |
+| FILT | Filter. Left of the middle is low-pass, right is high-pass, the middle is off |
+
+- MIDI OUT has TRIM and PAN only. The other places show `---`.
+- The EQ knobs make an EQ preset, from slot 7F down, when an instrument has none. All three at 0 take it off
+  again.
+- The EQ knobs write no preset of another shape, and none that another instrument, a bus, the master EQ or
+  an `EQN` or `EQM` command also uses. The strip shows `EQ` and the slot number there.
+- When FILT returns to the middle, the instrument gets its own filter back. The layout keeps the old value.
+  A change of mixer takes all FILT knobs off. A filter type that no knob makes, set on INSTRUMENT since, stays.
+- The engine runs one master effect, OTT or DUST (read).
+
+### Drum machines
+
+| | THUMP | CRATE | CHOPPER |
+|---|---|---|---|
+| Type | Drum synth | Pad sampler | Break slicer |
+| Sounds | 8 voices: MACRO models `KICK`, `SNAR`, `CYMB`, `DRUM` | 8 pads, one sample each | 1 sample, 16 slices |
+| Tracks | 3 | 2 | 1 |
+| Knobs | PITCH, TIMB, COLR, DECAY, LEVEL, REV, DEL | TUNE, START, END, REV, DEL | TUNE, DECAY, REV, DEL |
+| Step extras | Accent (velocity) | Accent | Reverse (`BCK`), stutter (`RPT`) |
+| Files needed | None | Yours, or a set with a licence that allows it | The same |
+
+- A track plays one voice at a time (read). Voices on one track cut each other. THUMP groups them:
+  T1 `KICK`; T2 `SNAR` `CLAP` `RIM`; T3 `CHH` `OHH` `CRSH` `TOM`.
+- Set a voice on a step where its group has a voice, and the new voice replaces it.
+- Each step has its own instrument number (read), so one track holds several voices. The demo song plays
+  its kit on 2 tracks this way (read, `tools/demo/make_demo.py`).
+- The demo song uses the MACRO drum models today (read). I infer that they are not "chip-like". The owner
+  decides that. I did not listen to `DRUM` as `RIM` or `TOM`.
+- No 909 model. An 808-type voice comes in only if it is faithful.
+- LEVEL is the instrument volume. It does not lower the sends (read).
+
+### Two sounds on one step
+
+A step of a track plays one note. These cases put two drum sounds on one track:
+
+| Case | Without a further track |
+|---|---|
+| CRATE: two pads of 1-4, or two of 5-8 | The second pad replaces the first |
+| BOOM: closed and open hat | One circuit: the closed hat stops the open one |
+| BOOM: the step has no free FX slot for `HIT` | The drum is refused |
+| Another sound has the step | The drum is refused |
+
+The machine then takes a free track and puts the second sound on it. The table shows the track. This holds
+for a button, a ring of ORBIT and a recorded hit.
+
+- A free track has no device and nothing in any SONG row.
+- The track starts with the fader, mute, PRE / POST and LIVE 4 cable of the machine's own track.
+- With no free track, the first sound stays. The status line says `NO FREE TRACK FOR 2 SOUNDS`.
+- When the last hit on the track goes, the machine gives the track back.
+- R+B and R+A on a drum panel also hold for the track that has hits of that drum's group.
+- The layout stores the track. An older build reads only the first tracks of the machine; the song plays
+  the same.
+
+### Sequencers: what the two models do
+
+**Reported.** I read search result summaries, not the manual pages. The page fetch tool was not
+permitted. Check each row against the manual before you copy a behaviour.
+
+| Behaviour | KeyStep | KeyStep Pro |
+|---|---|---|
+| Sequencers | 1 | 4 |
+| Patterns | 8 sequences | 16 per sequencer, 16 scenes, 16 projects |
+| Steps | Up to 64 | Up to 64. Any last step from 1 to 64 |
+| Notes per step | Up to 8 | Polyphonic. Limit not found |
+| Drum mode | None | Sequencer 1: 24 lanes, lanes can differ in length, 8 drum gate outputs |
+| Note entry | From the keys, in step time or real time. Tie by holding a key | Step buttons and keys |
+| Step edit | Not found | 5 knobs: pitch, gate, velocity, time shift, randomness. Hold a step and turn. SHIFT and turn changes all steps |
+| Arpeggiator | 8 modes: Up, Down, Inclusive, Exclusive, Random, Order, Up x2, Down x2. HOLD keeps it playing. One summary lists Walk and Pattern instead | The manual lists 3 arpeggiators. Modes not found |
+| Timing | Time division, gate 10–90 % (KeyStep 37 manual), swing from about 50 % to 75 % | Time division 1/4 to 1/32 |
+
+Sources:
+
+- [KeyStep manual 1.1.2](https://downloads.arturia.net/products/keystep/manual/KeyStep_Manual_1_1_2_EN.pdf)
+- [KeyStep 37 manual](https://dl.arturia.net/products/keystep-37/manual/keystep-37_Manual_1_1_EN.pdf) (gate, swing, time division)
+- [KeyStep Pro manual, changes in 2.0](https://downloads.arturia.net/products/keystep-pro/manual/keystep-pro_Manual_2_0-changes_EN.pdf)
+- [KeyStep Pro support overview](https://support.arturia.com/hc/en-us/articles/4405748129938-KeyStep-Pro-Overview)
+- [KeyStep Pro manual, third-party copy](https://www.manualslib.com/manual/1806943/Arturia-Keystep-Pro.html)
+- [Torso T-1 review](https://www.musicradar.com/reviews/torso-electronics-t-1-algorithmic-sequencer)
+- [Korg SQ-1 specifications](https://www.korg.com/us/products/dj/sq_1/specifications.php)
+
+### Sequencers: ours
+
+| | MINIKEY | QUADKEY | ORBIT | KNOB ROW |
+|---|---|---|---|---|
+| Model | KeyStep | KeyStep Pro | Euclidean ring, as Torso T-1 | Knob per step, as Korg SQ-1 (2×8) |
+| Parts | 1 | 4 | 3 lanes | 1 |
+| Patterns | 8 | 16, plus rows as scenes | 8 | 8 |
+| Controls | SEQ or ARP, mode, divide, gate, swing, HOLD | Pitch, gate, velocity, shift, chance, length | Pulses, rotate, steps | 16 pitches, 16 gates |
+| Good for | Arp and bass lines | The whole table | Fast rhythm changes | Turning a line by ear |
+
+Differences from the models, forced by the tracker:
+
+- A chord is one of 16 shapes with up to 4 notes (read). Free chords of 8 notes are not possible.
+- Time shift only delays a step (`LAT`). It cannot move a step earlier.
+- Drum mode has 8 voices on 3 tracks, not 24 lanes.
+- Swing and time division are the track groove (`GRV`).
+
+ORBIT uses the same even-rhythm idea as the phrase fill of the tracker (read, `phrase_fill.h`).
+
+### Instruments
+
+Each instrument type is one device with knobs and its own 16 steps.
+
+| Device | Knobs | Notes at once |
+|---|---|---|
+| ACID | WAVE, CUTOFF, RESO, ENVMOD, DECAY, ACCENT, SLIDE, TUNE, DIST (read) | 1 |
+| MONO | The engine parameters, 2 pages | 1 |
+| POLY, HOOVER (another branch renames it SUCKER) | The engine parameters, 2 pages | A 4-note chord |
+| FM | BRIGHT, ENV, CUT, RES | A 4-note chord |
+| MACRO | TIMB, COLR, CUT, RES | A 4-note chord |
+| SAMPLER | START, END, CUT, RES, DRIVE | A 4-note chord |
+| SOUNDFONT | ATK, DEC, SUS, REL, CUT, RES | A 4-note chord |
+| MIDI OUT | CC A–D | Depends on the gear |
+
+**CHORD.** A device that plays chords has a CHORD control for the step under the cursor: POLY, SUCKER, FM,
+MACRO, SAMPLER, SOUNDFONT and MIDI OUT. A sequencer cabled to such a device has it too.
+
+- Press up from the step to reach it. Hold A and press left or right: none, or one of the 16 `CHD` shapes.
+  A+B takes the chord off. Left and right alone move the step.
+- It writes `CHD` in a free FX slot of the step. A step with three commands shows `CHORD: FX FULL`.
+- A step with no note has no chord. A note that is taken off takes its `CHD` with it.
+- An inversion set on PHRASE stays when the shape changes.
+- ACID and MONO play one note. Their screens say so. BOOM and CRATE have no CHORD.
+
+### Boxes
+
+A box is a send bus: FILTER, COMP, CHORUS, FLANGER, PREAMP or MVERB, plus the fixed REV and DEL. Cable a
+box to a mixer AUX to add the bus. Delete the box to remove it. The tabletop asks first, because this
+removes every send to the bus. The CPU budget of the tracker applies: a box can show `NO CPU FOR BUS`.
+
+R+← on the table opens the rack: REV, DEL and the six AUX. A on an empty AUX picks a box from the shelf.
+A on a box opens its knobs, its return level (`RET`) and the send of each device on the table. A+B takes a
+box off after the question of the tracker.
+
+## 3. Song data
+
+### The model
+
+```
+pattern n  =  SONG row n−1          (16 patterns = rows 00–0F)
+track cell =  one chain
+chain      =  1–4 phrases           (16–64 steps)
+step       =  note, instrument, V, FX1–FX3
+```
+
+The tabletop keeps LIVE mode on. A launched chain repeats until you queue another (read). In SONG mode,
+filled rows play one after another, so patterns 1, 2, 3 are also an arrangement.
+
+A sequencer cabled to a device shows the tracks of that device. The sequencer and the device then edit
+the same phrases. A moved cable moves no notes.
+
+### Mapping
+
+| On a device | In the song | Cost |
+|---|---|---|
+| Step on | Note and instrument | — |
+| Pitch | Note | — |
+| Velocity | V column, 00–7F | — |
+| Accent (ACID) | V 64 (hex) or more | — |
+| Slide | `LEG` or `PSL` | 1 FX slot |
+| Gate, whole steps | OFF on the next empty row | — |
+| Gate, part of a step | `KIL` tics (12 tics = 1 step) | 1 FX slot |
+| Shift late | `LAT` | 1 FX slot |
+| Chance | `CHA` | 1 FX slot |
+| Ratchet | `RPT` | 1 FX slot |
+| Chord | `CHD` | 1 FX slot |
+| Length 1–15, or a shorter last phrase | `HOP 00` on the first row after the end | 1 FX slot on that row |
+| Time division, swing | `GRV` on the first row | 1 FX slot on that row |
+| Knob | Instrument parameter | Saved in the song |
+| Fader, MUTE, PRE / POST | Track volume, track mute, send tap | — |
+| REV, DEL, PAN | Instrument sends and pan | — |
+
+### Safe editing
+
+- The tabletop changes only the cells and commands that it shows. All others stay.
+- A step with 3 commands shows `FX 3/3`. The tabletop refuses a fourth. It removes nothing.
+- A phrase in several chains shows `x2`, `x3`. An edit changes all of them, as on the tracker screens.
+- A chain with a transpose shows `TSP`. The step shows the stored note.
+- At the first step of a pattern, the tabletop takes a free chain and a free phrase.
+
+### A song that already exists
+
+The tabletop reads the tracks and makes one device for each instrument type it finds. Tracks that share
+an instrument join one device. If a share remains, the knob shows `SHARED` and every strip that uses the
+instrument moves. The layout can set the first pattern row, so patterns need not start at row 00.
+
+### The layout
+
+The layout holds devices, places, tracks, instrument slots, cables and the first pattern row. Proposed:
+one optional `tabletop` key in the `.ptp` file. The loader ignores unknown keys (read,
+`project_io.h:4`). So a build without TABLETOP opens the song, and drops the layout when it saves. The
+steps stay. The key changes no rendered byte.
+
+### Where the limits bind
+
+| Limit | Value | Where it binds | Change needed to lift it |
+|---|---|---|---|
+| Tracks | 8 | THUMP takes 3. Then 5 one-track instruments fit | 16 tracks: file format, SONG and MIXER screens, 8 engine voices, CPU, upstream compatibility |
+| Notes per track | 1, or one 4-note chord | A drum machine takes a further track | A new multi-note step |
+| Steps per phrase | 16 | Longer patterns use chains. Device steps page by 16 | None |
+| FX slots per step | 3 | Gate, shift and chance fill a step | A 4th slot: file format and PHRASE screen width |
+| Phrases | 256 | 8 tracks × 16 patterns × 1 phrase = 128. 8 × 8 × 4 = 256, the whole pool. 8 × 16 × 4 = 512 does not fit | A wider pool breaks the 2-digit hex numbers |
+| Chains | 256 | 8 × 16 = 128 | None |
+| Instruments | 128 | Does not bind | None |
+| Send buses | 8, with a CPU budget | Boxes on the table | None |
+| Track strip | Volume, mute and send tap only | DESK REV, DEL and PAN are instrument values. One device per instrument keeps this correct | A track strip in the engine and the file |
+| Master effect | OTT or DUST | LIVE 4 offers one at a time | A second master slot |
+
+## 4. Platforms
+
+### Companion app first, separate app later
+
+```
+native/tabletop/
+  rig.*           devices, cables, the layout key
+  pattern_view.*  reads and writes steps in the Project (no drawing: testable alone)
+  draw.*          draws into ui::Canvas
+  input.*         button events to actions
+```
+
+The module sees the tracker through one small interface:
+
+```cpp
+struct TabletopHost {
+    songcore::Project& edit_project();
+    void play(); void stop(); bool playing() const;
+    void queue_row(int row, unsigned track_mask);
+    int  playing_step(int track) const;
+    void preview_note(int instrument, songcore::Note note);
+};
+```
+
+- In the tracker: one row in `ui/overlays.h`, one input layer in `ui/dispatch/route.cpp`, one PROJECT
+  row. CONFIRM, help and the keyboard stay above the popup.
+- Split later: a second entry point links `native/tabletop`, `songcore` and the canvas, and opens a
+  `.ptp`. The two apps then share a song through the file. They do not share live state. MIDI clock can
+  keep their tempo together.
+
+### Per platform
+
+| Platform | What it gets |
+|---|---|
+| Pixel 8 Pro (Android) | The whole tabletop in the portrait skin. Simulated buttons. MIDI keyboard and MIDI OUT |
+| Handhelds | The same popup, on real buttons. Fewer boxes run: the bus budget is 5 units on Miyoo Mini and 12 on PortMaster and NextUI (read, `platform_caps.h`; assumed values there). 6 boxes cost at most 24 |
+| Desktop | The same, on keys or a gamepad |
+| Web | The same popup on keys and on-page buttons. No MIDI: no KEYS IN, no MIDI OUT (read, `main-web.cpp`) |
+
+### Screen size on the Pixel 8 Pro
+
+The canvas stays 640×480. The sizes below come from `ui/touch_layout.h` with the values of the DARK skin
+(measured on this host). They assume a full screen with no system bars.
+
+| Display mode | Frame with SCALING `BILINEAR` (the default) | Frame with `INT` |
+|---|---|---|
+| 1344×2992 (reported: [Google](https://store.google.com/in/product/pixel_8_pro_specs?hl=en-GB)) | 1282×962 | 1280×960 |
+| 1008×2244 (assumed second mode) | 962×722 | 640×480 |
+
+At 489 PPI and a 2× frame, normal text (15 canvas px) is 1.56 mm high. Small text (10 px) is 1.04 mm
+(calculated). Use small text only for names that you learn once. I did not look at it on a phone.
+
+### Drawing and cost
+
+The tabletop draws with rectangles and the bitmap font, as the tracker does. It adds two primitives, disc
+and line, for knobs and cables. It draws the whole screen again when something changes. A playing step
+light at 138 BPM changes 9.2 times each second. Meters change each frame, as on MIXER.
+
+**Measured** on this x86 host (Threadripper PRO 9975WX, 64 threads, load average 17, release build):
+
+| Frame | Median | Spread | Sample |
+|---|---|---|---|
+| Mock-up screens (13 screens) | 0.08–0.14 ms | p99 0.10–0.46 ms, max 3.15 ms | n=500 per screen, 1 run |
+| Tracker INSTRUMENT screen, `look_tests --cost`, art off | 0.036 ms | range 0.035–0.038 ms | 9 runs of 1000 |
+
+The mock-ups draw less detail than a finished screen: no cursor logic, no song reads.
+
+- It adds no frame buffer and no new texture upload.
+- A phone: **not measured**. Assumed: a phone core is at most 5 times slower on this code.
+- Audio: the popup adds no audio work. The devices cost what their instruments and buses cost. The CPU
+  numbers of the tracker are estimates; no real phone is measured (read, `AGENTS.md`).
+
+## 5. Build plan and choices
+
+### Plan
+
+Line counts are **assumed**. They include tests and help text. For scale, `mixer.cpp` is 416 lines and
+`instrument_editor.cpp` is 645 (measured).
+
+| Step | What you can play | Lines | Risk |
+|---|---|---|---|
+| 1 | Popup from PROJECT. THUMP on 3 tracks, pattern 1, steps on and off, START, mute | 900 | Medium: first popup with its own input; it writes the song |
+| 2 | Patterns 1–8: queue, next bar, length | 350 | Medium: LIVE mode and `HOP` |
+| 3 | ACID and MONO with knobs and 16 steps. Move between devices | 500 | Low |
+| 4 | DESK 8 | 350 | Low |
+| 5 | Table, shelf, cables, saved layout. CRATE and CHOPPER. Other instrument types | 900 | Medium: new file key, track budget |
+| 6 | QUADKEY and MINIKEY: step edit, 64 steps, chords, scenes | 900 | High: the tabletop must not damage FX cells |
+| 7 | Record: pads, MIDI keyboard, take | 500 | High: timing; a take writes many rows |
+| 8 | LIVE 4, ORBIT, KNOB ROW, boxes | 700 | Medium |
+| 9 | Separate app | 400 | Low to medium |
+
+Total: about 5500 lines (assumed). Step 1 is a usable drum machine. You try each step before the next.
+
+Tests for each step: a headless test writes steps through `pattern_view`, renders the song, and checks
+that every field it does not own is unchanged. `keys_test` gets a check for each help line.
+
+### Choices for the owner
+
+| # | Choice | Options | Recommendation |
+|---|---|---|---|
+| 1 | Drum voices on 8 tracks | a) Voice groups: 8 voices on 3 tracks. b) Raise the tracker to 16 tracks | a. It needs no engine or format change |
+| 2 | Where patterns live | a) SONG rows in LIVE mode. b) A separate pattern bank in the layout | a. One song, visible on SONG |
+| 3 | Mixer strip controls | a) Instrument values, one device per instrument. b) New track strip in the engine | a first. Choose b if you want one instrument on two strips |
+| 4 | A knob turn during a jam | a) Changes the song, as on INSTRUMENT. b) Returns at STOP | a. One rule in the whole app |
+| 5 | Where the layout is saved | a) A key in the `.ptp`. b) A second file beside it | a. It moves with the song |
+| 6 | Panel look | a) Theme colours. b) Fixed colours per device (wood, silver) | a. All 8 themes work, and OLED stays black |
+
+## Not checked
+
+- No tabletop code exists. No step of the jam flow runs.
+- No mock-up was viewed on a phone or a handheld.
+- The sequencer behaviour comes from search summaries, not from the manuals.
+- The related branches were not read. They can change the drum voices, the rack panels and the cables.
+- The MACRO voices as a drum machine were not listened to. No chord or voice group was played.

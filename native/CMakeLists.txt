@@ -413,12 +413,19 @@ add_library(pt-ui STATIC
         ui/dispatch/layers/render_dialog.cpp
         ui/dispatch/layers/send_editor.cpp
         ui/dispatch/layers/stretch_editor.cpp
+        ui/dispatch/layers/tabletop.cpp
+        ui/dispatch/layers/tabletop_record.cpp
+        ui/dispatch/layers/tabletop_boxes.cpp
+        ui/dispatch/layers/tabletop_orbit.cpp
+        tabletop/draw.cpp
         ui/dispatch/layers/theme.cpp
         ui/dispatch/preset_rows.cpp
         ui/dispatch/project.cpp
         ui/dispatch/screens/file_browser.cpp
+        ui/dispatch/screens/drums.cpp
         ui/dispatch/screens/instrument.cpp
         ui/dispatch/screens/midi.cpp
+        ui/dispatch/screens/midi_feel.cpp
         ui/dispatch/screens/mixer.cpp
         ui/dispatch/screens/project.cpp
         ui/dispatch/screens/rack.cpp
@@ -441,6 +448,7 @@ add_library(pt-ui STATIC
         ui/project_actions.cpp
         ui/modules/chain_editor.cpp
         ui/modules/confirm_dialog.cpp
+        ui/modules/drum_panel.cpp
         ui/modules/effects_editor.cpp
         ui/modules/eq_editor.cpp
         ui/modules/file_browser.cpp
@@ -455,6 +463,7 @@ add_library(pt-ui STATIC
         ui/modules/instrument_pool.cpp
         ui/modules/loading_strip.cpp
         ui/modules/midi_map_editor.cpp
+        ui/modules/midi_feel_editor.cpp
         ui/modules/midi_settings.cpp
         ui/modules/mixer.cpp
         ui/modules/modulation.cpp
@@ -563,4 +572,11 @@ if(ANDROID)
     # pt-ui brings songcore and the engine. SDL2 is the vendored shared library SDLActivity loads by
     # name — one copy in the APK. `log` is android-main.cpp's logging before the console is up.
     target_link_libraries(pockettracker-sdl PRIVATE pt-ui SDL2 log android)
+
+    # The phone test builds are Debug builds. The engine and Braids ask for -O2 themselves; these three
+    # need it too, or every frame is drawn unoptimised (on x86-64, 7 to 11 times slower). Their IEEE
+    # flags stay, so no sample changes. tools/ci/phone_flags.py checks it.
+    foreach(target songcore pt-ui pockettracker-sdl)
+        target_compile_options(${target} PRIVATE $<$<CONFIG:Debug>:-O2>)
+    endforeach()
 endif()

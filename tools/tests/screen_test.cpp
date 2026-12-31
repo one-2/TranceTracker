@@ -29,13 +29,27 @@ const ui::ScreenType SCREENS[] = {
     ui::ScreenType::TABLE,    ui::ScreenType::PROJECT,     ui::ScreenType::GROOVE,   ui::ScreenType::SCALE,
     ui::ScreenType::MODS,     ui::ScreenType::INST_POOL,   ui::ScreenType::MIXER,    ui::ScreenType::EFFECTS,
     ui::ScreenType::SETTINGS, ui::ScreenType::MIDI,        ui::ScreenType::MIDI_MAP, ui::ScreenType::FILE_BROWSER,
-    ui::ScreenType::SAMPLE_EDITOR};
+    ui::ScreenType::SAMPLE_EDITOR, ui::ScreenType::BOOM,      ui::ScreenType::RACK,     ui::ScreenType::MIDI_FEEL};
 
 bool full_screen(ui::ScreenType s) {
     return s == ui::ScreenType::FILE_BROWSER || s == ui::ScreenType::SAMPLE_EDITOR;
 }
 
 // Everything that can be up over a screen.
+// A table with one synth and a sequencer cabled to it, on the sequencer's screen.
+void sequencer_table(ui::AppState& s, pt::tabletop::SeqKind kind) {
+    pt::tabletop::State& t = s.tabletop;
+    t.open                 = true;
+    t.screen               = pt::tabletop::Screen::SEQ;
+    t.seq                  = static_cast<int>(kind);
+    t.rig.count            = 1;
+    t.rig.device[0].kind   = pt::tabletop::DeviceKind::ACID;
+    t.rig.device[0].tracks[0]  = 3;
+    t.rig.device[0].trackCount = 1;
+    t.rig.seq[t.seq].placed  = true;
+    t.rig.seq[t.seq].part[0] = 0;
+}
+
 const struct { const char* name; void (*open)(ui::AppState&); } POPUPS[] = {
     {"loading", [](ui::AppState& s) { s.loading.running = true; }},
     {"confirm", [](ui::AppState& s) {
@@ -50,6 +64,7 @@ const struct { const char* name; void (*open)(ui::AppState&); } POPUPS[] = {
     {"qwerty", [](ui::AppState& s) { s.qwerty.isOpen = true; }},
     {"theme", [](ui::AppState& s) { s.currentScreen = ui::ScreenType::SETTINGS; s.themeEditor.isOpen = true; }},
     {"eq", [](ui::AppState& s) { s.eq.isOpen = true; }},
+    {"arp", [](ui::AppState& s) { s.arp.isOpen = true; }},
     {"send", [](ui::AppState& s) { s.sendEditor.isOpen = true; }},
     {"stretch", [](ui::AppState& s) {
          s.currentScreen = ui::ScreenType::SAMPLE_EDITOR;
@@ -61,6 +76,106 @@ const struct { const char* name; void (*open)(ui::AppState&); } POPUPS[] = {
     {"instrument-picker", [](ui::AppState& s) { s.instrumentPicker.isOpen = true; }},
     {"sf-preset-picker", [](ui::AppState& s) { s.sfPresetPicker.isOpen = true; }},
     {"macro-model-picker", [](ui::AppState& s) { s.macroModelPicker.isOpen = true; }},
+    {"tabletop", [](ui::AppState& s) {
+         s.currentScreen = ui::ScreenType::PROJECT;
+         s.tabletop.open = true;
+     }},
+    {"tabletop-desk", [](ui::AppState& s) {
+         s.currentScreen = ui::ScreenType::PROJECT;
+         s.tabletop.open   = true;
+         s.tabletop.screen = pt::tabletop::Screen::DESK;
+     }},
+    {"tabletop-live4", [](ui::AppState& s) {
+         s.currentScreen = ui::ScreenType::PROJECT;
+         s.tabletop.open      = true;
+         s.tabletop.screen    = pt::tabletop::Screen::DESK;
+         s.tabletop.rig.mixer = pt::tabletop::MixerKind::LIVE;
+     }},
+    {"tabletop-live4-cables", [](ui::AppState& s) {
+         s.currentScreen = ui::ScreenType::PROJECT;
+         s.tabletop.open      = true;
+         s.tabletop.screen    = pt::tabletop::Screen::CABLES;
+         s.tabletop.rig.mixer = pt::tabletop::MixerKind::LIVE;
+     }},
+    {"tabletop-mixers", [](ui::AppState& s) {
+         s.currentScreen   = ui::ScreenType::PROJECT;
+         s.tabletop.open   = true;
+         s.tabletop.screen = pt::tabletop::Screen::SHELF;
+         s.tabletop.tab    = pt::tabletop::SHELF_MIXERS;
+     }},
+    {"tabletop-shelf", [](ui::AppState& s) {
+         s.currentScreen   = ui::ScreenType::PROJECT;
+         s.tabletop.open   = true;
+         s.tabletop.screen = pt::tabletop::Screen::SHELF;
+         s.tabletop.tab    = 1;
+     }},
+    {"tabletop-device", [](ui::AppState& s) {
+         s.currentScreen             = ui::ScreenType::PROJECT;
+         s.tabletop.open             = true;
+         s.tabletop.screen           = pt::tabletop::Screen::DEVICE;
+         s.tabletop.rig.count        = 1;
+         s.tabletop.rig.device[0].kind = pt::tabletop::DeviceKind::SUCKER;
+     }},
+    {"tabletop-crate", [](ui::AppState& s) {
+         s.currentScreen               = ui::ScreenType::PROJECT;
+         s.tabletop.open               = true;
+         s.tabletop.screen             = pt::tabletop::Screen::DEVICE;
+         s.tabletop.rig.count          = 1;
+         s.tabletop.rig.device[0].kind = pt::tabletop::DeviceKind::CRATE;
+     }},
+    {"tabletop-rec", [](ui::AppState& s) {
+         s.currentScreen               = ui::ScreenType::PROJECT;
+         s.tabletop.open               = true;
+         s.tabletop.screen             = pt::tabletop::Screen::DEVICE;
+         s.tabletop.rig.count          = 1;
+         s.tabletop.rig.device[0].kind = pt::tabletop::DeviceKind::ACID;
+         s.tabletop.view[0].row        = pt::tabletop::Row::PATTERN;
+         s.tabletop.view[0].slot       = pt::tabletop::SLOT_REC;
+         s.tabletop.rec.armed          = true;
+     }},
+    {"tabletop-rack", [](ui::AppState& s) {
+         s.currentScreen   = ui::ScreenType::PROJECT;
+         s.tabletop.open   = true;
+         s.tabletop.screen = pt::tabletop::Screen::RACK;
+         s.tabletop.rack   = 2;
+     }},
+    {"tabletop-box", [](ui::AppState& s) {
+         s.currentScreen   = ui::ScreenType::PROJECT;
+         s.tabletop.open   = true;
+         s.tabletop.screen = pt::tabletop::Screen::BOX;
+         s.tabletop.rack   = songcore::BUS_DEL;
+     }},
+    {"tabletop-orbit", [](ui::AppState& s) {
+         s.currentScreen = ui::ScreenType::PROJECT;
+         sequencer_table(s, pt::tabletop::SeqKind::ORBIT);
+         s.tabletop.rig.device[0].kind = pt::tabletop::DeviceKind::DRUM;
+         s.tabletop.seqView[s.tabletop.seq].row = pt::tabletop::SeqRow::KNOBS;
+     }},
+    {"tabletop-knobrow", [](ui::AppState& s) {
+         s.currentScreen = ui::ScreenType::PROJECT;
+         sequencer_table(s, pt::tabletop::SeqKind::KNOB_ROW);
+     }},
+    {"tabletop-cables", [](ui::AppState& s) {
+         s.currentScreen   = ui::ScreenType::PROJECT;
+         s.tabletop.open   = true;
+         s.tabletop.screen = pt::tabletop::Screen::CABLES;
+     }},
+    {"tabletop-midi", [](ui::AppState& s) {
+         s.currentScreen = ui::ScreenType::PROJECT;
+         sequencer_table(s, pt::tabletop::SeqKind::QUADKEY);
+         s.tabletop.screen    = pt::tabletop::Screen::CABLES;
+         s.tabletop.cablePage = 1;
+     }},
+    {"tabletop-quadkey", [](ui::AppState& s) {
+         s.currentScreen = ui::ScreenType::PROJECT;
+         sequencer_table(s, pt::tabletop::SeqKind::QUADKEY);
+     }},
+    {"tabletop-minikey", [](ui::AppState& s) {
+         s.currentScreen = ui::ScreenType::PROJECT;
+         sequencer_table(s, pt::tabletop::SeqKind::MINIKEY);
+         s.tabletop.arp         = true;
+         s.tabletop.chord.notes = {48, 52, 55, -1, -1, -1, -1, -1};
+     }},
 };
 
 const struct { const char* name; bool ui::AppState::* held; } HELD[] = {
@@ -150,8 +265,9 @@ void test_popups(songcore::Project& project) {
             for (const auto& h : HELD) {
                 s.*h.held = true;
                 const std::vector<uint32_t> held = frame.draw(s);
-                const bool named = ui::guide_held(s);
-                if (!named) CHECK(!differs_outside_panel(idle, held, true));
+                // TABLETOP covers the top panel: it names a held button in its two lines at the bottom.
+                if (s.tabletop.open) CHECK(std::equal(idle.begin(), idle.begin() + 640 * 428, held.begin()));
+                else CHECK(!differs_outside_panel(idle, held, true));
                 if (theme.name == "BLUE" && std::strcmp(h.name, "l") == 0)
                     shot(std::string("popup-") + popup.name + "-held-l", held);
                 s.*h.held = false;

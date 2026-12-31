@@ -66,6 +66,7 @@ enum class ValueUnit {
     ENV_TIME_LINEAR, ENV_TIME_FAST, ENV_TIME_ANALOG,   // the same on an AHD/ADSR slot's CRV scale, in CURVE_* order
     CRUSH_BITS,    // CRUSH: the bits left
     DOWNSAMPLE,    // DWNSMPL: the rate, on the current instrument's type
+    DRUM_HIT,      // HIT: the voices
 };
 
 // Which button combinations do anything here.

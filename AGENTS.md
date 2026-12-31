@@ -49,7 +49,9 @@ python3 tools/demo/make_demo.py build/demo.ptp && cmp build/demo.ptp shell/web/d
 build/head/demo_test shell/web/demo.ptp build/demo.wav build/demo-resaved.json
 python3 tools/ci/demo_check.py shell/web/demo.ptp build/demo-resaved.json build/demo.wav
 (cd build && head/keys_test && head/look_tests && head/screen_test)
+(cd build && head/send_test ../sounds)
 python3 tools/ci/input_check.py
+python3 tools/ci/phone_flags.py
 ```
 
 `tools/tests/` matches `/tools/` in `.gitignore`: add a new file there with `git add -f`.
@@ -84,7 +86,8 @@ See [tools/bench/README.md](tools/bench/README.md).
   `engine.pin`. A change of engine behaviour reaches the radio only when the pin moves.
 - A synth engine instrument is mono per track unless the engine gives it chord voices. A chord command
   on such an instrument can be silent for all notes but the root: test it.
-- Sends are taken before the instrument volume.
+- Sends are taken before the instrument volume, and before the track fader unless the track is POST
+  (`sendPost` in the file). MUTE stops them in both. Check: `send_test`.
 - There is no sidechain, no group bus, and no per-part width. The limiter has no fixed ceiling.
 
 ## Sounds and licences

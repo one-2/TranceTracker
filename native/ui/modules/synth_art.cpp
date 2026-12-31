@@ -40,20 +40,6 @@ struct Art {
         return (std::min<int>(values[i], top) * (steps - 1) + top / 2) / top;
     }
 
-    // A round knob, 7 x 7, showing parameter `i`: 13 pointer positions, from bottom left round to
-    // bottom right.
-    void knob(int ax, int ay, int i) const {
-        rect(ax + 2, ay, 3, 7, t.textValue);
-        rect(ax + 1, ay + 1, 5, 5, t.textValue);
-        rect(ax, ay + 2, 7, 3, t.textValue);
-        static constexpr int DX[13] = {-2, -2, -2, -2, -2, -1, 0, 1, 2, 2, 2, 2, 2};
-        static constexpr int DY[13] = {2, 1, 0, -1, -2, -2, -2, -2, -2, -1, 0, 1, 2};
-        const int d = step(i, 13);
-        rect(ax + 3, ay + 3, 1, 1, t.background);
-        rect(ax + 3 + DX[d] / 2, ay + 3 + DY[d] / 2, 1, 1, t.background);
-        rect(ax + 3 + DX[d], ay + 3 + DY[d], 1, 1, t.background);
-    }
-
     // An upright slider in a slot `h` high, its cap `pos` of 0..top up from the bottom.
     void slider(int ax, int ay, int h, int pos, int top) const {
         rect(ax + 1, ay, 1, h, t.textEmpty);
@@ -91,18 +77,23 @@ struct Art {
     }
 };
 
-// The bass box. A wave switch over two columns of knobs, and the 13 step buttons down the right side,
-// an octave and its top C.
+// The bass box. On the left the wave switch, speaker slots, a blank name plate and the run button; down
+// the right side the 13 step buttons, an octave and its top C.
 void acid(const Art& a) {
-    enum { WAVE, CUTOFF, RESO, ENVMOD, DECAY, ACCENT, SLIDE, TUNE, DIST };
+    enum { WAVE };   // the other parameters have no control here
     a.body(0, 0, 44, 63);
-    a.rect(21, 2, 1, 59, a.t.textTitle);
+    a.rect(19, 2, 1, 59, a.t.textTitle);
 
-    a.rect(3, 5, 17, 1, a.t.textEmpty);   // WAVE, saw at the left, square at the right
-    a.rect(3 + a.step(WAVE, 15), 4, 3, 3, a.t.textValue);
+    a.rect(3, 5, 15, 1, a.t.textEmpty);   // WAVE, saw at the left, square at the right
+    a.rect(3 + a.step(WAVE, 13), 3, 3, 5, a.t.textValue);
 
-    static constexpr int KNOBS[8] = {CUTOFF, RESO, ENVMOD, DECAY, ACCENT, SLIDE, TUNE, DIST};
-    for (int i = 0; i < 8; ++i) a.knob(3 + i % 2 * 9, 12 + i / 2 * 12, KNOBS[i]);
+    for (int i = 0; i < 7; ++i) a.rect(3, 12 + i * 3, 15, 1, a.t.textEmpty);
+
+    a.body(3, 34, 15, 11);                        // the name plate, a screw at each end
+    a.rect(5, 39, 1, 1, a.t.textEmpty);
+    a.rect(15, 39, 1, 1, a.t.textEmpty);
+
+    a.rect(4, 49, 13, 10, a.t.textParam);         // run
 
     static constexpr int WHITE[8]    = {0, 2, 4, 5, 7, 9, 11, 12};
     static constexpr int BLACK[5]    = {1, 3, 6, 8, 10};
@@ -110,13 +101,13 @@ void acid(const Art& a) {
     for (int i = 0; i < 8; ++i) {
         const bool lit = a.down(WHITE[i]);
         a.led(32, 59 - i * 8, lit);
-        a.rect(35, 57 - i * 8, 7, 6, lit ? a.t.textValue : a.t.textParam);
+        a.rect(35, 57 - i * 8, 8, 6, lit ? a.t.textValue : a.t.textParam);
     }
     for (int i = 0; i < 5; ++i) {
         const bool lit = a.down(BLACK[i]);
         const int  top = 53 - BLACK_AT[i] * 8;
-        a.led(23, top + 1, lit);
-        a.rect(26, top, 5, 5, lit ? a.t.textValue : a.t.textEmpty);
+        a.led(21, top + 1, lit);
+        a.rect(24, top, 7, 5, lit ? a.t.textValue : a.t.textEmpty);
     }
 }
 
@@ -143,7 +134,7 @@ void poly(const Art& a) {
     a.rect(2, 43, 26, 1, a.t.textTitle);
 }
 
-// The keytar: three rows of sliders, the switches, and the hand grip under them with the glide knob.
+// The keytar: three rows of sliders, the switches, and the hand grip under them.
 void mono(const Art& a) {
     enum { OSC, PW, SUB, NOISE, CUTOFF, RESO, ENV, KYBD, MOD, LFO, ATTACK, DECAY, SUSTN, RELSE, PORTA, SW };
     a.keyboard();
@@ -166,12 +157,13 @@ void mono(const Art& a) {
     a.led(26, 45, trigger >= 3);
 
     a.body(6, 48, 20, 15);
-    a.knob(9, 52, PORTA);
-    for (int i = 0; i < 4; ++i) a.rect(19, 52 + i * 2, 4, 1, a.t.textEmpty);   // the bender wheel
+    a.rect(9, 51, 7, 9, a.t.textParam);   // the bender wheel, ribbed
+    for (int i = 0; i < 4; ++i) a.rect(10, 52 + i * 2, 5, 1, a.t.background);
+    a.rect(18, 53, 5, 5, a.t.textEmpty);   // the grip's button
 }
 
-// The slim polysynth: the display draws the envelope, two rows of sliders, and the big dial is the
-// cutoff.
+// The slim polysynth: the display draws the envelope, two rows of long sliders, and under them the bender
+// lever and a block of buttons.
 void dial(const Art& a) {
     enum { WAVE, SUB, HPF_NOISE, PW, PWM, CUTOFF, RESO, DEPTH, LFO, T1, L1, T2, L2, T3, L3, T4 };
     a.keyboard();
@@ -203,36 +195,27 @@ void dial(const Art& a) {
     const int wave = a.values[WAVE], sub = std::min(a.values[SUB] >> 4, 11), noise = a.values[HPF_NOISE];
     a.led(3, 17, (wave >> 6 & 1) != 0);   // the pitch envelope inverted
     a.led(11, 17, sub >= 6);              // VCA on the gate
-    a.nibble_slider(3, 20, 12, wave >> 4 & 3, 3);    // pulse
-    a.nibble_slider(7, 20, 12, wave & 15, 5);        // saw
-    a.nibble_slider(11, 20, 12, sub % 6, 5);         // sub wave
-    a.nibble_slider(15, 20, 12, a.values[SUB] & 15, 3);   // sub level
-    a.nibble_slider(19, 20, 12, noise >> 4, 3);      // noise
-    a.nibble_slider(23, 20, 12, noise & 15, 3);      // HPF
+    a.nibble_slider(3, 20, 16, wave >> 4 & 3, 3);    // pulse
+    a.nibble_slider(7, 20, 16, wave & 15, 5);        // saw
+    a.nibble_slider(11, 20, 16, sub % 6, 5);         // sub wave
+    a.nibble_slider(15, 20, 16, a.values[SUB] & 15, 3);   // sub level
+    a.nibble_slider(19, 20, 16, noise >> 4, 3);      // noise
+    a.nibble_slider(23, 20, 16, noise & 15, 3);      // HPF
 
-    a.param_slider(2, 34, 12, PW);
-    a.param_slider(6, 34, 12, PWM);
-    a.param_slider(10, 34, 12, RESO);
-    a.nibble_slider(14, 34, 12, a.values[DEPTH] >> 4, 15);   // filter envelope depth
-    a.nibble_slider(18, 34, 12, a.values[DEPTH] & 15, 15);   // pitch envelope depth
-    a.nibble_slider(22, 34, 12, a.values[LFO] >> 4, 15);     // LFO rate
-    a.nibble_slider(26, 34, 12, a.values[LFO] & 15, 15);     // LFO pitch depth
+    a.param_slider(2, 37, 16, PW);
+    a.param_slider(6, 37, 16, PWM);
+    a.param_slider(10, 37, 16, RESO);
+    a.nibble_slider(14, 37, 16, a.values[DEPTH] >> 4, 15);   // filter envelope depth
+    a.nibble_slider(18, 37, 16, a.values[DEPTH] & 15, 15);   // pitch envelope depth
+    a.nibble_slider(22, 37, 16, a.values[LFO] >> 4, 15);     // LFO rate
+    a.nibble_slider(26, 37, 16, a.values[LFO] & 15, 15);     // LFO pitch depth
 
     // The bender lever, in a cross-shaped slot.
-    a.rect(2, 54, 9, 1, a.t.textEmpty);
-    a.rect(6, 50, 1, 9, a.t.textEmpty);
-    a.rect(5, 53, 3, 3, a.t.textValue);
+    a.rect(2, 57, 9, 1, a.t.textEmpty);
+    a.rect(6, 54, 1, 7, a.t.textEmpty);
+    a.rect(5, 56, 3, 3, a.t.textValue);
 
-    // CUTOFF: a ring with a finger dent, 13 positions from bottom left round to bottom right.
-    a.rect(18, 48, 5, 13, a.t.textValue);
-    a.rect(16, 50, 9, 9, a.t.textValue);
-    a.rect(14, 52, 13, 5, a.t.textValue);
-    a.rect(17, 49, 7, 11, a.t.textValue);
-    a.rect(15, 51, 11, 7, a.t.textValue);
-    static constexpr int DX[13] = {-3, -4, -4, -4, -3, -2, 0, 2, 3, 4, 4, 4, 3};
-    static constexpr int DY[13] = {3, 2, 0, -2, -3, -4, -4, -4, -3, -2, 0, 2, 3};
-    const int d = a.step(CUTOFF, 13);
-    a.rect(19 + DX[d], 53 + DY[d], 3, 3, a.t.background);
+    for (int i = 0; i < 8; ++i) a.rect(14 + i % 4 * 4, 54 + i / 4 * 4, 3, 3, a.t.textParam);
 }
 
 }  // namespace

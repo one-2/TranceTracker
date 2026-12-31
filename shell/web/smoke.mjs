@@ -146,12 +146,13 @@ async function waitForApp() {
 // The bundled demo is the open project: the app said so, and the user's copy is the repository's file.
 const demo = readFileSync(new URL('./demo.ptp', import.meta.url), 'utf8');
 const DEMO_PATH = '/pt/PocketTracker/Projects/DEMO.ptp';
-async function checkDemoLoaded() {
-  await until('the demo project to load',
-    `window.ptLog.some((l) => l.startsWith('project: ') && l.includes('DEMO.ptp'))`, 30000);
+// `name`: DEMO, or DEMO-2 where the user's own DEMO stands in the way.
+async function checkDemoLoaded(name = 'DEMO') {
+  await until(`the demo project to load from ${name}`,
+    `window.ptLog.some((l) => l.startsWith('project: ') && l.includes('/${name}.ptp'))`, 30000);
   check(!await evaluate(`window.ptLog.some((l) => l.includes('did not parse'))`), 'the demo project parses');
-  check(await evaluate(`Module.FS.readFile('${DEMO_PATH}', { encoding: 'utf8' })`) === demo,
-    'the open demo is the bundled one');
+  check(await evaluate(`Module.FS.readFile('/pt/PocketTracker/Projects/${name}.ptp', { encoding: 'utf8' })`) ===
+    demo.replace('"name":"DEMO"', `"name":"${name}"`), 'the open demo is the bundled one');
   check(await evaluate(`window.ptLog.some((l) => l.startsWith('media:') && l.includes(' 0 failed'))`),
     'every sound of the demo loads');
   check(await evaluate(`Module.FS.analyzePath('/pt/PocketTracker/Soundfonts/Factory.sf2').exists`),
@@ -302,10 +303,10 @@ async function run() {
   await sleep(1000);
   await waitForApp();
   check(await evaluate(`Module.FS.readFile('/pt/smoke.txt', { encoding: 'utf8' })`) === 'kept', 'a saved file survives a reload');
-  await checkDemoLoaded();
+  await checkDemoLoaded('DEMO-2');
   check(!await evaluate(`Module.FS.analyzePath('/pt/PocketTracker/autosave.ptp').exists`),
     'the old autosave does not stand before the new demo');
-  for (const name of ['DEMO-OLD', 'RECOVERED']) {
+  for (const name of ['DEMO', 'RECOVERED']) {
     check(await evaluate(`Module.FS.readFile('/pt/PocketTracker/Projects/${name}.ptp', { encoding: 'utf8' })`) === old,
       `old work is kept as ${name}`);
   }

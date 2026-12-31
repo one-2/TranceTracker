@@ -28,6 +28,12 @@ enum class ArpRow {
 
 inline constexpr int ARP_NOTE_COLUMNS = 4;
 
+// Instruments that play one note of a CHD, or are not the app's to tell.
+inline bool arp_plays_no_chords(songcore::InstrumentType type) {
+    return type == songcore::InstrumentType::EXTERNAL || type == songcore::InstrumentType::ACID ||
+           type == songcore::InstrumentType::MONO || type == songcore::InstrumentType::BOOM;
+}
+
 struct ArpEditorState {
     bool   isOpen     = false;
     ArpRow row        = ArpRow::NOTES1;

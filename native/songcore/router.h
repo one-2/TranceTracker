@@ -10,6 +10,7 @@
 #include <cstring>
 #include <string>
 #include "event.h"
+#include "midi_feel.h"
 
 namespace songcore {
 
@@ -44,6 +45,7 @@ struct NoteArgs {
     int     strumOrder[4] = {}; // what goes on the bus: when each of chordNotes sounds, 0 = first
     int64_t strumStep    = 0;   // …and how far apart; 0 = together
     int     legato       = -1;  // LEG's ticks, or -1: a plain note
+    int     hits         = 0;   // HIT: BOOM voices beside the note's own, bit v
 };
 
 // ─── Consumer interface ─────────────────────────────────────────────────────────────────────────
@@ -110,9 +112,29 @@ struct MidiRouter {
     // ── transport ──
     void t_play(const std::string& kind, const std::string& detail,
                 int64_t start_frame, int tempo, int sample_rate) {
+        feel_.start(start_frame);
+        holding_ = false;
         for (int i = 0; i < count_; ++i) consumers_[i]->on_play(kind, detail, start_frame, tempo, sample_rate);
     }
-    void t_stop() { for (int i = 0; i < count_; ++i) consumers_[i]->on_stop(); }
+    void t_stop() {
+        feel_.start(0);
+        holding_ = false;
+        for (int i = 0; i < count_; ++i) consumers_[i]->on_stop();
+    }
+
+    // ── HUMANISE and MIDI FEEL (midi_feel.h) ──
+    // Before a fill: whether its events wait in the line. With both off they go straight through.
+    void feel_fill(const Project& project, int sample_rate) {
+        const bool late = project.humanise > 0 || project.midiFeel.on;
+        if (!late) feel_release(FeelLine::ALL, project, sample_rate);
+        holding_ = late;
+    }
+    // After a fill: every track has passed `before`.
+    void feel_release(int64_t before, const Project& project, int sample_rate) {
+        if (!feel_.empty())
+            feel_.release(before, project, sample_rate, [this](const Event& ev) { forward(ev); });
+    }
+    FeelLine& feel() { return feel_; }
 
     // ── events (build the record, forward to the consumer) ──
 
@@ -142,6 +164,7 @@ struct MidiRouter {
         for (int i = 0; i < a.chordCount && i < 4; ++i) n.strumOrder[i] = static_cast<uint8_t>(a.strumOrder[i]);
         n.legato      = a.legato >= 0 ? 1 : 0;
         n.legatoTicks = static_cast<uint8_t>(a.legato >= 0 ? a.legato : 0);
+        n.hits        = static_cast<uint16_t>(a.hits);
         emit(ev);
     }
 
@@ -256,7 +279,14 @@ struct MidiRouter {
         ev.type = type;
         return ev;
     }
-    void emit(const Event& ev) { for (int i = 0; i < count_; ++i) consumers_[i]->consume(ev); }
+    void forward(const Event& ev) { for (int i = 0; i < count_; ++i) consumers_[i]->consume(ev); }
+    void emit(const Event& ev) {
+        if (holding_) feel_.hold(ev);
+        else forward(ev);
+    }
+
+    FeelLine feel_;
+    bool     holding_ = false;
 
     IMidiConsumer* consumers_[MAX_CONSUMERS] = {nullptr, nullptr, nullptr, nullptr};
     int count_ = 0;

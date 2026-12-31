@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Builds sounds/, the factory sounds, from three CC0 sample libraries. Standard library only.
+"""Builds sounds/, the factory sounds, from four CC0 sample libraries. Standard library only.
 
-    python3 tools/sounds/make_sounds.py <sonic-pi> <VSCO-2-CE> <VCSL> [sounds]
+    python3 tools/sounds/make_sounds.py <sonic-pi> <VSCO-2-CE> <VCSL> <sounds-tr808-fischer> [sounds]
 
-The three arguments are checkouts at the commits in SOURCES below. The script reads only the files it
+The four arguments are checkouts at the commits in SOURCES below. The script reads only the files it
 names. It writes:
     Samples/Factory/...       one-shot samples, copied byte for byte
+    Samples/Factory/BOOM/     the BOOM drum machine: a TR-808, every knob at five positions
     Soundfonts/Factory.sf2    five instruments, built from recordings (General MIDI program numbers)
     SOURCES.tsv               every shipped file: SHA-256, licence, source. The app installs these.
     SOUNDFONT-SOURCES.tsv     the recordings inside Factory.sf2
@@ -24,7 +25,12 @@ SOURCES = {   # name: (repository, commit)
     "sonic-pi": ("https://github.com/sonic-pi-net/sonic-pi", "ddc9c1d963a89f4c46bed614676fae941a79fa89"),
     "VSCO-2-CE": ("https://github.com/sgossner/VSCO-2-CE", "52ceb8232052f43e60090dbdccc6eff7d0252ac2"),
     "VCSL": ("https://github.com/sgossner/VCSL", "7f9e4b50cf48d03092cbcb8091c77bc67cd81409"),
+    # Michael Fischer's recordings. The CC0 label is the repository's: Fischer's own text says "ABSOLUTELY FREE".
+    "tr808": ("https://github.com/tidalcycles/sounds-tr808-fischer", "85fbecf1bec32553395625ea659e2a56dfd7c0e1"),
 }
+
+# The folders of the TR-808 recordings; every WAV in them goes to Samples/Factory/BOOM.
+TR808 = "bd sd lt mt ht lc mc hc rs cl cp ma cb cy oh ch"
 
 # Samples/Factory/<folder>: sonic-pi file names (etc/samples/<name>.flac).
 SONIC_PI = {
@@ -200,10 +206,10 @@ def url(library, file):
 
 
 def main():
-    if len(sys.argv) < 4:
+    if len(sys.argv) < 5:
         sys.exit(__doc__)
-    roots = dict(zip(("sonic-pi", "VSCO-2-CE", "VCSL"), map(pathlib.Path, sys.argv[1:4])))
-    out = pathlib.Path(sys.argv[4]) if len(sys.argv) > 4 else pathlib.Path(__file__).resolve().parents[2] / "sounds"
+    roots = dict(zip(("sonic-pi", "VSCO-2-CE", "VCSL", "tr808"), map(pathlib.Path, sys.argv[1:5])))
+    out = pathlib.Path(sys.argv[5]) if len(sys.argv) > 5 else pathlib.Path(__file__).resolve().parents[2] / "sounds"
     for folder in ("Samples", "Soundfonts"):
         shutil.rmtree(out / folder, ignore_errors=True)
 
@@ -220,6 +226,9 @@ def main():
     for folder, files in VCSL.items():
         for name, file in files.items():
             copy("VCSL", file, f"Samples/Factory/{folder}/{name}")
+    for prefix in TR808.split():
+        for file in sorted((roots["tr808"] / f"{prefix}8").glob("*.WAV")):
+            copy("tr808", f"{prefix}8/{file.name}", f"Samples/Factory/BOOM/{file.name}")
 
     presets, inside = [], []
     for name, program, looped, seconds, release, files in PRESETS:

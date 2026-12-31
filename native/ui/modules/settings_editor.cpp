@@ -59,6 +59,7 @@ constexpr TableRow ROWS[] = {
     {SettingsRow::CURSOR,    "CURSOR",    flag(&V::cursorRemember, "REMEMBER", "REFRESH"), nullptr, NO_CELL},
     {SettingsRow::NAV,       "NAV",       flag(&V::navSongRelative, "SONG", "POOL"), nullptr, NO_CELL},
     {SettingsRow::FOLDER,    "FOLDER",    flag(&V::rememberFolder, "REMEMBER", "REFRESH"), nullptr, NO_CELL},
+    {SettingsRow::GET_ROW,   "GET ROW",   flag(&V::getRow), nullptr, NO_CELL},
     {SettingsRow::NOTE_PREV, "NOTE PREV", flag(&V::notePreviewEnabled), nullptr, NO_CELL},
     {SettingsRow::ARP,       "ARP",       choice(&V::arpModel, ARP_NAMES), nullptr, NO_CELL},
     {SettingsRow::RESUME,    "RESUME",    flag(&V::autosaveResumeAuto, "AUTO", "ASK"), nullptr, NO_CELL},

@@ -41,6 +41,24 @@ bool AudioEngine::loadSample(int id, const float* data, int length) {
     return true;
 }
 
+bool AudioEngine::loadDrumBank(const std::string& folder) {
+    if (hasDrumBank()) return true;
+    auto bank = std::make_unique<synth::drums::Bank>();
+    for (int i = 0; i < synth::drums::FILES; ++i) {
+        const std::string path = folder + "/" + synth::drums::file_name(i);
+        FILE* f = pt_fopen(path.c_str(), "rb");
+        const bool ok = f && synth::drums::read_wav(f, bank->pcm[i], bank->rate);
+        if (f) fclose(f);
+        if (!ok) {
+            LOGE("loadDrumBank: cannot read %s", path.c_str());
+            return false;
+        }
+    }
+    drumBank_ = std::move(bank);
+    drumBankPtr.store(drumBank_.get(), std::memory_order_release);
+    return true;
+}
+
 // One WAV sample at `p` → [-1, 1).
 static inline float decodeWavSample(const uint8_t* p, int audioFormat, int bitsPerSample) {
     if (audioFormat == 3 && bitsPerSample == 32) {           // IEEE float
@@ -337,6 +355,8 @@ int64_t AudioEngine::audio_memory_bytes() const {
     }
     total += pcm(fxPreviewBackup, fxPreviewBackupRight, fxPreviewBackupLen,    4);
     total += pcm(sampleClipboard, sampleClipboardRight, sampleClipboardLength, 4);
+    if (const synth::drums::Bank* bank = drumBankPtr.load(std::memory_order_acquire))
+        for (const std::vector<int16_t>& s : bank->pcm) total += static_cast<int64_t>(s.size()) * 2;
 
     // tsf holds 16-bit samples; counted once per loaded font, not per instrument.
     for (int slot = 0; slot < MAX_SOUNDFONTS; ++slot) {

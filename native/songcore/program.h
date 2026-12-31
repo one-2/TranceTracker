@@ -4,6 +4,7 @@
 // An instrument as plain scalars (`Program`), so notes can be derived on the audio thread.
 // ⚠️ Keep this header POD and arithmetic only — model.h here would put it out of the engine's reach.
 
+#include "../synths/drums/drum-kit.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -30,7 +31,8 @@ constexpr float C4_HZ = 261.63f;
 enum ProgramType : int8_t {
     PROGRAM_SAMPLER = 0, PROGRAM_SOUNDFONT = 1, PROGRAM_EXTERNAL = 2, PROGRAM_MACRO = 3, PROGRAM_FM = 4,
     // The virtual-analog engines, in synth::va::engine()'s order.
-    PROGRAM_ACID = 5, PROGRAM_POLY = 6, PROGRAM_MONO = 7, PROGRAM_HOOVER = 8
+    PROGRAM_ACID = 5, PROGRAM_POLY = 6, PROGRAM_MONO = 7, PROGRAM_HOOVER = 8,
+    PROGRAM_BOOM = 9   // the drum machine (synths/drums)
 };
 
 // The engine (synth::va::engine) a program plays, or -1.
@@ -41,7 +43,7 @@ inline int program_va_engine(int8_t type) {
 // A synth plays as a sampler note whose source is made, not read: the voice's tables, mods, chord, chain
 // and sends are the sampler's.
 inline bool program_is_synth(int8_t type) {
-    return type == PROGRAM_FM || type == PROGRAM_MACRO || program_va_engine(type) >= 0;
+    return type == PROGRAM_FM || type == PROGRAM_MACRO || type == PROGRAM_BOOM || program_va_engine(type) >= 0;
 }
 
 // ─── A synth's settings as the engine reads them ─────────────────────────────────────────────────
@@ -51,6 +53,7 @@ struct SynthParams {
     int     fmEnv    = 0x80;   // FmSettings::env, 0-255
     int8_t  vaEngine = -1;     // which engine `va` belongs to; -1 = none
     uint8_t va[16]   = {};     // its parameters, in the engine's order (synth::va::PARAMS)
+    synth::drums::Patch drum;  // PROGRAM_BOOM only
 };
 
 // One instrument, flattened by make_program() (voice_derive.h) with the loaders' rate ratio and slot.

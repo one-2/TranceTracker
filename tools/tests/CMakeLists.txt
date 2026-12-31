@@ -22,11 +22,21 @@ if(EXISTS "${PT_NATIVE_DIR}/songcore/bus_graph.h")
     pt_test_exe(bus_tests)
     pt_test_exe(alloc_test)
 endif()
+if(EXISTS "${PT_NATIVE_DIR}/songcore/midi_feel.h")
+    pt_test_exe(feel_test)
+    pt_test_exe(feel_ui_test)    # the patch screen, driven and drawn without a window
+    target_link_libraries(feel_ui_test PRIVATE pt-ui)
+endif()
 if(EXISTS "${PT_NATIVE_DIR}/synths/va/va-voice.h")
     pt_test_exe(va_tracker_test)
     pt_test_exe(demo_test)           # the browser preview's song
     pt_test_exe(va_tests)
+    pt_test_exe(get_test)            # the sample browser's GET row
+    target_link_libraries(get_test PRIVATE pt-ui)
     # The factory sounds in the user's folders: the shell's installer and the UI's file browser.
+    if(EXISTS "${PT_NATIVE_DIR}/synths/drums/drum-kit.h")
+        pt_test_exe(drums_test)          # BOOM, the drum machine
+    endif()
     pt_test_exe(sounds_test)
     target_link_libraries(sounds_test PRIVATE pt-ui)
     target_include_directories(sounds_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../shell)
@@ -37,9 +47,17 @@ if(EXISTS "${PT_NATIVE_DIR}/synths/va/va-voice.h")
     file(GLOB_RECURSE VA_TEST_SOURCES CONFIGURE_DEPENDS ${PT_NATIVE_DIR}/synths/va/*.cpp ${PT_NATIVE_DIR}/synths/va/*.cc)
     target_sources(va_tests PRIVATE ${VA_TEST_SOURCES})
 endif()
+if(EXISTS "${PT_NATIVE_DIR}/synths/drums/drum-kit.h")
+    pt_test_exe(send_test)           # what mute and PRE / POST let into the send buses
+endif()
 if(EXISTS "${PT_NATIVE_DIR}/songcore/arp.h")
     pt_test_exe(arp_test)            # the arpeggio generator, and its screen
     target_link_libraries(arp_test PRIVATE pt-ui)
+endif()
+if(EXISTS "${PT_NATIVE_DIR}/tabletop/rig.h")
+    pt_test_exe(tabletop_test)       # TABLETOP: its buttons, and that it writes only what it shows
+    target_include_directories(tabletop_test PRIVATE "${PT_NATIVE_DIR}")
+    target_link_libraries(tabletop_test PRIVATE pt-ui)
 endif()
 # The help screens' control lines, pressed on the button mapper.
 if(TARGET pt-ui AND EXISTS "${PT_NATIVE_DIR}/synths/va/va-voice.h")
@@ -50,6 +68,8 @@ if(TARGET pt-ui AND EXISTS "${PT_NATIVE_DIR}/synths/va/va-voice.h")
         target_include_directories(param_test PRIVATE "${PT_NATIVE_DIR}")
         target_link_libraries(param_test PRIVATE pt-ui)
     endif()
+    # CRATE's kit is one of the shipped samples.
+    target_compile_definitions(keys_test PRIVATE "PT_SOUNDS_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/../../sounds\"")
 endif()
 if(EXISTS "${PT_NATIVE_DIR}/ui/modules/synth_art.h")
     # The PHOSPHOR theme, the OLED button skin and INSTRUMENT's synth drawing: the UI and the skin's PNGs.

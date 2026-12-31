@@ -48,15 +48,15 @@ jobs:
             done
           done
 
-      # POLY and HOOVER play chords; a note without CHD must sound as before they did. A deliberate
-      # change of either synth's sound moves the commit below.
-      - name: Build the render tool against 828263e0 (before chords on POLY and HOOVER)
+      # POLY and HOOVER play chords; a note without CHD must keep its sound. A deliberate change of either
+      # synth's sound moves the commit below: 3f372df4, a note after a sounding one runs on the same engine.
+      - name: Build the render tool against 3f372df4
         run: |
-          git worktree add --detach build/nochord-src 828263e0
+          git worktree add --detach build/nochord-src 3f372df4
           cmake -S tools/tests -B build/nochord -DCMAKE_BUILD_TYPE=Release -DPT_NATIVE_DIR="$PWD/build/nochord-src/native"
           cmake --build build/nochord -j "$(nproc)" --target render_ptp
 
-      - name: A POLY or HOOVER note without a chord renders the same bytes as on 828263e0
+      - name: A POLY or HOOVER note without a chord renders the same bytes as on 3f372df4
         run: |
           for mode in 0 1 2; do
             build/nochord/render_ptp tools/tests/fixtures/va/no_chord.ptp "build/wav/nochord-$mode-base.wav" "$mode"
@@ -74,6 +74,9 @@ jobs:
           head/bus_tests ../tools/tests/fixtures/v2_basic.ptp
           head/alloc_test ../tools/tests/fixtures/v2_basic.ptp
 
+      - name: MIDI FEEL tests
+        run: cd build && head/feel_test && head/feel_ui_test
+
       - name: Synth engine tests
         run: |
           build/head/va_tests
@@ -83,6 +86,20 @@ jobs:
         run: |
           python3 tools/ci/sounds_check.py
           (cd build && head/sounds_test ../sounds)
+
+      - name: The sample browser's GET row
+        run: cd build && head/get_test
+
+      - name: The drum machine
+        run: |
+          (cd build && head/drums_test ../sounds)
+
+      - name: What mute and PRE / POST let into the send buses
+        run: cd build && head/send_test ../sounds
+
+      - name: TABLETOP writes only what it shows
+        run: |
+          (cd build && head/tabletop_test ../sounds ../shell/web/demo.ptp ../tools/tests/fixtures/v2_basic.ptp)
 
       - name: Every help line does what it says
         run: build/head/keys_test
@@ -104,6 +121,9 @@ jobs:
         run: |
           build/head/screen_test
           python3 tools/ci/input_check.py
+
+      - name: The phone test build compiles the app with -O2
+        run: python3 tools/ci/phone_flags.py
 
       - name: The demo song is what its script writes, loads whole, and renders
         run: |

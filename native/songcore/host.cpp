@@ -230,6 +230,7 @@ void SongcoreHost::push_params() {
 void SongcoreHost::push_instrument(int id, bool refreshSounding) {
     if (!engine_) return;
     if (id < 0 || id >= static_cast<int>(project_.instruments.size())) return;
+    if (project_.instruments[id].instrumentType == InstrumentType::BOOM) ensure_drum_bank(*engine_, mediaRoots_);
     push_instrument_params(*engine_, project_.instruments[id], routing_, sampleRate_);
     // ⚠️ Only for an EDIT: the refresh wipes what a table row or phrase command set on the voice.
     if (refreshSounding) engine_->refreshSoundingInstrument(id);
@@ -442,7 +443,7 @@ void SongcoreHost::clear_previews() {
 }
 
 void SongcoreHost::preview_note(int instrumentId, const Note& note, int64_t durationFrames,
-                                bool rootAudition, int tableIdOverride) {
+                                bool rootAudition, int tableIdOverride, int chord) {
     if (!engine_) return;
     if (!note_is_pitch(note)) return;   // A on an empty cell or an OFF must not thump the lane
     if (instrumentId < 0 || instrumentId >= static_cast<int>(project_.instruments.size())) return;
@@ -462,7 +463,9 @@ void SongcoreHost::preview_note(int instrumentId, const Note& note, int64_t dura
     n.note        = static_cast<uint8_t>(note_to_midi(note));
     // ⚠️ The sampler takes VOL as `velGain`; the cable and the SoundFont would square-root it, so
     // they get full velocity and VOL where a played note has it.
-    const bool fullVelocity = external || ins.instrumentType == InstrumentType::SOUNDFONT;
+    // BOOM reads velocity as the accent, so an audition plays accented, at the instrument's VOL.
+    const bool fullVelocity = external || ins.instrumentType == InstrumentType::SOUNDFONT ||
+                              ins.instrumentType == InstrumentType::BOOM;
     n.velocity    = fullVelocity ? 127 : -1;
     n.velGainBits = f32_bits(fullVelocity ? 1.0f : hex_to_float(ins.volume));   // seam arg `volume`
     n.volGainBits = f32_bits(fullVelocity ? hex_to_float(ins.volume) : 1.0f);   // seam arg `phraseVol`
@@ -470,6 +473,12 @@ void SongcoreHost::preview_note(int instrumentId, const Note& note, int64_t dura
     n.start = -1; n.slice = -1; n.tableId = tableIdOverride; n.tableRow = -1;
     n.transpose = 0; n.pit = 0; n.arp = 0;
     n.pslOffBits = n.pslDurBits = n.pbnRateBits = n.vibSpdBits = n.vibDepBits = f32_bits(0.0f);
+    if (chord >= 0) {
+        int       semitones[CHORD_MAX_NOTES] = {};
+        const int count = chord_notes(chord, n.note, /*scale=*/nullptr, 0, semitones);
+        n.chordCount    = static_cast<uint8_t>(count);
+        for (int i = 0; i < count; ++i) n.chord[i] = static_cast<int8_t>(semitones[i]);
+    }
 
     // ⚠️ Whatever the routing: on a lane last used by an EXTERNAL instrument this ends the cable's note.
     external_.consume(ev);
@@ -495,6 +504,9 @@ void SongcoreHost::preview_instrument(int instrumentId, int tableIdOverride) {
 }
 
 void SongcoreHost::set_preview_track(int trackId) {
+    // An audition is asked for, so it is heard: a track muted (or soloed away) or at fader 00 lends nothing.
+    if (!track_audible(project_, trackId) || project_.tracks[static_cast<size_t>(trackId)].volume <= 0)
+        trackId = -1;
     if (engine_) engine_->setPreviewTrack(trackId);
 }
 

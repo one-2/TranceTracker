@@ -32,7 +32,7 @@ def main():
         data = (root / name).read_bytes()
         if hashlib.sha256(data).hexdigest() != listed[name]:
             failures.append(f"{name}: SHA-256 differs")
-        if not data.startswith(MAGIC.get(pathlib.Path(name).suffix, b"\xff\xff\xff\xff")):
+        if not data.startswith(MAGIC.get(pathlib.Path(name).suffix.lower(), b"\xff\xff\xff\xff")):
             failures.append(f"{name}: not a FLAC, WAV or SF2 file")
     size = sum(p.stat().st_size for p in root.rglob("*") if p.is_file())
     if size > MAX_BYTES:

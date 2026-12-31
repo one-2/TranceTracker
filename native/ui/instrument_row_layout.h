@@ -158,6 +158,22 @@ inline constexpr InstrumentRow MACRO[] = {
     {K::SPACER},                                         // 14
     {K::TRIPLE, C::REV, C::DEL, C::EQ},                  // 15
 };
+// The drum machine's knobs are on its panel, so this is the slot's place in the mix and the chain.
+// EDIT's button is PANEL here. No ROOT, DETUNE or TSP: a note picks a drum, not a pitch.
+inline constexpr InstrumentRow BOOM[] = {
+    {K::NAME, C::TYPE, C::SOURCE_EDIT},                  //  0
+    {K::SINGLE, C::NAME},                                //  1
+    {K::TRIPLE, C::VOL, C::PAN, C::TIC},                 //  2
+    {K::SPACER},                                         //  3
+    {K::SOURCE, C::PRESET_SAVE, C::PRESET_LOAD},         //  4
+    {K::SPACER},                                         //  5
+    {K::DUAL, C::DRIVE, C::FILTER},                      //  6
+    {K::DUAL, C::CRUSH, C::FREQ},                        //  7
+    {K::DUAL, C::DOWNSAMPLE, C::RES},                    //  8
+    {K::SPACER},                                         //  9
+    {K::TRIPLE, C::REV, C::DEL, C::EQ},                  // 10
+};
+
 // A virtual-analog engine's: VA_HEAD, a row per parameter it has, then VA_TAIL. Longer than the screen,
 // so the editor scrolls it.
 inline constexpr InstrumentRow VA_HEAD[] = {
@@ -195,6 +211,7 @@ inline int instrument_row_count(songcore::InstrumentType type) {
         case songcore::InstrumentType::EXTERNAL:  return static_cast<int>(std::size(instrument_rows::EXTERNAL));
         case songcore::InstrumentType::FM:        return static_cast<int>(std::size(instrument_rows::FM));
         case songcore::InstrumentType::MACRO:     return static_cast<int>(std::size(instrument_rows::MACRO));
+        case songcore::InstrumentType::BOOM:      return static_cast<int>(std::size(instrument_rows::BOOM));
         case songcore::InstrumentType::ACID:
         case songcore::InstrumentType::POLY:
         case songcore::InstrumentType::MONO:
@@ -223,6 +240,7 @@ inline InstrumentRow instrument_row(songcore::InstrumentType type, int row) {
         case songcore::InstrumentType::EXTERNAL:  return instrument_rows::EXTERNAL[r];
         case songcore::InstrumentType::FM:        return instrument_rows::FM[r];
         case songcore::InstrumentType::MACRO:     return instrument_rows::MACRO[r];
+        case songcore::InstrumentType::BOOM:      return instrument_rows::BOOM[r];
         case songcore::InstrumentType::ACID:
         case songcore::InstrumentType::POLY:
         case songcore::InstrumentType::MONO:

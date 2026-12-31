@@ -36,8 +36,13 @@ void InputDispatcher::set_now(long long now_ms) {
         if (songcore::step_has_note(step) && step.instrument >= 0) keysInstrument = step.instrument;
     }
     keysInstrument = std::min(static_cast<int>(s_.project->instruments.size()) - 1, std::max(0, keysInstrument));
-    host_.set_midi_in_play(keysInstrument, pointer_track(s_), s_.settings.midiInVoices,
-                           s_.settings.midiVelocity);
+    int keysTrack = pointer_track(s_), keysVoices = s_.settings.midiInVoices;
+    // TABLETOP's keys play the device on screen, and its REC watches the song.
+    if (s_.tabletop.open) {
+        tabletop_play_keys(keysInstrument, keysTrack, keysVoices);
+        tabletop_record_tick();
+    }
+    host_.set_midi_in_play(keysInstrument, keysTrack, keysVoices, s_.settings.midiVelocity);
     host_.set_midi_sync_in(s_.settings.midiSyncIn);
     s_.midiClockBpm = host_.midi_clock_bpm();
     if (rAloneSinceMs_ >= 0 && now_ms_ - rAloneSinceMs_ >= MIDI_LEARN_HOLD_MS)

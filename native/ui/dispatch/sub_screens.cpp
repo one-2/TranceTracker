@@ -25,6 +25,8 @@ bool InputDispatcher::defer_a_to_release() const {
     if (const OverlayRow* top = top_overlay(s_)) {
         // ARP's SEED: a plain A draws a new one, so it must not fire ahead of A+←.
         if (top->id == Overlay::ARP) return s_.arp.row == ArpRow::SEED;
+        // TABLETOP: A toggles a step, so it waits for the release and A+START or A+B toggle nothing.
+        if (top->id == Overlay::TABLETOP) return true;
         return send_editor_on_top() &&
                self.effects_release_action(s_.sendEditor.cursorRow, /*peek=*/true);
     }
@@ -37,6 +39,8 @@ bool InputDispatcher::defer_a_to_release() const {
         case ScreenType::PARAM:
             // A opens the panel on the release, so A+B and A+START still reach the slot.
             return true;
+        // BOOM's panel: A toggles, so it waits for the release and A+START or A+D-PAD toggle nothing.
+        case ScreenType::BOOM: return true;
         case ScreenType::INSTRUMENT:
             if (self.instrument_open_at_cursor(/*peek=*/true)) return true;
             break;
@@ -60,6 +64,10 @@ bool InputDispatcher::defer_b_to_release() const {
     if (eq_open()) return true;
     // ARP: B closes, and B+D-pad switches phrase.
     if (s_.arp.isOpen) return true;
+    // TABLETOP: B closes, B+D-pad turns patterns, R+B mutes.
+    if (s_.tabletop.open) return true;
+    // BOOM's panel: B closes it and B+L/R changes the phrase, so only the release says which.
+    if (s_.currentScreen == ScreenType::BOOM) return true;
 
     // ⚠️ And wherever R+B is a chord: a B landing a frame before its R would copy and close the
     // selection, and the chord would act on one cell or channel instead of all of them.

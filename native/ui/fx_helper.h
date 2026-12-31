@@ -45,6 +45,7 @@ inline constexpr int FX_INSTRUMENT_CODES[] = {
     songcore::FX_DRV, songcore::FX_CRU,
     songcore::FX_RSEND, songcore::FX_DSEND, songcore::FX_EQN,
     songcore::FX_TMB, songcore::FX_CLR,   // a MACRO instrument's two controls
+    songcore::FX_HIT,                      // a BOOM instrument's extra drums
     songcore::FX_SN3, songcore::FX_SN4, songcore::FX_SN5,   // the sends into buses 3..8
     songcore::FX_SN6, songcore::FX_SN7, songcore::FX_SN8,
     songcore::FX_LPO,
@@ -356,6 +357,8 @@ inline const std::vector<std::vector<std::string>>& effect_descriptions() {
         /* SN6 */ {"SN6: Send to bus 6", "xx=send level (00-FF)", "this note only"},
         /* SN7 */ {"SN7: Send to bus 7", "xx=send level (00-FF)", "this note only"},
         /* SN8 */ {"SN8: Send to bus 8", "xx=send level (00-FF)", "this note only"},
+        /* HIT */ {"HIT: More drums on the step", "BOOM only. xy=two drums", "1 BD 2 SD 3 LT 4 MT 5 HT",
+                   "6 RS 7 CP 8 CB 9 CY A OH B CH"},
         /* 50 LPO */ {"LPO: Loop window slide", "moves the whole loop, both ends", "10=one loop 01=a 16th", "F0=back a loop  adds up"},
         /* 51 MPG */ {"MPG: MIDI program change", "xx=program (00-7F)", "external instruments only"},
         /* 52 MPB */ {"MPB: MIDI pitch bend", "00=down 80=centre FF=up", "how far: the instrument BEND", "external only, holds till stop"},

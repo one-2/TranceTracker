@@ -17,6 +17,7 @@
 #include "ui/instrument_row_layout.h"
 #include "ui/mixer_cell_layout.h"
 #include "ui/modules/groove_editor.h"
+#include "ui/modules/midi_feel_editor.h"
 #include "ui/modules/midi_map_editor.h"
 #include "ui/modules/modulation.h"
 #include "ui/modules/scale_editor.h"
@@ -362,6 +363,14 @@ inline void midi_step(AppState& s, int dr, int) {
 }
 
 // The column is carried, then clamped: ADD has one cell, and not every destination has a SCOPE cell.
+inline void midi_feel_step(AppState& s, int dr, int dc) {
+    const std::vector<FeelRow> rows = feel_rows(s.project->midiFeel);
+    CursorPosition&            c    = s.feelCursor;
+    if (dr) c.row = wrap_step(c.row, dr, static_cast<int>(rows.size()));
+    c.row    = std::clamp(c.row, 0, static_cast<int>(rows.size()) - 1);
+    c.column = std::clamp(c.column + dc, 1, feel_max_column(rows[static_cast<size_t>(c.row)]));
+}
+
 inline void midi_map_step(AppState& s, int dr, int dc) {
     if (!s.project) return;
     const songcore::Project& p = *s.project;
@@ -405,7 +414,9 @@ inline void move_cursor(AppState& s, NavDir dir) {
         case ScreenType::SETTINGS:      settings_step(s, dr, dc); break;
         case ScreenType::MIDI:          midi_step(s, dr, dc); break;
         case ScreenType::MIDI_MAP:      midi_map_step(s, dr, dc); break;
+        case ScreenType::MIDI_FEEL:     midi_feel_step(s, dr, dc); break;
         case ScreenType::SAMPLE_EDITOR: sample_editor_step(s, dr, dc); break;
+        case ScreenType::BOOM:          break;   // likewise (dispatch/screens/drums.cpp)
         case ScreenType::FILE_BROWSER:  break;   // its own handler moves it
     }
 }

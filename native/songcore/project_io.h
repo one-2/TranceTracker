@@ -240,6 +240,7 @@ inline Track parse_track(const json& j, int index) {
     }
     t.volume = get_int(j, "volume", t.volume);
     t.mute   = get_bool(j, "mute",  t.mute);
+    t.sendPost = get_bool(j, "sendPost", t.sendPost);
     return t;
 }
 
@@ -395,6 +396,19 @@ inline Instrument parse_instrument(const json& j, int index, int tempo) {
                                  MIDI_BEND_RANGE_MIN, MIDI_BEND_RANGE_MAX);
     { auto it = j.find("fm");
       if (it != j.end() && it->is_object()) read_fm(*it, i.fm); }
+    if (auto it = j.find("drum"); it != j.end() && it->is_object()) {
+        synth::drums::Patch& d = i.drum;
+        d.accent = static_cast<uint8_t>(std::clamp(get_int(*it, "accent", d.accent), 0, 0xFF));
+        d.other  = static_cast<uint16_t>(get_int(*it, "other", 0) & 0x7FF);
+        d.mute   = static_cast<uint16_t>(get_int(*it, "mute", 0) & 0x7FF);
+        for (int v = 0; v < synth::drums::VOICES; ++v) {
+            const std::vector<int> a = parse_int_array(*it, synth::drums::DEFS[v].name, {});
+            if (a.size() != 3) continue;
+            d.level[v] = static_cast<uint8_t>(std::clamp(a[0], 0, 0xFF));
+            for (int k = 0; k < 2; ++k)
+                d.knob[v][k] = static_cast<uint8_t>(std::clamp(a[1 + k], 0, synth::drums::STEPS - 1));
+        }
+    }
     // An engine or parameter this build does not know is kept, and written back.
     if (auto it = j.find("va"); it != j.end() && it->is_object())
         for (const auto& item : it->items()) {
@@ -522,6 +536,98 @@ inline void parse_fx_buses(const json& j, Project& p) {
     }
 }
 
+// Clamped and put in order, so a hand-edited file cannot reach the model out of range.
+inline void parse_midi_feel(const json& j, Project& p) {
+    using namespace detail;
+    auto it = j.find("midiFeel");
+    if (it == j.end() || !it->is_object()) return;
+    const auto in = [](int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); };
+    MidiFeel& f = p.midiFeel;
+    f.on            = get_bool(*it, "on", f.on);
+    f.runningStatus = get_bool(*it, "runningStatus", f.runningStatus);
+    f.jitter        = in(get_int(*it, "jitter", f.jitter), 0, FEEL_JITTER_MAX);
+    f.thru          = in(get_int(*it, "thru", f.thru), 0, FEEL_THRU_MAX);
+    f.seed          = in(get_int(*it, "seed", f.seed), 0, 255);
+    const std::vector<int> par = parse_int_array(*it, "parallel", {});
+    for (size_t i = 0; i < par.size() && i < f.parallel.size(); ++i) f.parallel[i] = par[i] != 0;
+    auto devs = it->find("devices");
+    if (devs == it->end() || !devs->is_array()) return;
+    for (const auto& e : *devs) {
+        if (static_cast<int>(f.devices.size()) >= FEEL_DEVICES) break;
+        if (!e.is_object()) continue;
+        FeelDevice d;
+        d.instrument = in(get_int(e, "instrument", d.instrument), 0, POOL_INSTRUMENTS - 1);
+        d.output     = in(get_int(e, "output", d.output), 0, FEEL_OUTPUTS - 1);
+        d.response   = in(get_int(e, "response", d.response), 0, FEEL_RESPONSE_MAX);
+        f.devices.push_back(d);
+    }
+    std::stable_sort(f.devices.begin(), f.devices.end(),
+                     [](const FeelDevice& a, const FeelDevice& b) { return a.output < b.output; });
+}
+
+// Optional. What does not fit the model is left out; the rest of the song is not touched.
+inline void parse_tabletop(const json& j, Project& p) {
+    using namespace detail;
+    auto it = j.find("tabletop");
+    if (it == j.end() || !it->is_object()) return;
+    TableLayout& t = p.tabletop;
+    t.present = true;
+    auto devs = it->find("devices");
+    if (devs != it->end() && devs->is_array())
+        for (const auto& e : *devs) {
+            if (static_cast<int>(t.devices.size()) >= TABLE_DEVICES) break;
+            if (!e.is_object()) continue;
+            TableDevice d;
+            d.type       = get_str(e, "type", d.type);
+            d.instrument = std::clamp(get_int(e, "instrument", d.instrument), -1, POOL_INSTRUMENTS - 1);
+            d.tracks     = parse_int_array(e, "tracks", {});
+            d.pads       = parse_int_array(e, "pads", {});
+            if (static_cast<int>(d.pads.size()) > TABLE_PADS) d.pads.resize(TABLE_PADS);
+            auto macros = e.find("macros");
+            if (macros != e.end() && macros->is_array())
+                for (const auto& m : *macros) {
+                    if (static_cast<int>(d.macros.size()) >= TABLE_MACROS) break;
+                    TableMacro made;
+                    if (m.is_object()) {
+                        made.value = std::clamp(get_int(m, "value", 0), 0, 0xFF);
+                        made.knobs = parse_int_array(m, "knobs", {});
+                        if (static_cast<int>(made.knobs.size()) > 3 * TABLE_MACRO_KNOBS)
+                            made.knobs.resize(3 * TABLE_MACRO_KNOBS);
+                    }
+                    d.macros.push_back(made);
+                }
+            t.devices.push_back(d);
+        }
+    t.inputs   = parse_int_array(*it, "inputs", {});
+    t.mixer    = get_str(*it, "mixer", t.mixer);
+    t.channels = parse_int_array(*it, "channels", {});
+    t.filters  = parse_int_array(*it, "filters", {});
+    t.front    = parse_int_array(*it, "front", {});
+    auto kept = it->find("kept");
+    if (kept != it->end() && kept->is_array())
+        for (const auto& e : *kept) {
+            if (static_cast<int>(t.kept.size()) >= POOL_INSTRUMENTS) break;
+            if (!e.is_object()) continue;
+            TableFilter f;
+            f.instrument = std::clamp(get_int(e, "instrument", f.instrument), -1, POOL_INSTRUMENTS - 1);
+            f.type       = get_str(e, "type", f.type);
+            f.cut        = std::clamp(get_int(e, "cut", f.cut), 0, 0xFF);
+            t.kept.push_back(f);
+        }
+    auto seqs = it->find("seqs");
+    if (seqs != it->end() && seqs->is_array())
+        for (const auto& e : *seqs) {
+            if (static_cast<int>(t.seqs.size()) >= TABLE_SEQS) break;
+            if (!e.is_object()) continue;
+            TableSeq s;
+            s.type  = get_str(e, "type", s.type);
+            s.parts = parse_int_array(e, "parts", {});
+            if (static_cast<int>(s.parts.size()) > TABLE_PARTS) s.parts.resize(TABLE_PARTS);
+            s.voices = parse_int_array(e, "voices", {});
+            t.seqs.push_back(s);
+        }
+}
+
 inline Project parse_project(const json& j) {
     using namespace detail;
     Project p;  // scalar members hold their field defaults; pools start EMPTY
@@ -580,6 +686,10 @@ inline Project parse_project(const json& j) {
               if ((int)p.midiMappings.size() >= MIDI_MAP_MAX) break;
               if (e.is_object()) p.midiMappings.push_back(parse_midi_mapping(e));
           } }
+    { const int ms = get_int(j, "humanise", 0);
+      p.humanise = ms < 0 ? 0 : (ms > HUMANISE_MS_MAX ? HUMANISE_MS_MAX : ms); }
+    parse_midi_feel(j, p);
+    parse_tabletop(j, p);
     cut_bus_loops(p);
     return p;
 }
@@ -949,6 +1059,7 @@ inline void emit_track(JsonWriter& w, const Track& t) {
     }
     if (t.volume != 0xFF) w.field_int("volume", t.volume);
     if (t.mute)           w.field_bool("mute", t.mute);
+    if (t.sendPost)       w.field_bool("sendPost", t.sendPost);
     w.end_object();
 }
 
@@ -1092,6 +1203,25 @@ inline void emit_instrument(JsonWriter& w, const Instrument& i, int tempo) {
                 w.end_object();
             }
             w.end_object();
+        }
+        w.end_object();
+    }
+    // BOOM: the machine's knobs, a voice as [LEVEL, first knob, second knob]; nothing while untouched.
+    if (i.drum != synth::drums::Patch{}) {
+        w.key("drum");
+        w.begin_object();
+        w.field_int("accent", i.drum.accent);
+        w.field_int("other", i.drum.other);
+        w.field_int("mute", i.drum.mute);
+        for (int v = 0; v < synth::drums::VOICES; ++v) {
+            w.key(synth::drums::DEFS[v].name);
+            w.begin_array();
+            for (int value : {static_cast<int>(i.drum.level[v]), static_cast<int>(i.drum.knob[v][0]),
+                              static_cast<int>(i.drum.knob[v][1])}) {
+                w.element();
+                w.value_int(value);
+            }
+            w.end_array();
         }
         w.end_object();
     }
@@ -1241,6 +1371,107 @@ inline std::string serialize_project(const Project& p) {
             w.end_object();
         }
         w.end_array();
+    }
+    if (p.humanise != 0) w.field_int("humanise", p.humanise);
+    // Omitted whole while untouched, as the buses below. Fields guarded against their defaults.
+    if (p.midiFeel != MidiFeel{}) {
+        const MidiFeel& f = p.midiFeel;
+        const MidiFeel  def;
+        w.key("midiFeel");
+        w.begin_object();
+        if (f.on)                                 w.field_bool("on", f.on);
+        if (f.runningStatus != def.runningStatus) w.field_bool("runningStatus", f.runningStatus);
+        if (f.jitter != def.jitter)               w.field_int("jitter", f.jitter);
+        if (f.thru != def.thru)                   w.field_int("thru", f.thru);
+        if (f.seed != def.seed)                   w.field_int("seed", f.seed);
+        if (f.parallel != def.parallel) {
+            w.key("parallel");
+            w.begin_array();
+            for (bool b : f.parallel) { w.element(); w.value_int(b ? 1 : 0); }
+            w.end_array();
+        }
+        if (!f.devices.empty()) {
+            w.key("devices");
+            w.begin_array();
+            for (const FeelDevice& d : f.devices) {
+                w.element();
+                w.begin_object();
+                w.field_int("instrument", d.instrument);
+                if (d.output != 0)    w.field_int("output", d.output);
+                if (d.response != 30) w.field_int("response", d.response);
+                w.end_object();
+            }
+            w.end_array();
+        }
+        w.end_object();
+    }
+    // Omitted until the table is changed, so an older song gains no byte.
+    if (p.tabletop.present) {
+        const TableLayout& t = p.tabletop;
+        const auto ints = [&w](const char* key, const std::vector<int>& list) {
+            w.key(key);
+            w.begin_array();
+            for (const int v : list) { w.element(); w.value_int(v); }
+            w.end_array();
+        };
+        w.key("tabletop");
+        w.begin_object();
+        w.key("devices");
+        w.begin_array();
+        for (const TableDevice& d : t.devices) {
+            w.element();
+            w.begin_object();
+            w.field_string("type", d.type);
+            if (d.instrument >= 0) w.field_int("instrument", d.instrument);
+            ints("tracks", d.tracks);
+            if (!d.pads.empty()) ints("pads", d.pads);
+            if (!d.macros.empty()) {
+                w.key("macros");
+                w.begin_array();
+                for (const TableMacro& m : d.macros) {
+                    w.element();
+                    w.begin_object();
+                    w.field_int("value", m.value);
+                    ints("knobs", m.knobs);
+                    w.end_object();
+                }
+                w.end_array();
+            }
+            w.end_object();
+        }
+        w.end_array();
+        if (!t.inputs.empty()) ints("inputs", t.inputs);
+        if (!t.mixer.empty()) w.field_string("mixer", t.mixer);
+        if (!t.channels.empty()) ints("channels", t.channels);
+        if (!t.filters.empty()) ints("filters", t.filters);
+        if (!t.front.empty()) ints("front", t.front);
+        if (!t.kept.empty()) {
+            w.key("kept");
+            w.begin_array();
+            for (const TableFilter& f : t.kept) {
+                w.element();
+                w.begin_object();
+                w.field_int("instrument", f.instrument);
+                w.field_string("type", f.type);
+                w.field_int("cut", f.cut);
+                w.end_object();
+            }
+            w.end_array();
+        }
+        if (!t.seqs.empty()) {
+            w.key("seqs");
+            w.begin_array();
+            for (const TableSeq& s : t.seqs) {
+                w.element();
+                w.begin_object();
+                w.field_string("type", s.type);
+                ints("parts", s.parts);
+                if (!s.voices.empty()) ints("voices", s.voices);
+                w.end_object();
+            }
+            w.end_array();
+        }
+        w.end_object();
     }
     // Omitted whole while every bus is untouched, so an older song gains no byte.
     bool anyBus = false;

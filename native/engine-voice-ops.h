@@ -17,7 +17,11 @@ static inline void tableOffset(SoundfontVoice&, uint8_t) {}
 // scale), `wait` frames before each sounds. It replaces a phrase chord. ⚠️ Only before the note sounds:
 // a chord swapped under a sounding note would click. False when it came too late.
 static inline bool tableChord(Voice& v, const int* semis, int n, const int* wait) {
-    if (!v.fadeIn.moving() || v.fadeIn.value() != 0.0f) return false;   // the fade-in has taken a sample
+    // Only before the note sounds: the fade-in has taken no sample, or the engine that runs on awaits its turn.
+    const bool runsOnWaiting = v.vaRunNotes > 0 && (v.vaPending & 1);
+    if (!runsOnWaiting && (!v.fadeIn.moving() || v.fadeIn.value() != 0.0f)) return false;
+    const int va = v.isSynth ? songcore::program_va_engine(v.synthType) : -1;
+    if (va >= 0 && !synth::va::engine(va).chords) return false;          // ACID and MONO play one note
     v.setChord(semis, n, wait);
     return true;
 }

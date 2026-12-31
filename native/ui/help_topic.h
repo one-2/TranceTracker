@@ -27,6 +27,7 @@ enum class HelpTopic {
     SCREEN_SAMPLE_EDITOR,
     SCREEN_MIDI,
     SCREEN_MIDI_MAP,
+    SCREEN_MIDI_FEEL,
 
     // SONG
     SONG_CELL,
@@ -105,6 +106,8 @@ enum class HelpTopic {
     PROJECT_COMPACT_SEQ,
     PROJECT_COMPACT_INST,
     PROJECT_SYSTEM,
+    PROJECT_FEEL,
+    PROJECT_HUMANISE,
     PROJECT_MIDI,
     PROJECT_EXIT,
 
@@ -195,6 +198,18 @@ enum class HelpTopic {
     MAP_DEST,
     MAP_SCOPE,
     MAP_ADD,
+
+    // MIDI FEEL — the settings, a socket, and the three cells of a patched box
+    FEEL_ON,
+    FEEL_RUNNING,
+    FEEL_SEED,
+    FEEL_JITTER,
+    FEEL_THRU,
+    FEEL_OUTPUT,
+    FEEL_CABLE,
+    FEEL_INSTRUMENT,
+    FEEL_RESPONSE,
+    FEEL_ADD,
 
     // ── The two in-place overlays (not a `ScreenType`, so their screen topics sit here) ──────────
     SCREEN_EQ,
@@ -376,6 +391,69 @@ enum class HelpTopic {
     RACK_HV_PULSE, RACK_HV_SAW, RACK_HV_SUB, RACK_HV_SUBLEVEL, RACK_HV_NOISE, RACK_HV_HPF,
     RACK_HV_VCFENV, RACK_HV_T1, RACK_HV_L1, RACK_HV_T2, RACK_HV_L2, RACK_HV_T3, RACK_HV_L3,
     RACK_HV_T4,
+    SET_GET_ROW,   // appended
+    FILE_GET,      // the sample browser's GET row
+    // BOOM, the drum machine: appended.
+    SCREEN_BOOM,
+    BOOM_NAME,
+    BOOM_LEVEL,
+    BOOM_KNOB,
+    BOOM_SWITCH,
+    BOOM_STEP,
+    BOOM_ACCENT,
+    BOOM_ACCENT_STEP,
+    INST_BOOM_PANEL,
+    // TABLETOP (native/tabletop/): PROJECT's row, the drum machine's screen and its rows. Appended.
+    PROJECT_TABLETOP,
+    SCREEN_TT_DRUM,
+    TT_DRUM_PAD,
+    TT_DRUM_STEP,
+    TT_PATTERN,
+    TT_LENGTH,
+    SCREEN_TT_SYNTH,
+    TT_NOTE_STEP,
+    TT_ACCENT,
+    TT_SLIDE,
+    TT_KNOB,
+    SCREEN_TT_DESK,
+    TT_DESK_KNOB,
+    TT_DESK_MUTE,
+    TT_DESK_FADER,
+    // The table and the shelf.
+    SCREEN_TT_TABLE,
+    TT_TABLE_DEVICE,
+    TT_TABLE_MIXER,
+    TT_TABLE_ADD,
+    SCREEN_TT_SHELF,
+    // The cables: with a free hand, and holding one.
+    SCREEN_TT_CABLES,
+    TT_CABLE_HELD,
+    SCREEN_TT_QUADKEY, SCREEN_TT_MINIKEY, TT_SEQ_PATTERN, TT_SEQ_LENGTH, TT_SEQ_PART, TT_SEQ_KNOB, TT_SEQ_STEP,
+    TT_MINI_TYPE, TT_ARP_KNOB, TT_MINI_KEY, TT_ARP_KEY, TT_ARP_WRITE, TT_TABLE_SEQ, SCREEN_TT_MIDI, TT_MIDI_HELD,
+    TT_SEQ_NO_CABLE, TT_MINI_NO_CABLE, TT_MIDI_NONE,
+    // LIVE 4: its place on the table, its controls and its cables.
+    TT_TABLE_LIVE, SCREEN_TT_LIVE, TT_LIVE_FILTER, TT_LIVE_REV, TT_LIVE_FADER, TT_LIVE_MUTE, TT_LIVE_TYPE,
+    TT_LIVE_DEPTH, TT_LIVE_ECHO, TT_LIVE_MASTER, SCREEN_TT_LIVE_CABLES, TT_LIVE_CABLE_HELD,
+    // CRATE, the pad sampler.
+    SCREEN_TT_CRATE, TT_CRATE_PAD, TT_CRATE_STEP, TT_CRATE_ACCENT, TT_CRATE_TUNE, TT_CRATE_KNOB, TT_CRATE_SAMPLE,
+    // The REC button of a device's panel.
+    TT_REC,
+    // The rack of effect boxes, and one box.
+    SCREEN_TT_RACK, TT_RACK_BOX, TT_RACK_FIXED, TT_RACK_EMPTY, SCREEN_TT_BOX, TT_BOX_KNOB, TT_BOX_SEND,
+    // ORBIT, the ring sequencer.
+    SCREEN_TT_ORBIT, TT_ORBIT_VOICE, TT_ORBIT_KNOB, TT_ORBIT_NO_CABLE,
+    // KNOB ROW. With no cable it shows MINIKEY's entry.
+    SCREEN_TT_KNOBROW, TT_KNOBROW_STEP,
+    // The mixers' TRIM, EQ and FILT knobs.
+    TT_DESK_TRIM, TT_DESK_EQ, TT_DESK_FILTER, TT_LIVE_TRIM, TT_LIVE_EQ, TT_DESK_NO_KNOB, TT_LIVE_NO_KNOB,
+    // The mixers' PRE / POST switch.
+    TT_DESK_SEND, TT_LIVE_SEND,
+    // The CHORD control of a step, on a panel and on a sequencer.
+    TT_CHORD, TT_SEQ_CHORD,
+    // The knobs on the table's front: not connected, connected, and while one is picked.
+    TT_FRONT_EMPTY, TT_FRONT_KNOB, TT_FRONT_PICK,
+    // A panel's macro knob, and its screen: the knob, a knob it moves, FROM or TO, and ADD.
+    TT_MACRO, TT_MACRO_TURN, TT_MACRO_KNOB, TT_MACRO_RANGE, TT_MACRO_ADD,
 
     // PARAM, the panel on one of its steps, the panel's transport and FIN on a panel that has TUNE: appended.
     SCREEN_PARAM, SCREEN_STEP, RACK_PLAY, RACK_STOP, RACK_REC, RACK_LOOP, RACK_UNDO, RACK_REDO,

@@ -1,6 +1,9 @@
 #include "ui/modules/fx_helper_overlay.h"
 
+#include <algorithm>
+
 #include "ui/helpers.h"
+#include "ui/modules/help_panel.h"
 
 namespace pt::ui {
 
@@ -16,11 +19,13 @@ constexpr int content_h(int gridRows) {
 }
 constexpr int box_h(int gridRows) { return content_h(gridRows) + 2 * CONTENT_PAD; }
 constexpr int BOX_X   = (DESIGN_W - BOX_W) / 2;
+// Below the top panel, which names the buttons while the box is up.
+constexpr int BOX_TOP = SCREEN_SPACER + HelpPanelModule::HEIGHT + MODAL_BORDER;
 constexpr int INNER_X = BOX_X + 10;
 constexpr int CELL_W  = 80;
 
 // The layout's height against the screen it must fit on.
-static_assert(box_h(FX_MAX_LAYOUT_ROWS) + 2 * (MODAL_BORDER - 1) <= DESIGN_H,
+static_assert(BOX_TOP + box_h(FX_MAX_LAYOUT_ROWS) + MODAL_BORDER <= DESIGN_H,
               "the FX helper is taller than the screen — its last row, or the border "
               "around it, would draw outside the canvas");
 
@@ -38,7 +43,7 @@ void draw_fx_helper(Canvas& c, const FxHelperState& s, const Theme& t) {
     // ⚠️ The height follows the open group, the top does not, so the text stays still.
     const int stackRows = s.layout.count() + s.open_group()->rows();
     const int BOX_H     = box_h(stackRows);
-    const int BOX_Y     = (DESIGN_H - box_h(s.layout.total_rows())) / 2;
+    const int BOX_Y     = std::max(BOX_TOP, (DESIGN_H - box_h(s.layout.total_rows())) / 2);
 
     draw_modal_backdrop(c);
     draw_modal_box(c, BOX_X, BOX_Y, BOX_W, BOX_H, t);

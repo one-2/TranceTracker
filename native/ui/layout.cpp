@@ -9,6 +9,8 @@
 #include <string>
 
 #include "songcore/scales.h"
+#include "songcore/timing.h"
+#include "tabletop/draw.h"
 #include "ui/buttons.h"
 #include "ui/clipboard.h"
 #include "ui/fx_columns.h"
@@ -153,6 +155,15 @@ namespace {
 
 const songcore::Instrument& current_instrument(const AppState& s) {
     return s.project->instruments[static_cast<size_t>(s.currentInstrument)];
+}
+
+DrumPanelState drum_state(const AppState& s) {
+    DrumPanelState ds{s.project->phrases[static_cast<size_t>(s.currentPhrase)], current_instrument(s).drum};
+    ds.instrument = s.currentInstrument;
+    ds.cursor     = s.drumCursor;
+    std::copy(std::begin(s.playheads), std::end(s.playheads), std::begin(ds.playheads));
+    ds.theme      = s.theme;
+    return ds;
 }
 
 PhraseEditorState phrase_state(const AppState& s) {
@@ -376,6 +387,17 @@ MidiMapState midi_map_state(const AppState& s) {
     return mm;
 }
 
+MidiFeelState midi_feel_state(const AppState& s) {
+    MidiFeelState fs{*s.project};
+    fs.stats        = s.feelStats;
+    fs.startRow     = s.feelStartRow;
+    fs.cursorRow    = s.feelCursor.row;
+    fs.cursorColumn = s.feelCursor.column;
+    fs.held         = s.feelHeld;
+    fs.theme        = s.theme;
+    return fs;
+}
+
 EqState eq_state(const AppState& s) {
     EqState es{*s.project};
     es.slotIndex     = s.eq.slotIndex;
@@ -418,8 +440,7 @@ void TrackerLayout::draw_editor(Canvas& c, const AppState& s) {
         ArpEditorState e = s.arp;
         if (s.project) {
             const songcore::InstrumentType type = s.project->instruments[static_cast<size_t>(arp.instrument)].instrumentType;
-            e.noChords = type == songcore::InstrumentType::EXTERNAL || type == songcore::InstrumentType::ACID ||
-                         type == songcore::InstrumentType::MONO;
+            e.noChords = arp_plays_no_chords(type);
         }
         draw_arp_editor(c, x, y, e, arp, static_cast<songcore::ArpModel>(s.settings.arpModel), s.currentPhrase,
                         s.theme);
@@ -435,6 +456,7 @@ void TrackerLayout::draw_editor(Canvas& c, const AppState& s) {
         case ScreenType::GROOVE:     grooveModule_.draw(c, x, y, groove_state(s)); break;
         case ScreenType::SCALE:      scaleModule_.draw(c, x, y, scale_state(s)); break;
         case ScreenType::INSTRUMENT: instrumentEditor_.draw(c, x, y, instrument_state(s)); break;
+        case ScreenType::BOOM:       drumPanel_.draw(c, x, y, drum_state(s)); break;
         case ScreenType::INST_POOL:  instrumentPool_.draw(c, x, y, pool_state(s)); break;
         case ScreenType::MODS:       modulation_.draw(c, x, y, mods_state(s)); break;
         case ScreenType::MIXER:      mixer_.draw(c, x, y, mixer_state(s)); break;
@@ -443,6 +465,7 @@ void TrackerLayout::draw_editor(Canvas& c, const AppState& s) {
         case ScreenType::SETTINGS:   settings_.draw(c, x, y, settings_state(s)); break;
         case ScreenType::MIDI:       midi_.draw(c, x, y, midi_state(s)); break;
         case ScreenType::MIDI_MAP:   midiMap_.draw(c, x, y, midi_map_state(s)); break;
+        case ScreenType::MIDI_FEEL:  midiFeel_.draw(c, x, y, midi_feel_state(s)); break;
         default:                     draw_placeholder(c, x, y, s.currentScreen, s.theme); break;
     }
 }
@@ -455,7 +478,10 @@ void TrackerLayout::draw_overlays(Canvas& c, const AppState& s) {
     for (size_t i = overlays_drawn_end(s); i-- > 0;) {
         if (!OVERLAYS[i].up(s)) continue;
         switch (OVERLAYS[i].id) {
-            case Overlay::MAP_PICKER: draw_map_picker(c, s.mapPicker, t); break;
+            case Overlay::MAP_PICKER:
+                draw_map_picker(c, s.mapPicker, t);
+                draw_popup_guide(c, s);
+                break;
             case Overlay::FOLDER_PICKER: draw_folder_picker(c, s.folderPicker, t); break;
             case Overlay::INSTRUMENT_PICKER:
                 if (s.project) draw_instrument_picker(c, s.instrumentPicker, s.project->instruments, t);
@@ -464,20 +490,35 @@ void TrackerLayout::draw_overlays(Canvas& c, const AppState& s) {
                 draw_sf_preset_picker(c, s.sfPresetPicker, t);
                 break;
             case Overlay::MACRO_MODEL_PICKER: draw_macro_model_picker(c, s.macroModelPicker, t); break;
-            case Overlay::FX_HELPER:  draw_fx_helper(c, s.fxHelper, t); break;
+            case Overlay::FX_HELPER:
+                draw_fx_helper(c, s.fxHelper, t);
+                draw_popup_guide(c, s);
+                break;
             case Overlay::SEND:
                 draw_send_editor(c, s.sendEditor, effects_state(s));
-                // Its cells have a guide of their own: again, over the strip the backdrop just dimmed.
-                if (guide_up(s)) helpPanel_.draw(c, SIDE_SPACER, SCREEN_SPACER, guide_lines(c, s), t);
+                // Its cells have a guide of their own.
+                draw_popup_guide(c, s);
                 break;
             case Overlay::QWERTY:        qwerty_.draw(c, s.qwerty, t); break;
             case Overlay::RENDER_DIALOG:
                 draw_render_dialog(c, s.renderDialog, *s.project, s.isRendering, s.renderProgress, t);
+                draw_popup_guide(c, s);
                 break;
             case Overlay::CONFIRM: draw_confirm_dialog(c, s.confirm, t); break;
+            case Overlay::TABLETOP:
+                tabletop::draw(c, {*s.project, s.tabletop, t, s.playheads, s.isPlaying,
+                                   songcore::tempo_in_force(*s.project),
+                                   status_text(c, s.statusMessage, s.statusNameAt), guide_lines(c, s), s.liveQueue, s.blinkPhaseMs,
+                              s.trackPeaks, s.masterPeaks, s.caps.midi, s.caps.busBudget});
+                break;
             default: break;
         }
     }
+}
+
+// Again, over the strip the popup's backdrop just dimmed.
+void TrackerLayout::draw_popup_guide(Canvas& c, const AppState& s) {
+    if (guide_up(s)) helpPanel_.draw(c, SIDE_SPACER, SCREEN_SPACER, guide_lines(c, s), s.theme);
 }
 
 bool TrackerLayout::has_falling_meters(const AppState& s) const {
@@ -490,6 +531,13 @@ bool TrackerLayout::has_falling_meters(const AppState& s) const {
     // at 60 Hz.
     if (s.currentScreen == ScreenType::MIXER && !overlay_in_editor(s) && !mixer_.peaks_at_rest())
         return true;
+
+    // TABLETOP's desk, until its meters have fallen.
+    if (s.tabletop.open && s.tabletop.desk()) {
+        for (const float peak : s.trackPeaks)
+            if (peak > 0.01f) return true;
+        if (s.masterPeaks[0] > 0.01f || s.masterPeaks[1] > 0.01f) return true;
+    }
 
     // The SPECTRUM bars, likewise only while drawn.
     if (guide_up(s)) return false;
@@ -581,7 +629,9 @@ void TrackerLayout::draw_right_bar(Canvas& c, const AppState& s) const {
     }
 
     NavigationMapState ns;
-    ns.currentScreen      = nav_state_of(s).currentScreen;   // PARAM lights PHRASE
+    // PARAM lights PHRASE. BOOM's panel is off the grid: the map shows INSTRUMENT, where it was opened.
+    const ScreenType at  = nav_state_of(s).currentScreen;
+    ns.currentScreen      = at == ScreenType::BOOM ? ScreenType::INSTRUMENT : at;
     ns.sourceColumn       = s.previousColumn;
     ns.instrumentFromPool = s.instrumentFromPool;
     ns.rHeld              = s.rHeld;

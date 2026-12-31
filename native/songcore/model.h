@@ -23,6 +23,7 @@
 #include "send_cells.h"
 #include "bus_fx.h"
 #include "bus_graph.h"
+#include "../synths/drums/drum-kit.h"
 #include "../synths/va/va-voice.h"
 
 namespace songcore {
@@ -66,7 +67,7 @@ inline std::string default_table_name(int id)      { return "TBL"  + hex2(id); }
 // the vendored macro-oscillator (vendor/braids), one of MACRO_MODEL_NAMES.
 // ⚠️ Append only. The TYPE cell steps in `INSTRUMENT_TYPE_CYCLE` order, not this one; a build without MIDI
 // skips EXTERNAL there (`instrument_type_offered`).
-enum class InstrumentType { SAMPLER, SOUNDFONT, EXTERNAL, MACRO, FM, ACID, POLY, MONO, HOOVER };
+enum class InstrumentType { SAMPLER, SOUNDFONT, EXTERNAL, MACRO, FM, ACID, POLY, MONO, HOOVER, BOOM };
 
 // Each enum's names, in enum order: index 0 also answers for an out-of-range value.
 inline constexpr const char* MOD_TYPE_NAMES[] = {"NONE", "AHD", "ADSR", "LFO", "DRUM", "TRIG",
@@ -79,7 +80,7 @@ inline constexpr const char* MOD_DEST_NAMES[] = {"NONE", "VOLUME", "PAN", "PITCH
                                                  "MOD3_AMT", "MOD3_RATE", "MOD3_BOTH",
                                                  "MOD4_AMT", "MOD4_RATE", "MOD4_BOTH"};
 inline constexpr const char* INSTRUMENT_TYPE_NAMES[] = {"SAMPLER", "SOUNDFONT", "EXTERNAL", "MACRO", "FM",
-                                                       "ACID", "POLY", "MONO", "HOOVER"};
+                                                       "ACID", "POLY", "MONO", "HOOVER", "BOOM"};
 
 // A MACRO instrument's models. A file stores the name; the index is the oscillator's own shape number
 // (braids/settings.h, MacroOscillatorShape), so the order is upstream's.
@@ -440,6 +441,7 @@ struct Track {
     std::vector<int> chainRefs;   // empty default
     int  volume = 0xFF;
     bool mute   = false;   // the one switch R+B flips and R+A sets; mute and solo are not two states
+    bool sendPost = false; // sends taken after the fader (POST), not before it (PRE)
     Track() = default;
     explicit Track(int id_) : id(id_) {}
 };
@@ -514,6 +516,7 @@ struct Instrument {
     bool transposeEnabled = true;
 
     FmSettings fm{};   // FM only
+    synth::drums::Patch drum{};   // BOOM only: the machine's knobs
     std::map<std::string, VaPatch> va{};   // ACID, POLY, MONO, HOOVER, by engine name
 
     // ── EXTERNAL only; `volume` scales velocity and `pan` becomes CC 10 ──
@@ -557,7 +560,7 @@ inline void keep_instrument_place(Instrument& to, const Instrument& from) {
 inline constexpr InstrumentType INSTRUMENT_TYPE_CYCLE[] = {
     InstrumentType::SAMPLER, InstrumentType::SOUNDFONT, InstrumentType::FM, InstrumentType::MACRO,
     InstrumentType::ACID,    InstrumentType::POLY,      InstrumentType::MONO, InstrumentType::HOOVER,
-    InstrumentType::EXTERNAL};
+    InstrumentType::BOOM,    InstrumentType::EXTERNAL};
 static_assert(std::size(INSTRUMENT_TYPE_CYCLE) == std::size(INSTRUMENT_TYPE_NAMES), "every type in the cycle");
 
 /** What the TYPE cell offers: everything, but EXTERNAL only where there is MIDI and an engine only
@@ -608,14 +611,18 @@ inline bool instrument_routes_external(const Instrument& ins) {
 /** A synth makes its own sound: it plays with no file behind it. */
 inline bool instrument_is_synth(const Instrument& ins) {
     return ins.instrumentType == InstrumentType::FM || ins.instrumentType == InstrumentType::MACRO ||
-           va_engine_index(ins.instrumentType) >= 0;
+           ins.instrumentType == InstrumentType::BOOM || va_engine_index(ins.instrumentType) >= 0;
 }
 
 // A new step's V is 7F, and ACID accents a note from V 64. So a note entered on an ACID instrument gets
 // V 60: no accent until the user raises it.
 inline constexpr int ACID_NEW_NOTE_VOLUME = 0x60;
+// A BOOM step is accented at V 7F. A new one is not.
+inline constexpr int BOOM_PLAIN_VOLUME = 0x40;
+inline constexpr int BOOM_ACCENT_VOLUME = 0x7F;
 inline void new_note_volume(const Instrument& ins, PhraseStep& step) {
     if (ins.instrumentType == InstrumentType::ACID) step.volume = ACID_NEW_NOTE_VOLUME;
+    if (ins.instrumentType == InstrumentType::BOOM) step.volume = BOOM_PLAIN_VOLUME;
 }
 
 // ─── The virtual-analog engines' settings ───────────────────────────────────────────────────────
@@ -688,6 +695,112 @@ inline bool operator==(const BusSlot& a, const BusSlot& b) {
 }
 inline bool operator!=(const BusSlot& a, const BusSlot& b) { return !(a == b); }
 
+// ─── MIDI FEEL: the timing of a hardware MIDI rig (midi_feel.h, docs/MIDI-FEEL.md) ──────────────
+constexpr int HUMANISE_MS_MAX   = 50;
+// The amounts HUMANISE offers, OFF first.
+constexpr std::array<int, 5> HUMANISE_MS = {0, 5, 10, 20, 30};
+constexpr int FEEL_DEVICES      = 8;
+constexpr int FEEL_OUTPUTS      = 4;      // the sequencer's MIDI OUT sockets, A to D
+constexpr int FEEL_JITTER_MAX   = 200;    // tenths of a ms
+constexpr int FEEL_RESPONSE_MAX = 250;    // tenths of a ms
+constexpr int FEEL_THRU_MAX     = 2000;   // µs for each THRU hop
+
+// One patched box: it plays one instrument.
+struct FeelDevice {
+    int instrument = 0;
+    int output     = 0;    // which OUT socket its cable comes from
+    int response   = 30;   // MIDI in to sound out, tenths of a ms
+
+    bool operator==(const FeelDevice& o) const {
+        return instrument == o.instrument && output == o.output && response == o.response;
+    }
+    bool operator!=(const FeelDevice& o) const { return !(*this == o); }
+};
+
+struct MidiFeel {
+    bool on            = false;
+    bool runningStatus = true;
+    int  jitter        = 5;   // the most a note can be late at random, tenths of a ms
+    int  thru          = 3;   // µs for each THRU hop
+    int  seed          = 0;   // 00-FF
+    std::array<bool, FEEL_OUTPUTS> parallel{};   // false = a daisy chain, true = a THRU box
+    // At most FEEL_DEVICES, sorted by `output`. Within one output the order is the cable order and
+    // the order the notes of one tick are sent in.
+    std::vector<FeelDevice> devices;
+
+    bool operator==(const MidiFeel& o) const {
+        return on == o.on && runningStatus == o.runningStatus && jitter == o.jitter && thru == o.thru &&
+               seed == o.seed && parallel == o.parallel && devices == o.devices;
+    }
+    bool operator!=(const MidiFeel& o) const { return !(*this == o); }
+};
+
+// TABLETOP (native/tabletop/): the devices on the table and their cables. The engine never reads it.
+constexpr int TABLE_DEVICES = 8;
+constexpr int TABLE_PADS = 8;   // CRATE's
+
+// A device's macro knob: where it stands, and the knobs it moves as triples of knob, from, to.
+struct TableMacro {
+    int value = 0;
+    std::vector<int> knobs;
+
+    bool operator==(const TableMacro& o) const { return value == o.value && knobs == o.knobs; }
+};
+constexpr int TABLE_MACROS = 2, TABLE_MACRO_KNOBS = 8;
+
+struct TableDevice {
+    std::string type;              // the stored name of the instrument type it plays
+    int instrument = -1;
+    std::vector<int> tracks;       // 0-7
+    std::vector<int> pads;         // CRATE: the instrument of each pad, -1 none
+    std::vector<TableMacro> macros;   // its macro knobs; empty: neither is made
+
+    bool operator==(const TableDevice& o) const {
+        return type == o.type && instrument == o.instrument && tracks == o.tracks && pads == o.pads &&
+               macros == o.macros;
+    }
+};
+
+constexpr int TABLE_SEQS = 4, TABLE_PARTS = 4;
+
+struct TableSeq {
+    std::string type;              // "MINIKEY", "QUADKEY", "ORBIT" or "KNOB ROW"
+    std::vector<int> parts;        // the index in `devices` each part's cable goes to; -1: none
+    std::vector<int> voices;       // ORBIT: the drum of each lane, when not the first three
+
+    bool operator==(const TableSeq& o) const { return type == o.type && parts == o.parts && voices == o.voices; }
+};
+
+// An instrument's own filter, while the LIVE 4 mixer's FILTER knob has it.
+struct TableFilter {
+    int instrument = -1;
+    std::string type = "off";
+    int cut = 0;
+
+    bool operator==(const TableFilter& o) const {
+        return instrument == o.instrument && type == o.type && cut == o.cut;
+    }
+};
+
+struct TableLayout {
+    bool present = false;          // false: the table is read from the song
+    std::vector<TableDevice> devices;
+    std::vector<int> inputs;       // the track on each mixer input; empty: input n takes track n
+    std::vector<TableSeq> seqs;
+    std::string mixer;             // "LIVE 4"; empty: DESK 8
+    std::vector<int> channels;     // LIVE 4: the channel each track is cabled to, -1 by its sound
+    std::vector<int> filters;      // LIVE 4: its four FILTER knobs; empty: all in the middle
+    std::vector<TableFilter> kept; // and the filters its instruments had before
+    std::vector<int> front;        // the front knobs: a device and a knob each, -1 none; empty: none
+
+    bool operator==(const TableLayout& o) const {
+        return present == o.present && devices == o.devices && inputs == o.inputs && seqs == o.seqs &&
+               mixer == o.mixer && channels == o.channels && filters == o.filters && kept == o.kept &&
+               front == o.front;
+    }
+    bool operator!=(const TableLayout& o) const { return !(*this == o); }
+};
+
 struct Project {
     int version = 0;
     std::string name = "UNTITLED";
@@ -730,6 +843,12 @@ struct Project {
 
     // Which knob moves which parameter — song content; the knobs' channel is in settings.json.
     std::vector<MidiMapping> midiMappings;
+
+    // HUMANISE: the most a note comes late by chance, in ms. 0 is off. It needs no rig.
+    int      humanise = 0;
+    MidiFeel midiFeel;
+
+    TableLayout tabletop;
 };
 
 /** Is there a bus at this number? REV and DEL always. */
@@ -816,6 +935,18 @@ inline int tempo_in_force(const Project& p) { return p.clockTempo > 0 ? p.clockT
 inline bool track_audible(const Project& p, int trackId) {
     if (trackId < 0 || trackId >= static_cast<int>(p.tracks.size())) return false;
     return !p.tracks[static_cast<size_t>(trackId)].mute;
+}
+
+// A track's sends (REV, DEL, added buses): PRE, the default, leaves them alone when the track's volume
+// moves; POST turns them down with it. MUTE stops them in both. A screen that sets it then pushes the
+// mixer, as a mute does (`SongcoreHost::push_globals`).
+inline bool track_send_post(const Project& p, int trackId) {
+    if (trackId < 0 || trackId >= static_cast<int>(p.tracks.size())) return false;
+    return p.tracks[static_cast<size_t>(trackId)].sendPost;
+}
+inline void set_track_send_post(Project& p, int trackId, bool post) {
+    if (trackId < 0 || trackId >= static_cast<int>(p.tracks.size())) return;
+    p.tracks[static_cast<size_t>(trackId)].sendPost = post;
 }
 
 // The mixer's channels: 0-7 the tracks, then one per send return in bus order (8 reverb, 9 delay,

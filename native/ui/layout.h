@@ -17,9 +17,11 @@
 #include "ui/modules/groove_editor.h"
 #include "ui/modules/help_overlay.h"
 #include "ui/modules/help_panel.h"
+#include "ui/modules/drum_panel.h"
 #include "ui/modules/instrument_editor.h"
 #include "ui/modules/instrument_pool.h"
 #include "ui/modules/loading_strip.h"
+#include "ui/modules/midi_feel_editor.h"
 #include "ui/modules/midi_map_editor.h"
 #include "ui/modules/midi_settings.h"
 #include "ui/modules/mixer.h"
@@ -82,6 +84,7 @@ private:
     void draw_scope_strip(Canvas& c, const AppState& s);   // the top panel
     void draw_editor(Canvas& c, const AppState& s);        // or the EQ / theme editor in its place
     void draw_overlays(Canvas& c, const AppState& s);
+    void draw_popup_guide(Canvas& c, const AppState& s);
     void draw_placeholder(Canvas& c, int x, int y, ScreenType screen, const Theme& t) const;
     void draw_right_bar(Canvas& c, const AppState& s) const;
     void draw_button_locks(Canvas& c, const AppState& s) const;
@@ -99,6 +102,7 @@ private:
     GrooveModule          grooveModule_;
     ScaleModule           scaleModule_;
     InstrumentEditorModule instrumentEditor_;
+    DrumPanelModule        drumPanel_;
     InstrumentPoolModule  instrumentPool_;
     ModulationModule      modulation_;
     MixerModule           mixer_;
@@ -107,6 +111,7 @@ private:
     SettingsModule        settings_;
     MidiModule            midi_;
     MidiMapModule         midiMap_;
+    MidiFeelModule        midiFeel_;
     NavigationMapModule   navigationMap_;
     FileBrowserModule     fileBrowser_;
     SampleEditorModule    sampleEditor_;

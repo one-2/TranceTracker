@@ -111,13 +111,10 @@ GestureResult InputDispatcher::arp_layer(Gesture g) {
             arp_refresh_preview();
             break;
 
+        // Hear the arpeggio, over a playing song too (the preview stops it); the next START stops it.
         case Gesture::START:
-            if (host_.is_playing()) {
-                host_.stop();
-                e.previewing = false;
-            } else {
-                arp_start_preview();
-            }
+            if (host_.is_playing() && e.previewing) arp_stop_preview();
+            else arp_start_preview();
             break;
 
         case Gesture::SELECT: return GestureResult::PASS;   // HELP
