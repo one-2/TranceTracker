@@ -3761,6 +3761,44 @@ void return_shots() {
     }
 }
 
+// The insert jacks, the shelf and each box, and the input EQ on REV's box screen.
+void insert_shots() {
+    for (const bool live : {false, true}) {
+        App a;
+        a.open();
+        beat(a);
+        if (live) a.place_mixer(tt::MixerKind::LIVE);
+        while (a.s.tabletop.screen != tt::Screen::TABLE) a.tap(Button::B);
+        a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
+        const std::string name = live ? "live" : "desk";
+        if (live) {
+            a.s.tabletop.channel = 0;
+            a.s.tabletop.liveRow = tt::LiveRow::INSERT;
+        } else {
+            a.s.tabletop.strip   = 0;
+            a.s.tabletop.deskRow = tt::DeskRow::INSERT;
+        }
+        shot(a, "95-" + name + "-jack");
+        a.a();
+        shot(a, "96-" + name + "-insert-shelf");
+        a.a();
+        shot(a, "97-" + name + "-comp");
+        a.s.helpFull = true;
+        shot(a, "98-" + name + "-comp-help");
+        a.s.helpFull = false;
+        a.tap(Button::B);
+        shot(a, "99-" + name + "-jack-full");
+        a.s.tabletop.strip   = tt::STRIP_MIX_RETURNS;
+        a.s.tabletop.deskRow = tt::DeskRow::INSERT;
+        shot(a, "100-" + name + "-mix-jack");
+        a.s.tabletop.screen = tt::Screen::BOX;
+        a.s.tabletop.rack   = songcore::BUS_REV;
+        a.s.tabletop.boxKnob = 2;
+        a.chord(Button::A, Button::DPAD_UP);
+        shot(a, "101-" + name + "-rev-eq");
+    }
+}
+
 void desk_shots() {
     App a;
     a.open();
@@ -4947,6 +4985,7 @@ int main(int argc, char** argv) {
         synth_shots();
         desk_shots();
         return_shots();
+        insert_shots();
         table_shots();
         seq_shots();
         live_shots();

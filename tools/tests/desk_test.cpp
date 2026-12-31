@@ -434,6 +434,69 @@ static void test_file() {
     CHECK(tt::song_rig(q).drive[1] == 0x87 && tt::to_layout(tt::song_rig(q)).drives == p.tabletop.drives);
 }
 
+// ─── The insert boxes ───────────────────────────────────────────────────────────────────────────
+
+// Every box on a track, a return and MIX: it is heard, a render repeats, and with the box out again the
+// bytes are the plain ones.
+static void test_inserts() {
+    Project p = song(InstrumentType::MONO);
+    p.reverbWet = 0x80;
+    Rig               rig;
+    const std::string plain = rig.render(p, 0);
+    CHECK(audible(plain));
+    expect("insert", "a plain song names no box",
+           serialize_project(p).find("nsert") == std::string::npos, 0.0f);
+    for (int type = INSERT_COMP; type <= INSERT_TYPE_LAST; ++type) {
+        const char* name = INSERT_TYPES[type - 1].name;
+        for (int place = 0; place < 3; ++place) {
+            // MIX has LIMIT from the start: taking it away is its own case, below.
+            if (place == 2 && type == INSERT_LIMIT) continue;
+            Project on = p;
+            Insert& jack = place == 0 ? on.tracks[0].insert : place == 1 ? on.fxSlots[BUS_REV].insert : on.masterInsert;
+            jack = insert_box(type);
+            const std::string with = rig.render(on, 0);
+            expect(name, "is heard", with != plain, static_cast<float>(place));
+            expect(name, "renders twice the same", rig.render(on, 0) == with, static_cast<float>(place));
+            expect(name, "out again: the plain bytes", rig.render(p, 0) == plain, static_cast<float>(place));
+        }
+    }
+    Project bare = p;
+    bare.masterInsert = Insert{};
+    const std::string open = rig.render(bare, 0);
+    expect("LIMIT", "off MIX is heard", open != plain, 0.0f);
+    expect("LIMIT", "back on MIX: the plain bytes", rig.render(p, 0) == plain, 0.0f);
+    // LIM turned up brings the limiter back into an empty jack.
+    bare.limiterPreGain = 0x80;
+    Project driven_in = p;
+    driven_in.limiterPreGain = 0x80;
+    expect("LIMIT", "LIM above 00 runs it", rig.render(bare, 0) == rig.render(driven_in, 0), 0.0f);
+
+    // LIVE 4: one box over the sum of two tracks.
+    Project apart = song(InstrumentType::SAMPLER, true), together = apart;
+    for (int t = 0; t < 2; ++t) {
+        apart.tracks[static_cast<size_t>(t)].insert = together.tracks[static_cast<size_t>(t)].insert =
+            insert_box(INSERT_DIST);
+        together.tracks[static_cast<size_t>(t)].driveGroup = 2;
+    }
+    const float d = off_by(play(together).out, play(apart).out, 1.0f);
+    expect("insert group", "two tracks meet in the box", d > 1e-3f, d);
+
+    // The file keeps every jack.
+    Project full = p;
+    full.tracks[0].insert             = insert_box(INSERT_COMP);
+    full.fxSlots[BUS_REV].insert      = insert_box(INSERT_CRUSH);
+    full.masterInsert                 = Insert{};
+    full.tabletop.present             = true;
+    full.tabletop.inserts             = {Insert{}, insert_box(INSERT_OTT), Insert{}, insert_box(INSERT_DUST)};
+    const std::string saved = serialize_project(full);
+    Rig               loaded;
+    CHECK(loaded.host.push_project(saved));
+    const Project&    back = loaded.host.project();
+    expect("insert file", "loads as saved", serialize_project(back) == saved && back.tracks[0].insert == full.tracks[0].insert &&
+                                                 back.masterInsert == Insert{} && back.tabletop == full.tabletop,
+           0.0f);
+}
+
 int main(int argc, char** argv) {
     if (argc != 2) {
         std::fprintf(stderr, "usage: desk_test <sounds dir>\n");
@@ -448,6 +511,7 @@ int main(int argc, char** argv) {
     test_mix_strip();
     test_strip_export();
     test_strip_knobs();
+    test_inserts();
     test_file();
     if (g_failed) return 1;
     std::printf("desk_test: all passed\n");
