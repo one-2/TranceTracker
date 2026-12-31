@@ -24,16 +24,6 @@
 
 namespace ui = pt::ui;
 
-namespace {
-
-constexpr const char* kAppRoot = "/pt/PocketTracker";
-
-void push_app_event(Uint32 type) {
-    SDL_Event e{};
-    e.type = type;
-    SDL_PushEvent(&e);
-}
-
 // The performance log's POST (ui/perf_log.h). text/plain keeps it a request the browser sends without
 // asking first; the server must still answer with CORS headers, or the batch counts as not sent.
 EM_JS(void, ptweb_perf_post, (const char* url, const char* body), {
@@ -41,7 +31,7 @@ EM_JS(void, ptweb_perf_post, (const char* url, const char* body), {
     try {
         fetch(UTF8ToString(url), {
             method: 'POST', body: UTF8ToString(body), headers: {'Content-Type': 'text/plain'},
-            credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(20000)
+            credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined
         }).then(function (r) { Module['ptPerf'] = r.ok ? 1 : -1; }, function () { Module['ptPerf'] = -1; });
     } catch (e) {
         Module['ptPerf'] = -1;
@@ -57,6 +47,16 @@ EM_JS(int, ptweb_system, (), {
         if (all[i].test(a)) return i;
     return -1;
 });
+
+namespace {
+
+constexpr const char* kAppRoot = "/pt/PocketTracker";
+
+void push_app_event(Uint32 type) {
+    SDL_Event e{};
+    e.type = type;
+    SDL_PushEvent(&e);
+}
 
 class WebPerfSender : public ui::PerfSender {
   public:
