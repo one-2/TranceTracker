@@ -104,7 +104,7 @@ void InputDispatcher::tabletop_orbit_gesture(Gesture g) {
     const int       lane   = std::clamp(sv.key, 0, tt::ORBIT_LANES - 1);
     const auto      column = static_cast<tt::OrbitColumn>(sv.knob % tt::ORBIT_COLUMNS);
     // The drum under the cursor is the machine's picked drum: it is heard, muted and recorded as that.
-    if (wired && !onRow) v.pad = seq.voice[lane] % pads_of(t.rig.device[t.device]);
+    if (wired && !onRow) v.pad = seq.voice[lane] % pads_of(t.rig.device[t.device]), v.ac = false;
 
     switch (g) {
         case Gesture::DPAD_LEFT:
@@ -182,6 +182,7 @@ void InputDispatcher::tabletop_orbit_gesture(Gesture g) {
         }
         seq.voice[lane] = next;
         v.pad           = next;
+        v.ac            = false;
         tabletop_save_layout();
         if (!host_.is_playing()) tabletop_hear();
     };

@@ -102,6 +102,65 @@ void step_edits() {
     for (const songcore::FxSlot& f : s.fx) CHECK(f.type == songcore::FX_NONE);
 }
 
+// The accent track: V 7F on a step with drums, a bit of `hits` on one without (drum_steps.h).
+void accent_edits() {
+    PhraseStep s;
+    CHECK(!songcore::drum_step_accent(s, 0));
+    songcore::drum_step_set_accent(s, 0, true);
+    CHECK(songcore::drum_step_accent(s, 0) && !songcore::step_has_note(s) && songcore::drum_step_mask(s, 0) == 0);
+    CHECK(songcore::drum_step_set(s, 0, 1 << drums::SD));   // the drum comes later
+    CHECK(s.volume == songcore::BOOM_ACCENT_VOLUME && s.hits == 0 && songcore::drum_step_accent(s, 0));
+    CHECK(songcore::drum_step_set(s, 0, 0));   // and goes: the accent stays
+    CHECK(songcore::drum_step_accent(s, 0) && !songcore::step_has_note(s));
+    songcore::drum_step_set_accent(s, 0, false);
+    CHECK(s.hits == 0);
+    CHECK(songcore::drum_step_set(s, 0, 1 << drums::SD) && s.volume == songcore::BOOM_PLAIN_VOLUME);
+}
+
+// Every knob and switch of the machine changes what its drum sounds like, between two places.
+void knobs_are_heard() {
+    int checked = 0;
+    for (int v = 0; v < drums::VOICES; ++v) {
+        Project p = blank();
+        hit(p, 0, 1 << v);
+        const auto differs = [&](auto set) {
+            Project one = p, two = p;
+            set(one.instruments[0].drum, false);
+            set(two.instruments[0].drum, true);
+            const std::vector<float> a = render(one), b = render(two);
+            const float by = difference(a, b, 0, a.size());
+            if (by <= 0.01f) std::printf("%s: two places sound alike (%f)\n", drums::DEFS[v].name, by);
+            CHECK(by > 0.01f);
+            ++checked;
+        };
+        differs([&](drums::Patch& d, bool far) { d.level[v] = far ? 0xFF : 0x40; });
+        for (int k = 0; k < 2; ++k)
+            if (drums::DEFS[v].knob[k])
+                differs([&](drums::Patch& d, bool far) { d.knob[v][k] = far ? drums::STEPS - 1 : 0; });
+        if (drums::DEFS[v].other)   // and each place of the second sound's knob
+            differs([&](drums::Patch& d, bool far) { d.other = static_cast<uint16_t>(far << v); });
+        if (drums::DEFS[v].other && drums::DEFS[v].knob[0])
+            differs([&](drums::Patch& d, bool far) {
+                d.other = static_cast<uint16_t>(1u << v);
+                d.knob[v][0] = far ? drums::STEPS - 1 : 0;
+            });
+        differs([&](drums::Patch& d, bool far) { d.accent = far ? 0xFF : 0x00; });   // ACCENT LEVEL
+    }
+    std::printf("drums_test: %d pairs of knob places differ\n", checked);
+
+    // A waiting accent makes no sound, and changes none: an old song has no such bit and renders as before.
+    Project p = blank();
+    hit(p, 0, 1 << drums::BD);
+    const std::vector<float> without = render(p);
+    songcore::drum_step_set_accent(p.phrases[0].steps[4], 0, true);
+    const std::vector<float> with = render(p);
+    CHECK(with.size() == without.size() && difference(with, without, 0, with.size()) == 0.0f);
+    // And it is saved.
+    Rig r;
+    r.load(p);
+    CHECK(songcore::drum_step_accent(r.host.project().phrases[0].steps[4], 0));
+}
+
 void saved_file() {
     Project p = blank();
     CHECK(songcore::serialize_project(p).find("\"drum\"") == std::string::npos);   // the defaults are not written
@@ -203,6 +262,8 @@ int main(int argc, char** argv) {
     CHECK(argc == 2);
     g_sounds = argv[1];
     step_edits();
+    accent_edits();
+    knobs_are_heard();
     saved_file();
     recordings();
     renders();

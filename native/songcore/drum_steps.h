@@ -21,6 +21,23 @@ inline int drum_step_mask(const PhraseStep& step, int id) {
 // The step holds another instrument's note: the panel leaves it alone.
 inline bool drum_step_taken(const PhraseStep& step, int id) { return step_has_note(step) && step.instrument != id; }
 
+// The accent track of the TR-808 lives in the steps: V 7F on a step with drums, and this bit of `hits`
+// on a step that has none yet, so the accent may be written first.
+inline constexpr int DRUM_ACCENT_WAITS = 1 << synth::drums::VOICES;
+
+inline bool drum_step_accent(const PhraseStep& step, int id) {
+    if (step_has_note(step)) return step.instrument == id && step.volume >= BOOM_ACCENT_VOLUME;
+    return (step.hits & DRUM_ACCENT_WAITS) != 0;
+}
+
+// Not on a step another instrument's note holds.
+inline void drum_step_set_accent(PhraseStep& step, int id, bool on) {
+    if (!step_has_note(step))
+        step.hits = on ? step.hits | DRUM_ACCENT_WAITS : step.hits & ~DRUM_ACCENT_WAITS;
+    else if (step.instrument == id)
+        step.volume = on ? BOOM_ACCENT_VOLUME : BOOM_PLAIN_VOLUME;
+}
+
 // Makes `step` play `mask` on instrument `id`. An empty step that gets drums is not accented. Drums
 // that no free column holds go into `step.hits`, so a step takes every drum. False, with the step
 // unchanged, when it holds another instrument's note.
@@ -28,6 +45,7 @@ inline bool drum_step_set(PhraseStep& step, int id, int mask) {
     if (drum_step_taken(step, id)) return false;
     PhraseStep next = step;
     const bool had = step_has_note(step);
+    const bool accent = drum_step_accent(step, id);   // it stays while drums come and go
     for (FxSlot& f : next.fx)
         if (f.type == FX_HIT && !f.off) f = FxSlot{};
     if (mask == 0) {
@@ -36,7 +54,7 @@ inline bool drum_step_set(PhraseStep& step, int id, int mask) {
             next.instrument = 0x00;
             next.volume = 0x7F;
         }
-        next.hits = 0;
+        next.hits = accent ? DRUM_ACCENT_WAITS : 0;
         step = next;
         return true;
     }
@@ -46,7 +64,7 @@ inline bool drum_step_set(PhraseStep& step, int id, int mask) {
         for (first = 0; !(mask >> first & 1); ++first) {}
     next.note = Note{first, had ? step.note.octave : 4};
     next.instrument = id;
-    if (!had) next.volume = BOOM_PLAIN_VOLUME;
+    if (!had) next.volume = accent ? BOOM_ACCENT_VOLUME : BOOM_PLAIN_VOLUME;
 
     int digits[synth::drums::VOICES], count = 0;
     for (int v = 0; v < synth::drums::VOICES; ++v)
