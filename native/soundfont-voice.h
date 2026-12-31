@@ -4,6 +4,7 @@
 #include "effects/instrument-chain.h"
 #include "table-lanes.h"
 #include "soundfont-slots.h"
+#include "songcore/effect_codes.h"   // CHORD_MAX_NOTES
 
 // tsf is defined in soundfont-voice.cpp; soundfont-slots.h declares soundfonts[].
 
@@ -19,12 +20,12 @@ struct SoundfontVoice : public IAudioVoice {
     // A chord's other keys on the channel (CHD); whatever ends the key they sound with ends them.
     // ⚠️ Not tied to `activeNote`: a deferred note-off outlives it.
     int   chordWith     = -1;
-    int   chordKeys[3]  = {};
+    int   chordKeys[songcore::CHORD_MAX_NOTES - 1] = {};
     int   chordKeyCount = 0;
     // A strum's keys still to come, each due at `strumAt`, a frame of this block (counted down at
     // every block's end). Ending the chord drops them.
-    int   strumKeys[4]  = {};
-    int   strumAt[4]    = {};
+    int   strumKeys[songcore::CHORD_MAX_NOTES] = {};
+    int   strumAt[songcore::CHORD_MAX_NOTES]   = {};
     int   strumCount    = 0;
     float strumVel      = 0.0f;
     float noteVolume  = 1.0f;  // instrument × phrase × V
@@ -38,10 +39,10 @@ struct SoundfontVoice : public IAudioVoice {
     float legatoShift      = 0.0f;
     // LEG onto another chord: each held key's own pitch on top of the wheel, `keyShift` plus a slide
     // running out to 0. Empty until a chord is reshaped; a new note empties it.
-    int   keyShiftKey[4]   = {};
-    float keyShift[4]      = {};
-    float keyGlide[4]      = {};
-    float keyGlideRate[4]  = {};   // semitones a frame
+    int   keyShiftKey[songcore::CHORD_MAX_NOTES]  = {};
+    float keyShift[songcore::CHORD_MAX_NOTES]     = {};
+    float keyGlide[songcore::CHORD_MAX_NOTES]     = {};
+    float keyGlideRate[songcore::CHORD_MAX_NOTES] = {};   // semitones a frame
     int   keyShiftCount    = 0;
 
     // PSL/PBN/PVB/PVX, advanced each block and sent as the pitch wheel.
@@ -111,8 +112,8 @@ struct SoundfontVoice : public IAudioVoice {
         int   slot = -1, midiNote = 0, midiVelocity = 0, bank = 0, preset = 0;
         float noteVol = 1.0f, pan = 0.5f;
         int   envAtk = -1, envDec = -1, envSus = -1, envRel = -1;
-        int   keys[4] = {};      // a chord: every key it plays, `midiNote` unused
-        int   keyWait[4] = {};   // frames after the onset each key sounds (a strum)
+        int   keys[songcore::CHORD_MAX_NOTES] = {};      // a chord: every key it plays, `midiNote` unused
+        int   keyWait[songcore::CHORD_MAX_NOTES] = {};   // frames after the onset each key sounds (a strum)
         int   keyCount = 0;      // 0 = the single `midiNote`
     };
     bool      hasArmedNote = false;
@@ -139,7 +140,7 @@ struct SoundfontVoice : public IAudioVoice {
     // clamped to MIDI's range, two clamped onto one kept once. Returns how many keys it plays.
     int armChord(const int* semis, const int* wait, int count) {
         armed.keyCount = 0;
-        for (int k = 0; k < count && k < 4; ++k) {
+        for (int k = 0; k < count && k < songcore::CHORD_MAX_NOTES; ++k) {
             const int key = std::max(0, std::min(127, armed.midiNote + semis[k]));
             int again = -1;
             for (int j = 0; j < armed.keyCount; ++j) if (armed.keys[j] == key) again = j;
@@ -255,7 +256,7 @@ struct SoundfontVoice : public IAudioVoice {
     void legatoChord(const int8_t* semis, int count, float frames);
     // AUS/AUF over CHD: the held keys, lowest first, to `semis` from the note, over `frames`. A single
     // note is left alone.
-    void chordGlideTo(const float semis[4], float frames);
+    void chordGlideTo(const float semis[songcore::CHORD_MAX_NOTES], float frames);
 
     // Advances slide and vibrato by `numFrames` and writes the wheel; before each render.
     void applyPitchMod(float sampleRate, int numFrames);

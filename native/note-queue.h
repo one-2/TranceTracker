@@ -211,7 +211,7 @@ enum ParamUpdateAction {
     // sends at the trigger, so an edit reaches sounding voices only through this.
     PARAM_UPDATE_INSTRUMENT,      // every sounding voice of `instrId` re-reads that instrument
     PARAM_UPDATE_WHEEL,           // the track's voices, fading ones too: midiWheel = value   [MIDI in]
-    PARAM_UPDATE_CHORD_GLIDE,     // the track's chord: each note to `chordSemis`, over `value` frames [CHD + AUS/AUF]
+    PARAM_UPDATE_CHORD_GLIDE,     // the track's chord: each note to `chordSemis`, over `value` frames [CHD/CH5 + AUS/AUF]
     PARAM_UPDATE_SYNTH_PARAMS,    // the track's synth: the phrase's parameter changes (param_lock.h)
 };
 
@@ -234,7 +234,7 @@ struct ScheduledParamUpdate {
     // ⚠️ Call sites initialise this struct positionally and stop before here — add fields below, never above.
     EqBandsHex eqBands{};    // EQ_BANDS / MASTER_EQ_BANDS only
     int instrId = -1;        // INSTRUMENT only
-    float chordSemis[4] = {};  // CHORD_GLIDE only: semitones from the note, lowest first
+    float chordSemis[songcore::CHORD_MAX_NOTES] = {};  // CHORD_GLIDE only: semitones from the note, lowest first
     int8_t   synthEngine = -1;    // SYNTH_PARAMS only, as the three below
     uint16_t synthMask = 0;
     uint8_t  synthValue[16] = {};
