@@ -783,6 +783,7 @@ void test_send_switch() {
     // A group with no track says so.
     a.s.tabletop.channel = 3;
     const std::string empty = a.blob();
+    CHECK(tt::group_send(a.p(), tt::channel_tracks(a.p(), a.s.tabletop.rig, 3)) == tt::GroupSend::POST);
     a.s.statusMessage.clear();
     a.a();
     CHECK(a.blob() == empty && a.s.statusMessage == "NO SOUND HERE");
