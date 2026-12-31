@@ -379,10 +379,11 @@ void AudioEngine::scheduleVoiceEqBands(int64_t targetFrame, int trackId, const E
     paramUpdateQueue.schedule({ targetFrame, trackId, 0, 0.0f, PARAM_UPDATE_EQ_BANDS, 0.0f, bands });
 }
 
-void AudioEngine::scheduleVoiceChordGlide(int64_t targetFrame, int trackId, const float semis[4],
+void AudioEngine::scheduleVoiceChordGlide(int64_t targetFrame, int trackId,
+                                          const float semis[songcore::CHORD_MAX_NOTES],
                                           uint32_t frames) {                                  // CHD + AUS/AUF
     ScheduledParamUpdate u{ targetFrame, trackId, 0, (float)frames, PARAM_UPDATE_CHORD_GLIDE, 0.0f };
-    for (int i = 0; i < 4; ++i) u.chordSemis[i] = semis[i];
+    for (int i = 0; i < songcore::CHORD_MAX_NOTES; ++i) u.chordSemis[i] = semis[i];
     paramUpdateQueue.schedule(u);
 }
 

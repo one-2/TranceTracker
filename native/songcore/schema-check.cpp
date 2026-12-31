@@ -30,7 +30,8 @@ static_assert(sortRank(EV_NOTE_ON) == 2 && sortRank(EV_NOTE_OFF) == 1 &&
               "canonical sort ranks are frozen");
 
 // Payload shapes: note(1)+vel(1)+pad(2) + 15 × 4-byte fields + the chord (9, padded to 12) + the strum
-// step (4) + LEG (2, padded to 4) = 84. A size change is a field added/removed/reordered — a schema
+// step (4) + LEG (2, padded to 4) = 84.
+// The chord is 1 + 5 + 5 = 11 since CH5 and still pads to 12. A size change is a field added/removed/reordered — a schema
 // bump with regenerated goldens. The chord and LEG were added without one: the trace prints each only
 // where it is used, so every trace without them is unchanged.
 static_assert(sizeof(NoteOnPayload) == 84, "NoteOnPayload shape changed — schema bump required");
@@ -38,6 +39,7 @@ static_assert(sizeof(Event) - sizeof(NoteOnPayload) >= 12, "envelope shape chang
 // 3 bands × (type, freq, gain, q), one authored hex byte each. A size change moves the trace's k=v
 // order — a schema bump.
 static_assert(sizeof(ExtEqMorphPayload) == 12, "ExtEqMorphPayload shape changed — schema bump required");
-static_assert(sizeof(ExtChordGlidePayload) == 12, "ExtChordGlidePayload shape changed — schema bump required");
+// Five cents, the count, the frames: 16 since CH5 (12 before). CHD's trace line is unchanged.
+static_assert(sizeof(ExtChordGlidePayload) == 16, "ExtChordGlidePayload shape changed — schema bump required");
 
 }  // namespace songcore

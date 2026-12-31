@@ -63,6 +63,8 @@ endif()
 if(TARGET pt-ui AND EXISTS "${PT_NATIVE_DIR}/synths/va/va-voice.h")
     pt_test_exe(keys_test)
     target_link_libraries(keys_test PRIVATE pt-ui)
+    pt_test_exe(chord_tests)         # CHD and CH5
+    target_link_libraries(chord_tests PRIVATE pt-ui)
     # CRATE's kit is one of the shipped samples.
     target_compile_definitions(keys_test PRIVATE "PT_SOUNDS_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/../../sounds\"")
 endif()

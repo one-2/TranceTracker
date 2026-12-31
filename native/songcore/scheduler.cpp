@@ -1173,7 +1173,7 @@ void Sequencer::emit_ramp_ticks(const std::vector<RampSpec>& ramps, std::vector<
 
 // Each tic sends where every chord note will be at the NEXT tic and glides there over the tic, so the
 // last one before the AUF lands on it and nothing reaches the AUF row's own note. Notes pair lowest to
-// lowest; a chord short of four repeats its top note. All relative to the note the track plays now.
+// lowest; a chord short of notes repeats its top one. All relative to the note the track plays now.
 void Sequencer::emit_chord_ramp(const RampSpec& r, int stepIndex, int64_t targetFrame, int64_t framesPerTic,
                                 int trackId, const TrackState& ts, int64_t noteFrame) {
     if (stepIndex == r.aufStep || ts.lastNoteMidi < 0 || ts.lastChordRoot < 0) return;
@@ -1182,9 +1182,11 @@ void Sequencer::emit_chord_ramp(const RampSpec& r, int stepIndex, int64_t target
     const Scale* scale = scale_for_note(a);
     const int key  = track_scale_key(clampi(trackId, 0, 7));
     const int move = r.destNote >= 0 ? r.destNote - ts.lastNoteMidi : 0;
+    const int five = r.fxCode == FX_CH5 ? CHORD_FIVE : 0;
+    const int width = five ? CHORD_MAX_NOTES : CHD_NOTES;
     int from[CHORD_MAX_NOTES], to[CHORD_MAX_NOTES];
-    const int nFrom = chord_notes(r.startByte, ts.lastChordRoot, scale, key, from);
-    const int nTo   = chord_notes(r.destByte, ts.lastChordRoot + move, scale, key, to);
+    const int nFrom = chord_notes(r.startByte | five, ts.lastChordRoot, scale, key, from);
+    const int nTo   = chord_notes(r.destByte | five, ts.lastChordRoot + move, scale, key, to);
     for (int tic = 0; tic < TICS_PER_STEP; ++tic) {
         const double t = (static_cast<double>(r.stepOffset + stepIndex) + (tic + 1) / static_cast<double>(TICS_PER_STEP)) /
                          static_cast<double>(r.span);
@@ -1196,14 +1198,15 @@ void Sequencer::emit_chord_ramp(const RampSpec& r, int stepIndex, int64_t target
         }
         int64_t frame = targetFrame + tic * framesPerTic;
         if (frame == noteFrame) ++frame;   // the note's own frame would reach the voice it replaces
-        router_.ext_chord_glide(frame, trackId, semis, framesPerTic);
+        router_.ext_chord_glide(frame, trackId, semis, width, framesPerTic);
     }
 }
 
 int Sequencer::chord_ramp_arrival() const {
     if (stepRamps_ == nullptr) return -1;
     for (const RampSpec& r : *stepRamps_)
-        if (r.kind == RampKind::CHORD && r.aufStep == stepIndex_) return r.destByte;
+        if (r.kind == RampKind::CHORD && r.aufStep == stepIndex_)
+            return r.destByte | (r.fxCode == FX_CH5 ? CHORD_FIVE : 0);
     return -1;
 }
 
@@ -1348,7 +1351,7 @@ void Sequencer::resolve_step(StepPlay& s) {
     if (instrument_routes_external(instrument)) {
         const int inert = chord_legato_inert_slot(s.effectiveStep);
         if (inert > 0) {
-            if (fx_slot(s.effectiveStep, inert).type == FX_CHD) s.params.chordValue.reset();
+            if (fx_is_chord(fx_slot(s.effectiveStep, inert).type)) s.params.chordValue.reset();
             else                                                 s.params.legatoTicks.reset();
         }
     }

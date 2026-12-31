@@ -70,6 +70,7 @@ inline constexpr EffectDef EFFECTS[] = {
     {FX_TMB, "TMB", 0xFF}, {FX_CLR, "CLR", 0xFF},
     {FX_SN3, "SN3", 0xFF}, {FX_SN4, "SN4", 0xFF}, {FX_SN5, "SN5", 0xFF},
     {FX_SN6, "SN6", 0xFF}, {FX_SN7, "SN7", 0xFF}, {FX_SN8, "SN8", 0xFF},
+    {FX_CH5, "CH5", 0xFF},
     {FX_HIT, "HIT", 0xFF},
     {FX_LPO, "LPO", 0xFF},
     {FX_MPG, "MPG", 0x7F}, {FX_MPB, "MPB", 0xFF},
@@ -191,7 +192,7 @@ struct ResolvedStepParams {
     struct VoiceCc { uint8_t ccId = 0; int value = 0; };
     VoiceCc voiceCc[VOICE_LANES];
     std::optional<int> tsxMultiplier;     // TSX — already decoded to a signed multiplier
-    std::optional<int> chordValue;        // CHD — the authored byte (chords.h)
+    std::optional<int> chordValue;        // CHD or CH5 — the byte, CHORD_FIVE on CH5's (chords.h)
     std::optional<int> legatoTicks;       // LEG — how long the slide takes, 0 = at once
     int drumHits = 0;                     // HIT — BOOM voices, bit v; the three columns add up
     std::optional<int> eqnSlot;
@@ -213,7 +214,7 @@ struct ResolvedStepParams {
 inline int chord_legato_inert_slot(const PhraseStep& step) {
     int chord = 0, legato = 0;
     for (int slot = 3; slot >= 1; --slot) {
-        if (fx_slot(step, slot).type == FX_CHD) chord = slot;
+        if (fx_is_chord(fx_slot(step, slot).type)) chord = slot;
         if (fx_slot(step, slot).type == FX_LEG) legato = slot;
     }
     if (chord == 0 || legato == 0) return 0;
@@ -264,6 +265,7 @@ inline ResolvedStepParams resolve_step_params(const PhraseStep& step,
             // Sign-decoded here, like PIT, so the scheduler gets a number.
             case FX_TSX:    p.tsxMultiplier = (value < 0x80) ? value : value - 256; break;
             case FX_CHD:    p.chordValue = value & 0xFF; arcStrums = true; break;
+            case FX_CH5:    p.chordValue = (value & 0xFF) | CHORD_FIVE; arcStrums = true; break;
             case FX_LEG:    p.legatoTicks = value & 0xFF; break;
             case FX_HIT:    p.drumHits |= drum_hit_mask(value); break;
             case FX_EQN:    p.eqnSlot = value; break;

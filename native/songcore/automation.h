@@ -74,6 +74,7 @@ inline constexpr AutomatableParam AUTOMATABLE_PARAMS[] = {
     { FX_EQM,    0,              true,  RampKind::EQ_PRESET },
     // The chord's shape, note by note, lowest to lowest. An AUF row's note moves it there too.
     { FX_CHD,    0,              false, RampKind::CHORD },
+    { FX_CH5,    0,              false, RampKind::CHORD },
 };
 
 inline constexpr int AUTOMATABLE_PARAM_COUNT =
