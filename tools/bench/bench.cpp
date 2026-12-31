@@ -316,6 +316,8 @@ std::vector<Spec> part_specs() {
     specs.push_back(bus_part("CHORUS I+II", BUS_CHORUS, [](BusSlot& s) { s.fx[0] = 2; }));
     specs.push_back(bus_part("FLANGER", BUS_FLANGER, [](BusSlot&) {}));
     specs.push_back(bus_part("PREAMP", BUS_PREAMP, [](BusSlot&) {}));
+    specs.push_back(bus_part("BBD", BUS_BBD, [](BusSlot&) {}));
+    specs.push_back(bus_part("BBD TIME 00", BUS_BBD, [](BusSlot& s) { s.fx[0] = 0; }));   // the fastest clock
     for (int unit = 0; unit < MverbMachine::UNITS; ++unit) {
         const int program = dearest_mverb_program(unit);
         const std::string name = std::string("MVERB ") + BUS_MVERB_UNITS[unit] + " " +

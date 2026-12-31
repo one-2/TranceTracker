@@ -1870,6 +1870,7 @@ A bus sends back only the processed signal. The dry signal is the track itself. 
 | FLANGER | `L` | **RATE** (0.02 to 10 Hz), **DPTH** depth (up to ±2 octaves of delay), **FDBK** feedback (`80` none; above positive, below negative), **MAN** middle delay (0.1 to 10 ms). |
 | PREAMP | `P` | **DRIV** drive (0 to +36 dB), **TONE** low-pass (800 Hz to 20 kHz), **LVL** level (`80` unity). Asymmetric waveshaper, 4x oversampling. |
 | MVERB | `M` | **UNIT** I (MidiVerb), II (MidiVerb II) or FEX (Midifex), **PROG** the program by number and name (I and FEX 1–64, II 0–99), **IN** input level (`80` unity). The units' own programs at their sample rate (23437.5 Hz) on 16-bit data: mono in, stereo out. A new UNIT or PROG fades over and starts empty. |
+| BBD | `B` | **TIME** 80 ms to 2 s, shown as time, **FDBK** repeats (up to 0.70, so they die), **TONE** cut-off (500 Hz to 10 kHz), **LVL** level (`80` unity). The bucket-brigade delay of Chowdhury DSP's BYOD. A short TIME costs the most CPU. |
 
 #### CPU budget
 
@@ -1881,9 +1882,9 @@ MIXER says `NO CPU FOR BUS` and its number. A WAV export on that device leaves i
 come from a benchmark on a virtual machine, scaled to a Pixel 8 Pro. The budgets for Miyoo Mini,
 PortMaster and NextUI are assumed. No device was measured.
 
-| Effect | REVERB | DELAY | FILTER | COMP | CHORUS | FLANGER | PREAMP | MVERB |
-|---|---|---|---|---|---|---|---|---|
-| Cost | 4 | 1 | 1 | 1 | 3 | 1 | 2 | 4 |
+| Effect | REVERB | DELAY | FILTER | COMP | CHORUS | FLANGER | PREAMP | MVERB | BBD |
+|---|---|---|---|---|---|---|---|---|---|
+| Cost | 4 | 1 | 1 | 1 | 3 | 1 | 2 | 4 | 10 |
 
 | Device | Desktop, browser | Android | PortMaster, NextUI | Miyoo Mini |
 |---|---|---|---|---|

@@ -346,7 +346,7 @@ MACRO, SAMPLER, SOUNDFONT and MIDI OUT. A sequencer cabled to such a device has 
 
 ### Boxes
 
-A box is a send bus: FILTER, COMP, CHORUS, FLANGER, PREAMP or MVERB, plus the fixed REV and DEL. Cable a
+A box is a send bus: FILTER, COMP, CHORUS, FLANGER, PREAMP, MVERB or BBD, plus the fixed REV and DEL. Cable a
 box to a mixer AUX to add the bus. Delete the box to remove it. The tabletop asks first, because this
 removes every send to the bus. The CPU budget of the tracker applies: a box can show `NO CPU FOR BUS`.
 

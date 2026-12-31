@@ -718,6 +718,16 @@ std::vector<Setup> candidates() {
                     r.s.currentScreen = ScreenType::EFFECTS;
                     if (line < rows.count && col < rows.line[line].count) r.s.effectsCursorRow = rows.line[line].cell[col];
                 });
+    // Six buses hold the types up to MVERB: BBD has a state of its own.
+    for (int line = 0; line < EFFECTS_LINE_LIMIT; ++line)
+        for (int col = 0; col < 3; ++col)
+            out.push_back([=](Rig& r) {
+                songcore::init_bus(r.p(), songcore::BUS_EXTRA_FIRST, songcore::BUS_BBD);
+                r.host.push_params();
+                const EffectsLines rows = effects_lines(r.s.project);
+                r.s.currentScreen = ScreenType::EFFECTS;
+                if (line < rows.count && col < rows.line[line].count) r.s.effectsCursorRow = rows.line[line].cell[col];
+            });
     for (int row = 0; row < 12; ++row)
         out.push_back([=](Rig& r) {
             r.s.currentScreen = ScreenType::MIXER;
@@ -4142,7 +4152,7 @@ bool check_tabletop(const Line& line) {
     const std::string& t  = line.text;
     const HelpTopic    tp = line.topic;
     using T = HelpTopic;
-    if (tp != T::PROJECT_TABLETOP && (tp < T::SCREEN_TT_DRUM || tp >= T::COUNT)) return false;
+    if (tp != T::PROJECT_TABLETOP && (tp < T::SCREEN_TT_DRUM || tp >= T::FX_BUS_BBD)) return false;
     if (tp == T::TT_DESK_SEND || tp == T::TT_LIVE_SEND) {
         check_send(line);
         return true;
@@ -4655,7 +4665,7 @@ bool check_line(const Line& line) {
     };
     if (const auto it = RESETS.find(t); it != RESETS.end()) { check_reset(line, it->second); return true; }
     if (t == "A+B reset to --" || t == "A+B reset to ----") { check_reset(line, -1, /*wantEmpty=*/true); return true; }
-    if (t == "A+B reset" && tp >= T::FX_BUS_FILTER && tp <= T::FX_BUS_MVERB) {   // every cell of the bus's type
+    if (t == "A+B reset" && ((tp >= T::FX_BUS_FILTER && tp <= T::FX_BUS_MVERB) || tp == T::FX_BUS_BBD)) {   // every cell of the bus's type
         const auto first_cell = at(tp);
         const int  bus   = effects_row_bus(first_cell->s.effectsCursorRow);
         const EffectsLines rows = effects_lines(first_cell->s.project);
