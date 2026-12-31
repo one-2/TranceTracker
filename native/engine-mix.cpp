@@ -535,6 +535,9 @@ float AudioEngine::deskAdd(V& v, int lane, const float* buf, int from, int to, c
     int       extra[songcore::BUS_EXTRA_COUNT];
     const int extraCount = audibleBusSends(v.busSend, extra);
     const bool toReverb = v.reverbSend.audible(), toDelay = v.delaySend.audible();
+    d.fed[songcore::BUS_REV] |= toReverb;
+    d.fed[songcore::BUS_DEL] |= toDelay;
+    for (int e = 0; e < extraCount; e++) d.fed[songcore::BUS_EXTRA_FIRST + extra[e]] = true;
     float peak = 0.0f;
     for (int i = from; i < to; i++) {
         const float at = (float)(i + 1) / (float)b.numFrames;
@@ -556,6 +559,26 @@ float AudioEngine::deskAdd(V& v, int lane, const float* buf, int from, int to, c
             d.level[songcore::BUS_EXTRA_FIRST + extra[e]][i] += sent * v.busSend[extra[e]].next();
     }
     return peak;
+}
+
+// A driven channel's sends, one bus at a time.
+void AudioEngine::sendDesk(int channel, int numFrames) {
+    DeskChannel& d = deskChannels[channel];
+    for (int s = 0; s < songcore::BUS_COUNT; s++) {
+        // No voice asked for it and nothing is held: skipping the other buses saves (MEASURED).
+        if (!d.fed[s] && d.held[s] == 0.0f) continue;
+        float* inL = nullptr;
+        float* inR = nullptr;
+        busInputs(s, inL, inR);
+        float held = d.held[s];
+        for (int i = 0; i < numFrames; i++) {
+            if (d.weight[i] > 0.0f) held = d.level[s][i] / d.weight[i];
+            if (held <= 0.0f || !inL) continue;
+            inL[i] += d.l[i] * held;
+            inR[i] += d.r[i] * held;
+        }
+        d.held[s] = held;
+    }
 }
 
 // Every driven channel: the stage, then the fader onto the mix, and the sends off the driven sound.
@@ -583,23 +606,8 @@ void AudioEngine::mixDesk(const BlockMix& b) {
                 trackWaveAccumL[c][i] += l;
                 trackWaveAccumR[c][i] += r;
             }
-            if (!toSends) continue;
-            for (int s = 0; s < songcore::BUS_COUNT; s++) {
-                if (d.weight[i] > 0.0f) d.held[s] = d.level[s][i] / d.weight[i];
-                if (d.held[s] <= 0.0f) continue;
-                const float sl = d.l[i] * d.held[s], sr = d.r[i] * d.held[s];
-                if (s == songcore::BUS_REV) {
-                    revSendBufL[i] += sl;
-                    revSendBufR[i] += sr;
-                } else if (s == songcore::BUS_DEL) {
-                    dlySendBufL[i] += sl;
-                    dlySendBufR[i] += sr;
-                } else if (FxBus* bus = blockBus_[s - songcore::BUS_EXTRA_FIRST]) {
-                    bus->inL[i] += sl;
-                    bus->inR[i] += sr;
-                }
-            }
         }
+        if (toSends) sendDesk(c, numFrames);
         if (b.octaWanted && (peakL > 0.0f || peakR > 0.0f)) trackWasActive[c] = true;
         // Every track of the channel meters the channel.
         for (int t = 0; t < 8; t++) {
@@ -908,6 +916,7 @@ void AudioEngine::clearBlockScratch(BlockMix& b) {
         memset(d.r, 0, frameBytes);
         memset(d.weight, 0, frameBytes);
         for (auto& level : d.level) memset(level, 0, frameBytes);
+        std::fill(std::begin(d.fed), std::end(d.fed), false);
     }
 
     // One instrument's spectrum, only while the EQ screen is monitoring it.

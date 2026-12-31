@@ -666,6 +666,9 @@ private:
     void mixSoundfontVoices(BlockMix& b);
     void walkDeskDrives(BlockMix& b);
     void mixDesk(const BlockMix& b);
+    void sendDesk(int channel, int numFrames);
+    // The input a send adds into; both stay null for a bus that is not there. Audio thread.
+    void busInputs(int bus, float*& l, float*& r);
     // A voice's frames [from, to) into its lane's channel, with the send levels it asks for.
     template <typename V> float deskAdd(V& v, int lane, const float* buf, int from, int to, const BlockMix& b);
     void prepareSoundfontPiece(SoundfontVoice& sv, int t, int from, int frames, float sampleRate);
@@ -1182,6 +1185,7 @@ private:
         float weight[PROCESS_SUBBLOCK];
         float level[songcore::BUS_COUNT][PROCESS_SUBBLOCK];
         float held[songcore::BUS_COUNT];   // the levels while the input is silent
+        bool  fed[songcore::BUS_COUNT];    // a voice of this block asked for the bus
     };
     DeskChannel deskChannels[SF_VOICE_COUNT];
     DeskDrive   deskBus[songcore::BUS_COUNT];
