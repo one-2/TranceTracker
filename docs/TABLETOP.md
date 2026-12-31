@@ -18,6 +18,12 @@ open, do what the hardware does. Model on open projects of real units.
 The controls imitate the hardware too: do what the hardware does. A function that no real unit has
 follows a common convention.
 
+The controls are as few and as simple as possible. The player builds muscle memory and forgets the
+screen.
+
+Every fact about a real unit has a citation to its manual or an official page. The part of this
+document that rests on search summaries does not meet this rule yet (ticket #84).
+
 The mixer follows the rule: the mix bus is one more channel strip, with the same controls as the other
 channels. It has no sends.
 
