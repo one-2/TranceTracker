@@ -463,6 +463,7 @@ enum class HelpTopic {
     TT_DRUM_ACCENT, TT_DRUM_ACCENT_STEP, TT_DRUM_ACCENT_LEVEL, TT_DRUM_LEVEL, TT_DRUM_TONE, TT_DRUM_SWITCH,
     // SWING on the PATTERN row, on every device and sequencer.
     TT_SWING,
+    SET_UNIT_AGE, SET_UNIT_BATTERY,   // SETTINGS, the user's own synths: appended
     COUNT
 };
 

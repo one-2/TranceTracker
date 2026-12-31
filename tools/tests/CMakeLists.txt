@@ -54,6 +54,10 @@ endif()
 if(EXISTS "${PT_NATIVE_DIR}/synths/drums/drum-kit.h")
     pt_test_exe(send_test)           # what mute and PRE / POST let into the send buses
 endif()
+if(EXISTS "${PT_NATIVE_DIR}/synths/unit-condition.h")
+    pt_test_exe(condition_test)      # the condition of the user's own synths
+    target_link_libraries(condition_test PRIVATE pt-ui)
+endif()
 if(EXISTS "${PT_NATIVE_DIR}/songcore/arp.h")
     pt_test_exe(arp_test)            # the arpeggio generator, and its screen
     target_link_libraries(arp_test PRIVATE pt-ui)

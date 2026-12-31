@@ -280,6 +280,15 @@ public:
     // The song has a tabletop: a note has more voice slots to find one in (audio-defs.h).
     void setTableVoices(bool on) { tableVoices.store(on, std::memory_order_relaxed); }
 
+    // The user's own synth `unit` (synths/unit-condition.h), as unit::pack() gives it. It works on a
+    // song with a tabletop only, from the next note.
+    void setUnitCondition(int unit, uint32_t packed) {
+        if (unit >= 0 && unit < synth::unit::UNITS) units_[unit].store(packed, std::memory_order_relaxed);
+    }
+    uint32_t unitCondition(int unit) const {
+        return tableVoices.load(std::memory_order_relaxed) ? units_[unit].load(std::memory_order_relaxed) : 0u;
+    }
+
     // The sequencer's path: a note by instrument number, resolved against the program table when it
     // fires — the only moment a table row could have changed it. `tempo` is the schedule-time tempo.
     void scheduleProgramNote(int64_t targetFrame, int trackId, int instrumentId,
@@ -796,6 +805,7 @@ private:
 
     Voice voices[MAX_VOICES];
     std::atomic<bool> tableVoices{false};
+    std::atomic<uint32_t> units_[synth::unit::UNITS]{};
     // The virtual-analog engines' instances, by engine, voice and chord note (a monophonic engine has
     // the first only); `vaReady` publishes a row.
     std::unique_ptr<synth::va::Voice> vaVoices[synth::va::ENGINES][SYNTH_VOICES][1 + Voice::CHORD_EXTRA];

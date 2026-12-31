@@ -42,6 +42,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <random>
 #include <ctime>
 #include <vector>
 
@@ -219,7 +220,8 @@ void make_app_folders(const AppConfig& cfg, ui::FileSystem& filesystem) {
 // settings.json, then config.json and the factory banks.
 void load_settings_and_config(ui::FileSystem& filesystem, ui::AppState& state, SdlInput& input) {
     // ⚠️ False also means a file that would not parse — and the save at quit overwrites it, so say so.
-    if (ui::load_settings(filesystem, state.settings, state.theme)) {
+    const bool loaded = ui::load_settings(filesystem, state.settings, state.theme);
+    if (loaded) {
         std::printf("settings: %s\n", filesystem.settings_path().c_str());
     } else if (filesystem.file_exists(filesystem.settings_path())) {
         std::fprintf(stderr,
@@ -227,6 +229,12 @@ void load_settings_and_config(ui::FileSystem& filesystem, ui::AppState& state, S
                      "settings, and they will be saved over it at quit\n",
                      filesystem.settings_path().c_str());
     }
+
+    // Each of the user's synths has its own character. A new one is kept at once: a phone can kill the app
+    // before the save at quit. Not over a file that did not parse.
+    if (ui::draw_unit_seeds(state.settings, std::random_device{}()) &&
+        !(filesystem.file_exists(filesystem.settings_path()) && !loaded))
+        ui::save_settings(filesystem, state.settings, state.theme);
 
     // config.json: seeded only when absent (the template states every current value). The binding
     // defaults come from here — pt-ui cannot name an SDL key or pad button.
@@ -642,6 +650,9 @@ void FrameLoop::tick() {
     if (frameDue) lay_out_frame(now);
 
     handle_input(now);
+    // SETTINGS' synth ages, before the sequencer places a note. Five atomic stores.
+    for (int u = 0; u < synth::unit::UNITS; ++u)
+        engineRef.setUnitCondition(u, ui::unit_condition(state.settings, u));
     reopen_audio_if_lost(now);
     run_scripted_hooks(now);
     pump_midi_and_sequencer(now);

@@ -4991,7 +4991,24 @@ bool check_tape(const Line& line) {
     return true;
 }
 
+// SETTINGS, the synths' ages and ACID's batteries: the value the line is about changes, and it alone.
+bool check_unit(const Line& line) {
+    if (line.topic != HelpTopic::SET_UNIT_AGE && line.topic != HelpTopic::SET_UNIT_BATTERY) return false;
+    if (line.text != "A+D-PAD change") return false;
+    auto r = at(line.topic);
+    const bool battery = line.topic == HelpTopic::SET_UNIT_BATTERY;
+    r->aRight();
+    int aged = 0;
+    for (int u = 0; u < synth::unit::UNITS; ++u) aged += r->s.settings.unitAge[u] != 0;
+    EXPECT(r->s.settings.acidBattery == (battery ? 1 : 0) && aged == (battery ? 0 : 1));
+    r->aLeft();
+    EXPECT(r->s.settings.acidBattery == 0);
+    for (int u = 0; u < synth::unit::UNITS; ++u) EXPECT(r->s.settings.unitAge[u] == 0);
+    return true;
+}
+
 bool check_line(const Line& line) {
+    if (check_unit(line)) return true;
     if (check_tape(line)) return true;
     if (line.text == "hold R, move a slider: map it" || line.text == "hold L, move a slider: free it") {
         check_slider(line);

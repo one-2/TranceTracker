@@ -4284,6 +4284,27 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "B+↑/↓ next or last pattern",
       "START play, again stop",
       "B or R+↑ back to table"}},
+    // ── SETTINGS: the user's own synths ──────────────────────────────────────────────────────────
+    /* SET_UNIT_AGE */    {"AGE: how worn your synth is", "It keeps its own character.", "Only TABLETOP songs use it.",
+     {"Each synth keeps its own",
+      "character. Only TABLETOP songs",
+      "use it. Older is more out of",
+      "tune and more uneven.",
+      "",
+      "*NEW* in factory tune.",
+      HELP_NEW_ROW,
+      "*PRE-LOVED* a little off.",
+      HELP_NEW_ROW,
+      "*BEAT-UP* clearly off.",
+      HELP_NEW_ROW,
+      "*BUSTED* far off."},
+     {"A+D-PAD change"}},
+    /* SET_UNIT_BATTERY */ {"BAT: the ACID batteries", "LOW: weak, flat and dull, like", "old batteries.",
+     {"The ACID batteries. LOW makes it",
+      "weak, flat and dull, like old",
+      "batteries. FULL leaves it alone.",
+      "Only TABLETOP songs use it."},
+     {"A+D-PAD change"}},
 };
 
 // ─── The guide's own lines (ui/guide.h) ──────────────────────────────────────────────────────────
