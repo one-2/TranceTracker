@@ -80,6 +80,17 @@ inline PhraseStep parse_phrase_step(const json& j) {
         for (const auto& item : it2->items())
             if (item.value().is_number_integer())
                 s.locks[item.key()] = std::clamp(item.value().get<int>(), 0, 255);
+    if (auto it2 = j.find("more"); it2 != j.end() && it2->is_array())
+        for (const json& e : *it2) {
+            if (!e.is_object() || s.more.size() >= static_cast<size_t>(TABLE_PADS)) continue;
+            StepHit hit;
+            if (auto n = e.find("note"); n != e.end() && n->is_object()) hit.note = parse_note(*n);
+            hit.instrument = std::clamp(get_int(e, "instrument", hit.instrument), 0, POOL_INSTRUMENTS - 1);
+            hit.volume     = std::clamp(get_int(e, "volume", hit.volume), 0, 0x7F);
+            s.more.push_back(hit);
+        }
+    s.hits    = get_int(j, "hits", s.hits) & 0xFFFF;
+    s.ownLane = get_int(j, "ownLane", 0) != 0;
     return s;
 }
 
@@ -922,6 +933,23 @@ inline void emit_phrase_step(JsonWriter& w, const PhraseStep& s) {
         for (const auto& [key, value] : s.locks) w.field_int(key.c_str(), value);
         w.end_object();
     }
+    // TABLETOP's, and only when there: any other song saves byte for byte as before.
+    if (!s.more.empty()) {
+        w.key("more");
+        w.begin_array();
+        for (const StepHit& hit : s.more) {
+            w.element();
+            w.begin_object();
+            w.key("note");
+            emit_note(w, hit.note);
+            w.field_int("instrument", hit.instrument);
+            w.field_int("volume", hit.volume);
+            w.end_object();
+        }
+        w.end_array();
+    }
+    if (s.hits != 0) w.field_int("hits", s.hits);
+    if (s.ownLane)   w.field_int("ownLane", 1);
     w.end_object();
 }
 

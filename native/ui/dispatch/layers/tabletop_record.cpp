@@ -116,10 +116,7 @@ void InputDispatcher::tabletop_undo() {
     tt::undo_take(host_.edit_project(), r.takes.back());
     r.takes.pop_back();
     mark_modified();
-    for (int i = 0; i < s_.tabletop.rig.count; ++i) {
-        tabletop_release_spares(i);
-        tabletop_clamp_page(i);
-    }
+    for (int i = 0; i < s_.tabletop.rig.count; ++i) tabletop_clamp_page(i);
     set_status(s_, "TAKE UNDONE", true);
 }
 
@@ -195,7 +192,7 @@ bool InputDispatcher::tabletop_record_note(int key, int velocity, int track, int
         for (int i = 0; slot >= 0 && i < d.trackCount && on < 0; ++i) {
             const songcore::PhraseStep* s = tt::find_step(p, d.tracks[i], pattern, at);
             const bool hit = s && (drum ? (songcore::drum_step_mask(*s, slot) >> key & 1) != 0
-                                        : songcore::step_has_note(*s) && s->instrument == slot);
+                                        : tt::step_plays(*s, slot));
             if (hit) on = d.tracks[i];
         }
         const int length = tt::pattern_length(p, d, pattern);
@@ -208,9 +205,9 @@ bool InputDispatcher::tabletop_record_note(int key, int velocity, int track, int
         if (drum) {
             if (on < 0) songcore::drum_step_set(*step, id, songcore::drum_step_mask(*step, id) | 1 << key);
         } else {
-            step->note       = songcore::note_from_midi(tt::CRATE_NOTE);
-            step->instrument = id;
-            step->volume     = velocity >= 0x70 && s_.settings.midiVelocity ? tt::CRATE_ACCENT : tt::CRATE_PLAIN;
+            tt::add_pad(*step, songcore::note_from_midi(tt::CRATE_NOTE), id,
+                        velocity >= 0x70 && s_.settings.midiVelocity ? tt::CRATE_ACCENT : tt::CRATE_PLAIN,
+                        d.trackCount == 1);
         }
         return true;
     }

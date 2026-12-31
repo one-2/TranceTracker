@@ -220,7 +220,7 @@ bool AudioEngine::legatoSamplerNote(const ScheduledNote& note) {
     if (note.isSynth && note.synthType == songcore::PROGRAM_BOOM) return false;   // a drum hit is new
     for (int i = 0; i < MAX_VOICES; i++) {
         Voice& v = voices[i];
-        if (v.trackId != note.trackId || !v.holdsNote() || v.instrId != note.sampleId ||
+        if (v.trackId != note.trackId || v.lane != note.noteOn.lane || !v.holdsNote() || v.instrId != note.sampleId ||
             v.isSynth != note.isSynth || v.playbackRate <= 0.0f)
             continue;
         // The lowest note is in the rate. A CHD on the row reshapes a sounding chord, note by note;
@@ -260,8 +260,8 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
     // chain can give the track a different one.
     const TableLane* liveLanes = nullptr;
     for (int v = 0; v < MAX_VOICES; v++) {
-        if (voices[v].trackId == note.trackId && voices[v].isActive && !voices[v].isFadingOut
-            && voices[v].tableId >= 0 && voices[v].tableId == note.tableId)
+        if (voices[v].trackId == note.trackId && voices[v].lane == note.noteOn.lane && voices[v].isActive
+            && !voices[v].isFadingOut && voices[v].tableId >= 0 && voices[v].tableId == note.tableId)
             liveLanes = voices[v].lanes;
     }
 
@@ -276,8 +276,8 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
     MacroCarry carry;
     for (int v = 0; isMacro && v < MAX_VOICES; v++) {
         const Voice& old = voices[v];
-        if (old.trackId == note.trackId && old.isActive && !old.isFadingOut && old.isSynth &&
-            old.synthType == songcore::PROGRAM_MACRO && old.macroModel == model) {
+        if (old.trackId == note.trackId && old.lane == note.noteOn.lane && old.isActive && !old.isFadingOut &&
+            old.isSynth && old.synthType == songcore::PROGRAM_MACRO && old.macroModel == model) {
             carry = MacroCarry{v, old.macroDcIn, old.macroDcOut};
             break;
         }
@@ -287,8 +287,8 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
     bool vaSounding = false;
     for (int v = 0; note.isSynth && v < MAX_VOICES; v++) {
         const Voice& old = voices[v];
-        if (old.trackId == note.trackId && old.isActive && !old.isFadingOut && old.isSynth &&
-            old.synthType == note.synthType && old.va)
+        if (old.trackId == note.trackId && old.lane == note.noteOn.lane && old.isActive && !old.isFadingOut &&
+            old.isSynth && old.synthType == note.synthType && old.va)
             vaSounding = true;
     }
 
@@ -299,8 +299,8 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
     bool drumCarried = false;
     for (int v = 0; drumNote && v < MAX_VOICES; v++) {
         const Voice& old = voices[v];
-        if (old.trackId == note.trackId && old.isActive && !old.isFadingOut && old.isSynth &&
-            old.synthType == note.synthType && old.instrId == note.sampleId) {
+        if (old.trackId == note.trackId && old.lane == note.noteOn.lane && old.isActive && !old.isFadingOut &&
+            old.isSynth && old.synthType == note.synthType && old.instrId == note.sampleId) {
             drumCarry = old.drum;
             drumCarried = true;
             break;
@@ -312,41 +312,39 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
 
     // Mono per track: whatever is playing here fades from the new note's own frame.
     for (int v = 0; haveSample && v < MAX_VOICES; v++) {
-        if (v != runOn && voices[v].trackId == note.trackId && voices[v].isActive && !voices[v].isFadingOut) {
+        if (v != runOn && voices[v].trackId == note.trackId && voices[v].lane == note.noteOn.lane &&
+            voices[v].isActive && !voices[v].isFadingOut) {
             voices[v].stealFadeOut(frame);
         }
     }
 
-    // The slot. The last one is the audition's alone, so it sounds over 8 held track notes.
+    // The slot. TRACK_VOICES is the audition's alone, so it sounds over 8 held track notes. A note on
+    // its own lane takes from the samplers' slots; a table's other notes have eight more for tails.
     const bool audition = note.trackId == PREVIEW_LANE;
-    const int  pool     = audition ? MAX_VOICES : TRACK_VOICES;
+    const bool ownLane  = note.noteOn.lane > 0 && !isMacro &&
+                         !(note.isSynth && songcore::program_va_engine(note.synthType) >= 0);
+    const bool table = tableVoices.load(std::memory_order_relaxed);
+    const auto usable = [&](int v) {
+        if (ownLane) return v >= SYNTH_VOICES;
+        if (audition) return v <= TRACK_VOICES;
+        return v < TRACK_VOICES || (table && v > TRACK_VOICES && v < SYNTH_VOICES);
+    };
     // A free one first, so the faded voice's tail plays out…
     int targetSlot = runOn >= 0 ? runOn : audition && !voices[TRACK_VOICES].isActive ? TRACK_VOICES : -1;
-    for (int v = 0; targetSlot == -1 && v < pool; v++) {
-        if (!voices[v].isActive) {
-            targetSlot = v;
-            break;
-        }
+    for (int v = 0; targetSlot == -1 && v < MAX_VOICES; v++) {
+        if (usable(v) && !voices[v].isActive) targetSlot = v;
     }
 
     // …else this track's own fading voice (trackId survives startFadeOut for this)…
-    if (targetSlot == -1) {
-        for (int v = 0; v < pool; v++) {
-            if (voices[v].trackId == note.trackId && voices[v].isFadingOut) {
-                targetSlot = v;
-                break;
-            }
-        }
+    for (int v = 0; targetSlot == -1 && v < MAX_VOICES; v++) {
+        if (usable(v) && voices[v].trackId == note.trackId && voices[v].isFadingOut) targetSlot = v;
     }
 
     // …else any fading voice: a ~1 ms click beats silence.
-    if (targetSlot == -1) {
-        for (int v = 0; v < pool; v++) {
-            if (voices[v].isFadingOut) {
-                targetSlot = v;
-                LOGT("⚠️ Voice pool tight: preempting fading slot %d for track %d", v, note.trackId);
-                break;
-            }
+    for (int v = 0; targetSlot == -1 && v < MAX_VOICES; v++) {
+        if (usable(v) && voices[v].isFadingOut) {
+            targetSlot = v;
+            LOGT("⚠️ Voice pool tight: preempting fading slot %d for track %d", v, note.trackId);
         }
     }
 
@@ -355,7 +353,7 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
         if (haveSample) {
             // Mono per track across voice types: an SF note still sounding here gets a note-off,
             // so its release plays out.
-            if (note.trackId >= 0 && note.trackId < SF_VOICE_COUNT &&
+            if (note.noteOn.lane == 0 && note.trackId >= 0 && note.trackId < SF_VOICE_COUNT &&
                 sfVoices[note.trackId].isActive && !sfVoices[note.trackId].isReleasingOnly) {
                 sfVoices[note.trackId].noteOffAt(frame);
             }
@@ -423,6 +421,7 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
             }
             voices[v].setChord(chordSemis, chordCount, strumWait);
             voices[v].instrId = note.sampleId;
+            voices[v].lane = note.noteOn.lane;
             voices[v].sampleGen = gen;
             voices[v].faderHeld = false;
             if (note.trackId >= 0 && note.trackId < SF_VOICE_COUNT) trackOnsetFrame[note.trackId] = note.targetFrame;
@@ -1231,7 +1230,8 @@ int AudioEngine::vaRunningSlot(const ScheduledNote& note) const {
         ? std::clamp<int>(note.noteOn.chordCount, 1, 1 + Voice::CHORD_EXTRA) : 1;
     for (int v = 0; v < MAX_VOICES; v++) {
         const Voice& old = voices[v];
-        if (old.trackId == note.trackId && old.isActive && !old.isFadingOut && old.isSynth && old.va &&
+        if (old.trackId == note.trackId && old.lane == note.noteOn.lane && old.isActive && !old.isFadingOut &&
+            old.isSynth && old.va &&
             old.synthType == note.synthType && old.instrId == note.sampleId && old.chordExtra + 1 == notes)
             return v;
     }

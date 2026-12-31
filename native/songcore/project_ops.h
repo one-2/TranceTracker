@@ -43,6 +43,7 @@ inline UsedRefs collect_used_refs(const Project& project) {
             if (has_fx(step, FX_RND) || has_fx(step, FX_RNL)) sawRandom = true;
             if (step_has_note(step)) {
                 used.instruments.insert(step.instrument);
+                for (const StepHit& hit : step.more) used.instruments.insert(hit.instrument);
                 // An INS cell's instrument is played too, so COMPACT must not wipe it.
                 const int ins = step_ins_instrument(step);
                 if (ins >= 0) { used.instruments.insert(ins); sawIns = true; }

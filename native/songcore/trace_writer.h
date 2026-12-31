@@ -93,6 +93,10 @@ class TraceWriter : public IMidiConsumer {
                     s += " hits=";
                     s += std::to_string(static_cast<int>(n.hits));
                 }
+                if (n.lane) {
+                    s += " lane=";
+                    s += std::to_string(static_cast<int>(n.lane));
+                }
                 if (n.legato) {
                     s += " leg=";
                     s += std::to_string(static_cast<int>(n.legatoTicks));

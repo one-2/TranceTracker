@@ -97,6 +97,7 @@ struct NoteCarry {
     int     reverse  = -1;                  // BCK: -1 untouched, else the `reverse` flag it sent
     int     chord    = -1;                  // CHD byte from the note's own row, or -1
     int     hits     = 0;                   // HIT's voices from the note's own row
+    int     lane     = 0;                   // the note's own lane (PhraseStep::ownLane)
     int     strum    = -1;                  // ARC's mode on that row: the chord is strummed (NoteArgs)
     int64_t strumFrames = 0;
 
@@ -608,6 +609,7 @@ class Sequencer {
         int tableId  = -1;
         int tableRow = -1;
 
+        int plainTranspose = 0;   // `transpose` before the row's instrument had its say
         StepPlay(const PhraseStep& step_, TrackState& ts_, int64_t target, int64_t duration, int track, int semis)
             : step(step_), ts(ts_), targetFrame(target), stepDuration(duration), trackId(track), transpose(semis) {}
         bool triggers() const { return hasNote && !skipNote; }
@@ -648,6 +650,7 @@ class Sequencer {
 
     // The step's own note, with its PSL / PBN / PVB / PVX, on a freshly reset carry.
     void schedule_step_note(StepPlay& s);
+    void emit_more_hits(StepPlay& s);
 
     // An OFF: the sounding note goes to its release on the step's frame (CHA and LAT apply as to a note).
     void schedule_note_off(StepPlay& s);

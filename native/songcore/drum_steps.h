@@ -12,6 +12,7 @@ namespace songcore {
 inline int drum_step_mask(const PhraseStep& step, int id) {
     if (!step_has_note(step) || step.instrument != id) return 0;
     int mask = step.note.pitch < synth::drums::VOICES ? 1 << step.note.pitch : 0;
+    mask |= step.hits & ((1 << synth::drums::VOICES) - 1);
     for (const FxSlot& f : step.fx)
         if (f.type == FX_HIT && !f.off) mask |= drum_hit_mask(f.value);
     return mask;
@@ -20,8 +21,9 @@ inline int drum_step_mask(const PhraseStep& step, int id) {
 // The step holds another instrument's note: the panel leaves it alone.
 inline bool drum_step_taken(const PhraseStep& step, int id) { return step_has_note(step) && step.instrument != id; }
 
-// Makes `step` play `mask` on instrument `id`. An empty step that gets drums is not accented. False,
-// with the step unchanged, when the other drums need more HIT commands than the step has room for.
+// Makes `step` play `mask` on instrument `id`. An empty step that gets drums is not accented. Drums
+// that no free column holds go into `step.hits`, so a step takes every drum. False, with the step
+// unchanged, when it holds another instrument's note.
 inline bool drum_step_set(PhraseStep& step, int id, int mask) {
     if (drum_step_taken(step, id)) return false;
     PhraseStep next = step;
@@ -34,6 +36,7 @@ inline bool drum_step_set(PhraseStep& step, int id, int mask) {
             next.instrument = 0x00;
             next.volume = 0x7F;
         }
+        next.hits = 0;
         step = next;
         return true;
     }
@@ -45,12 +48,9 @@ inline bool drum_step_set(PhraseStep& step, int id, int mask) {
     next.instrument = id;
     if (!had) next.volume = BOOM_PLAIN_VOLUME;
 
-    int digits[2 * FX_SLOTS], count = 0;
+    int digits[synth::drums::VOICES], count = 0;
     for (int v = 0; v < synth::drums::VOICES; ++v)
-        if (v != first && (mask >> v & 1)) {
-            if (count == 2 * FX_SLOTS) return false;
-            digits[count++] = v + 1;
-        }
+        if (v != first && (mask >> v & 1)) digits[count++] = v + 1;
     int used = 0;
     for (FxSlot& f : next.fx) {
         if (used == count) break;
@@ -59,7 +59,8 @@ inline bool drum_step_set(PhraseStep& step, int id, int mask) {
         const int low = used < count ? digits[used++] : 0;
         f = FxSlot{FX_HIT, high << 4 | low, false};
     }
-    if (used < count) return false;
+    next.hits = 0;
+    for (; used < count; ++used) next.hits |= 1 << (digits[used] - 1);
     step = next;
     return true;
 }

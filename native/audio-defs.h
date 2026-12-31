@@ -45,7 +45,12 @@ inline const bool debug_enabled = [] {
 // Sampler and synth voices: one for each of the 8 tracks, and one that only the audition lane (8) uses.
 // Without it A+START is silent while all 8 tracks hold a note, as synth notes do.
 const int TRACK_VOICES = 8;
-const int MAX_VOICES   = TRACK_VOICES + 1;
+// TABLETOP (AudioEngine::setTableVoices): after the audition's slot, more for the tracks' notes, so no
+// device takes the tail of another's, then samplers only for the notes on their own lanes (pads). The
+// synth engines keep a state for the first SYNTH_VOICES slots.
+const int SYNTH_VOICES = TRACK_VOICES + 1 + TRACK_VOICES;
+const int LANE_VOICES  = 128;   // eight 8-pad machines, every pad with a tail
+const int MAX_VOICES   = SYNTH_VOICES + LANE_VOICES;
 
 // The most a random roll may push a table command to — songcore's effect_value_max, pinned in
 // engine_consumer.h.

@@ -541,7 +541,7 @@ void draw_crate(Canvas& c, const DrawState& s) {
         centred(c, c.cased(crate_label(s.project, d, i)), x + CPAD_W / 2, PAD_Y + 7,
                 lit ? t.background : t.textValue);
     }
-    // Under each half, its track: MUTE while the track is muted.
+    // Under each half, its track (one track: the same under both): MUTE while the track is muted.
     for (int half = 0; half < CRATE_PADS / CRATE_PER_TRACK; ++half) {
         const int  x     = CPAD_X + half * CRATE_PER_TRACK * CPAD_STEP;
         const int  w     = (CRATE_PER_TRACK - 1) * CPAD_STEP + CPAD_W;

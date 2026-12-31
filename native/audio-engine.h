@@ -266,6 +266,9 @@ public:
                       float pbnRate = 0.0f, float vibratoSpeed = 0.0f, float vibratoDepth = 0.0f,
                       int tableStartRow = -1);
 
+    // The song has a tabletop: a note has more voice slots to find one in (audio-defs.h).
+    void setTableVoices(bool on) { tableVoices.store(on, std::memory_order_relaxed); }
+
     // The sequencer's path: a note by instrument number, resolved against the program table when it
     // fires — the only moment a table row could have changed it. `tempo` is the schedule-time tempo.
     void scheduleProgramNote(int64_t targetFrame, int trackId, int instrumentId,
@@ -779,16 +782,17 @@ private:
     void prepareReverb();   // control thread — the one place the reverb's engines are allocated
 
     Voice voices[MAX_VOICES];
+    std::atomic<bool> tableVoices{false};
     // The virtual-analog engines' instances, by engine, voice and chord note (a monophonic engine has
     // the first only); `vaReady` publishes a row.
-    std::unique_ptr<synth::va::Voice> vaVoices[synth::va::ENGINES][MAX_VOICES][1 + Voice::CHORD_EXTRA];
+    std::unique_ptr<synth::va::Voice> vaVoices[synth::va::ENGINES][SYNTH_VOICES][1 + Voice::CHORD_EXTRA];
     std::atomic<bool> vaReady[synth::va::ENGINES]{};
     // What each track's last note of each engine leaves for the next one. Audio thread only.
     synth::va::Carry vaCarry[synth::va::ENGINES][SF_VOICE_COUNT];
     std::unique_ptr<synth::drums::Bank>  drumBank_;               // written once, by loadDrumBank
     std::atomic<const synth::drums::Bank*> drumBankPtr{nullptr};  // what the audio thread reads
     // The MACRO oscillators, four to a voice of `voices`, by its index. Made once, here.
-    std::unique_ptr<MacroBank> macroBank = std::make_unique<MacroBank>(MAX_VOICES);
+    std::unique_ptr<MacroBank> macroBank = std::make_unique<MacroBank>(SYNTH_VOICES);
 
     // Where a TIC00 table stands once no voice is left to carry it, so the next note and the TABLE
     // screen continue from there. Written only in the sampler table-tick loop; per column.

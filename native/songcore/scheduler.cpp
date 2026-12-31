@@ -1380,6 +1380,7 @@ Sequencer::ScheduleStepResult Sequencer::take_hop(StepPlay& s) {
 }
 
 void Sequencer::place_step(StepPlay& s) const {
+    s.plainTranspose = s.transpose;
     s.transpose = effective_transpose_semitones(s.transpose, *project_, s.effectiveStep.instrument,
                                                 s.params.tsxMultiplier);
     s.delayTicks = s.params.delayTicks.value_or(0);
@@ -1468,7 +1469,7 @@ void Sequencer::schedule_step_note(StepPlay& s) {
     carry.vibDepth = vibratoDepth;
     // A note on the row a CHD ramp arrives at plays the chord it arrives at.
     carry.chord = params.chordValue.value_or(chord_ramp_arrival());
-    carry.hits = params.drumHits;
+    carry.hits = params.drumHits | s.effectiveStep.hits;
     // An ARC right of the CHD strums it: its mode is the order, its speed the tics between notes, and
     // speed 0 no strum.
     if (carry.chord >= 0 && params.strumValue.has_value() && (*params.strumValue & 0x0F) > 0) {
@@ -1499,6 +1500,9 @@ void Sequencer::schedule_step_note(StepPlay& s) {
     a.strum = carry.strum; a.strumFrames = carry.strumFrames;
     a.legato = params.legatoTicks.value_or(-1);
     a.hits = carry.hits;
+    a.lane = carry.lane = s.effectiveStep.ownLane ? s.effectiveStep.instrument + 1 : 0;
+    // Ahead of the step's own note: that one stays the track's instrument.
+    emit_more_hits(s);
     emit_note(a, note, ts);
 
     ts.lastNote = note;
@@ -1507,6 +1511,28 @@ void Sequencer::schedule_step_note(StepPlay& s) {
     ts.lastNoteMidi = note_to_midi(note);
 
     if (ts.hasPitchMod() && pbnRate == 0.0f && vibratoDepth == 0.0f) ts.clearPitchMod();
+}
+
+// TABLETOP's further notes on a row: each a plain note of its own instrument, on its own lane, timed
+// and gated with the row.
+void Sequencer::emit_more_hits(StepPlay& s) {
+    const int instruments = static_cast<int>(project_->instruments.size());
+    for (const StepHit& hit : s.effectiveStep.more) {
+        if (hit.instrument < 0 || hit.instrument >= instruments || !note_is_pitch(hit.note)) continue;
+        const Instrument& ins = project_->instruments[static_cast<size_t>(hit.instrument)];
+        const int  semis = effective_transpose_semitones(s.plainTranspose, *project_, hit.instrument, 1.0f);
+        const Note note  = transposed(hit.note, semis);
+        const int  byte  = clampi(hit.volume, 0, 127);
+        NoteArgs a;
+        a.frame = s.effectiveTargetFrame; a.track = s.trackId; a.instrument = hit.instrument;
+        a.notePitch = note.pitch; a.noteOctave = note.octave;
+        a.velocity = byte; a.velGain = (byte / 127.0f) * (byte / 127.0f);
+        a.volGain = hex_to_float(ins.volume); a.pan = hex_to_float(ins.pan);
+        a.transpose = semis; a.tableId = -1; a.tableRow = -1;
+        a.lane = hit.instrument + 1;
+        apply_track_scale(a);
+        router_.note_on(a);
+    }
 }
 
 void Sequencer::schedule_note_off(StepPlay& s) {
@@ -1868,6 +1894,7 @@ void Sequencer::emit_retrigger(NoteArgs a, const Note& note, int trackId, TrackS
     a.vibDep  = v.vibDepth;
     a.chord   = v.chord;
     a.hits    = v.hits;
+    a.lane    = v.lane;
     if (strum) { a.strum = v.strum; a.strumFrames = v.strumFrames; }
     emit_note(a, note, ts);
     reapply_voice(a.frame, trackId, v);
