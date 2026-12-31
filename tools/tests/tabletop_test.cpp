@@ -539,7 +539,7 @@ void test_boxes() {
     a.s.tabletop.rack = 4;
     a.a();
     CHECK(a.s.tabletop.screen == tt::Screen::SHELF && a.s.tabletop.tab == tt::SHELF_BOXES);
-    for (int i = 0; i < 5; ++i) a.tap(Button::DPAD_DOWN);   // MVERB
+    for (int i = 0; i < 4; ++i) a.tap(Button::DPAD_DOWN);   // MVERB
     a.a();
     CHECK(a.p().fxSlots[4].type == songcore::BUS_MVERB && a.s.tabletop.screen == tt::Screen::RACK);
     a.a();
@@ -858,6 +858,12 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
     for (size_t t = 0; t < after.tracks.size(); ++t) expected.tracks[t].volume = after.tracks[t].volume;
     for (size_t t = 0; t < after.tracks.size(); ++t) expected.tracks[t].sendPost = after.tracks[t].sendPost;   // PRE / POST
     expected.masterVolume = after.masterVolume;
+    // DRIVE: a knob on every channel and MIX.
+    for (size_t t = 0; t < after.tracks.size(); ++t) {
+        expected.tracks[t].drive      = after.tracks[t].drive;
+        expected.tracks[t].driveGroup = after.tracks[t].driveGroup;
+    }
+    expected.masterDrive = after.masterDrive;
     std::vector<int> strips;
     for (int t = 0; t < tt::STRIPS; ++t)
         for (const Project* song : {&before, &after})

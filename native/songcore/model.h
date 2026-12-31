@@ -460,6 +460,9 @@ struct Track {
     int  volume = 0xFF;
     bool mute   = false;   // the one switch R+B flips and R+A sets; mute and solo are not two states
     bool sendPost = true;  // sends taken after the fader (POST), not before it (PRE); a file without the key is PRE
+    // DESK DRIVE of its tabletop mixer channel, 00 off. Tracks of one `driveGroup` above 0 are one
+    // channel (LIVE 4's): one stage over their sum.
+    int  drive = 0, driveGroup = 0;
     Track() = default;
     explicit Track(int id_) : id(id_) {}
 };
@@ -703,13 +706,14 @@ struct BusSlot {
     std::string preset;             // the preset row's label
     std::array<int, BUS_COUNT> send{};   // level to each bus, 00-FF
     BusFxCells  fx{};               // the types after DELAY (bus_fx.h)
+    int         drive = 0;          // DESK DRIVE on what the bus gives back, 00 off
     // A newer build's number keys on a type this one does not know: saved as they were loaded.
     std::vector<std::pair<std::string, int>> unknown;
 };
 inline bool operator==(const BusSlot& a, const BusSlot& b) {
     return a.type == b.type && a.reverb == b.reverb && a.delay == b.delay && a.wet == b.wet &&
            a.inputEq == b.inputEq && a.mute == b.mute && a.preset == b.preset && a.send == b.send &&
-           a.fx == b.fx && a.unknown == b.unknown;
+           a.fx == b.fx && a.drive == b.drive && a.unknown == b.unknown;
 }
 inline bool operator!=(const BusSlot& a, const BusSlot& b) { return !(a == b); }
 
@@ -836,11 +840,13 @@ struct TableLayout {
     std::string mixer;             // "LIVE 4"; empty: DESK 8
     std::vector<int> channels;     // LIVE 4: the channel each track is cabled to, -1 by its sound
     std::vector<int> filters;      // LIVE 4: its four FILTER knobs; empty: all in the middle
+    std::vector<int> drives;       // LIVE 4: its four DRIVE knobs; empty: all off
     std::vector<TableFilter> kept; // and the filters its instruments had before
 
     bool operator==(const TableLayout& o) const {
         return present == o.present && devices == o.devices && inputs == o.inputs && seqs == o.seqs &&
-               mixer == o.mixer && channels == o.channels && filters == o.filters && kept == o.kept;
+               mixer == o.mixer && channels == o.channels && filters == o.filters && drives == o.drives &&
+               kept == o.kept;
     }
     bool operator!=(const TableLayout& o) const { return !(*this == o); }
 };
@@ -854,6 +860,7 @@ struct Project {
     int clockTempo = 0;
     int transpose = 0;
     int masterVolume = 0xFF;
+    int masterDrive  = 0;   // DESK DRIVE on the mix sum, 00 off
     int ottDepth = 0, masterBusFx = 0, dustDepth = 0, limiterPreGain = 0;
     std::vector<EqPreset> eqPresets;              // 128, filled by the factory
     // The sends' cells (send_cells.h); the level, input EQ and preset name sit beside them.

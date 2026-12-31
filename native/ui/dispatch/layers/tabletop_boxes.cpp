@@ -116,8 +116,12 @@ void InputDispatcher::tabletop_box_gesture(Gesture g) {
         return;
     }
     const auto move = [&](int by) {
-        if (t.boxRow == 0) t.boxKnob = step_wrapping(std::min(t.boxKnob, tt::box_knobs(p, t.rack) - 1), by,
-                                                     tt::box_knobs(p, t.rack));
+        // Along the screen: box_knob_at is its own inverse.
+        const int knobs = tt::box_knobs(p, t.rack);
+        if (t.boxRow == 0) {
+            const int place = tt::box_knob_at(p, t.rack, std::min(t.boxKnob, knobs - 1));
+            t.boxKnob       = tt::box_knob_at(p, t.rack, step_wrapping(place, by, knobs));
+        }
         else if (t.rig.count > 0) t.sendKnob = step_wrapping(std::min(t.sendKnob, t.rig.count - 1), by, t.rig.count);
     };
     switch (g) {
@@ -136,12 +140,17 @@ void InputDispatcher::tabletop_box_gesture(Gesture g) {
         case Gesture::A_UP:    tabletop_box_turn(+16, false); break;
         case Gesture::A_B:     tabletop_box_turn(0, true); break;
         case Gesture::R_LEFT:
-        case Gesture::R_RIGHT:
-            // The box before or after; REV and DEL are always there, so one is found.
+        case Gesture::R_RIGHT: {
+            // The box before or after; REV and DEL are always there, so one is found. RET and DRIVE stay
+            // RET and DRIVE, whatever number they have there.
+            const bool drive = tt::box_is_drive(p, t.rack, t.boxKnob), ret = tt::box_is_return(p, t.rack, t.boxKnob);
             do t.rack = step_wrapping(t.rack, g == Gesture::R_LEFT ? -1 : 1, tt::RACK_SLOTS);
             while (!songcore::bus_exists(p, t.rack));
-            t.boxKnob = std::min(t.boxKnob, tt::box_knobs(p, t.rack) - 1);
+            t.boxKnob = drive ? tt::box_return(p, t.rack) + 1
+                        : ret ? tt::box_return(p, t.rack)
+                              : std::min(t.boxKnob, tt::box_return(p, t.rack));
             break;
+        }
         case Gesture::R_UP:
         case Gesture::B:      t.screen = tt::Screen::RACK; break;
         case Gesture::R_DOWN: tabletop_open_desk(); break;

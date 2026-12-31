@@ -39,6 +39,7 @@ AudioEngine::AudioEngine() {
     reverbSend.reset(defaultRate);
     delaySend.reset(defaultRate);
     masterChain.reset(defaultRate);
+    resetDeskDrives(defaultRate);
 }
 
 void AudioEngine::setDeviceSampleRate(int sr) {
@@ -740,8 +741,18 @@ void AudioEngine::resetEffectState() {
     for (auto& bus : fxOwned_)
         if (bus) bus->reset(sr);
     masterChain.reset(sr);
+    resetDeskDrives(sr);
     // Not replayed here: a render must depend on the project alone.
     LOGD("🎬 Effect chains reset to clean state");
+}
+
+void AudioEngine::resetDeskDrives(float sampleRate) {
+    for (DeskChannel& c : deskChannels) {
+        c.drive.reset(sampleRate);
+        std::fill(std::begin(c.held), std::end(c.held), 0.0f);
+    }
+    for (DeskDrive& d : deskBus) d.reset(sampleRate);
+    deskMaster.reset(sampleRate);
 }
 
 void AudioEngine::setOfflineRendering(bool offline) {

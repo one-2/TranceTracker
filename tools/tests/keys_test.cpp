@@ -1100,6 +1100,28 @@ bool screen_place(HelpTopic t, Setup& out) {
                 r.s.tabletop.deskRow = pt::tabletop::DeskRow::MUTE;
             };
             return true;
+        case HelpTopic::TT_DESK_DRIVE:
+            out = [](Rig& r) { open_desk(r); r.s.tabletop.deskRow = pt::tabletop::DeskRow::DRIVE; };
+            return true;
+        case HelpTopic::TT_LIVE_DRIVE:
+            out = [](Rig& r) { open_live_row(r, pt::tabletop::LiveRow::DRIVE); };
+            return true;
+        case HelpTopic::TT_DESK_MIX_DRIVE:
+            out = [](Rig& r) {
+                open_desk(r);
+                r.s.tabletop.strip   = pt::tabletop::STRIP_MIX;
+                r.s.tabletop.deskRow = pt::tabletop::DeskRow::DRIVE;
+            };
+            return true;
+        case HelpTopic::TT_LIVE_MIX_DRIVE:
+            out = [](Rig& r) { open_live_mix(r, pt::tabletop::MixRow::DRIVE); };
+            return true;
+        case HelpTopic::TT_BOX_DRIVE:
+            out = [](Rig& r) {
+                open_box(r);
+                r.s.tabletop.boxKnob = pt::tabletop::box_return(r.p(), r.s.tabletop.rack) + 1;
+            };
+            return true;
         case HelpTopic::TT_LIVE_TAPE:
             out = [](Rig& r) { open_live_mix(r, pt::tabletop::MixRow::TAPE); };
             return true;
@@ -3323,6 +3345,60 @@ void check_seq(const Line& line) {
     }
 }
 
+// DRIVE's own lines: the knob of a channel, of MIX or of a box. The rest is the screen's.
+bool check_drive(const Line& line) {
+    const std::string& t  = line.text;
+    const HelpTopic    tp = line.topic;
+    auto               r  = at(tp);
+    tt::State&         d  = r->s.tabletop;
+    EXPECT(help_topic(r->s) == tp);
+    const auto value = [&]() -> int {
+        if (tp == HelpTopic::TT_BOX_DRIVE) return r->p().fxSlots[static_cast<size_t>(d.rack)].drive;
+        if (tp == HelpTopic::TT_DESK_MIX_DRIVE || tp == HelpTopic::TT_LIVE_MIX_DRIVE) return r->p().masterDrive;
+        if (tp == HelpTopic::TT_DESK_DRIVE) return r->p().tracks[static_cast<size_t>(d.strip_track())].drive;
+        return d.rig.drive[d.channel];
+    };
+    if (t == "A+\u2190/\u2192 by 1, A+\u2191/\u2193 by 16" || t == "A+B drive off") {
+        EXPECT(value() == 0);
+        r->chord(Button::A, Button::DPAD_RIGHT);
+        EXPECT(value() == 1);
+        r->chord(Button::A, Button::DPAD_UP);
+        EXPECT(value() == 17);
+        if (tp == HelpTopic::TT_LIVE_DRIVE)   // one channel: every track of it, as one stage
+            EXPECT(r->p().tracks[3].drive == 17 && r->p().tracks[4].drive == 17 &&
+                   r->p().tracks[3].driveGroup == 2 && r->p().tracks[4].driveGroup == 2);
+        if (t == "A+B drive off") {
+            r->aB();
+            EXPECT(value() == 0);
+        } else {
+            r->chord(Button::A, Button::DPAD_DOWN);
+            r->chord(Button::A, Button::DPAD_LEFT);
+            EXPECT(value() == 0);
+        }
+        return true;
+    }
+    if (t == "\u2193 go to the MIX fader") {
+        r->tap(Button::DPAD_DOWN);
+        EXPECT(d.desk_row() == tt::DeskRow::FADER && d.strip == tt::STRIP_MIX);
+        return true;
+    }
+    if (tp == HelpTopic::TT_DESK_MIX_DRIVE && t == "\u2190/\u2192 pick a track") {
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(d.strip == 0);
+        r->tap(Button::DPAD_LEFT);
+        EXPECT(d.strip == tt::STRIP_MIX);
+        return true;
+    }
+    if (tp == HelpTopic::TT_BOX_DRIVE && t == "\u2190/\u2192 pick a knob") {
+        r->tap(Button::DPAD_RIGHT);   // DRIVE stands before RET
+        EXPECT(tt::box_is_return(r->p(), d.rack, d.boxKnob));
+        r->tap(Button::DPAD_LEFT);
+        EXPECT(tt::box_is_drive(r->p(), d.rack, d.boxKnob));
+        return true;
+    }
+    return false;
+}
+
 // The help lines of LIVE 4.
 void check_live(const Line& line) {
     const std::string& t  = line.text;
@@ -4532,10 +4608,18 @@ bool check_tabletop(const Line& line) {
     const HelpTopic    tp = line.topic;
     using T = HelpTopic;
     const bool boom = tp >= T::TT_DRUM_ACCENT && tp <= T::TT_DRUM_SWITCH;
-    if (tp != T::PROJECT_TABLETOP && !boom && (tp < T::SCREEN_TT_DRUM || tp > T::TT_MACRO_ADD)) return false;
+    const bool drive = tp >= T::TT_DESK_DRIVE && tp <= T::TT_BOX_DRIVE;
+    if (tp != T::PROJECT_TABLETOP && !boom && !drive && (tp < T::SCREEN_TT_DRUM || tp > T::TT_MACRO_ADD)) return false;
     if ((boom || tp == T::TT_DRUM_PAD) && check_tt_boom(line)) return true;
     if (tp == T::TT_DESK_SEND || tp == T::TT_LIVE_SEND) {
         check_send(line);
+        return true;
+    }
+    if (tp >= T::TT_DESK_DRIVE && tp <= T::TT_BOX_DRIVE) {
+        if (check_drive(line)) return true;
+        if (tp == T::TT_BOX_DRIVE) return check_box(line);
+        if (tp == T::TT_LIVE_DRIVE || tp == T::TT_LIVE_MIX_DRIVE) check_live(line);
+        else check_desk(line);
         return true;
     }
     if (tp >= T::TT_MACRO && tp <= T::TT_MACRO_ADD) {

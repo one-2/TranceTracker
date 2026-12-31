@@ -28,6 +28,7 @@
 #include "macro-source.h"
 #include "table-store.h"
 #include "effects/fx-bus.h"
+#include "effects/modules/desk-drive.h"
 #include "effects/send-chain.h"
 #include "effects/master-chain.h"
 
@@ -404,6 +405,11 @@ public:
     const float* busInput(int bus, int channel) const;
 
     void setMasterVolume(float volume);
+    // DESK DRIVE (effects/modules/desk-drive.h), 00-FF; 00 is off. A track's: tracks of one `group`
+    // above 0 are one mixer channel, summed into one stage with the first one's value.
+    void setTrackDrive(int trackId, int drive, int group);
+    void setBusDrive(int bus, int drive);   // on a send bus's output, above its WET
+    void setMasterDrive(int drive);         // on the mix sum, above the master fader
 
     // Route the preview lane through a track's fader (0..7), or -1 for unity.
     void setPreviewTrack(int trackId);
@@ -605,6 +611,12 @@ private:
         float   busSendEnd[songcore::BUS_COUNT][songcore::BUS_COUNT];
         int     previewTrack;         // the track the preview lane borrows its fader from, or -1
         bool    previewBorrows;
+        // DESK DRIVE: the channel each lane is summed into, or -1: straight to the mix. A channel is
+        // numbered by its first lane; its fader is its loudest track's, and `deskShare` is each
+        // lane's own against that.
+        int     desk[SF_VOICE_COUNT];
+        float   deskShareStart[SF_VOICE_COUNT], deskShareEnd[SF_VOICE_COUNT];
+        float   deskFaderStart[SF_VOICE_COUNT], deskFaderEnd[SF_VOICE_COUNT];
     };
     // processAudioBlock's stages, in call order (engine-mix.cpp).
     void walkMixerRamps(BlockMix& b);
@@ -637,6 +649,10 @@ private:
     void carryMacroVoice(int v, const MacroCarry& carry, int frame, float rate);
     void renderMacroSource(Voice& voice, float* out, int n, float rate, bool chord, float sr);
     void mixSoundfontVoices(BlockMix& b);
+    void walkDeskDrives(BlockMix& b);
+    void mixDesk(const BlockMix& b);
+    // A voice's frames [from, to) into its lane's channel, with the send levels it asks for.
+    template <typename V> float deskAdd(V& v, int lane, const float* buf, int from, int to, const BlockMix& b);
     void prepareSoundfontPiece(SoundfontVoice& sv, int t, int from, int frames, float sampleRate);
     void renderSoundfontPiece(SoundfontVoice& sv, int t, tsf* h, const BlockMix& b, int from, int to);
     void renderSoundfontKeys(SoundfontVoice& sv, tsf* h, int t, float* buf, int from, int to);
@@ -1139,6 +1155,24 @@ private:
     // gain ticks. Audio thread only.
     float trackVolRamp[8] = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f};
     float masterVolRamp   = 1.0f;
+
+    // DESK DRIVE: the targets, then the audio thread's stages.
+    std::atomic<int> trackDrive[8] = {}, trackDriveGroup[8] = {};
+    std::atomic<int> busDrive[songcore::BUS_COUNT] = {};
+    std::atomic<int> masterDrive{0};
+    struct DeskChannel {
+        DeskDrive drive;
+        float l[PROCESS_SUBBLOCK], r[PROCESS_SUBBLOCK];
+        // The voices' send levels, weighted by how loud each is, so the driven sum is sent as they ask.
+        float weight[PROCESS_SUBBLOCK];
+        float level[songcore::BUS_COUNT][PROCESS_SUBBLOCK];
+        float held[songcore::BUS_COUNT];   // the levels while the input is silent
+    };
+    DeskChannel deskChannels[SF_VOICE_COUNT];
+    DeskDrive   deskBus[songcore::BUS_COUNT];
+    DeskDrive   deskMaster;
+    float       deskScratch[PROCESS_SUBBLOCK * 2];   // one voice of a driven lane, before it joins
+    void resetDeskDrives(float sampleRate);
     // A VTR/VMV glide is under way: an export snaps a fader, but not one the song is moving.
     bool trackVolSongMove[8] = {};
     bool masterVolSongMove   = false;

@@ -163,6 +163,19 @@ void AudioEngine::setTrackSendPost(int trackId, bool post) {
     trackSendPost[trackId].store(post, std::memory_order_relaxed);
 }
 
+void AudioEngine::setTrackDrive(int trackId, int drive, int group) {
+    if (trackId < 0 || trackId >= 8) return;
+    trackDrive[trackId].store(drive, std::memory_order_relaxed);
+    trackDriveGroup[trackId].store(group, std::memory_order_relaxed);
+}
+
+void AudioEngine::setBusDrive(int bus, int drive) {
+    if (bus < 0 || bus >= songcore::BUS_COUNT) return;
+    busDrive[bus].store(drive, std::memory_order_relaxed);
+}
+
+void AudioEngine::setMasterDrive(int drive) { masterDrive.store(drive, std::memory_order_relaxed); }
+
 void AudioEngine::setBusMutes(bool revMuted, bool dlyMuted, bool dryBusMuted) {
     revReturnMuted.store(revMuted, std::memory_order_relaxed);
     delayReturnMuted.store(dlyMuted, std::memory_order_relaxed);

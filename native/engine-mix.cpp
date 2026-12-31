@@ -520,6 +520,95 @@ static void addDry(const float* buf, float* dry, int from, int to, float gFrom, 
     }
 }
 
+// The louder side's peak of an interleaved stereo buffer.
+static inline float buffer_peak(const float* buf, int numFrames) {
+    float peak = 0.0f;
+    for (int i = 0; i < numFrames * 2; i++) peak = peak_hold(peak, buf[i]);
+    return peak;
+}
+
+// What drive is on has before its fader: the voice after its VOL and pan. Returns its peak.
+template <typename V>
+float AudioEngine::deskAdd(V& v, int lane, const float* buf, int from, int to, const BlockMix& b) {
+    DeskChannel& d = deskChannels[b.desk[lane]];
+    const int    c = b.desk[lane];
+    int       extra[songcore::BUS_EXTRA_COUNT];
+    const int extraCount = audibleBusSends(v.busSend, extra);
+    const bool toReverb = v.reverbSend.audible(), toDelay = v.delaySend.audible();
+    float peak = 0.0f;
+    for (int i = from; i < to; i++) {
+        const float at = (float)(i + 1) / (float)b.numFrames;
+        const float gain = (b.gateStart[lane] + (b.gateEnd[lane] - b.gateStart[lane]) * at) *
+                           (b.deskShareStart[lane] + (b.deskShareEnd[lane] - b.deskShareStart[lane]) * at);
+        const float l = buf[i * 2] * gain, r = buf[i * 2 + 1] * gain;
+        d.l[i] += l;
+        d.r[i] += r;
+        peak = peak_hold(peak_hold(peak, l), r);
+        const float weight = fabsf(l) + fabsf(r);
+        d.weight[i] += weight;
+        // A POST send follows the channel's fader, as the direct path's follows the track's.
+        const float fader = b.deskFaderStart[c] + (b.deskFaderEnd[c] - b.deskFaderStart[c]) * at;
+        const float post  = b.postStart[lane] + (b.postEnd[lane] - b.postStart[lane]) * at;
+        const float sent  = weight * sendFader(fader, post);
+        if (toReverb) d.level[songcore::BUS_REV][i] += sent * v.reverbSend.next();
+        if (toDelay) d.level[songcore::BUS_DEL][i] += sent * v.delaySend.next();
+        for (int e = 0; e < extraCount; e++)
+            d.level[songcore::BUS_EXTRA_FIRST + extra[e]][i] += sent * v.busSend[extra[e]].next();
+    }
+    return peak;
+}
+
+// Every driven channel: the stage, then the fader onto the mix, and the sends off the driven sound.
+void AudioEngine::mixDesk(const BlockMix& b) {
+    const int  numFrames = b.numFrames;
+    const bool toSends   = stemsMode == 0 || stemsMode >= 9;
+    for (int c = 0; c < SF_VOICE_COUNT; c++) {
+        DeskChannel& d = deskChannels[c];
+        d.drive.process(d.l, d.r, numFrames);   // off: nothing, but its next turn glides
+        if (b.desk[c] != c) continue;
+        const bool toOutput = stemsMode == 0 || c == stemsMode - 1;
+        float peakL = 0.0f, peakR = 0.0f;
+        for (int i = 0; i < numFrames; i++) {
+            const float at    = (float)(i + 1) / (float)numFrames;
+            const float fader = b.deskFaderStart[c] + (b.deskFaderEnd[c] - b.deskFaderStart[c]) * at;
+            const float l = d.l[i] * fader, r = d.r[i] * fader;
+            if (toOutput) {
+                b.output[i * 2]     += l;
+                b.output[i * 2 + 1] += r;
+            }
+            peakL = peak_hold(peakL, l);
+            peakR = peak_hold(peakR, r);
+            if (b.octaWanted) {
+                trackWaveAccumL[c][i] += l;
+                trackWaveAccumR[c][i] += r;
+            }
+            if (!toSends) continue;
+            for (int s = 0; s < songcore::BUS_COUNT; s++) {
+                if (d.weight[i] > 0.0f) d.held[s] = d.level[s][i] / d.weight[i];
+                if (d.held[s] <= 0.0f) continue;
+                const float sl = d.l[i] * d.held[s], sr = d.r[i] * d.held[s];
+                if (s == songcore::BUS_REV) {
+                    revSendBufL[i] += sl;
+                    revSendBufR[i] += sr;
+                } else if (s == songcore::BUS_DEL) {
+                    dlySendBufL[i] += sl;
+                    dlySendBufR[i] += sr;
+                } else if (FxBus* bus = blockBus_[s - songcore::BUS_EXTRA_FIRST]) {
+                    bus->inL[i] += sl;
+                    bus->inR[i] += sr;
+                }
+            }
+        }
+        if (b.octaWanted && (peakL > 0.0f || peakR > 0.0f)) trackWasActive[c] = true;
+        // Every track of the channel meters the channel.
+        for (int t = 0; t < 8; t++) {
+            if (b.desk[t] != c) continue;
+            framePeaksPerTrackL[t] = fmaxf(framePeaksPerTrackL[t], peakL);
+            framePeaksPerTrackR[t] = fmaxf(framePeaksPerTrackR[t], peakR);
+        }
+    }
+}
+
 // One track's chained stereo buffers onto the bus, once per block: the mute gate and the
 // transport-stop ramp on both, the sends from `send` (before the instrument's VOL; a POST track's has
 // had the fader already),
@@ -532,11 +621,15 @@ float AudioEngine::mixTrackBuffer(V& v, int t, float* send, float* buf, const Bl
     // slam a filter still ringing, and above the send tap, so the sends are fed the faded signal
     // and not a waveform cut mid-cycle.
     // An open gate is × 1.0 on every sample: skipped, 8 % of a block of 8 SoundFont voices (x86-64).
-    const bool open = c.gateStart[t] == 1.0f && c.gateEnd[t] == 1.0f && !v.stopFade.moving() && !stopFadeDone;
+    // A driven lane takes its mute in deskAdd; here it has the stop ramp only.
+    const bool  desk      = c.desk[t] >= 0;
+    const float gateFrom  = desk ? 1.0f : c.gateStart[t];
+    const float gateTo    = desk ? 1.0f : c.gateEnd[t];
+    const bool  open      = gateFrom == 1.0f && gateTo == 1.0f && !v.stopFade.moving() && !stopFadeDone;
     const int gated = open ? 0 : c.numFrames;
     for (int i = 0; i < gated; i++) {
         const float lerp_t = (float)(i + 1) / (float)c.numFrames;
-        float gate = c.gateStart[t] + (c.gateEnd[t] - c.gateStart[t]) * lerp_t;
+        float gate = gateFrom + (gateTo - gateFrom) * lerp_t;
         if (v.stopFade.moving()) {
             if (i >= v.stopFadeStartFrame) {   // a ramp dispatched mid-block waits for its frame
                 gate *= v.stopFade.next();
@@ -550,6 +643,10 @@ float AudioEngine::mixTrackBuffer(V& v, int t, float* send, float* buf, const Bl
         send[i * 2]     *= gate;
         send[i * 2 + 1] *= gate;
     }
+
+    // The channel meters, scopes and sends it in mixDesk. The send buffer's peak still counts: a note
+    // heard only through a PRE send is not silent.
+    if (desk) return fmaxf(deskAdd(v, t, buf, 0, c.numFrames, c), buffer_peak(send, c.numFrames));
 
     float sendPeak = 0.0f;
     const bool toSends = stemsMode == 0 || stemsMode >= 9;
@@ -637,6 +734,7 @@ void AudioEngine::processAudioBlock(float* output, int numFrames, int channelCou
     dispatchEvents(b);
     mixSamplerVoices(b);
     mixSoundfontVoices(b);
+    mixDesk(b);
     carryFadesToNextBlock();
     captureTrackScopes(b);
     mixBuses(b);
@@ -718,6 +816,47 @@ void AudioEngine::walkMixerRamps(BlockMix& b) {
     b.gateEnd[PREVIEW_LANE]       = b.previewBorrows ? b.gateEnd[previewTrack]       : 1.0f;
     b.postStart[PREVIEW_LANE]     = b.previewBorrows ? b.postStart[previewTrack]     : 0.0f;
     b.postEnd[PREVIEW_LANE]       = b.previewBorrows ? b.postEnd[previewTrack]       : 0.0f;
+    walkDeskDrives(b);
+}
+
+// Which channel each lane is summed into, and every DRIVE's new value. After the faders' walk.
+void AudioEngine::walkDeskDrives(BlockMix& b) {
+    int head[8];   // the channel of each track: the first track of its group
+    for (int t = 0; t < 8; t++) {
+        const int group = trackDriveGroup[t].load(std::memory_order_relaxed);
+        head[t] = t;
+        // A track's stem is the track alone, so it has its own stage.
+        for (int u = 0; group > 0 && (stemsMode == 0 || stemsMode > 8) && u < t; u++)
+            if (trackDriveGroup[u].load(std::memory_order_relaxed) == group) {
+                head[t] = u;
+                break;
+            }
+    }
+    for (int c = 0; c < SF_VOICE_COUNT; c++) {
+        int drive = 0;
+        if (c < 8) {
+            if (head[c] == c) drive = trackDrive[c].load(std::memory_order_relaxed);
+        } else if (b.previewBorrows) {
+            drive = trackDrive[head[b.previewTrack]].load(std::memory_order_relaxed);
+        }
+        deskChannels[c].drive.setDrive(drive);
+        b.deskFaderStart[c] = c < 8 ? 0.0f : b.trackVolStart[c];
+        b.deskFaderEnd[c]   = c < 8 ? 0.0f : b.trackVolEnd[c];
+    }
+    for (int t = 0; t < 8; t++) {
+        const int c = head[t];
+        b.deskFaderStart[c] = std::max(b.deskFaderStart[c], b.trackVolStart[t]);
+        b.deskFaderEnd[c]   = std::max(b.deskFaderEnd[c], b.trackVolEnd[t]);
+    }
+    for (int lane = 0; lane < SF_VOICE_COUNT; lane++) {
+        const int c = lane < 8 ? head[lane] : lane;
+        b.desk[lane] = deskChannels[c].drive.active() ? c : -1;
+        const float fs = b.deskFaderStart[c], fe = b.deskFaderEnd[c];
+        b.deskShareStart[lane] = fs > 0.0f ? b.trackVolStart[lane] / fs : 1.0f;
+        b.deskShareEnd[lane]   = fe > 0.0f ? b.trackVolEnd[lane] / fe : 1.0f;
+    }
+    for (int i = 0; i < songcore::BUS_COUNT; i++) deskBus[i].setDrive(busDrive[i].load(std::memory_order_relaxed));
+    deskMaster.setDrive(masterDrive.load(std::memory_order_relaxed));
 }
 
 // The meters, the send buses and the visualizer accumulators, zeroed for this block. The
@@ -748,6 +887,15 @@ void AudioEngine::clearBlockScratch(BlockMix& b) {
             memset(trackWaveAccumL[t], 0, frameBytes);
             memset(trackWaveAccumR[t], 0, frameBytes);
         }
+    }
+
+    for (int lane = 0; lane < SF_VOICE_COUNT; lane++) {
+        if (b.desk[lane] != lane) continue;   // a channel is numbered by its first lane
+        DeskChannel& d = deskChannels[lane];
+        memset(d.l, 0, frameBytes);
+        memset(d.r, 0, frameBytes);
+        memset(d.weight, 0, frameBytes);
+        for (auto& level : d.level) memset(level, 0, frameBytes);
     }
 
     // One instrument's spectrum, only while the EQ screen is monitoring it.
@@ -1447,7 +1595,7 @@ void AudioEngine::renderMacroSource(Voice& voice, float* out, int n, float rate,
 
 template <bool Chord, bool Synth>
 void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, int to) {
-    float* const output    = b.output;
+    float*    output       = b.output;
     const int numFrames    = b.numFrames;
     const int channelCount = b.channelCount;
 
@@ -1522,14 +1670,22 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
     // ⚠️ SF_VOICE_COUNT, not 8: the preview lane carries a real fader. Off any track both are 1.
     const int   trackId = voice.trackId;
     const bool  onTrack = trackId >= 0 && trackId < SF_VOICE_COUNT;
-    const float faderFrom = !onTrack ? 1.0f : voice.faderHeld ? voice.faderHeldStart : b.trackVolStart[trackId];
-    const float faderTo   = !onTrack ? 1.0f : voice.faderHeld ? voice.faderHeldEnd   : b.trackVolEnd[trackId];
+    // A driven lane: the loop below leaves fader, mute and sends alone and writes into deskScratch,
+    // and the channel does the rest (deskAdd, mixDesk). The loop itself is the same for both.
+    const bool  desk      = onTrack && b.desk[trackId] >= 0;
+    const bool  direct    = onTrack && !desk;
+    if (desk) {
+        std::fill(deskScratch + startFrame * 2, deskScratch + to * 2, 0.0f);
+        output = deskScratch;
+    }
+    const float faderFrom = !direct ? 1.0f : voice.faderHeld ? voice.faderHeldStart : b.trackVolStart[trackId];
+    const float faderTo   = !direct ? 1.0f : voice.faderHeld ? voice.faderHeldEnd   : b.trackVolEnd[trackId];
     const float faderStep = faderTo - faderFrom;
-    const float gateFrom  = onTrack ? b.gateStart[trackId] : 1.0f;
-    const float gateStep  = onTrack ? b.gateEnd[trackId] - b.gateStart[trackId] : 0.0f;
-    const float postFrom  = onTrack ? b.postStart[trackId] : 0.0f;
-    const float postStep  = onTrack ? b.postEnd[trackId] - b.postStart[trackId] : 0.0f;
-    const bool  anyPost   = onTrack && (b.postStart[trackId] != 0.0f || b.postEnd[trackId] != 0.0f);
+    const float gateFrom  = direct ? b.gateStart[trackId] : 1.0f;
+    const float gateStep  = direct ? b.gateEnd[trackId] - b.gateStart[trackId] : 0.0f;
+    const float postFrom  = direct ? b.postStart[trackId] : 0.0f;
+    const float postStep  = direct ? b.postEnd[trackId] - b.postStart[trackId] : 0.0f;
+    const bool  anyPost   = direct && (b.postStart[trackId] != 0.0f || b.postEnd[trackId] != 0.0f);
 
     const int dsPrev     = voice.dsPrev;
     Ramp      dsFade     = voice.dsFade;
@@ -1546,22 +1702,22 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
     bool      isActive       = voice.isActive;
     bool      ranOut         = false;
 
-    const bool   toSends    = stemsMode == 0 || stemsMode >= 9;
+    const bool   toSends    = !desk && (stemsMode == 0 || stemsMode >= 9);
     Ramp&        revLevel   = voice.reverbSend;
     Ramp&        dlyLevel   = voice.delaySend;
     const bool   toReverb   = toSends && revLevel.audible();
     const bool   toDelay    = toSends && dlyLevel.audible();
-    const bool   toOutput   = stemsMode == 0 || trackId == stemsMode - 1;
+    const bool   toOutput   = desk || stemsMode == 0 || trackId == stemsMode - 1;
     float* const revL = revSendBufL; float* const revR = revSendBufR;
     float* const dlyL = dlySendBufL; float* const dlyR = dlySendBufR;
     int       extra[songcore::BUS_EXTRA_COUNT];
     const int extraCount = toSends ? audibleBusSends(voice.busSend, extra) : 0;
 
-    const bool metered = trackId >= 0 && trackId < 8;
+    const bool metered = !desk && trackId >= 0 && trackId < 8;
     float peakL = metered ? framePeaksPerTrackL[trackId] : 0.0f;
     float peakR = metered ? framePeaksPerTrackR[trackId] : 0.0f;
     // The OCTA scopes: tracks 0-7 and the preview lane, only while the screen is asking.
-    const bool   scoped    = b.octaWanted && trackId >= 0 && trackId < TRACK_WAVEFORM_COUNT;
+    const bool   scoped    = !desk && b.octaWanted && trackId >= 0 && trackId < TRACK_WAVEFORM_COUNT;
     float* const scopeL    = scoped ? trackWaveAccumL[trackId] : nullptr;
     float* const scopeR    = scoped ? trackWaveAccumR[trackId] : nullptr;
     bool         scopeLive = false;
@@ -1781,6 +1937,7 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
     if constexpr (Synth) ranOut = ranOut || voice.synthDone;
     if (ranOut) voice.startFadeOut();   // no-op if already fading
     if (chainIdle && chainRan) chain.touch();
+    if (desk) deskAdd(voice, trackId, deskScratch, startFrame, to, b);
     if (metered) {
         framePeaksPerTrackL[trackId] = peakL;
         framePeaksPerTrackR[trackId] = peakR;
@@ -1934,9 +2091,12 @@ void AudioEngine::renderSoundfontPiece(SoundfontVoice& sv, int t, tsf* h, const 
         sv.startDelayFrames = 0;
     }
     // The note sounding here keeps the fader it had when a VTR on the next note's step moved it.
-    const float faderStart = sv.faderHeld ? sv.faderHeldStart : b.trackVolStart[t];
-    const float faderEnd   = sv.faderHeld ? sv.faderHeldEnd   : b.trackVolEnd[t];
-    const float postStart = b.postStart[t], postEnd = b.postEnd[t];
+    // On a driven lane the fader and PRE / POST are the channel's: mixDesk.
+    const bool  desk       = b.desk[t] >= 0;
+    const float faderStart = desk ? 1.0f : sv.faderHeld ? sv.faderHeldStart : b.trackVolStart[t];
+    const float faderEnd   = desk ? 1.0f : sv.faderHeld ? sv.faderHeldEnd   : b.trackVolEnd[t];
+    const float newStart = desk ? 1.0f : b.trackVolStart[t], newEnd = desk ? 1.0f : b.trackVolEnd[t];
+    const float postStart = desk ? 0.0f : b.postStart[t], postEnd = desk ? 0.0f : b.postEnd[t];
     if (!sv.hasArmedNote) {
         // A note-off dispatched mid-block is sent between two renders, so TSF's release begins on
         // its frame: TSF steps its envelope from a render call's first frame.
@@ -1992,9 +2152,8 @@ void AudioEngine::renderSoundfontPiece(SoundfontVoice& sv, int t, tsf* h, const 
             renderSoundfontKeys(sv, h, t, note, sfStart, to);
             applyGainRamp(note + sfStart * 2, noteFrames, sv.volGainFrom, sv.volGainTo);
             runChain(sv.chain, note, sfStart, to);
-            addDry(note, sfDryBuf, sfStart, to, sv.instrGainFrom, sv.instrGainTo, b.trackVolStart[t],
-                   b.trackVolEnd[t], numFrames);
-            fadeSend(note, sfStart, to, b.trackVolStart[t], b.trackVolEnd[t], postStart, postEnd, numFrames);
+            addDry(note, sfDryBuf, sfStart, to, sv.instrGainFrom, sv.instrGainTo, newStart, newEnd, numFrames);
+            fadeSend(note, sfStart, to, newStart, newEnd, postStart, postEnd, numFrames);
             for (int i = sfStart * 2; i < to * 2; i++) sfBuf[i] += note[i];
         }
     }
@@ -2104,6 +2263,22 @@ void AudioEngine::mixMaster(const BlockMix& b) {
     float* const output    = b.output;
     const int numFrames    = b.numFrames;
     const int channelCount = b.channelCount;
+
+    // MIX is one more channel strip: its DRIVE takes the sum, above its fader. A stem is not the mix.
+    if (stemsMode == 0 && deskMaster.active()) {
+        float left[PROCESS_SUBBLOCK], right[PROCESS_SUBBLOCK];
+        for (int i = 0; i < numFrames; i++) {
+            left[i]  = output[i * channelCount];
+            right[i] = output[i * channelCount + 1];
+        }
+        deskMaster.process(left, right, numFrames);
+        for (int i = 0; i < numFrames; i++) {
+            output[i * channelCount]     = left[i];
+            output[i * channelCount + 1] = right[i];
+        }
+    } else {
+        deskMaster.process(nullptr, nullptr, 0);   // off: its next turn glides
+    }
 
     // The master fader over dry and returns alike, before the limiter. The meters were filled
     // pre-master and are scaled by the block's end value.

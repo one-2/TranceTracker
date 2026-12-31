@@ -133,10 +133,11 @@ void AudioEngine::processBuses(const BlockMix& b) {
 
     bool ran[songcore::BUS_COUNT] = {};
     for (const uint8_t at : routing_.order) {
-        const float* wetL = nullptr;
-        const float* wetR = nullptr;
+        float* wetL = nullptr;
+        float* wetR = nullptr;
         if (at == songcore::BUS_DEL) {
             delaySend.process(dlySendBufL, dlySendBufR, dlyWetL, dlyWetR, numFrames);
+            deskBus[at].process(dlyWetL, dlyWetR, numFrames);
             if (b.dlyToRevStart > 0.0f || b.dlyToRevEnd > 0.0f) {
                 for (int i = 0; i < numFrames; i++) {
                     const float feed = ramp_at(b.dlyToRevStart, b.dlyToRevEnd, i, numFrames);
@@ -154,6 +155,7 @@ void AudioEngine::processBuses(const BlockMix& b) {
         }
         ran[at] = true;
         if (!wetL) continue;
+        if (at != songcore::BUS_DEL) deskBus[at].process(wetL, wetR, numFrames);   // the send's DRIVE, above its feeds and its WET
 
         for (int to = 0; to < songcore::BUS_COUNT; ++to) {
             const float start = b.busSendStart[at][to], end = b.busSendEnd[at][to];

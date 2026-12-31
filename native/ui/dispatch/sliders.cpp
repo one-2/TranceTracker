@@ -185,11 +185,17 @@ InputDispatcher::SliderCell InputDispatcher::slider_cell(const SliderMap& m) {
             const tt::Rig     rig = slider_rig();
             const tt::DeskRow row = static_cast<tt::DeskRow>(m.b);
             if (m.a == MIX_STRIP) {
-                set("MIX", p.masterVolume, 0, 255);
+                if (row == tt::DeskRow::DRIVE) set("MIX DRIV", p.masterDrive, 0, 255);
+                else set("MIX", p.masterVolume, 0, 255);
                 break;
             }
-            if (m.a < 0 || m.a >= static_cast<int>(p.tracks.size()) || row > tt::DeskRow::FADER) break;
+            if (m.a < 0 || m.a >= static_cast<int>(p.tracks.size())) break;
             const std::string name = "T" + std::to_string(m.a + 1) + " ";
+            if (row == tt::DeskRow::DRIVE) {
+                set(name + "DRIV", p.tracks[static_cast<size_t>(m.a)].drive, 0, 255);
+                break;
+            }
+            if (row > tt::DeskRow::FADER) break;
             if (row == tt::DeskRow::FADER) {
                 set(name + "VOL", p.tracks[static_cast<size_t>(m.a)].volume, 0, 255);
                 break;
@@ -205,14 +211,20 @@ InputDispatcher::SliderCell InputDispatcher::slider_cell(const SliderMap& m) {
                     case tt::MixRow::DEPTH: set("MIX DEPTH", p.masterBusFx == 0 ? p.ottDepth : p.dustDepth, 0, 255); break;
                     case tt::MixRow::ECHO: set("MIX ECHO", p.delay.feedback, 0, 255); break;
                     case tt::MixRow::FADER: set("MIX", p.masterVolume, 0, 255); break;
+                    case tt::MixRow::DRIVE: set("MIX DRIV", p.masterDrive, 0, 255); break;
                     case tt::MixRow::TYPE:
                     case tt::MixRow::TAPE: break;   // no value to hold
                 }
                 break;
             }
             const tt::LiveRow row = static_cast<tt::LiveRow>(m.b);
-            if (m.a < 0 || m.a >= tt::CHANNELS || row > tt::LiveRow::FADER) break;
+            if (m.a < 0 || m.a >= tt::CHANNELS) break;
             const std::string name = std::string(tt::CHANNEL_NAMES[m.a]) + " ";
+            if (row == tt::LiveRow::DRIVE) {
+                set(name + "DRIV", rig.drive[m.a], 0, 255);
+                break;
+            }
+            if (row > tt::LiveRow::FADER) break;
             if (row == tt::LiveRow::FILTER) {
                 set(name + "FILT", rig.filter[m.a], 0, 255);
             } else if (row == tt::LiveRow::FADER) {

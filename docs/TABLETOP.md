@@ -300,8 +300,8 @@ All names are ours. No maker logo or brand lettering appears.
 |---|---|---|
 | Type | Line desk | Performance mixer |
 | Channels | 8, one per track | 4, each a group of tracks |
-| Channel controls, top to bottom | TRIM, HI, MID, LOW, REV, DEL, PAN, FILT, meter and fader, PRE / POST, MUTE | TRIM, HI, MID, LOW, REV, DEL, FILT, meter and fader, PRE / POST, MUTE |
-| Master | Fader, meters | OTT or DUST with DEPTH, ECHO feedback, fader, meters |
+| Channel controls, top to bottom | TRIM, DRIV, HI, MID, LOW, REV, DEL, PAN, FILT, meter and fader, PRE / POST, MUTE | TRIM, DRIV, HI, MID, LOW, REV, DEL, FILT, meter and fader, PRE / POST, MUTE |
+| Master | DRIV, fader, meters | OTT or DUST with DEPTH, ECHO feedback, DRIV, fader, meters |
 | Behaviour | PRE: the fader leaves the sends as they are. POST: the fader turns them. A muted channel stops its sends | A knob moves every sound of the group by the same amount. The group fader keeps the balance of its tracks |
 | Writes | Track volume, mute and PRE / POST; the instrument values below | The same, and the song master values |
 
@@ -310,7 +310,7 @@ without this value stays at PRE. A switches it. A+B sets
 POST. It holds for REV, DEL and the boxes. On LIVE 4 it holds for all tracks of the channel. A channel whose
 tracks differ shows `BOTH`, and A sets all of them to POST.
 
-Every knob is a value of the instrument, so it is saved in the song:
+Every knob but DRIV is a value of the instrument, so it is saved in the song:
 
 | Knob | Instrument value |
 |---|---|
@@ -328,6 +328,15 @@ Every knob is a value of the instrument, so it is saved in the song:
 - When FILT returns to the middle, the instrument gets its own filter back. The layout keeps the old value.
   A change of mixer takes all FILT knobs off. A filter type that no knob makes, set on INSTRUMENT since, stays.
 - The engine runs one master effect, OTT or DUST (read).
+
+DRIV is the desk drive (Airwindows Mackity). `00` is off and leaves the audio as it was. `FF` is +40 dB.
+It is a value of the track, the send bus or the song.
+
+- A channel is driven after TRIM, the filter, the EQ and the pan, and before the fader. Its sends get the
+  driven sound. A LIVE 4 group has one drive stage for the sum of its tracks.
+- A box, REV and DEL have their own DRIV on the box screen. It drives the output of the bus.
+- DRIV on MIX drives the sum before the master fader. Stems do not have it.
+- A change of mixer sets the channel drives to `00`.
 
 ### Drum machines
 
@@ -466,12 +475,12 @@ MACRO, SAMPLER, SOUNDFONT and MIDI OUT. A sequencer cabled to such a device has 
 
 ### Boxes
 
-A box is a send bus: FILTER, COMP, CHORUS, FLANGER, PREAMP, MVERB or BBD, plus the fixed REV and DEL. Cable a
+A box is a send bus: FILTER, COMP, CHORUS, FLANGER, MVERB or BBD, plus the fixed REV and DEL. Cable a
 box to a mixer AUX to add the bus. Delete the box to remove it. The tabletop asks first, because this
 removes every send to the bus. The CPU budget of the tracker applies: a box can show `NO CPU FOR BUS`.
 
 R+← on the table opens the rack: REV, DEL and the six AUX. A on an empty AUX picks a box from the shelf.
-A on a box opens its knobs, its return level (`RET`) and the send of each device on the table. A+B takes a
+A on a box opens its knobs, its drive (`DRIV`), its return level (`RET`) and the send of each device on the table. A+B takes a
 box off after the question of the tracker.
 
 ## 3. Song data

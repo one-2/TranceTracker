@@ -64,13 +64,34 @@ inline constexpr int PAD_VOICE[PADS] = {
     synth::drums::CY, synth::drums::LT, synth::drums::MT, synth::drums::HT, synth::drums::CB};
 
 // The rows of the desk, top to bottom: the knobs as StripKnob numbers them, then the fader, the PRE / POST
-// switch of the sends and MUTE. Its ninth strip, MIX, has the fader only.
-enum class DeskRow { TRIM, HI, MID, LOW, REV, DEL, PAN, FILTER, FADER, SEND, MUTE };
+// switch of the sends and MUTE. Its ninth strip, MIX, has DRIVE, the fader and TAPE (on MUTE's row).
+// ⚠️ A saved slider names a row by its number: DRIVE is last here, and stands under TRIM (DESK_ROWS).
+enum class DeskRow { TRIM, HI, MID, LOW, REV, DEL, PAN, FILTER, FADER, SEND, MUTE, DRIVE };
 inline constexpr int STRIPS = 8, STRIP_MIX = STRIPS;
 
 // The rows of LIVE 4's channels, and of its MIX: top to bottom as they stand.
-enum class LiveRow { TRIM, HI, MID, LOW, REV, DEL, FILTER, FADER, SEND, MUTE };
-enum class MixRow { TYPE, DEPTH, ECHO, FADER, TAPE };
+enum class LiveRow { TRIM, HI, MID, LOW, REV, DEL, FILTER, FADER, SEND, MUTE, DRIVE };
+enum class MixRow { TYPE, DEPTH, ECHO, FADER, TAPE, DRIVE };
+// The order on the screen, which is the signal's: DRIVE is the input stage.
+inline constexpr DeskRow DESK_ROWS[] = {DeskRow::TRIM, DeskRow::DRIVE, DeskRow::HI,     DeskRow::MID,
+                                        DeskRow::LOW,  DeskRow::REV,   DeskRow::DEL,    DeskRow::PAN,
+                                        DeskRow::FILTER, DeskRow::FADER, DeskRow::SEND, DeskRow::MUTE};
+inline constexpr DeskRow DESK_MIX_ROWS[] = {DeskRow::DRIVE, DeskRow::FADER, DeskRow::MUTE};
+inline constexpr LiveRow LIVE_ROWS[] = {LiveRow::TRIM, LiveRow::DRIVE,  LiveRow::HI,    LiveRow::MID,
+                                        LiveRow::LOW,  LiveRow::REV,    LiveRow::DEL,   LiveRow::FILTER,
+                                        LiveRow::FADER, LiveRow::SEND,  LiveRow::MUTE};
+inline constexpr MixRow LIVE_MIX_ROWS[] = {MixRow::TYPE,  MixRow::DEPTH, MixRow::ECHO,
+                                           MixRow::DRIVE, MixRow::FADER, MixRow::TAPE};
+
+// The row `by` below `row` in that order; the end one at an end.
+template <typename T, int N>
+T row_step(const T (&rows)[N], T row, int by) {
+    int at = 0;
+    while (at < N - 1 && rows[at] != row) ++at;
+    return rows[std::clamp(at + by, 0, N - 1)];
+}
+// Where a knob stands in its column, from the top: DRIVE is the second.
+inline constexpr int knob_slot(int row) { return row == 0 ? 0 : row + 1; }
 inline constexpr int LIVE_MIX = CHANNELS;   // the strip after the four channels
 
 // The knob on a knob row of either mixer.
@@ -311,8 +332,10 @@ struct State {
 
     DeviceView&       cursor() { return view[device]; }
     const DeviceView& cursor() const { return view[device]; }
-    // MIX has its fader, and TAPE where the tracks have MUTE: whatever other row they are left on, the fader.
-    DeskRow desk_row() const { return strip == STRIP_MIX && deskRow != DeskRow::MUTE ? DeskRow::FADER : deskRow; }
+    // MIX has DRIVE, its fader, and TAPE where the tracks have MUTE: whatever other row they are left on, the fader.
+    DeskRow desk_row() const {
+        return strip == STRIP_MIX && deskRow != DeskRow::MUTE && deskRow != DeskRow::DRIVE ? DeskRow::FADER : deskRow;
+    }
     bool    desk() const { return screen == Screen::DESK; }   // the mixer's screen, whichever mixer
     bool    live() const { return rig.mixer == MixerKind::LIVE; }
     // A panel with a device behind it.

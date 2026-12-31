@@ -153,6 +153,36 @@ inline std::vector<int> release_filters(songcore::Project& p, Rig& rig) {
     return apply_filters(p, rig);
 }
 
+// ─── DRIVE ───────────────────────────────────────────────────────────────────────────────────────
+// A channel's knob is one stage over the sum of its tracks: each track carries the knob's value and the
+// channel's number, which the engine reads. Returns true when a track changed.
+inline bool apply_drives(songcore::Project& p, const Rig& rig) {
+    bool changed = false;
+    for (int t = 0; t < INPUTS && t < static_cast<int>(p.tracks.size()); ++t) {
+        const int       channel = channel_of(p, rig, t);
+        const int       drive   = channel < 0 ? 0 : rig.drive[channel];
+        const int       group   = drive == 0 ? 0 : channel + 1;
+        songcore::Track& track  = p.tracks[static_cast<size_t>(t)];
+        if (track.drive == drive && track.driveGroup == group) continue;
+        track.drive      = drive;
+        track.driveGroup = group;
+        changed          = true;
+    }
+    return changed;
+}
+
+// Every channel's DRIVE off, on either mixer: a change of mixer takes the knobs with it.
+inline bool release_drives(songcore::Project& p, Rig& rig) {
+    for (int& d : rig.drive) d = 0;
+    bool changed = false;
+    for (songcore::Track& track : p.tracks) {
+        changed          = changed || track.drive != 0 || track.driveGroup != 0;
+        track.drive      = 0;
+        track.driveGroup = 0;
+    }
+    return changed;
+}
+
 // ─── PRE / POST ──────────────────────────────────────────────────────────────────────────────────
 
 // Where the sends of a group of tracks are taken: all before the fader, all after it, or both.

@@ -50,6 +50,8 @@ if(EXISTS "${PT_NATIVE_DIR}/synths/va/va-voice.h")
 endif()
 if(EXISTS "${PT_NATIVE_DIR}/effects/modules/desk-drive.h")
     pt_test_exe(drive_test)          # DESK DRIVE against the curve it is ported from
+    pt_test_exe(desk_test)           # and as the mixer wires it
+    target_include_directories(desk_test PRIVATE "${PT_NATIVE_DIR}")
 endif()
 if(EXISTS "${PT_NATIVE_DIR}/synths/drums/drum-kit.h")
     pt_test_exe(send_test)           # what mute and PRE / POST let into the send buses

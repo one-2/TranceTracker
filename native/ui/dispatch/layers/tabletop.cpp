@@ -130,6 +130,11 @@ void InputDispatcher::tabletop_device(int by) {
 
 // The table into the song.
 void InputDispatcher::tabletop_save_layout() {
+    // LIVE 4's DRIVE follows the tracks of each channel.
+    if (s_.tabletop.rig.mixer == tt::MixerKind::LIVE && tt::apply_drives(host_.edit_project(), s_.tabletop.rig)) {
+        host_.push_globals();
+        mark_modified();
+    }
     const songcore::TableLayout layout = tt::to_layout(s_.tabletop.rig);
     if (host_.project().tabletop == layout) return;
     host_.edit_project().tabletop = layout;
@@ -898,6 +903,17 @@ void InputDispatcher::tabletop_desk_turn(int by, bool reset) {
     }
     Project& p = host_.edit_project();
 
+    if (row == tt::DeskRow::DRIVE) {   // the channel's own knob, with or without a sound
+        songcore::Track* track = t.strip == tt::STRIP_MIX ? nullptr : &p.tracks[static_cast<size_t>(t.strip_track())];
+        int&             drive = track ? track->drive : p.masterDrive;
+        const int        now   = reset ? 0 : std::clamp(drive + by, 0, 255);
+        if (now == drive) return;
+        drive = now;
+        if (track) track->driveGroup = 0;   // DESK 8: a stage a track
+        host_.push_globals();
+        mark_modified();
+        return;
+    }
     if (row != tt::DeskRow::FADER) {
         const tt::StripKnob knob = tt::desk_knob(row);
         // CRATE plays four pads on the track: REV, DEL and PAN give them one value.
@@ -934,19 +950,15 @@ void InputDispatcher::tabletop_desk_gesture(Gesture g) {
         tabletop_live_gesture(g);
         return;
     }
-    const int  row = static_cast<int>(t.desk_row());
+    const auto up_down = [&](int by) {
+        t.deskRow = t.strip == tt::STRIP_MIX ? tt::row_step(tt::DESK_MIX_ROWS, t.desk_row(), by)
+                                             : tt::row_step(tt::DESK_ROWS, t.desk_row(), by);
+    };
     switch (g) {
         case Gesture::DPAD_LEFT:  t.strip = step_wrapping(t.strip, -1, tt::STRIPS + 1); break;
         case Gesture::DPAD_RIGHT: t.strip = step_wrapping(t.strip, +1, tt::STRIPS + 1); break;
-        case Gesture::DPAD_UP:
-            t.deskRow = t.strip == tt::STRIP_MIX ? tt::DeskRow::FADER
-                                                 : static_cast<tt::DeskRow>(std::max(row - 1, 0));
-            break;
-        case Gesture::DPAD_DOWN:   // MIX: from the fader straight down to TAPE
-            t.deskRow = t.strip == tt::STRIP_MIX
-                            ? tt::DeskRow::MUTE
-                            : static_cast<tt::DeskRow>(std::min(row + 1, static_cast<int>(tt::DeskRow::MUTE)));
-            break;
+        case Gesture::DPAD_UP:   up_down(-1); break;
+        case Gesture::DPAD_DOWN: up_down(+1); break;   // MIX: from the fader straight down to TAPE
 
         case Gesture::A:
         case Gesture::A_A:
@@ -983,6 +995,10 @@ void InputDispatcher::tabletop_place_mixer(tt::MixerKind kind) {
         return;
     }
     for (const int id : tt::release_filters(host_.edit_project(), t.rig)) host_.push_instrument(id);
+    if (tt::release_drives(host_.edit_project(), t.rig)) {
+        host_.push_globals();
+        mark_modified();
+    }
     t.rig.mixer = kind;
     t.held      = -1;
     t.jack      = 0;
@@ -1009,6 +1025,7 @@ void InputDispatcher::tabletop_live_turn(int by, bool reset) {
             case tt::MixRow::DEPTH: value = p.masterBusFx == 0 ? &p.ottDepth : &p.dustDepth; break;
             case tt::MixRow::ECHO:  value = &p.delay.feedback; def = ::kDelayPresets[0].cells.feedback; break;
             case tt::MixRow::FADER: value = &p.masterVolume; def = 0xFF; break;
+            case tt::MixRow::DRIVE: value = &p.masterDrive; break;
             case tt::MixRow::TAPE:  return;   // a button: nothing to turn
         }
         if (value) {
@@ -1023,6 +1040,19 @@ void InputDispatcher::tabletop_live_turn(int by, bool reset) {
 
     const unsigned tracks = tt::channel_tracks(p, t.rig, t.channel);
     switch (t.liveRow) {
+        case tt::LiveRow::DRIVE: {
+            if (tracks == 0) {
+                set_status(s_, "NO SOUND HERE", false);
+                return;
+            }
+            int&      knob = t.rig.drive[t.channel];
+            const int now  = reset ? 0 : std::clamp(knob + by, 0, 255);
+            if (now == knob) return;
+            knob = now;
+            tabletop_save_layout();   // and into the channel's tracks
+            mark_modified();
+            break;
+        }
         case tt::LiveRow::FILTER: {
             int&      knob = t.rig.filter[t.channel];
             const int now  = reset ? tt::FILTER_MID : tt::filter_turn(knob, by);
@@ -1072,12 +1102,8 @@ void InputDispatcher::tabletop_live_gesture(Gesture g) {
     tt::State& t   = s_.tabletop;
     const bool mix = t.channel == tt::LIVE_MIX;
     const auto up_down = [&](int by) {
-        if (mix)
-            t.mixRow = static_cast<tt::MixRow>(
-                std::clamp(static_cast<int>(t.mixRow) + by, 0, static_cast<int>(tt::MixRow::TAPE)));
-        else
-            t.liveRow = static_cast<tt::LiveRow>(
-                std::clamp(static_cast<int>(t.liveRow) + by, 0, static_cast<int>(tt::LiveRow::MUTE)));
+        if (mix) t.mixRow = tt::row_step(tt::LIVE_MIX_ROWS, t.mixRow, by);
+        else t.liveRow = tt::row_step(tt::LIVE_ROWS, t.liveRow, by);
     };
     switch (g) {
         case Gesture::DPAD_LEFT:  t.channel = step_wrapping(t.channel, -1, tt::CHANNELS + 1); break;
