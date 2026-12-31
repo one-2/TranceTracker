@@ -737,14 +737,25 @@ struct MidiFeel {
 constexpr int TABLE_DEVICES = 8;
 constexpr int TABLE_PADS = 8;   // CRATE's
 
+// A device's macro knob: where it stands, and the knobs it moves as triples of knob, from, to.
+struct TableMacro {
+    int value = 0;
+    std::vector<int> knobs;
+
+    bool operator==(const TableMacro& o) const { return value == o.value && knobs == o.knobs; }
+};
+constexpr int TABLE_MACROS = 2, TABLE_MACRO_KNOBS = 8;
+
 struct TableDevice {
     std::string type;              // the stored name of the instrument type it plays
     int instrument = -1;
     std::vector<int> tracks;       // 0-7
     std::vector<int> pads;         // CRATE: the instrument of each pad, -1 none
+    std::vector<TableMacro> macros;   // its macro knobs; empty: neither is made
 
     bool operator==(const TableDevice& o) const {
-        return type == o.type && instrument == o.instrument && tracks == o.tracks && pads == o.pads;
+        return type == o.type && instrument == o.instrument && tracks == o.tracks && pads == o.pads &&
+               macros == o.macros;
     }
 };
 

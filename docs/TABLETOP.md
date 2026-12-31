@@ -150,6 +150,36 @@ The table has 3 knobs below the devices. Each one turns one knob of one device. 
   END, REV and DEL for each of its 8 pads. It does not offer SAMPLE. BOOM has no knob.
 - The `tabletop` key keeps the connections (`front`). A removed device takes its connection with it.
 
+### Macro knobs
+
+Each synth, SAMPLER, SOUNDFONT and MIDI OUT panel has 2 macro knobs, `M1` and `M2`, on the step line.
+BOOM and CRATE have none. A macro knob moves up to 8 knobs of its device.
+
+| Buttons | On `M1` or `M2` |
+|---|---|
+| A | Open its list |
+| Hold A, press an arrow | Turn it. Left and right: 1. Up and down: 16 |
+| A and B | Turn it to 00 |
+
+The list has one row for each knob: the knob, FROM, TO and the value now.
+
+| Buttons | In the list |
+|---|---|
+| A on `+ ADD A KNOB` | Add the knob under the panel cursor, or the next one |
+| Hold A, press an arrow | Change the knob, FROM or TO |
+| A and B | Take the knob out. The knob keeps its value |
+| Hold R, press left or right | `M1` or `M2` |
+| B | Back to the panel |
+
+- A turn from 00 to FF moves each knob from FROM to TO. TO below FROM turns the knob the other way.
+- A new knob has FROM at its value and TO at the top, so it does not move until the macro turns. A knob
+  at the top gets TO at the bottom.
+- A turn writes the knob values on the instrument. The engine has no macro.
+- A CC knob with no CC stays as it is.
+- A front knob connects to `M1` or `M2` as to any knob.
+- The `tabletop` key keeps the lists. A device that goes off the table loses its lists. Its knob values
+  stay on the instrument.
+
 ### Related branches
 
 I did not read these branches. They are not in this clone. The notes on the board name them.

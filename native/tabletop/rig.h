@@ -21,12 +21,25 @@ inline constexpr int MAX_DEVICE_TRACKS = 8;   // a drum machine takes more for a
 inline constexpr int CRATE_PADS = 8, CRATE_PER_TRACK = 4;
 inline constexpr const char* CRATE_TYPE = "CRATE";   // in the file, and the start of a pad's name
 
+// A macro knob: turned from 00 to FF, it sets each of its knobs from `from` to `to`, in the knob's own
+// values. `to` below `from` turns it the other way.
+struct MacroTarget {
+    int knob = 0, from = 0, to = 0;
+};
+inline constexpr int MACROS = songcore::TABLE_MACROS, MACRO_KNOBS_MOST = songcore::TABLE_MACRO_KNOBS;
+struct Macro {
+    int         value = 0;
+    int         count = 0;
+    MacroTarget target[MACRO_KNOBS_MOST];
+};
+
 struct Device {
     DeviceKind kind       = DeviceKind::DRUM;
     int        instrument = -1;   // -1: none yet; the first step takes a free one
     int        tracks[MAX_DEVICE_TRACKS] = {-1, -1, -1, -1, -1, -1, -1, -1};
     int        trackCount = 0;    // 0: the song had no free track
     int        pads[CRATE_PADS] = {-1, -1, -1, -1, -1, -1, -1, -1};   // CRATE's; `instrument` stays -1
+    Macro      macro[MACROS];   // the synths'; the drum machines have none
 };
 
 static_assert(MAX_DEVICES == songcore::TABLE_DEVICES, "the file holds a whole table");
@@ -139,6 +152,9 @@ inline bool is_drum(DeviceKind kind) { return kind == DeviceKind::DRUM || kind =
 inline bool plays_chords(DeviceKind kind) {
     return !is_drum(kind) && kind != DeviceKind::ACID && kind != DeviceKind::MONO;
 }
+
+// The synths have two macro knobs each.
+inline bool has_macros(DeviceKind kind) { return !is_drum(kind); }
 
 // The kind as the file names it: by its instrument type, but CRATE plays samplers too.
 inline std::string stored_name(DeviceKind kind) {
@@ -560,6 +576,18 @@ inline songcore::TableLayout to_layout(const Rig& rig) {
         t.instrument = d.instrument;
         t.tracks.assign(d.tracks, d.tracks + d.trackCount);
         if (d.kind == DeviceKind::CRATE) t.pads.assign(d.pads, d.pads + CRATE_PADS);
+        for (const Macro& m : d.macro)
+            if (m.count > 0 || m.value != 0) {
+                for (const Macro& made : d.macro) {
+                    songcore::TableMacro saved;
+                    saved.value = made.value;
+                    for (int i = 0; i < made.count; ++i)
+                        saved.knobs.insert(saved.knobs.end(),
+                                           {made.target[i].knob, made.target[i].from, made.target[i].to});
+                    t.macros.push_back(saved);
+                }
+                break;
+            }
         out.devices.push_back(t);
     }
     bool own = true;   // every track on its own input
@@ -607,6 +635,12 @@ inline Rig layout_rig(const songcore::Project& p) {
         builtAs.push_back(rig.count);
         Device d;
         d.kind = static_cast<DeviceKind>(k);
+        for (size_t m = 0; has_macros(d.kind) && m < t.macros.size() && m < MACROS; ++m) {
+            d.macro[m].value = t.macros[m].value;
+            const std::vector<int>& knobs = t.macros[m].knobs;
+            for (size_t i = 0; i + 2 < knobs.size() && d.macro[m].count < MACRO_KNOBS_MOST; i += 3)
+                d.macro[m].target[d.macro[m].count++] = {knobs[i], knobs[i + 1], knobs[i + 2]};
+        }
         const unsigned owned = owned_tracks(rig);
         unsigned       mine  = 0;
         const int most = is_drum(d.kind) ? MAX_DEVICE_TRACKS : KINDS[k].tracks;

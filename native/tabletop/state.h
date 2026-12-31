@@ -14,10 +14,10 @@ namespace pt::tabletop {
 
 // What fills the screen: the table, the shelf of devices to add, one device's panel, the mixer, the
 // cables, a sequencer, the rack of effect boxes, or one box.
-enum class Screen { TABLE, SHELF, DEVICE, DESK, CABLES, SEQ, RACK, BOX };
+enum class Screen { TABLE, SHELF, DEVICE, DESK, CABLES, SEQ, RACK, BOX, MACRO };
 
 // The rows of a device panel, top to bottom.
-enum class Row { PATTERN, PADS, KNOBS, CHORD, STEPS, ACCENT, SLIDE };
+enum class Row { PATTERN, PADS, KNOBS, MACRO, CHORD, STEPS, ACCENT, SLIDE };
 
 // Top to bottom on each kind: the drum machines have pads, the synths knobs, and lanes under the steps.
 // CRATE has both.
@@ -27,6 +27,7 @@ inline bool kind_has_row(DeviceKind kind, Row row) {
         case Row::STEPS:  return true;
         case Row::PADS:   return is_drum(kind);
         case Row::KNOBS:  return kind != DeviceKind::DRUM;
+        case Row::MACRO:  return has_macros(kind);
         case Row::CHORD:  return plays_chords(kind);
         case Row::SLIDE:  return !is_drum(kind);
         case Row::ACCENT: return kind == DeviceKind::ACID || kind == DeviceKind::CRATE;
@@ -77,6 +78,7 @@ struct DeviceView {
     int page    = 0;    // which 16 steps are on the panel
     int step    = 0;    // 0..15, of the page
     int knob    = 0;    // a synth: the knob under the cursor
+    int macro   = 0;    // and the macro knob
     int note    = 36;   // the MIDI note a new step takes: the last one used
 
     int at() const { return page * BLOCK + step; }   // the step of the pattern under the cursor
@@ -244,6 +246,10 @@ struct State {
     int        front  = -1;        // or the front knob it is on, below the places; -1: a place
     bool       pick   = false;     // that knob is being connected, to `picked`
     FrontKnob  picked;
+    // A macro knob's screen, of `device` and its view's `macro`: the row (0 the knob, then the knobs it
+    // moves, then ADD) and the column (the knob's name, FROM, TO).
+    int        macroRow = 0;
+    int        macroCol = 0;
     int        tab    = 0;         // the shelf: DRUMS, SYNTHS, SEQS, MIXERS or BOXES
     int        item   = 0;         // and the row under its cursor
     int        device = 0;         // the panel on screen, and the one START plays the pattern of

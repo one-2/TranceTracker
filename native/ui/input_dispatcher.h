@@ -1070,6 +1070,9 @@ class InputDispatcher {
     bool          tabletop_front_gesture(Gesture g);
     void          tabletop_pick_gesture(Gesture g);
     void          tabletop_front_turn(int small, int big);
+    // A device's macro knob: turned, or put at 00; and its screen's buttons.
+    void          tabletop_macro_turn(int device, int macro, int by, bool reset);
+    void          tabletop_macro_gesture(Gesture g);
     int           tabletop_pick_start(int device) const;   // the knob a pick of the device starts on
     songcore::PhraseStep* tabletop_own_note();     // the cursor's step when it has the device's note
     void          tabletop_device(int by);

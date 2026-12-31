@@ -59,6 +59,11 @@ constexpr int PLACE_H = 100, FRONT_Y = 360, FRONT_W = 199, FRONT_H = 64, FRONT_S
 constexpr int TAB_Y = 44, TAB_W = 112, SHELF_Y = 74, SHELF_ROW = 38;
 // The cables: a row for each output and each input.
 constexpr int JACK_Y = 76, JACK_ROW = 43, OUT_X = 214, IN_X = 496;
+// A synth's macro knobs stand on its step line; their screen has a row for each knob they move.
+constexpr int USES_X = 210, MACRO_X = 262, MACRO_Y = 223, MACRO_W = 80, MACRO_H = 19, MACRO_STEP = 84;
+constexpr int MTOP_Y = 48, MHEAD_Y = 96, MROW_Y = 116, MROW_H = 30;
+static_assert(MACRO_X + MACRO_STEP + MACRO_W + 2 <= 430, "the macro knobs end before the lanes' colours");
+static_assert(MROW_Y + 9 * MROW_H <= PANEL_Y + PANEL_H, "eight knobs and ADD fit");
 // The sequencers: parts, a line, their knobs, MINIKEY's keys or QUADKEY's lanes, then the steps.
 constexpr int PART_Y = 72, PART_H = 24, PART_W = 146, PART_STEP = 153, SEQ_INFO_Y = 108;
 constexpr int SEQ_KNOB_Y = 154, KEY_Y = 208, KEY_H = 36, KEY_W = 36, KEY_STEP = 39, WRITE_X = 500, WRITE_W = 122;
@@ -245,12 +250,12 @@ void draw_step(Canvas& c, const Theme& t, int i, int number, bool on, bool taken
 }
 
 // X2, X3: more than one SONG cell plays the phrase under the cursor, so an edit changes them all.
-void draw_uses(Canvas& c, const DrawState& s, int track, int y) {
+void draw_uses(Canvas& c, const DrawState& s, int track, int y, int x = 360) {
     const DeviceView& v = s.state.cursor();
     if (!s.status.empty() || track < 0) return;
     const int id   = step_phrase(s.project, track, v.pattern, v.at());
     const int uses = id < 0 ? 0 : phrase_uses(s.project, id);
-    if (uses > 1) c.text(c.cased("X") + std::to_string(uses), 360, y, s.theme.textTitle);
+    if (uses > 1) c.text(c.cased("X") + std::to_string(uses), x, y, s.theme.textTitle);
 }
 
 // One cell of the accent or the slide lane.
@@ -291,6 +296,59 @@ void draw_knobs(Canvas& c, const DrawState& s) {
     if (d.kind == DeviceKind::SOUNDFONT && !ins.soundfontPath)
         centred(c, c.cased("NO SOUNDFONT: ADD IT ON INSTRUMENT"), pt::ui::DESIGN_W / 2, KNOB_Y + KNOB_ROW_H,
                 t.textTitle, TextSize::SMALL);
+}
+
+// The panel's two macro knobs, on the step's line.
+void draw_macros(Canvas& c, const DrawState& s, const Device& d, const DeviceView& v) {
+    const Theme& t = s.theme;
+    for (int i = 0; i < MACROS; ++i) {
+        const Macro& m = d.macro[i];
+        const int    x = MACRO_X + i * MACRO_STEP;
+        c.stroke_rect(x, MACRO_Y, MACRO_W, MACRO_H, m.count > 0 ? t.textParam : t.textEmpty, 2);
+        pt::ui::draw_knob(c, x + 12, MACRO_Y + MACRO_H / 2, 6, m.value / 255.0, false, t);
+        c.text("M" + std::to_string(i + 1) + " " + (m.count > 0 ? songcore::hex2(m.value) : std::string("--")), x + 23,
+               MACRO_Y + 6, m.count > 0 ? t.textValue : t.textParam, TextSize::SMALL);
+        if (v.row == Row::MACRO && v.macro == i)
+            c.stroke_rect(x - 2, MACRO_Y - 2, MACRO_W + 4, MACRO_H + 4, t.rowCursor, 3);
+    }
+}
+
+// A macro knob's screen: the knob, then each knob it moves with FROM, TO and where it stands, then ADD.
+void draw_macro(Canvas& c, const DrawState& s) {
+    const Theme&      t = s.theme;
+    const Device&     d = s.state.rig.device[s.state.device];
+    const DeviceView& v = s.state.cursor();
+    const Macro&      m = d.macro[v.macro];
+    const songcore::Instrument fresh;
+    const songcore::Instrument& ins =
+        d.instrument >= 0 ? s.project.instruments[static_cast<size_t>(d.instrument)] : fresh;
+    const int row = std::clamp(s.state.macroRow, 0, m.count + (m.count < MACRO_KNOBS_MOST ? 1 : 0));
+
+    pt::ui::draw_knob(c, 36, MTOP_Y + 14, 15, m.value / 255.0, false, t);
+    c.text("M" + std::to_string(v.macro + 1) + " " + (m.count > 0 ? songcore::hex2(m.value) : std::string("--")), 62,
+           MTOP_Y + 7, t.textValue);
+    if (row == 0) c.stroke_rect(14, MTOP_Y - 4, 160, 36, t.rowCursor, 3);
+    c.text(s.status, 200, MTOP_Y + 7, t.textTitle);
+
+    constexpr int COL[4] = {24, 250, 370, 490};
+    const char*   heads[4] = {"KNOB", "FROM", "TO", "NOW"};
+    for (int i = 0; i < 4; ++i) c.text(c.cased(heads[i]), COL[i], MHEAD_Y, t.textTitle, TextSize::SMALL);
+    for (int i = 0; i < m.count; ++i) {
+        const MacroTarget& target = m.target[i];
+        const Knob         k      = knob_at(ins, d.kind, target.knob);
+        const int          y      = MROW_Y + i * MROW_H;
+        const std::string  cells[4] = {k.name, knob_words(k, target.from), knob_words(k, target.to),
+                                       knob_words(k, k.value)};
+        for (int col = 0; col < 4; ++col)
+            c.text(c.cased(cells[col]), COL[col], y, col < 3 ? t.textValue : t.textParam);
+        if (row == i + 1) c.stroke_rect(COL[s.state.macroCol] - 6, y - 5, s.state.macroCol == 0 ? 180 : 104, MROW_H,
+                                        t.rowCursor, 3);
+    }
+    if (m.count < MACRO_KNOBS_MOST) {
+        const int y = MROW_Y + m.count * MROW_H;
+        c.text(c.cased("+ ADD A KNOB"), COL[0], y, t.textParam);
+        if (row == m.count + 1) c.stroke_rect(COL[0] - 6, y - 5, 230, MROW_H, t.rowCursor, 3);
+    }
 }
 
 // The chord of the step under the cursor, by name.
@@ -343,7 +401,9 @@ void draw_synth(Canvas& c, const DrawState& s) {
         }
     }
     c.text(info, 20, SYNTH_INFO_Y, s.status.empty() ? t.textValue : t.textTitle);
-    draw_uses(c, s, track, SYNTH_INFO_Y);
+    draw_uses(c, s, track, SYNTH_INFO_Y, USES_X);
+    // A message longer than the step's words covers the macro knobs for its two seconds.
+    if (s.status.empty() || 20 + c.text_width(info) < MACRO_X) draw_macros(c, s, d, v);
     if (plays_chords(d.kind))
         draw_chord(c, s, d, v, CHORD_X, CHORD_Y, CHORD_W, TextSize::NORMAL, v.row == Row::CHORD);
     else
@@ -1761,6 +1821,7 @@ void draw(Canvas& c, const DrawState& s) {
             break;
         case Screen::SEQ:    draw_seq_title(c, s); break;
         case Screen::DEVICE: draw_title(c, s); break;
+        case Screen::MACRO:  draw_title(c, s); break;
         case Screen::RACK:   draw_table_title(c, s, "BOXES"); break;
         case Screen::BOX:    draw_box_title(c, s); break;
     }
@@ -1780,6 +1841,7 @@ void draw(Canvas& c, const DrawState& s) {
         case Screen::SEQ:    draw_seq(c, s); break;
         case Screen::RACK:   draw_rack(c, s); break;
         case Screen::BOX:    draw_box(c, s); break;
+        case Screen::MACRO:  draw_macro(c, s); break;
         case Screen::DEVICE:
             if (s.state.rig.device[s.state.device].kind == DeviceKind::DRUM) draw_drums(c, s);
             else if (s.state.rig.device[s.state.device].kind == DeviceKind::CRATE) draw_crate(c, s);

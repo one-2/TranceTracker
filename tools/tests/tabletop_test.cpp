@@ -672,7 +672,7 @@ void test_chords() {
         lone_device(b, kind);
         on(b, tt::Row::STEPS, 0);
         b.tap(Button::DPAD_UP);
-        CHECK(b.view().row == tt::Row::KNOBS);
+        CHECK(b.view().row == tt::Row::MACRO);
     }
 
     // A sequencer cabled to POLY writes it too; on a part with one note the cursor leaves CHORD.
@@ -1264,6 +1264,147 @@ void test_front_knobs() {
     }
     CHECK(a.p().tabletop.front.empty() && a.blob().find("\"front\"") == std::string::npos);
     std::printf("ok: 3 front knobs connect to any device's knob, turn it, and are saved with the table\n");
+}
+
+// ─── Macro knobs ─────────────────────────────────────────────────────────────────────────────────
+
+// The macro knob `which` of the panel on screen, and its screen.
+void open_macro(App& a, int which) {
+    on(a, tt::Row::MACRO, 0);
+    a.view().macro = which;
+    a.a();
+    CHECK(a.s.tabletop.screen == tt::Screen::MACRO && a.s.tabletop.macroRow == 0);
+}
+
+// ADD on the macro's screen, with the panel's cursor on the knob to join.
+void add_to_macro(App& a, int knob) {
+    a.view().knob = knob;
+    const tt::Macro& m = a.s.tabletop.rig.device[a.s.tabletop.device].macro[a.view().macro];
+    const int was = m.count;
+    for (int i = 0; i <= tt::MACRO_KNOBS_MOST && a.s.tabletop.macroRow != was + 1; ++i) a.tap(Button::DPAD_DOWN);
+    a.a();
+    CHECK(m.count == was + 1 && a.s.tabletop.macroRow == was + 1);
+}
+
+// FROM or TO of the target under the cursor turned to `to`, by buttons.
+void set_end(App& a, int column, int to) {
+    for (int i = 0; i < 3 && a.s.tabletop.macroCol != column; ++i) a.tap(Button::DPAD_RIGHT);
+    const tt::Macro& m = a.s.tabletop.rig.device[a.s.tabletop.device].macro[a.view().macro];
+    const tt::MacroTarget& t = m.target[a.s.tabletop.macroRow - 1];
+    const int& value = column == 1 ? t.from : t.to;
+    for (int i = 0; i < 40 && value != to; ++i)
+        a.chord(Button::A, to - value >= 16 ? Button::DPAD_UP : value - to >= 16 ? Button::DPAD_DOWN
+                                  : to > value ? Button::DPAD_RIGHT : Button::DPAD_LEFT);
+    CHECK(value == to);
+}
+
+void test_macros() {
+    App a;
+    a.open_table();
+    CHECK(a.place(tt::DeviceKind::POLY));
+    a.a();
+    CHECK(a.s.tabletop.panel() && a.s.tabletop.device == 3);
+    on(a, tt::Row::STEPS, 0);
+    a.a();
+    const tt::Device& d = a.s.tabletop.rig.device[3];
+    const int cut = knob_named(tt::DeviceKind::POLY, "CUTOFF"), res = knob_named(tt::DeviceKind::POLY, "RESO");
+    const auto value = [&](int knob) {
+        return tt::knob_at(a.p().instruments[static_cast<size_t>(d.instrument)], tt::DeviceKind::POLY, knob).value;
+    };
+    const int cut0 = value(cut), res0 = value(res);
+
+    // An empty macro says so and writes nothing.
+    on(a, tt::Row::MACRO, 0);
+    const std::string empty = a.blob();
+    a.chord(Button::A, Button::DPAD_UP);
+    CHECK(a.blob() == empty && a.s.statusMessage == "NO KNOB IN M1");
+
+    // Picking its knobs turns none of them. A knob joins from where it stands, to the top.
+    const std::string music = a.music();
+    open_macro(a, 0);
+    add_to_macro(a, cut);
+    CHECK(d.macro[0].target[0].knob == cut && d.macro[0].target[0].from == cut0 && d.macro[0].target[0].to == 0xFF);
+    add_to_macro(a, res);
+    set_end(a, 1, 0xE0);   // TO below FROM turns it the other way
+    set_end(a, 2, 0x20);
+    CHECK(a.music() == music && d.macro[0].count == 2);
+    a.tap(Button::B);
+    CHECK(a.s.tabletop.panel() && a.view().row == tt::Row::MACRO);
+
+    // Turned to FF and back, each knob goes to its TO and its FROM. The sound follows.
+    const std::string low = a.r.render(a.p());
+    for (int i = 0; i < 16; ++i) a.chord(Button::A, Button::DPAD_UP);
+    CHECK(d.macro[0].value == 0xFF && value(cut) == 0xFF && value(res) == 0x20);
+    CHECK(a.r.render(a.p()) != low);
+    for (int i = 0; i < 16; ++i) a.chord(Button::A, Button::DPAD_DOWN);
+    CHECK(d.macro[0].value == 0 && value(cut) == cut0 && value(res) == 0xE0 && res0 != 0xE0);
+    // Half way is half way.
+    for (int i = 0; i < 8; ++i) a.chord(Button::A, Button::DPAD_UP);
+    CHECK(d.macro[0].value == 0x80 && value(cut) == tt::macro_value(d.macro[0].target[0], 0x80));
+    CHECK(value(cut) > cut0 && value(cut) < 0xFF && value(res) < 0xE0 && value(res) > 0x20);
+    a.chord(Button::A, Button::B);
+    CHECK(d.macro[0].value == 0 && value(cut) == cut0);
+
+    // A front knob turns a macro too.
+    a.tap(Button::B);
+    connect(a, 0, 3, tt::KNOB_MACRO);
+    a.chord(Button::A, Button::DPAD_UP);
+    CHECK(d.macro[0].value == 16 && value(cut) > cut0);
+    const tt::KnobFace face = tt::knob_face_of(a.p(), a.s.tabletop.rig, a.s.tabletop.rig.front[0]);
+    CHECK(face.name == "M1" && face.value == "10");
+
+    // Saved with the table, and back.
+    const Project saved = songcore::parse_project(nlohmann::json::parse(a.blob()));
+    CHECK(saved.tabletop == a.p().tabletop);
+    const tt::Macro back = tt::song_rig(saved).device[3].macro[0];
+    CHECK(back.count == 2 && back.value == 16 && back.target[1].knob == res && back.target[1].from == 0xE0 &&
+          back.target[1].to == 0x20);
+
+    // A file with nonsense: the knobs that are none are dropped, a value out of range is held in it.
+    Project odd = a.p();
+    odd.tabletop.devices[3].macros[0].knobs = {999, 0, 9, -1, 0, 9, cut, -500, 9000, res};
+    tt::Rig read = tt::song_rig(odd);
+    tt::check_macros(read);
+    CHECK(read.device[3].macro[0].count == 1 && read.device[3].macro[0].target[0].knob == cut);
+    songcore::Instrument ins = odd.instruments[static_cast<size_t>(d.instrument)];
+    for (const int at : {0, 0xFF}) {
+        read.device[3].macro[0].value = at;
+        tt::apply_macro(ins, tt::DeviceKind::POLY, read.device[3].macro[0]);
+        const int v = tt::knob_at(ins, tt::DeviceKind::POLY, cut).value;
+        CHECK(v >= 0 && v <= 0xFF);
+    }
+
+    // Every synth: eight knobs in a macro, turned up and down, each in its range. The drum machines
+    // have no macro knobs.
+    for (int k = 0; k < tt::KIND_COUNT; ++k) {
+        const tt::DeviceKind kind = static_cast<tt::DeviceKind>(k);
+        App b;
+        lone_device(b, kind);
+        if (tt::is_drum(kind)) {
+            CHECK(!tt::kind_has_row(kind, tt::Row::MACRO));
+            continue;
+        }
+        const tt::Device& dev = b.s.tabletop.rig.device[b.s.tabletop.device];
+        open_macro(b, 1);
+        const int count = std::min(tt::knob_count(kind), tt::MACRO_KNOBS_MOST);
+        for (int i = 0; i < count; ++i) add_to_macro(b, i);
+        CHECK(dev.macro[1].count == count);
+        a.s.statusMessage.clear();
+        for (int i = 0; i < 40 && b.s.tabletop.macroRow != 0; ++i) b.tap(Button::DPAD_UP);
+        for (const Button way : {Button::DPAD_UP, Button::DPAD_DOWN})
+            for (int i = 0; i < 16; ++i) {
+                b.chord(Button::A, way);
+                const songcore::Instrument now = dev.instrument < 0
+                                                     ? songcore::Instrument{}
+                                                     : b.p().instruments[static_cast<size_t>(dev.instrument)];
+                for (int n = 0; n < count; ++n) {
+                    const tt::Knob knob = tt::knob_at(now, kind, n);
+                    CHECK(knob.value >= tt::knob_low(knob) && knob.value <= knob.top);
+                }
+            }
+        CHECK(dev.macro[1].value == 0);
+    }
+    std::printf("ok: 2 macro knobs on each synth move their knobs from FROM to TO, and are saved with the table\n");
 }
 
 void test_second_sounds() {
@@ -3972,6 +4113,47 @@ void front_shots() {
     shot(a, "79-front-table-live");
 }
 
+void macro_shots() {
+    App a;
+    a.open_table();
+    CHECK(a.place(tt::DeviceKind::POLY));
+    a.a();
+    for (int i = 0; i < 16; i += 4) {
+        on(a, tt::Row::STEPS, i);
+        a.a();
+    }
+    open_macro(a, 0);
+    a.s.statusMessage.clear();
+    shot(a, "80-macro-empty");
+    add_to_macro(a, knob_named(tt::DeviceKind::POLY, "CUTOFF"));
+    add_to_macro(a, knob_named(tt::DeviceKind::POLY, "RESO"));
+    set_end(a, 1, 0xE0);
+    set_end(a, 2, 0x20);
+    a.s.statusMessage.clear();
+    shot(a, "81-macro-screen");
+    a.s.helpFull = true;
+    shot(a, "82-macro-range-help");
+    a.s.helpFull = false;
+    a.tap(Button::B);
+    for (int i = 0; i < 8; ++i) a.chord(Button::A, Button::DPAD_UP);
+    a.s.statusMessage.clear();
+    shot(a, "83-poly-macro");
+    a.s.helpFull = true;
+    shot(a, "84-macro-help");
+    a.s.helpFull = false;
+    a.tap(Button::B);
+    a.s.tabletop.device = 1;
+    a.s.tabletop.cell   = 1;
+    a.a();
+    on(a, tt::Row::MACRO, 0);
+    a.s.statusMessage.clear();
+    shot(a, "85-acid-macro");
+    a.tap(Button::B);
+    connect(a, 0, 3, tt::KNOB_MACRO);
+    a.s.statusMessage.clear();
+    shot(a, "86-front-macro");
+}
+
 void chord_shots() {
     App a;
     a.open_table();
@@ -4059,6 +4241,7 @@ int main(int argc, char** argv) {
     test_send_switch();
     test_second_sounds();
     test_front_knobs();
+    test_macros();
     test_orbit();
     test_knob_row();
     test_sequencers();
@@ -4083,6 +4266,7 @@ int main(int argc, char** argv) {
         chord_shots();
         second_shots();
         front_shots();
+        macro_shots();
     }
     std::filesystem::remove_all(g_dir);
     return 0;

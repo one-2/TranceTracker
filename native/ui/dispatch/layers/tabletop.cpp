@@ -21,6 +21,7 @@ void InputDispatcher::open_tabletop() {
     t.open       = true;
     t.screen     = tt::Screen::TABLE;
     t.rig        = tt::song_rig(host_.project());
+    tt::check_macros(t.rig);
     t.held       = -1;
     t.front      = -1;
     t.pick       = false;
@@ -73,7 +74,7 @@ void InputDispatcher::close_tabletop() {
 int InputDispatcher::tabletop_focus() const {
     const tt::State& t = s_.tabletop;
     if (t.screen == tt::Screen::SEQ) return t.rig.seq[t.seq].part[t.seqView[t.seq].part];
-    return t.panel() ? t.device : -1;
+    return t.panel() || t.screen == tt::Screen::MACRO ? t.device : -1;
 }
 
 int InputDispatcher::tabletop_track() const {
@@ -1199,6 +1200,8 @@ int InputDispatcher::tabletop_pick_start(int device) const {
     int want = v.knob;
     if (d.kind == tt::DeviceKind::CRATE)   // SAMPLE is no knob to connect: TUNE
         want = v.pad * tt::KNOB_PER_PAD + (v.knob < static_cast<int>(tt::CrateKnob::SAMPLE) ? v.knob : 0);
+    else if (v.row == tt::Row::MACRO)
+        want = tt::KNOB_MACRO + v.macro;
     return std::find(all.begin(), all.end(), want) != all.end() ? want : all.empty() ? 0 : all.front();
 }
 
@@ -1238,7 +1241,9 @@ void InputDispatcher::tabletop_front_turn(int small, int big) {
     const tt::State&    t = s_.tabletop;
     const tt::FrontKnob f = t.rig.front[t.front];
     if (!tt::front_connected(t.rig, f)) return;
-    if (t.rig.device[f.device].kind == tt::DeviceKind::CRATE)
+    if (f.knob >= tt::KNOB_MACRO && t.rig.device[f.device].kind != tt::DeviceKind::CRATE)
+        tabletop_macro_turn(f.device, f.knob - tt::KNOB_MACRO, big ? big * 16 : small, /*reset=*/false);
+    else if (t.rig.device[f.device].kind == tt::DeviceKind::CRATE)
         tabletop_turn_crate(f.device, f.knob / tt::KNOB_PER_PAD, static_cast<tt::CrateKnob>(f.knob % tt::KNOB_PER_PAD),
                             small, big, /*reset=*/false);
     else
@@ -1283,6 +1288,124 @@ bool InputDispatcher::tabletop_front_gesture(Gesture g) {
             }
             return true;
         default: return false;
+    }
+}
+
+// ─── The macro knobs ─────────────────────────────────────────────────────────────────────────────
+
+// The first turn makes the instrument, as a knob's does.
+void InputDispatcher::tabletop_macro_turn(int device, int macro, int by, bool reset) {
+    tt::Macro& m = s_.tabletop.rig.device[device].macro[macro];
+    if (m.count == 0) {
+        set_status(s_, "NO KNOB IN M" + std::to_string(macro + 1), false);
+        return;
+    }
+    const int now = reset ? 0 : std::clamp(m.value + by, 0, 255);
+    if (now == m.value) return;
+    const int id = tabletop_instrument(device);
+    if (id < 0) return;
+    m.value = now;
+    tt::apply_macro(host_.edit_project().instruments[static_cast<size_t>(id)], s_.tabletop.rig.device[device].kind, m);
+    host_.push_instrument(id);
+    tabletop_save_layout();
+    mark_modified();
+}
+
+// The macro's screen: its knob, the knobs it moves with their FROM and TO, and ADD.
+void InputDispatcher::tabletop_macro_gesture(Gesture g) {
+    tt::State&        t     = s_.tabletop;
+    tt::Device&       d     = t.rig.device[t.device];
+    const int         which = t.cursor().macro;
+    tt::Macro&        m     = d.macro[which];
+    const int         rows  = 1 + m.count + (m.count < tt::MACRO_KNOBS_MOST ? 1 : 0);
+    t.macroRow              = std::clamp(t.macroRow, 0, rows - 1);
+    const bool onTarget     = t.macroRow >= 1 && t.macroRow <= m.count;
+
+    const songcore::Instrument fresh;
+    const songcore::Instrument& ins =
+        d.instrument >= 0 ? host_.project().instruments[static_cast<size_t>(d.instrument)] : fresh;
+    // The next knob from `from`, `by` up or down, that no other target of the macro has; -1: none.
+    const auto unused = [&](int from, int by) {
+        const int count = tt::knob_count(d.kind);
+        for (int i = 0, k = from; i < count; ++i, k = step_wrapping(k, by, count)) {
+            bool had = false;
+            for (int n = 0; n < m.count; ++n) had = had || (n != t.macroRow - 1 && m.target[n].knob == k);
+            if (!had) return k;
+        }
+        return -1;
+    };
+    // A knob joins standing where it is, so it moves only when the macro is turned.
+    const auto joined = [&](int knob) {
+        const tt::Knob k = tt::knob_at(ins, d.kind, knob);
+        return tt::MacroTarget{knob, std::max(k.value, tt::knob_low(k)), k.value >= k.top ? tt::knob_low(k) : k.top};
+    };
+    const auto turn = [&](int small, int big) {
+        if (t.macroRow == 0) {
+            tabletop_macro_turn(t.device, which, big ? big * 16 : small, /*reset=*/false);
+            return;
+        }
+        if (!onTarget) return;
+        tt::MacroTarget& target = m.target[t.macroRow - 1];
+        if (t.macroCol == 0) {
+            const int by   = small + big > 0 ? 1 : -1;
+            const int next = unused(step_wrapping(target.knob, by, tt::knob_count(d.kind)), by);
+            if (next < 0 || next == target.knob) return;
+            target = joined(next);
+        } else {
+            const tt::Knob k     = tt::knob_at(ins, d.kind, target.knob);
+            int&           value = t.macroCol == 1 ? target.from : target.to;
+            const int      now   = std::clamp(value + (big ? big * 16 : small), tt::knob_low(k), k.top);
+            if (now == value) return;
+            value = now;
+        }
+        tabletop_save_layout();
+    };
+
+    switch (g) {
+        case Gesture::DPAD_UP:    t.macroRow = step_wrapping(t.macroRow, -1, rows); break;
+        case Gesture::DPAD_DOWN:  t.macroRow = step_wrapping(t.macroRow, +1, rows); break;
+        case Gesture::DPAD_LEFT:  if (onTarget) t.macroCol = step_wrapping(t.macroCol, -1, 3); break;
+        case Gesture::DPAD_RIGHT: if (onTarget) t.macroCol = step_wrapping(t.macroCol, +1, 3); break;
+        case Gesture::A:
+        case Gesture::A_A:
+            if (t.macroRow <= m.count) {
+                tabletop_hear();
+                break;
+            }
+            {   // ADD: the knob the panel's cursor is on, or the next one the macro does not have
+                const int knob = unused(t.cursor().knob, +1);
+                if (knob < 0) {
+                    set_status(s_, "NO MORE KNOBS", false);
+                    break;
+                }
+                m.target[m.count++] = joined(knob);
+                t.macroCol          = 0;
+                tabletop_save_layout();
+            }
+            break;
+        case Gesture::A_LEFT:  turn(-1, 0); break;
+        case Gesture::A_RIGHT: turn(+1, 0); break;
+        case Gesture::A_DOWN:  turn(0, -1); break;
+        case Gesture::A_UP:    turn(0, +1); break;
+        case Gesture::A_B:
+            if (t.macroRow == 0) {
+                if (m.count > 0) tabletop_macro_turn(t.device, which, 0, /*reset=*/true);
+            } else if (onTarget) {   // the knob stays where it is
+                for (int i = t.macroRow - 1; i + 1 < m.count; ++i) m.target[i] = m.target[i + 1];
+                m.target[--m.count] = tt::MacroTarget{};
+                tabletop_save_layout();
+            }
+            break;
+        case Gesture::A_START: tabletop_hear(); break;
+        case Gesture::R_LEFT:
+        case Gesture::R_RIGHT:
+            t.cursor().macro = step_wrapping(which, g == Gesture::R_LEFT ? -1 : 1, tt::MACROS);
+            t.macroRow       = 0;
+            break;
+        case Gesture::R_DOWN: tabletop_open_desk(); break;
+        case Gesture::R_UP:
+        case Gesture::B:      t.screen = tt::Screen::DEVICE; break;
+        default:              tabletop_common(g); break;
     }
 }
 
@@ -1968,6 +2091,10 @@ GestureResult InputDispatcher::tabletop_layer(Gesture g) {
         case tt::Screen::SEQ:    tabletop_seq_gesture(g); break;
         case tt::Screen::RACK:   tabletop_rack_gesture(g); break;
         case tt::Screen::BOX:    tabletop_box_gesture(g); break;
+        case tt::Screen::MACRO:
+            if (s_.tabletop.device < s_.tabletop.rig.count) tabletop_macro_gesture(g);
+            else s_.tabletop.screen = tt::Screen::TABLE;
+            break;
         case tt::Screen::DEVICE:
             if (s_.tabletop.panel()) tabletop_panel_gesture(g);
             else s_.tabletop.screen = tt::Screen::TABLE;
@@ -1990,6 +2117,7 @@ void InputDispatcher::tabletop_panel_gesture(Gesture g) {
             case tt::Row::PATTERN: v.slot = step_wrapping(v.slot, by, tt::SLOTS); break;
             case tt::Row::PADS:    v.pad = step_wrapping(v.pad, by, pads); break;
             case tt::Row::KNOBS:   v.knob = step_wrapping(v.knob, by, knobs); break;
+            case tt::Row::MACRO:   v.macro = step_wrapping(v.macro, by, tt::MACROS); break;
             case tt::Row::CHORD:
             case tt::Row::STEPS:
             case tt::Row::ACCENT:
@@ -2003,6 +2131,8 @@ void InputDispatcher::tabletop_panel_gesture(Gesture g) {
         if (onLength) tabletop_set_length(length() + (big ? big * tt::BLOCK : small));
         else if (onKnob && crate) tabletop_crate_knob(small, big, /*reset=*/false);
         else if (onKnob) tabletop_knob(big ? big * 16 : small, /*reset=*/false);
+        else if (v.row == tt::Row::MACRO)
+            tabletop_macro_turn(s_.tabletop.device, v.macro, big ? big * 16 : small, /*reset=*/false);
         else if (v.row == tt::Row::CHORD) { if (small) tabletop_chord(small, /*reset=*/false); }
         else if (!tt::is_drum(d.kind) && v.row == tt::Row::STEPS) tabletop_pitch(big ? big * 12 : small);
     };
@@ -2045,6 +2175,11 @@ void InputDispatcher::tabletop_panel_gesture(Gesture g) {
                     tabletop_record_hit(crate ? v.pad : tt::PAD_VOICE[v.pad], -1, -1, /*advance=*/true);
                     break;
                 case tt::Row::KNOBS:  break;
+                case tt::Row::MACRO:
+                    s_.tabletop.screen   = tt::Screen::MACRO;
+                    s_.tabletop.macroRow = 0;
+                    s_.tabletop.macroCol = 0;
+                    break;
                 case tt::Row::CHORD:  tabletop_hear(); break;
                 case tt::Row::STEPS:
                     if (drum) tabletop_toggle(/*remove=*/false);
@@ -2063,7 +2198,9 @@ void InputDispatcher::tabletop_panel_gesture(Gesture g) {
         case Gesture::A_DOWN:  turn(0, -1); break;
         case Gesture::A_UP:    turn(0, +1); break;
         case Gesture::A_B:
-            if (v.row == tt::Row::CHORD) {
+            if (v.row == tt::Row::MACRO) {
+                if (d.macro[v.macro].count > 0) tabletop_macro_turn(s_.tabletop.device, v.macro, 0, /*reset=*/true);
+            } else if (v.row == tt::Row::CHORD) {
                 tabletop_chord(0, /*reset=*/true);
             } else if (v.row == tt::Row::STEPS) {
                 if (drum) tabletop_toggle(/*remove=*/true);
