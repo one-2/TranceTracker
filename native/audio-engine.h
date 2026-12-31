@@ -813,7 +813,7 @@ private:
             double   position  = 0.0;
             int      lanes[TABLE_LANES] = {-1, -1, -1};
             // A virtual-analog voice's MIDI notes, a chord's several; −1 none.
-            int8_t   vaNotes[1 + Voice::CHORD_EXTRA] = {-1, -1, -1, -1};
+            int8_t   vaNotes[1 + Voice::CHORD_EXTRA] = {-1, -1, -1, -1, -1};
         } sampler[MAX_VOICES];
         struct Sf {
             bool active = false;
