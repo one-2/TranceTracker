@@ -111,7 +111,7 @@ SAMPLER has no SAMPLE knob (`tt/synth.h`, `SAMPLER_KNOBS`). The Digitakt has a s
 | The control list has no slide time and no distortion [303 p89] | SLIDE and DIST knobs | no |
 | You write a slide on the first of two notes [303 p43, p44] | SLIDE marks the second note (`tt/synth.h:3`, `ui/help_text.h:3168`) | no |
 | A tie makes a note one step longer [303 p51] | No tie control. A note without OFF continues | no |
-| A rest is one silent step [303 p51, p79] | An empty step does not end the note before it (`tabletop.cpp:665`) | no |
+| A rest is one silent step [303 p51, p79] | A new note and a step taken off write an OFF (`tt/step_edit.h`) | same |
 | Pitch and time are written in two separate modes [303 p5, p11–16] | One step holds note and time | no |
 | Transpose down and up while you write pitch [303 p20] | A+up/down moves the step one octave (`tabletop.cpp`, `turn`) | same function |
 
@@ -176,7 +176,7 @@ SAMPLER has no SAMPLE knob (`tt/synth.h`, `SAMPLER_KNOBS`). The Digitakt has a s
 | SPEED knob [SQ p1] | none | no |
 | DUTY knob sets the gate length [SQ p1] | none. A note continues to the next note or OFF | no |
 | Sequence modes, among them parallel and random. CV range and scale [SQ p1] | Forward only. Semitone or octave | no |
-| A step with gate off sends no signal [SQ p1] | An off step adds no note. The note before it continues (`tabletop.cpp:1669`) | see [ticket #87](#rests-off-steps-and-note-end-ticket-87) |
+| A step with gate off sends no signal [SQ p1] | A step turned off ends the note before it with an OFF | see [ticket #87](#rests-off-steps-and-note-end-ticket-87) |
 
 ### MVERB and MidiVerb
 
@@ -194,7 +194,7 @@ The most noticeable is first. The order is my judgement. No user test was made.
 1. No tempo control and no tap tempo on TABLETOP.
 2. BOOM has no knobs and no sound switches.
 3. BOOM has no accent track and no ACCENT LEVEL.
-4. A TB-303 rest is silent. On ACID an empty step does not end the note.
+4. Fixed (ticket #87): a TB-303 rest is silent, and ACID now writes an OFF where a rest starts. A song saved before keeps its empty steps, and they still hold the note.
 5. ACID marks a slide on the second note. The TB-303 marks it on the first note.
 6. MINIKEY's arpeggio does not play live and has no HOLD.
 7. No swing on any steps. Only the MINIKEY arpeggio has it.
@@ -233,14 +233,17 @@ SH-101 https://archive.org/details/synthmanual-roland-sh-101-owners-manual ·
 SQ-1 https://cdn.korg.com/us/support/download/files/bbfeff342894daac1ecf1c3e087b5b67.pdf ·
 Juno-106 https://archive.org/details/synthmanual-roland-juno-106-owners-manual
 
+POLY and SUCKER stay as before. The Juno-106 manual gives no rest or off step: the unit has no step
+sequencer in the pages above (not found). No manual for SUCKER was read (not found).
+
 Our code:
 
 | Fact | Where |
 |---|---|
-| An empty step does not end the note. An OFF step releases it | `native/songcore/scheduler.cpp:1515` |
-| A+B on an empty step writes OFF | `native/ui/dispatch/layers/tabletop.cpp:665` |
-| QUADKEY GATE writes `KIL` (under one step) or an OFF on a later step | `native/tabletop/step_edit.h:66`–`135` |
-| KNOB ROW: a step turned off also loses its OFF. The note before it continues | `native/ui/dispatch/layers/tabletop.cpp:1669` |
+| An empty step does not end the note (the tie). An OFF step releases it | `native/songcore/scheduler.cpp` |
+| ACID, MONO, KNOB ROW: a new note writes an OFF on the next empty step. A step taken off writes one where a note rings into it | `native/tabletop/step_edit.h` (`rest_after`, `rest_at`) |
+| A+B on an empty step writes OFF. A+B on an OFF removes it: a tie | `native/ui/dispatch/layers/tabletop.cpp` |
+| QUADKEY GATE writes `KIL` (under one step) or an OFF on a later step | `native/tabletop/step_edit.h` |
 | ACID: a held note decays to zero (decay constant 1230 ms). Release is 1 ms, accented 50 ms | `native/synths/va/acid/engine.cpp:155`, `:173`, `:174` |
 
 ## TR-808 controls (ticket #88)

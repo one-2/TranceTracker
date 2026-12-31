@@ -129,6 +129,43 @@ inline bool set_gate(songcore::Project& p, int track, int pattern, int at, int l
     return true;
 }
 
+// ─── Rests ───────────────────────────────────────────────────────────────────────────────────────
+// A rest is silent on a TB-303 (ACID), an SH-101 (MONO) and an SQ-1 (KNOB ROW): docs/TABLETOP-AUDIT.md,
+// ticket #87. An empty step lets a note ring, which is the tie. So the OFF that starts a rest is written
+// with the edit that makes the rest, and playback stays the tracker's. The pattern loops, so the row
+// after the last is the first.
+
+inline bool kind_rests(DeviceKind kind) { return kind == DeviceKind::ACID || kind == DeviceKind::MONO; }
+
+// An OFF on `row`, when the step holds no note and no OFF.
+inline void put_off(songcore::Project& p, int track, int pattern, int row) {
+    const songcore::PhraseStep* has = find_step(p, track, pattern, row);
+    if (has && has->note != songcore::Note::EMPTY()) return;
+    if (songcore::PhraseStep* s = make_step(p, track, pattern, row)) s->note = songcore::Note::OFF();
+}
+
+// A note was written on `at`: the step after it is a rest. A KIL has ended the note already.
+inline void rest_after(songcore::Project& p, int track, int pattern, int at, int length) {
+    const songcore::PhraseStep* s = find_step(p, track, pattern, at);
+    if (s && fx_at(*s, songcore::FX_KILL) < 0 && length > 1) put_off(p, track, pattern, (at + 1) % length);
+}
+
+// The note on `at` was taken away, and its OFF goes with it. A note still ringing there ends there.
+inline void rest_at(songcore::Project& p, int track, int pattern, int at, int length) {
+    if (at >= length) return;
+    const int own = off_row(p, track, pattern, at, length);
+    for (const int row : {own, (at + 1) % length}) {
+        const songcore::PhraseStep* s = row < 0 ? nullptr : find_step(p, track, pattern, row);
+        if (s && songcore::note_is_off(s->note)) make_step(p, track, pattern, row)->note = songcore::Note::EMPTY();
+    }
+    for (int back = 1; back < length; ++back) {
+        const songcore::PhraseStep* s = find_step(p, track, pattern, (at - back + length) % length);
+        if (!s || s->note == songcore::Note::EMPTY()) continue;
+        if (!songcore::note_is_off(s->note) && fx_at(*s, songcore::FX_KILL) < 0) put_off(p, track, pattern, at);
+        return;
+    }
+}
+
 // ─── Shift and chance ────────────────────────────────────────────────────────────────────────────
 
 inline int shift_of(const songcore::PhraseStep& s) {

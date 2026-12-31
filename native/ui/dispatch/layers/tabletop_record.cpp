@@ -293,6 +293,9 @@ void InputDispatcher::tabletop_record_hit(int key, int velocity, int64_t frame, 
         const bool         first = !r.wrote;
         const tt::Snapshot was   = tt::snapshot(host_.project());
         if (!tabletop_record_note(key, velocity, track, pattern, at)) return;
+        // A key of the screen (no velocity) is never let go: its note is one step.
+        if (velocity < 0 && tabletop_rests())
+            tt::rest_after(host_.edit_project(), track, pattern, at, tt::pattern_length(host_.project(), d, pattern));
         tabletop_record_add(was, /*note=*/true);
         if (first) r.forward = round;
         if (!tt::is_drum(d.kind)) {
@@ -310,6 +313,8 @@ void InputDispatcher::tabletop_record_hit(int key, int velocity, int64_t frame, 
     }
     const tt::Snapshot was = tt::snapshot(host_.project());
     if (!tabletop_record_note(key, velocity, track, v.pattern, v.at())) return;
+    if (tabletop_rests())
+        tt::rest_after(host_.edit_project(), track, v.pattern, v.at(), tt::pattern_length(host_.project(), d, v.pattern));
     tabletop_record_add(was, /*note=*/true);
     if (advance) tabletop_record_advance();
     else r.moveOn = true;
@@ -347,8 +352,8 @@ void InputDispatcher::tabletop_midi_key(const songcore::MidiInMessage& msg, int6
         if (r.armed && r.noteKey == msg.data1 && !tt::is_drum(d.kind) && d.trackCount > 0 &&
             r.noteTrack == d.tracks[0]) {
             bool round = false;
-            if (tabletop_record_position(r.noteTrack, frame, pattern, at, &round) && pattern == r.notePattern &&
-                at != r.noteAt) {
+            const bool placed = tabletop_record_position(r.noteTrack, frame, pattern, at, &round) && pattern == r.notePattern;
+            if (placed && at != r.noteAt) {
                 const songcore::PhraseStep* has = tt::find_step(host_.project(), r.noteTrack, pattern, at);
                 if (has && has->note == songcore::Note::EMPTY()) {
                     const tt::Snapshot was = tt::snapshot(host_.project());
@@ -356,6 +361,12 @@ void InputDispatcher::tabletop_midi_key(const songcore::MidiInMessage& msg, int6
                         step->note = songcore::Note::OFF();
                     tabletop_record_add(was, /*note=*/true);
                 }
+            } else if (placed && tabletop_rests()) {
+                // Let go on the step it was written on: it ends with that step.
+                const tt::Snapshot was = tt::snapshot(host_.project());
+                tt::rest_after(host_.edit_project(), r.noteTrack, pattern, at,
+                               tt::pattern_length(host_.project(), d, pattern));
+                tabletop_record_add(was, /*note=*/true);
             }
             r.noteKey = -1;
         }

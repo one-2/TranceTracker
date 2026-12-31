@@ -1167,6 +1167,7 @@ class InputDispatcher {
     void          tabletop_record_end();             // the take running ends
     void          tabletop_record_cells();           // the armed pattern gets its chains
     void          tabletop_record_launch();          // and plays, while the song does
+    bool          tabletop_rests() const;
     void          tabletop_record_add(const tabletop::Snapshot& was, bool note);
     bool          tabletop_record_position(int track, int64_t frame, int& pattern, int& step, bool* round);
     bool          tabletop_record_note(int key, int velocity, int track, int pattern, int at);

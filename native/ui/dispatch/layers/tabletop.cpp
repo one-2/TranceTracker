@@ -541,6 +541,13 @@ songcore::PhraseStep* InputDispatcher::tabletop_own_note() {
     return tt::make_step(host_.edit_project(), d.tracks[0], v.pattern, v.at());   // it is there
 }
 
+// Does a rest end the note here? On ACID and MONO, and for every sound KNOB ROW plays.
+bool InputDispatcher::tabletop_rests() const {
+    const tt::State& t = s_.tabletop;
+    if (t.screen == tt::Screen::SEQ && t.seq == static_cast<int>(tt::SeqKind::KNOB_ROW)) return true;
+    return tt::kind_rests(t.rig.device[t.device].kind);
+}
+
 // A: the step's note off, else a note on it.
 void InputDispatcher::tabletop_note() {
     tt::Device&     d = s_.tabletop.rig.device[s_.tabletop.device];
@@ -552,6 +559,9 @@ void InputDispatcher::tabletop_note() {
         own->volume       = songcore::PhraseStep{}.volume;
         tt::set_slide(*own, false);
         tt::clear_fx(*own, songcore::FX_CHD);
+        if (tabletop_rests())
+            tt::rest_at(host_.edit_project(), d.tracks[0], v.pattern, v.at(),
+                        tt::pattern_length(host_.project(), d, v.pattern));
         mark_modified();
         return;
     }
@@ -581,6 +591,7 @@ void InputDispatcher::tabletop_note() {
     step->note       = songcore::note_from_midi(v.note);
     step->instrument = id;
     songcore::new_note_volume(host_.project().instruments[static_cast<size_t>(id)], *step);
+    if (tabletop_rests()) tt::rest_after(host_.edit_project(), track, v.pattern, v.at(), length);
     mark_modified();
     if (!host_.is_playing()) tabletop_hear();
 }
@@ -1496,6 +1507,7 @@ void InputDispatcher::tabletop_seq_note() {
     own->note       = songcore::Note::EMPTY();
     own->instrument = 0;
     own->volume     = songcore::PhraseStep{}.volume;
+    if (tabletop_rests()) tt::rest_at(p, d.tracks[0], v.pattern, v.at(), tt::pattern_length(p, d, v.pattern));
     mark_modified();
 }
 
@@ -1520,7 +1532,8 @@ void InputDispatcher::tabletop_step_knob(tt::StepKnob knob, int by, bool reset) 
             const int track = d.tracks[0], length = tt::pattern_length(p, d, v.pattern);
             const int steps = tt::gate_steps(p, track, v.pattern, v.at(), length);
             const int was   = tt::gate_of(p, track, v.pattern, v.at(), length);
-            int       now   = reset ? tt::GATE_HOLD : was;
+            // A new note's gate: one step where a rest is silent, else HOLD.
+            int       now   = !reset ? was : tabletop_rests() && steps > 0 ? tt::STEP_TICS : tt::GATE_HOLD;
             for (int i = 0; !reset && i < (by < -1 || by > 1 ? 4 : 1); ++i) now = tt::gate_next(now, by, steps);
             if (now == was) return;
             if (!tt::set_gate(p, track, v.pattern, v.at(), length, now))
