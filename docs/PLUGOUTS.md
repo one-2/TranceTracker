@@ -146,3 +146,11 @@ patch transfer tools, wavetables. Demos and radio get no chiptune patches.
 | Downloaded native code on Android | Google Play policy, Android developer pages |
 | Caustic source and license | official Caustic page |
 | gearmulator CPU needs and ROM terms | dsp56300 repository |
+
+## Checked on the web, 2027-01-01 (search results only, sources not read in full)
+
+| Fact | Source |
+|---|---|
+| The VST 3 SDK is under the MIT license from version 3.8 (2025-10). The VST name and logo keep Steinberg's trademark rules. | https://steinbergmedia.github.io/vst3_dev_portal/pages/VST+3+Licensing/VST3+License |
+| Arch Linux ARM ships an aarch64 package of Surge XT 1.3.4. | https://archlinuxarm.org/packages/aarch64/surge-xt |
+| Not found: a build of the Surge XT engine without JUCE. Work item 1 tests it. | https://github.com/surge-synthesizer/surge |
