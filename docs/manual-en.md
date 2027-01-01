@@ -460,7 +460,8 @@ the tracks go on feeding it. Soloing a track leaves the returns as they are.
 | Input | Action |
 |---|---|
 | START | Play / Stop (context-aware) |
-| START on SONG | Play the song from the cursor row |
+| START on SONG | Play the song on from where it stopped; else from the cursor row ([PLAY FROM](#where-start-plays-from)) |
+| SELECT + START | Play the song from row 00 (not in LIVE mode) |
 | START on CHAIN | Play current chain from the cursor row |
 | START on PHRASE, INSTRUMENT, MODULATION, TABLE | Play current phrase (loops) |
 | R + START on CHAIN, PHRASE, INSTRUMENT, MODULATION, TABLE | Play the whole song from the song row you came through — on CHAIN and PHRASE from that chain row |
@@ -530,11 +531,24 @@ A `>` also marks the playing row on the CHAIN and PHRASE screens. It is only dra
 | A + B | Delete (set to --) |
 | B + UP/DOWN | Page up / down (jump 16 rows) |
 | B + LEFT/RIGHT | Switch between SONG and LIVE mode |
-| START | Play song from current row |
+| START | Stop, or play on from where the song stopped; else from the current row |
+| SELECT + START | Play the song from row 00 |
 | L + START | While the song plays: jump to the cursor row once each track's current chain ends, then carry on down the song. Press again to jump at the end of the current phrase instead. Stopped: play from the cursor row |
 
 > [!TIP]
 > You can start playback from any row — not just the beginning. Move the cursor to the row where you want playback to start, then press **START**. Useful for jumping to a specific section while mixing.
+
+### Where START plays from
+
+**SETTINGS → PLAY FROM** is **LAST STOP** by default. START then plays the song on from where it stopped: each track at its own song row, chain row and step. This is so on SONG, and on the screens where START plays the song (MIXER, EFFECTS, PROJECT, SETTINGS and the MIDI screens).
+
+- Move the SONG cursor to another row after the stop, and START plays from there (on SONG) or from row 00 (on the other screens).
+- A new or loaded song starts at its start.
+- Loops of one phrase or chain, LIVE mode, TABLETOP, R + START and renders work as before. A loop you play in between does not move the song's place.
+- A resumed song does not replay the commands before that point: a groove, scale or fader a command set is back at the project's value until the command plays again.
+- **CURSOR** turns this off: START plays from the cursor row, or row 00.
+
+**SELECT + START** plays the song from row 00.
 
 ### LIVE Mode
 

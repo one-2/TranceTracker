@@ -51,6 +51,7 @@ bool SongcoreHost::push_project(std::string blob) {
     Project parsed = parse_project(j);
     normalize_and_migrate(parsed);   // pool repair + v0→1 table-volume migration
     project_ = std::move(parsed);
+    stopped_ = {};   // another song starts at its start
     projectBlob_ = std::move(blob);
     // Table data may have changed, so the consumer's "already sent" cache must go.
     consumer_.invalidate_tables();
@@ -59,6 +60,14 @@ bool SongcoreHost::push_project(std::string blob) {
 
 int64_t SongcoreHost::play_song_live(int songRow, int mask, int offsetSteps) {
     before_play(); seq_.playSongLive(songRow, mask, offsetSteps); return after_play();
+}
+
+bool SongcoreHost::resume_song(int cursorRow) {
+    if (stopped_.first() < 0 || stopped_.cursorRow != cursorRow) return false;
+    const SongPlace place = seq_.usable_place(stopped_);
+    if (place.first() < 0) return false;
+    before_play(); seq_.playSongFrom(place); after_play();
+    return true;
 }
 
 int64_t SongcoreHost::play_chain(int chainId, int trackId, int startRow) {
@@ -95,6 +104,11 @@ void SongcoreHost::stop() {
                               static_cast<float>(tempo_in_force(project_)));
     }
     sync_clock();
+    // A stop of a phrase, a chain or LIVE keeps the song's place as it was.
+    if (const SongPlace place = seq_.song_place(); place.first() >= 0) {
+        stopped_           = place;
+        stopped_.cursorRow = songCursorRow_ ? *songCursorRow_ : -1;
+    }
     seq_.stop();
     followTake_ = false;
     // Every note the cable holds, ended now; `seq_.stop()` does not reach the router.
@@ -380,6 +394,7 @@ void SongcoreHost::new_project() {
     // `clearAllSamples()` does that itself, stopping voices under `sampleEditMutex`.
     stop();
     songcore::new_project(project_);
+    stopped_ = {};
 
     if (engine_) {
         engine_->clearAllSamples();

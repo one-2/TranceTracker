@@ -72,8 +72,11 @@ class InputDispatcher {
         s_.sampleRootRate  = [this](int id) { return host_.sample_root_rate(id); };
         // The project the shell pushed before this existed needs its song pointer clamped.
         clamp_song_pointer(s_);
+        host_.watch_song_cursor(&s_.songCursor.row);
         presetLists_.before_file_read([this] { before_long_operation(); });
     }
+
+    ~InputDispatcher() { host_.watch_song_cursor(nullptr); }
 
     // The frame's clock, once per frame before the events. Runs what is due: the sample editor's
     // audition restore, the autosave, the status lines' auto-dismiss.
@@ -231,6 +234,8 @@ class InputDispatcher {
     void on_select_a();
     // SELECT+B: arm the delete confirm; never deletes on the press itself.
     void on_select_b();
+    // SELECT+START: the song from row 00, wherever it was stopped.
+    void on_select_start();
     // SELECT+R: create a folder here (opens the keyboard).
     void on_select_r();
 
@@ -1030,6 +1035,7 @@ class InputDispatcher {
     void live_launch_cell();
     void live_launch_row();
     void song_launch_row();   // L+START outside LIVE
+    void start_song(int row);
     void live_stop_track();
 
     // ── GROOVE and SCALE (ui/dispatch/screens/scale_groove.cpp) ──────────────────────────────────

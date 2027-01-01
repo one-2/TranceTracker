@@ -37,6 +37,25 @@ void InputDispatcher::on_help_manual() {
 // Each screen that can start an audition stops its own — under the confirm and the FX picker too.
 void InputDispatcher::on_stop_preview() { route(Gesture::STOP_PREVIEW); }
 
+// START's song: on from where it stopped (SETTINGS > PLAY FROM), else from `row`.
+void InputDispatcher::start_song(int row) {
+    if (s_.settings.resumePlay && !host_.live_mode() && host_.resume_song(s_.songCursor.row)) return;
+    host_.play_song(row);
+}
+
+// Where START is the transport and no box is up. LIVE launches by hand, and TABLETOP has patterns.
+void InputDispatcher::on_select_start() {
+    if (s_.tabletop.open || top_overlay(s_) || host_.live_mode()) return;
+    switch (s_.currentScreen) {
+        case ScreenType::FILE_BROWSER:
+        case ScreenType::SAMPLE_EDITOR:
+        case ScreenType::BOOM: return;   // START is their own audition
+        default: break;
+    }
+    if (host_.is_playing()) host_.stop();
+    host_.play_song(0);
+}
+
 void InputDispatcher::on_start() {
     if (route(Gesture::START)) return;
     // The transport — also under the THEME and EQ editors, so an edit is heard while it is dialled.
@@ -46,7 +65,7 @@ void InputDispatcher::on_start() {
     }
     switch (s_.currentScreen) {
         // SONG plays from the cursor row.
-        case ScreenType::SONG:  host_.play_song(s_.songCursor.row); break;
+        case ScreenType::SONG:  start_song(s_.songCursor.row); break;
 
         // CHAIN plays from the cursor row, on its own track (fader, mute, FX), not channel 1; the
         // remembered song cell breaks a tie.
@@ -65,7 +84,7 @@ void InputDispatcher::on_start() {
         case ScreenType::SETTINGS:
         case ScreenType::MIDI:
         case ScreenType::MIDI_MAP:
-        case ScreenType::MIDI_FEEL: host_.play_song(0); break;
+        case ScreenType::MIDI_FEEL: start_song(0); break;
 
         // The rest play the phrase, through the chain on screen (one phrase may sit in five chains).
         default:

@@ -159,6 +159,9 @@ jobs:
       - name: SETTINGS > BUFFER, on SDL's dummy audio driver
         run: cd build && head/buffer_test
 
+      - name: START from where the song stopped
+        run: cd build && head/transport_test
+
       # docs: AGENTS.md, "Orders of the owner". One screen size; touch on the simulated buttons only.
       - name: Screen size and touch
         run: |
