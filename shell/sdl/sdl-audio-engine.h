@@ -40,6 +40,13 @@ class SdlAudioEngine : public AudioBackend {
     // buffer and the driver's queue is left to a microphone.
     OutputLatency outputLatency() const override { return {bufferFrames_, false}; }
 
+    bool bufferSettable() const override { return true; }
+    void setBufferFrames(int frames) override { userFrames_ = frames; }
+    int  bufferFrames() const override { return bufferFrames_; }
+
+    // What AUTO asks where no route says otherwise (the browser asks a larger buffer).
+    void set_auto_frames(int frames) { autoFrames_ = frames; }
+
     // Open at `hz` from now on; 0 = the engine's rate (or the env override). For a mid-session reopen:
     // loaded samples are pitched for the rate in force.
     void pin_rate(int hz) { pinnedRate_ = hz; }
@@ -72,6 +79,8 @@ class SdlAudioEngine : public AudioBackend {
     int               channels_       = 0;
     int               bufferFrames_   = 0;  // what the device chose
     int               pinnedRate_     = 0;
+    int               userFrames_     = 0;  // SETTINGS > BUFFER; 0 = AUTO
+    int               autoFrames_     = 512;
     bool              lastOpenFailed_ = false;  // the next open's report stays quiet
 };
 

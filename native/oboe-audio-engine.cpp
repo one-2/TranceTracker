@@ -139,8 +139,17 @@ bool OboeAudioEngine::openStream() {
     // Two bursts — Oboe's own starting point; if a device crackles, this is the dial. ⚠️ Only asked:
     // the boot line reads back what was granted.
     constexpr int kBurstsPerBuffer = 2;
+    // SETTINGS > BUFFER asks its own size instead. OpenSL ES cannot set one, and the open fails.
     const int burst = stream->getFramesPerBurst();
-    if (burst > 0) {
+    if (askedFrames_ > 0) {
+        const auto set = stream->setBufferSizeInFrames(askedFrames_);
+        if (!set) {
+            LOGE("openStream: %d frames refused (%s)", askedFrames_, oboe::convertToText(set.error()));
+            settle_marker();
+            closeStream();
+            return false;
+        }
+    } else if (burst > 0) {
         stream->setBufferSizeInFrames(burst * kBurstsPerBuffer);
     }
 

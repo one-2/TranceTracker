@@ -101,6 +101,7 @@ struct Rig {
         s.caps.appExit      = true;
         s.caps.padAttached  = true;
         s.caps.audioOutputs = true;
+        s.caps.audioBuffer  = true;
         s.caps.busBudget    = 1000;
         s.midiOut           = &midi;
         // What a device reports: something to pick on every picker row.
@@ -5632,7 +5633,31 @@ bool check_unit(const Line& line) {
     return true;
 }
 
+// SETTINGS > BUFFER: both ways of the D-pad walk the sizes, AUTO first and round again.
+bool check_buffer(const Line& line) {
+    if (line.topic != HelpTopic::SET_BUFFER || line.text != "A+D-PAD pick size") return false;
+    auto r = at(line.topic);
+    EXPECT(r->s.settings.audioBuffer == 0);
+    r->aRight();
+    EXPECT(r->s.settings.audioBuffer == 128);
+    r->aRight();
+    EXPECT(r->s.settings.audioBuffer == 256);
+    r->aLeft();
+    r->aLeft();
+    EXPECT(r->s.settings.audioBuffer == 0);
+    r->aLeft();
+    EXPECT(r->s.settings.audioBuffer == 2048);
+    r->aRight();
+    EXPECT(r->s.settings.audioBuffer == 0);
+    r->aUp();
+    EXPECT(r->s.settings.audioBuffer != 0);
+    r->aDown();
+    EXPECT(r->s.settings.audioBuffer == 0);
+    return true;
+}
+
 bool check_line(const Line& line) {
+    if (check_buffer(line)) return true;
     if (check_unit(line)) return true;
     if (check_tape(line)) return true;
     if (line.text == "hold R, move a slider: map it" || line.text == "hold L, move a slider: free it") {

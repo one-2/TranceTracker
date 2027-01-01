@@ -365,6 +365,7 @@ struct AppState {
     std::string skinText{};
     std::string overlayText = "OFF";
     std::string audioOutText = "SYSTEM";   // the output playing now (SETTINGS > AUDIO OUT)
+    std::string audioBufferText;           // "512 11 MS": frames granted and latency (SETTINGS > BUFFER)
     std::string appVersion{};              // empty in the tools
 
     // Sample + SoundFont PCM the engine holds (USED RAM).

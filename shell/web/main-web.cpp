@@ -100,8 +100,6 @@ EMSCRIPTEN_KEEPALIVE void ptweb_fader(int fader, int pos) {
 int main(int, char**) {
     std::setvbuf(stdout, nullptr, _IOLBF, 0);
 
-    // The audio callback shares the browser's main thread with drawing: a larger buffer.
-    setenv("POCKETTRACKER_AUDIO_FRAMES", "2048", 0);
     // No threads: the frame loop releases the MIDI queue (there is no MIDI port here).
     setenv("POCKETTRACKER_MIDI_SENDER", "0", 1);
 
@@ -114,6 +112,8 @@ int main(int, char**) {
     auto engine = std::make_unique<AudioEngine>();
 
     SdlAudioEngine audio(engine.get());
+    // The audio callback shares the browser's main thread with drawing: a larger buffer.
+    audio.set_auto_frames(2048);
     const bool audioOpen = audio.openStream();
     if (!audioOpen) std::printf("audio:   NO OUTPUT DEVICE - starting silent\n");
 

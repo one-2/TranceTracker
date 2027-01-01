@@ -4576,6 +4576,13 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "START play, again stop",
       "R+↓ mixer",
       "B or R+↑ back to boxes"}},
+    /* SET_BUFFER */    {"AUDIO BUFFER", "Smaller is quicker, larger", "stops crackles.",
+     {"A smaller number is quicker:",
+      "you hear a press sooner. A",
+      "larger one stops crackles. On",
+      "the right: the delay in MS,",
+      "and the size if it differs."},
+     {"A+D-PAD pick size"}},
 };
 
 // ─── The guide's own lines (ui/guide.h) ──────────────────────────────────────────────────────────

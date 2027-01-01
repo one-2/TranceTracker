@@ -156,6 +156,9 @@ jobs:
       - name: the tape recorder and the popup after a render
         run: cd build && head/tape_test
 
+      - name: SETTINGS > BUFFER, on SDL's dummy audio driver
+        run: cd build && head/buffer_test
+
       # docs: AGENTS.md, "Orders of the owner". One screen size; touch on the simulated buttons only.
       - name: Screen size and touch
         run: |
