@@ -210,6 +210,7 @@ struct SettingsState {
     std::string audioOutText = "SYSTEM";
     std::string audioBufferText{};   // what the device granted (BUFFER)
     std::string appVersion{};
+    std::string appBuild{};
     std::string themeName   = "CLASSIC";
 
     PlatformCaps caps{};

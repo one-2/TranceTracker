@@ -382,6 +382,7 @@ HelpTopic settings_cell_topic(int row, int column) {
         case SettingsRow::PERF_LOG:   return HelpTopic::SET_PERF_LOG;
         case SettingsRow::LOAD_VIEW:  return HelpTopic::SET_LOAD_VIEW;
         case SettingsRow::HELP:       return HelpTopic::NONE;   // retired row, never on screen
+        case SettingsRow::BUILD:      return HelpTopic::SET_BUILD;
         case SettingsRow::AGE_ACID:   return second ? HelpTopic::SET_UNIT_BATTERY : HelpTopic::SET_UNIT_AGE;
         case SettingsRow::AGE_BOOM:
         case SettingsRow::AGE_POLY:

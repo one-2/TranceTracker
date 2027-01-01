@@ -119,7 +119,8 @@ add_executable(pockettracker-sdl
 target_include_directories(pockettracker-sdl PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 
 # app.cpp's boot banner: a bug report's log then names the version.
-target_compile_definitions(pockettracker-sdl PRIVATE "PT_VERSION_STRING=\"${PT_VERSION}\"")
+target_compile_definitions(pockettracker-sdl PRIVATE "PT_VERSION_STRING=\"${PT_VERSION}\""
+                                                      "PT_BUILD_STRING=\"${PT_BUILD}\"")
 include("${CMAKE_CURRENT_SOURCE_DIR}/../native/cmake/pt_perf.cmake")
 pt_perf_definitions(pockettracker-sdl)
 

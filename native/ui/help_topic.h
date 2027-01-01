@@ -478,6 +478,7 @@ enum class HelpTopic {
     SET_BUFFER,
     SET_PLAY_FROM,
     TT_SHELF_BOXES,   // the shelf's BOXES tab
+    SET_BUILD,   // SETTINGS: appended
     COUNT
 };
 

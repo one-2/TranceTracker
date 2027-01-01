@@ -386,6 +386,7 @@ SettingsState settings_state(const AppState& s) {
     ss.audioOutText = s.audioOutText;
     ss.audioBufferText = s.audioBufferText;
     ss.appVersion   = s.appVersion;
+    ss.appBuild     = s.appBuild;
     ss.themeName    = s.theme.name;
     ss.caps         = s.caps;
     ss.theme        = s.theme;
