@@ -1010,7 +1010,7 @@ void FrameLoop::sync_audio_buffer(Uint64 now) {
     }
     if (bufferTextMs == 0 || now - bufferTextMs >= 1000) {
         bufferTextMs          = now;
-        state.audioBufferText = bg.audioClosed ? std::string() : buffer_text(audio);
+        state.audioBufferText = bg.audioClosed ? std::string() : buffer_text(audio, state.settings.audioBuffer);
     }
 }
 

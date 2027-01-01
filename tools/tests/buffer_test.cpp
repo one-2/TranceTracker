@@ -35,11 +35,12 @@ static void fall_back() {
     Fake f;
     int  frames = 256;
     CHECK(ptshell::open_with_buffer(f, frames) == BufferOpen::OK && frames == 256 && f.asked == 256);
-    CHECK(ptshell::buffer_text(f) == "256 5 MS");
+    CHECK(ptshell::buffer_text(f, frames) == "5 MS");
+    CHECK(ptshell::buffer_text(f, 128) == "256 5 MS");
     f.refuse = 128;
     frames   = 128;
     CHECK(ptshell::open_with_buffer(f, frames) == BufferOpen::REFUSED && frames == 0 && f.asked == 0);
-    CHECK(ptshell::buffer_text(f) == "512 11 MS");
+    CHECK(ptshell::buffer_text(f, frames) == "512 11 MS");
     // No device at all: nothing was refused, and the choice stands.
     f.device = false;
     frames   = 1024;
@@ -132,7 +133,7 @@ static void row() {
     s.audioBufferText = "512 11 MS";
     shot("settings-buffer-auto");
     s.settings.audioBuffer = 2048;
-    s.audioBufferText      = "2048 46 MS";
+    s.audioBufferText      = "46 MS";
     shot("settings-buffer-2048");
 }
 

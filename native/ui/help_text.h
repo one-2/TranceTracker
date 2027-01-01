@@ -4580,8 +4580,8 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
      {"A smaller number is quicker:",
       "you hear a press sooner. A",
       "larger one stops crackles. On",
-      "the right: the size in use and",
-      "its delay in MS."},
+      "the right: the delay in MS,",
+      "and the size if it differs."},
      {"A+D-PAD pick size"}},
 };
 

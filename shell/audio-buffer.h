@@ -24,13 +24,14 @@ inline BufferOpen open_with_buffer(AudioBackend& audio, int& frames) {
     return BufferOpen::REFUSED;
 }
 
-// "512 11 MS": the frames granted and `outputLatency` in ms. Empty before an open.
-inline std::string buffer_text(const AudioBackend& audio) {
+// `outputLatency` in ms, after the frames granted where they are not the `chosen` ones ("512 11 MS" under
+// AUTO, "46 MS" when 2048 was granted as asked). Empty before an open.
+inline std::string buffer_text(const AudioBackend& audio, int chosen) {
     const int rate   = audio.sampleRate();
     const int frames = audio.bufferFrames();
     if (rate <= 0 || frames <= 0) return {};
     const int ms = (audio.outputLatency().frames * 1000 + rate / 2) / rate;
-    return std::to_string(frames) + " " + std::to_string(ms) + " MS";
+    return (frames == chosen ? std::string() : std::to_string(frames) + " ") + std::to_string(ms) + " MS";
 }
 
 }  // namespace ptshell
