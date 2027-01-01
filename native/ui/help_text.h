@@ -1184,7 +1184,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
      {"A+D-PAD on/off"}},
     /* SET_VISUALIZER */    {"TOP PANEL", "The sound as a picture, nothing,", "or hints about the cell.",
      {"*OCTA* draws a small wave for each",
-      "track that plays.",
+      "track with notes in the song.",
       HELP_NEW_ROW,
       "*OCTA.F* draws all eight.",
       HELP_NEW_ROW,

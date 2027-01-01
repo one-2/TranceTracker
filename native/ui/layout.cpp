@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <string>
 
+#include "songcore/project_ops.h"
 #include "songcore/scales.h"
 #include "songcore/timing.h"
 #include "tabletop/draw.h"
@@ -163,11 +164,14 @@ void TrackerLayout::draw_scope_strip(Canvas& c, const AppState& s) {
     const bool isOcta     = (t.visualizerType == VisualizerType::OCTA);
     if (isOcta || isOctaFull) os.trackWaveforms = s.trackWaveforms;
 
-    // OCTA_FULL shows all eight lanes; OCTA the tracks that have played, plus the preview lane when stopped.
+    // OCTA_FULL shows all eight lanes; OCTA the tracks with notes in the song, so that no lane comes or
+    // goes during play. When stopped, the preview lane is drawn over them.
     if (isOctaFull) {
         os.activeTrackMask = 0xFF;
     } else if (isOcta) {
-        os.activeTrackMask = s.trackMask & 0xFF;
+        int tracks = s.octaTracks;
+        if (!tracks && s.project) tracks = songcore::song_note_tracks(*s.project);
+        os.activeTrackMask = (tracks ? tracks : s.trackMask) & 0xFF;
         if (!s.isPlaying && s.previewLaneActive) os.activeTrackMask |= (1 << PREVIEW_LANE);
     }
 
