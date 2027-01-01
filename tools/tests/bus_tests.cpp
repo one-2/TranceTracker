@@ -228,6 +228,7 @@ static void test_fx_cells() {
             BusFxCells low = bus_fx_defaults(t.type), high = low;
             low[static_cast<size_t>(i)]  = 0;
             high[static_cast<size_t>(i)] = t.param[i].count - 1;
+            if (t.type == BUS_MVERB && i == BUS_MVERB_DEFEAT) low[0] = high[0] = 0;   // only I has the button
             if (run_fx(t.type, low, 48000.0f) == run_fx(t.type, high, 48000.0f)) {
                 std::fprintf(stderr, "%s cell %s changes nothing\n", t.name, t.param[i].label);
                 CHECK(false);
@@ -381,7 +382,8 @@ static void test_bbd() {
 static void test_mverb() {
     MverbMachine machine;
     for (int unit = 0; unit < MverbMachine::UNITS; ++unit) {
-        CHECK(MverbMachine::programs(unit) == bus_mverb_programs(unit));
+        // I's ROM has one more: the program DEFEAT runs.
+        CHECK(MverbMachine::programs(unit) == bus_mverb_programs(unit) + (bus_mverb_has_defeat(unit) ? 1 : 0));
         for (int index = 0; index < MverbMachine::programs(unit); ++index) {
             machine.select(unit, index);
             uint32_t noise = 1;
@@ -392,7 +394,8 @@ static void test_mverb() {
                 machine.tick(static_cast<int16_t>(static_cast<int>(noise >> 20) - 2048), l, r);
                 heard = heard || l != 0 || r != 0;
             }
-            const std::string name = bus_mverb_name(unit, index);
+            const std::string name = unit == 0 && index == BUS_MVERB_DEFEAT_PROGRAM ? std::string("DEFEAT")
+                                                                                    : bus_mverb_name(unit, index);
             if (!heard && name != "DEFEAT" && name != "Defeat") {
                 std::fprintf(stderr, "MVERB unit %d program %d (%s) is silent\n", unit, index, name.c_str());
                 CHECK(false);
@@ -435,6 +438,29 @@ static void test_mverb() {
             }
         }
     }
+}
+
+// DEFEAT: no reverb on I, whatever PROG says. A song that stored I's program 64 loads with it on.
+static void test_mverb_defeat(const Project& base) {
+    for (int unit = 0; unit < 2; ++unit) {
+        BusFxCells cells = bus_fx_defaults(BUS_MVERB);
+        cells[0] = unit;
+        cells[BUS_MVERB_DEFEAT] = 1;
+        bool heard = false;
+        for (const float v : run_fx(BUS_MVERB, cells, 48000.0f, 48000 / FxBus::BLOCK)) heard = heard || v != 0.0f;
+        CHECK(heard == (unit != 0));   // II has no button: the cell says nothing there
+    }
+    Project p = base;
+    add_bus(p, 2, BUS_MVERB);
+    p.fxSlots[2].fx[0] = 0;
+    p.fxSlots[2].fx[BUS_MVERB_PROG] = 63;   // what an old song stored
+    const Project old = parse_project(json::parse(serialize_project(p)));
+    CHECK(old.fxSlots[2].fx[BUS_MVERB_DEFEAT] == 1);
+    CHECK(old.fxSlots[2].fx[BUS_MVERB_PROG] == bus_fx_defaults(BUS_MVERB)[BUS_MVERB_PROG]);
+    const std::string saved = serialize_project(old);
+    CHECK(serialize_project(parse_project(json::parse(saved))) == saved);
+    p.fxSlots[2].fx[BUS_MVERB_PROG] = 62;
+    CHECK(parse_project(json::parse(serialize_project(p))).fxSlots[2].fx[BUS_MVERB_DEFEAT] == 0);
 }
 
 // Every type after DELAY in a song: it sounds, it has a stem, and its cells come back from the file.
@@ -656,6 +682,7 @@ int main(int argc, char** argv) {
     std::puts("bbd ok");
     test_mverb();
     std::puts("mverb ok");
+    test_mverb_defeat(base);
     test_fx_types(base);
     std::puts("fx types ok");
     test_clock_tempo(base);

@@ -481,6 +481,7 @@ enum class HelpTopic {
     SET_BUILD,   // SETTINGS: appended
     // A synth's knob automation: the OVERDUB switch, the length box, the AUTO row and a step being set.
     TT_OVERDUB, TT_LANE_LEN, TT_AUTO, TT_AUTO_EDIT,
+    TT_BOX_DEFEAT,   // MVERB I's button
     COUNT
 };
 

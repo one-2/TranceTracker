@@ -1552,7 +1552,9 @@ void draw_box(Canvas& c, const DrawState& s) {
         const double turn = count > 1 ? box_value(s.project, bus, i, s.eqCommands) / static_cast<double>(count - 1) : 0.0;
         const bool eq     = box_eq_band(s.project, bus, i) >= 0;
         const int  locked = eq ? eq_locked(s.project, EqRefs{box_eq_ref(s.project, bus)}, s.eqCommands) : -1;
-        pt::ui::draw_knob(c, cx, BOX_KNOB_Y, 22, locked >= 0 ? 0.0 : turn, eq, t);
+        if (box_is_defeat(s.project, bus, i))   // a button, lit while it is down
+            draw_button(c, t, cx - 22, BOX_KNOB_Y - 10, 44, "", box_value(s.project, bus, i) != 0, t.rowSelection);
+        else pt::ui::draw_knob(c, cx, BOX_KNOB_Y, 22, locked >= 0 ? 0.0 : turn, eq, t);
         centred(c, c.cased(box_knob_name(s.project, bus, i)), cx, BOX_KNOB_Y + 34, t.textParam, TextSize::SMALL);
         centred(c, locked >= 0 ? c.cased("EQ " + songcore::hex2(locked)) : c.cased(box_text(s.project, bus, i, s.eqCommands)), cx,
                 BOX_KNOB_Y + 48, cursor ? t.textValue : t.textTitle);
@@ -1589,6 +1591,7 @@ void draw_box(Canvas& c, const DrawState& s) {
     if (info.empty() && fx && fx->type == songcore::BUS_MVERB) {
         const songcore::BusFxCells& cells = s.project.fxSlots[static_cast<size_t>(bus)].fx;
         info = c.cased(songcore::bus_mverb_name(cells[0], cells[songcore::BUS_MVERB_PROG]));
+        if (box_defeat(s.project, bus) >= 0 && cells[songcore::BUS_MVERB_DEFEAT]) info = c.cased("DEFEAT: NO REVERB");
     }
     c.text(info, PANEL_X, BOX_INFO_Y, t.textValue);
 }

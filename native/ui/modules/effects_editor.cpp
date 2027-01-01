@@ -82,6 +82,9 @@ FxCell fx_cell(const songcore::Project& p, int bus, int field) {
     const int index = field - EFFECTS_FIELD_FX;
     const songcore::BusFxType* t = songcore::bus_fx_type(p.fxSlots[static_cast<size_t>(bus)].type);
     if (!t || index >= t->params) return {};
+    if (t->type == songcore::BUS_MVERB && index == songcore::BUS_MVERB_DEFEAT &&
+        !songcore::bus_mverb_has_defeat(p.fxSlots[static_cast<size_t>(bus)].fx[0]))
+        return {};
     FxCell out{&t->param[index], index, -1};
     if (t->type == songcore::BUS_MVERB && index == songcore::BUS_MVERB_PROG)
         out.mverbUnit = songcore::bus_fx_clamp(t->param[0], p.fxSlots[static_cast<size_t>(bus)].fx[0]);
@@ -551,6 +554,10 @@ EffectInputResult EffectModule::handle_input(songcore::Project& p, int cursor_ro
             if (!isSet || !f.param) return {false};
             p.fxSlots[static_cast<size_t>(ref.bus)].fx[static_cast<size_t>(f.index)] =
                 songcore::bus_fx_clamp(*f.param, action.value);
+            // MVERB's units have their own number of programs.
+            songcore::BusSlot& slot = p.fxSlots[static_cast<size_t>(ref.bus)];
+            if (slot.type == songcore::BUS_MVERB && f.index == 0)
+                slot.fx[songcore::BUS_MVERB_PROG] = mverb_program(slot.fx[0], slot.fx[songcore::BUS_MVERB_PROG]);
             return {true};
         }
     }

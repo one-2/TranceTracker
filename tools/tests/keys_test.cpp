@@ -915,6 +915,19 @@ void open_lane(Rig& r, HelpTopic t) {
     }
 }
 
+// The box screen of AUX 1 as MVERB, its unit I, on DEFEAT.
+void open_defeat(Rig& r) {
+    namespace tt = pt::tabletop;
+    songcore::BusSlot& slot = r.p().fxSlots[songcore::BUS_EXTRA_FIRST];
+    slot.type  = songcore::BUS_MVERB;
+    slot.fx    = songcore::bus_fx_defaults(songcore::BUS_MVERB);
+    slot.fx[0] = 0;
+    r.host.push_globals();
+    r.s.tabletop.rack    = songcore::BUS_EXTRA_FIRST;
+    r.s.tabletop.boxRow  = 0;
+    r.s.tabletop.boxKnob = tt::box_defeat(r.p(), songcore::BUS_EXTRA_FIRST);
+}
+
 bool screen_place(HelpTopic t, Setup& out) {
     if (arp_place(t, out) || rack_place(t, out) || feel_place(t, out)) return true;
     if (t >= HelpTopic::TT_OVERDUB && t <= HelpTopic::TT_AUTO_EDIT) {
@@ -1043,6 +1056,12 @@ bool screen_place(HelpTopic t, Setup& out) {
         case HelpTopic::SCREEN_TT_BOX:
         case HelpTopic::TT_BOX_KNOB:
             out = [](Rig& r) { open_box(r); };
+            return true;
+        case HelpTopic::TT_BOX_DEFEAT:
+            out = [](Rig& r) {
+                open_box(r);
+                open_defeat(r);
+            };
             return true;
         case HelpTopic::TT_BOX_SEND:
             out = [](Rig& r) {
@@ -5981,7 +6000,56 @@ bool check_lanes(const Line& line) {
     return true;
 }
 
+// DEFEAT on the MVERB box.
+bool check_defeat(const Line& line) {
+    if (line.topic != HelpTopic::TT_BOX_DEFEAT) return false;
+    namespace tt = pt::tabletop;
+    const std::string& t = line.text;
+    auto               r = at(line.topic);
+    tt::State&         d = r->s.tabletop;
+    EXPECT(help_topic(r->s) == HelpTopic::TT_BOX_DEFEAT);
+    const auto on = [&] { return r->p().fxSlots[songcore::BUS_EXTRA_FIRST].fx[songcore::BUS_MVERB_DEFEAT]; };
+    if (t == "A on or off") {
+        r->a();
+        EXPECT(on() == 1);
+        r->a();
+        EXPECT(on() == 0);
+    } else if (t == "A+B off") {
+        r->a();
+        r->aB();
+        EXPECT(on() == 0);
+    } else if (t == "\u2190/\u2192 pick a knob") {
+        const int was = d.boxKnob;
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(d.boxKnob != was);
+        r->tap(Button::DPAD_LEFT);
+        EXPECT(d.boxKnob == was);
+    } else if (t == "\u2191/\u2193 knobs or sends") {
+        r->tap(Button::DPAD_DOWN);
+        EXPECT(d.boxRow == 1);
+        r->tap(Button::DPAD_UP);
+        EXPECT(d.boxRow == 0);
+    } else if (t == "R+\u2190/\u2192 next or last box") {
+        r->chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+        EXPECT(d.rack != songcore::BUS_EXTRA_FIRST);
+        r->chord(Button::R_SHIFT, Button::DPAD_LEFT);
+        EXPECT(d.rack == songcore::BUS_EXTRA_FIRST);
+    } else if (t == "START play, again stop") {
+        r->tap(Button::START);
+        EXPECT(r->host.is_playing());
+        r->tap(Button::START);
+        EXPECT(!r->host.is_playing());
+    } else if (t == "B or R+\u2191 back to boxes") {
+        r->b();
+        EXPECT(d.screen == tt::Screen::RACK);
+    } else {
+        return false;
+    }
+    return true;
+}
+
 bool check_line(const Line& line) {
+    if (check_defeat(line)) return true;
     if (check_lanes(line)) return true;
     if (check_buffer(line)) return true;
     if (check_transport(line)) return true;

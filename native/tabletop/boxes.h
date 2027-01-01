@@ -58,10 +58,21 @@ inline bool box_has_eq(int bus) { return bus == songcore::BUS_REV || bus == song
 
 inline int box_return(const songcore::Project& p, int bus) {
     const songcore::BusFxType* t = box_fx(p, bus);
-    return t ? t->params : 0;
+    // MVERB's DEFEAT is a button, not one of the knobs before RET: its number comes after all of them.
+    return !t ? 0 : t->type == songcore::BUS_MVERB ? songcore::BUS_MVERB_DEFEAT : t->params;
 }
+// DEFEAT's number, or -1: MVERB's unit I has the button. No box with it has an input EQ.
+inline int box_defeat(const songcore::Project& p, int bus) {
+    const songcore::BusFxType* t = box_fx(p, bus);
+    return t && t->type == songcore::BUS_MVERB &&
+                   songcore::bus_mverb_has_defeat(p.fxSlots[static_cast<size_t>(bus)].fx[0])
+               ? box_return(p, bus) + 2
+               : -1;
+}
+inline bool box_is_defeat(const songcore::Project& p, int bus, int knob) { return knob >= 0 && knob == box_defeat(p, bus); }
+
 inline int box_knobs(const songcore::Project& p, int bus) {
-    return box_return(p, bus) + 2 + (box_has_eq(bus) ? EQ_BANDS : 0);
+    return box_return(p, bus) + 2 + (box_has_eq(bus) ? EQ_BANDS : 0) + (box_defeat(p, bus) >= 0 ? 1 : 0);
 }
 
 inline bool box_is_return(const songcore::Project& p, int bus, int knob) { return knob == box_return(p, bus); }
@@ -82,6 +93,11 @@ inline const int* box_eq_ref(const songcore::Project& p, int bus) {
 // The knob at a place on the screen, and the place of a knob.
 inline int box_knob_at(const songcore::Project& p, int bus, int place) {
     const int ret = box_return(p, bus), eq = box_has_eq(bus) ? EQ_BANDS : 0;
+    if (const int defeat = box_defeat(p, bus); defeat >= 0) {   // right of PROG
+        constexpr int AFTER_PROG = songcore::BUS_MVERB_PROG + 1;
+        if (place == AFTER_PROG) return defeat;
+        if (place > AFTER_PROG) --place;
+    }
     if (place < eq) return ret + 2 + place;
     const int at = place - eq;   // the type's, DRIVE, RET
     return at == ret ? ret + 1 : at == ret + 1 ? ret : at;
@@ -95,6 +111,7 @@ inline int box_knob_place(const songcore::Project& p, int bus, int knob) {
 inline const char* box_knob_name(const songcore::Project& p, int bus, int knob) {
     if (const int band = box_eq_band(p, bus, knob); band >= 0)
         return KNOB_NAMES[static_cast<int>(band == 2 ? StripKnob::HI : band == 1 ? StripKnob::MID : StripKnob::LOW)];
+    if (box_is_defeat(p, bus, knob)) return "DEFEAT";
     if (box_is_drive(p, bus, knob)) return "DRIV";
     return box_is_return(p, bus, knob) ? "RET" : box_fx(p, bus)->param[knob].label;
 }
@@ -102,6 +119,7 @@ inline const char* box_knob_name(const songcore::Project& p, int bus, int knob) 
 // How many values the knob has.
 inline int box_knob_count(const songcore::Project& p, int bus, int knob) {
     if (box_eq_band(p, bus, knob) >= 0) return EQ_TOP + 1;
+    if (box_is_defeat(p, bus, knob)) return 2;
     if (box_is_return(p, bus, knob) || box_is_drive(p, bus, knob)) return 256;
     const songcore::BusFxType* t = box_fx(p, bus);
     if (t->type == songcore::BUS_MVERB && knob == songcore::BUS_MVERB_PROG)
@@ -112,6 +130,7 @@ inline int box_knob_count(const songcore::Project& p, int bus, int knob) {
 // Where a knob's value is; not for an EQ knob, which turns its preset (turn_eq_refs).
 inline int* box_value(songcore::Project& p, int bus, int knob) {
     songcore::BusSlot& slot = p.fxSlots[static_cast<size_t>(bus) % p.fxSlots.size()];
+    if (box_is_defeat(p, bus, knob)) return &slot.fx[songcore::BUS_MVERB_DEFEAT];
     if (box_is_drive(p, bus, knob)) return &slot.drive;
     if (!box_is_return(p, bus, knob)) return &slot.fx[static_cast<size_t>(knob) % slot.fx.size()];
     if (bus == songcore::BUS_REV) return &p.reverbWet;
@@ -132,7 +151,7 @@ inline int box_value(const songcore::Project& p, int bus, int knob) {
 
 inline int box_default(const songcore::Project& p, int bus, int knob) {
     if (box_eq_band(p, bus, knob) >= 0) return EQ_FLAT;
-    if (box_is_drive(p, bus, knob)) return 0;
+    if (box_is_drive(p, bus, knob) || box_is_defeat(p, bus, knob)) return 0;
     return box_is_return(p, bus, knob) ? 0x80 : box_fx(p, bus)->param[knob].def;
 }
 
@@ -143,6 +162,9 @@ inline std::string box_text(const songcore::Project& p, int bus, int knob, EqCom
         const int db = (v - EQ_FLAT) / EQ_PER_DB;
         return (db > 0 ? "+" : "") + std::to_string(db);
     }
+    if (box_is_defeat(p, bus, knob)) return v ? "ON" : "OFF";
+    if (box_fx(p, bus) && box_fx(p, bus)->type == songcore::BUS_MVERB && knob == songcore::BUS_MVERB_PROG)
+        return std::to_string(v + songcore::bus_mverb_first(p.fxSlots[static_cast<size_t>(bus)].fx[0]));
     if (!box_is_return(p, bus, knob) && !box_is_drive(p, bus, knob)) {
         const songcore::BusFxParam& param = box_fx(p, bus)->param[knob];
         if (param.names) return param.names[songcore::bus_fx_clamp(param, v)];

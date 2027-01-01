@@ -71,10 +71,12 @@ private:
         gain  = 1.0f;
     }
 
-    // UNIT, PROG, IN. A new program waits for `run` to fade the old one out.
+    // UNIT, PROG, IN, DEFEAT. A new program waits for `run` to fade the old one out.
     void apply(const songcore::BusFxCells& c) override {
         wantUnit    = std::min(std::max(c[0], 0), MverbMachine::UNITS - 1);
-        wantProgram = std::min(std::max(c[1], 0), MverbMachine::programs(wantUnit) - 1);
+        wantProgram = songcore::bus_mverb_has_defeat(wantUnit) && c[songcore::BUS_MVERB_DEFEAT]
+                          ? songcore::BUS_MVERB_DEFEAT_PROGRAM
+                          : std::min(std::max(c[1], 0), songcore::bus_mverb_programs(wantUnit) - 1);
         inGain      = static_cast<float>(c[2]) / 128.0f;
         if (snap) load();
     }

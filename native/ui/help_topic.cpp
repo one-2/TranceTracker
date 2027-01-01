@@ -506,6 +506,7 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
     if (const HelpTopic insert = tabletop_insert(t, project); insert != HelpTopic::NONE) return insert;
     if (t.screen == tt::Screen::BOX) {
         if (t.boxRow != 0) return HelpTopic::TT_BOX_SEND;
+        if (project && tt::box_is_defeat(*project, t.rack, t.boxKnob)) return HelpTopic::TT_BOX_DEFEAT;
         if (project && songcore::bus_exists(*project, t.rack) && tt::box_eq_band(*project, t.rack, t.boxKnob) >= 0)
             return HelpTopic::TT_BOX_EQ;
         return project && songcore::bus_exists(*project, t.rack) && tt::box_is_drive(*project, t.rack, t.boxKnob)

@@ -2393,6 +2393,8 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       HELP_NEW_ROW,
       "*PROG* picks a sound.",
       HELP_NEW_ROW,
+      "*DEFEAT* (I only): reverb off.",
+      HELP_NEW_ROW,
       "*IN* 80 leaves the level alone."},
      {"A+←/→ change a cell",
       "A+B reset"}},
@@ -4697,6 +4699,17 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "START play, again stop",
       "R+B mute, R+A solo track"},
      {"B done", "A+←/→ by 1, A+↑/↓ by 16"}},
+    /* TT_BOX_DEFEAT */ {"DEFEAT: reverb off", "A turns the reverb off and on.", "",
+     {"The button of the MidiVerb. The",
+      "program stays as you set it."},
+     {"A on or off",
+      "A+B off",
+      "←/→ pick a knob",
+      "↑/↓ knobs or sends",
+      "R+←/→ next or last box",
+      "START play, again stop",
+      "B or R+↑ back to boxes"},
+     {"A on or off", "A+B off"}},
 };
 
 // ─── The guide's own lines (ui/guide.h) ──────────────────────────────────────────────────────────

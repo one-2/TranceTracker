@@ -4,6 +4,7 @@
 
 #include "tabletop/manual.h"
 #include "tabletop/knob_lanes.h"
+#include "ui/effects_row_layout.h"
 
 #include <chrono>
 
@@ -537,6 +538,37 @@ void test_record_song() {
 
 // ─── The effect boxes ────────────────────────────────────────────────────────────────────────────
 
+// The tracker's EFFECTS screen: DEFEAT has a row on unit I only, and a unit with fewer programs pulls PROG in.
+void shot(App&, const std::string&);
+void test_effects_defeat() {
+    App a;
+    songcore::BusSlot& slot = a.p().fxSlots[songcore::BUS_EXTRA_FIRST];
+    slot.type = songcore::BUS_MVERB;
+    slot.fx   = songcore::bus_fx_defaults(songcore::BUS_MVERB);
+    slot.fx[songcore::BUS_MVERB_PROG] = 99;   // on II
+    const int unit   = effects_fx_row(songcore::BUS_EXTRA_FIRST, 0);
+    const int defeat = effects_fx_row(songcore::BUS_EXTRA_FIRST, songcore::BUS_MVERB_DEFEAT);
+    const auto shown = [&] {
+        const EffectsLines lines = effects_lines(&a.p());
+        for (int i = 0; i < lines.count; ++i)
+            for (int k = 0; k < lines.line[i].count; ++k)
+                if (lines.line[i].cell[k] == defeat) return true;
+        return false;
+    };
+    CHECK(!shown());
+    a.s.currentScreen    = ScreenType::EFFECTS;
+    a.s.effectsCursorRow = unit;
+    a.chord(Button::A, Button::DPAD_LEFT);
+    CHECK(slot.fx[0] == 0 && slot.fx[songcore::BUS_MVERB_PROG] == 62 && shown());
+    a.s.effectsCursorRow = defeat;
+    a.chord(Button::A, Button::DPAD_RIGHT);
+    CHECK(slot.fx[songcore::BUS_MVERB_DEFEAT] == 1);
+    shot(a, "midiverb-3-effects");
+    a.chord(Button::A, Button::DPAD_LEFT);
+    CHECK(slot.fx[songcore::BUS_MVERB_DEFEAT] == 0);
+    std::printf("ok: DEFEAT on the EFFECTS screen, on MVERB I only\n");
+}
+
 void test_boxes() {
     App a;
     a.open();
@@ -563,7 +595,29 @@ void test_boxes() {
     CHECK(a.p().fxSlots[4].fx[songcore::BUS_MVERB_PROG] == 99);
     a.s.tabletop.boxKnob = 0;
     a.chord(Button::A, Button::DPAD_LEFT);
-    CHECK(a.p().fxSlots[4].fx[0] == 0 && a.p().fxSlots[4].fx[songcore::BUS_MVERB_PROG] == 63);
+    CHECK(a.p().fxSlots[4].fx[0] == 0 && a.p().fxSlots[4].fx[songcore::BUS_MVERB_PROG] == 62);
+    {
+        tt::EqCommands none;
+        CHECK(tt::box_text(a.p(), 4, songcore::BUS_MVERB_PROG, none) == "63");   // programs 1 to 63
+        // I has DEFEAT, right of PROG: a button. The other knobs keep their numbers.
+        a.s.tabletop.boxKnob = songcore::BUS_MVERB_PROG;
+        a.tap(Button::DPAD_RIGHT);
+        CHECK(tt::box_is_defeat(a.p(), 4, a.s.tabletop.boxKnob) && help_topic(a.s) == HelpTopic::TT_BOX_DEFEAT);
+        CHECK(tt::box_return(a.p(), 4) == 3);
+        a.a();
+        CHECK(a.p().fxSlots[4].fx[songcore::BUS_MVERB_DEFEAT] == 1);
+        a.a();
+        CHECK(a.p().fxSlots[4].fx[songcore::BUS_MVERB_DEFEAT] == 0);
+        a.a();
+        a.chord(Button::A, Button::B);
+        CHECK(a.p().fxSlots[4].fx[songcore::BUS_MVERB_DEFEAT] == 0);
+        CHECK(a.p().fxSlots[4].fx[songcore::BUS_MVERB_PROG] == 62);
+        // II has no button.
+        a.s.tabletop.boxKnob = 0;
+        a.chord(Button::A, Button::DPAD_RIGHT);
+        CHECK(tt::box_defeat(a.p(), 4) == -1);
+        a.chord(Button::A, Button::DPAD_LEFT);
+    }
 
     // The send of the drum machine into it, and back off.
     a.tap(Button::DPAD_DOWN);
@@ -4754,6 +4808,24 @@ void lane_shots() {
     }
 }
 
+void defeat_shots() {
+    App a;
+    a.open();
+    a.tap(Button::B);
+    a.chord(Button::R_SHIFT, Button::DPAD_LEFT);
+    a.s.tabletop.rack = 4;
+    a.a();
+    for (int i = 0; i < 4; ++i) a.tap(Button::DPAD_DOWN);
+    a.a();
+    a.a();
+    a.chord(Button::A, Button::DPAD_LEFT);   // UNIT I
+    shot(a, "midiverb-1");
+    a.tap(Button::DPAD_RIGHT);
+    a.tap(Button::DPAD_RIGHT);
+    a.a();
+    shot(a, "midiverb-2-defeat");
+}
+
 void orbit_shots() {
     install_kit();
     App a;
@@ -5751,6 +5823,7 @@ int main(int argc, char** argv) {
     test_lane_buttons();
     test_lane_step_sound();
     test_boxes();
+    test_effects_defeat();
     test_send_switch();
     test_second_sounds();
     test_macros();
@@ -5781,6 +5854,7 @@ int main(int argc, char** argv) {
         patch_shots();
         record_shots();
         lane_shots();
+        defeat_shots();
         box_shots();
         orbit_shots();
         knob_row_shots();

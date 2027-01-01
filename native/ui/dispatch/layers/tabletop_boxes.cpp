@@ -239,7 +239,11 @@ void InputDispatcher::tabletop_box_gesture(Gesture g) {
             }
             break;
         case Gesture::A:
-        case Gesture::A_A:     tabletop_box_eq(0, false, /*step=*/true); break;
+        case Gesture::A_A:
+            if (t.boxRow == 0 && tt::box_is_defeat(p, t.rack, t.boxKnob))   // a button: on, off
+                tabletop_box_turn(tt::box_value(p, t.rack, t.boxKnob) ? -1 : 1, false);
+            else tabletop_box_eq(0, false, /*step=*/true);
+            break;
         case Gesture::A_LEFT:  tabletop_box_turn(-1, false); break;
         case Gesture::A_RIGHT: tabletop_box_turn(+1, false); break;
         case Gesture::A_DOWN:  tabletop_box_turn(-16, false); break;
