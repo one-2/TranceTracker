@@ -33,6 +33,7 @@ struct DrawState {
     bool                         click        = false;     // the metronome is on
     const float*                 sendPeaks    = nullptr;   // 4: REV and DEL, L and R
     const float*                 busPeaks     = nullptr;   // 12: AUX 1..6
+    mutable EqCommands           eqCommands{};             // filled as the frame asks
 };
 
 void draw(pt::ui::Canvas& c, const DrawState& s);

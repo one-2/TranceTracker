@@ -564,6 +564,8 @@ float AudioEngine::deskAdd(V& v, int lane, const float* buf, int from, int to, c
 // A driven channel's sends, one bus at a time.
 void AudioEngine::sendDesk(int channel, int numFrames) {
     DeskChannel& d = deskChannels[channel];
+    // A silent channel adds nothing and no voice moves its held levels.
+    if (all_zero(d.l, numFrames) && all_zero(d.r, numFrames) && all_zero(d.weight, numFrames)) return;
     for (int s = 0; s < songcore::BUS_COUNT; s++) {
         // No voice asked for it and nothing is held: skipping the other buses saves (MEASURED).
         if (!d.fed[s] && d.held[s] == 0.0f) continue;

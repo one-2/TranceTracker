@@ -2,6 +2,10 @@
 // it changes no other field of the song.
 #include "common.h"
 
+#include "tabletop/manual.h"
+
+#include <chrono>
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -3647,6 +3651,7 @@ void report_tracks(const std::string& path) {
 // ─── Screens ─────────────────────────────────────────────────────────────────────────────────────
 
 std::string g_shots;
+bool        g_time = false;   // --time: each shot prints what a frame of it takes, and writes no file
 
 // The frame as the app draws it, as a PPM file.
 void shot(App& a, const std::string& name) {
@@ -3663,6 +3668,19 @@ void shot(App& a, const std::string& name) {
         }
         TrackerLayout layout;
         Canvas        canvas;
+        if (g_time) {
+            if (theme.name != "BLUE") continue;
+            layout.draw(canvas, a.s);   // the fonts and caches
+            std::vector<double> us;
+            for (int i = 0; i < 101; ++i) {
+                const auto from = std::chrono::steady_clock::now();
+                layout.draw(canvas, a.s);
+                us.push_back(std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - from).count());
+            }
+            std::sort(us.begin(), us.end());
+            std::printf("frame %s %.1f\n", name.c_str(), us[50]);
+            return;
+        }
         layout.draw(canvas, a.s);
         std::ofstream f(g_shots + "/" + name + "-" + theme.name + ".ppm", std::ios::binary);
         f << "P6\n640 480\n255\n";
@@ -4781,6 +4799,33 @@ void test_tempo_place() {
     CHECK(differs());
 }
 
+// SETTINGS on the condition of the synths, and each page of the manual.
+void manual_and_condition_shots() {
+    App a;
+    a.s.currentScreen  = ScreenType::SETTINGS;
+    a.s.settingsCursor = {static_cast<int>(SettingsRow::AGE_ACID), 1};
+    shot(a, "settings-condition");
+    a.open();
+    shot(a, "table-before-manual");
+    // An EQ knob turned on every return and MIX: each strip has a preset of the mixer's shape.
+    for (int bus = 2; bus < songcore::BUS_COUNT; ++bus) songcore::init_bus(a.p(), bus, songcore::BUS_COMP);
+    for (int slot = 1; slot <= songcore::BUS_COUNT + 1; ++slot) {
+        songcore::EqPreset& eq = a.p().eqPresets[static_cast<size_t>(slot)];
+        for (int b = 0; b < tt::EQ_BANDS; ++b)
+            eq.bands[static_cast<size_t>(b)] = songcore::EqBand{tt::EQ_SHAPE[b], tt::EQ_FREQS[b][0], 150, tt::EQ_Q};
+    }
+    for (int bus = 0; bus < songcore::BUS_COUNT; ++bus) a.p().fxSlots[static_cast<size_t>(bus)].eqSlot = bus + 1;
+    a.p().masterEqSlot = songcore::BUS_COUNT + 1;
+    a.s.tabletop.screen  = tt::Screen::DESK;
+    a.s.tabletop.strip   = tt::STRIP_RETURN;
+    a.s.tabletop.deskRow = tt::DeskRow::FADER;
+    shot(a, "eq-all-returns");
+    for (int page = 0; page < pt::tabletop::PAGES; ++page) {
+        a.s.tabletop.manual = page;
+        shot(a, "manual-" + std::to_string(page));
+    }
+}
+
 }  // namespace
 
 
@@ -4921,7 +4966,8 @@ void click_shots() {
 }
 
 int main(int argc, char** argv) {
-    if (argc > 2 && std::strcmp(argv[1], "--shots") == 0) {
+    if (argc > 2 && std::strcmp(argv[1], "--time") == 0) g_time = true;
+    if (argc > 2 && (g_time || std::strcmp(argv[1], "--shots") == 0)) {
         g_shots = argv[2];
         argv += 2;
         argc -= 2;
@@ -4981,6 +5027,7 @@ int main(int argc, char** argv) {
     for (int i = 2; i < argc; ++i) report_tracks(argv[i]);
     test_only_shown(std::vector<std::string>(argv + 2, argv + argc));
     if (!g_shots.empty()) {
+        manual_and_condition_shots();
         shots();
         synth_shots();
         desk_shots();

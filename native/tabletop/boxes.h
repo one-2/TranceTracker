@@ -119,10 +119,15 @@ inline int* box_value(songcore::Project& p, int bus, int knob) {
     return &slot.wet;
 }
 
-inline int box_value(const songcore::Project& p, int bus, int knob) {
+inline int box_value(const songcore::Project& p, int bus, int knob, EqCommands& commands) {
     if (const int band = box_eq_band(p, bus, knob); band >= 0)   // a preset of your own is not read
-        return eq_locked(p, EqRefs{box_eq_ref(p, bus)}) >= 0 ? EQ_FLAT : eq_slot_gain(p, *box_eq_ref(p, bus), band);
+        return eq_locked(p, EqRefs{box_eq_ref(p, bus)}, commands) >= 0 ? EQ_FLAT : eq_slot_gain(p, *box_eq_ref(p, bus), band);
     return *box_value(const_cast<songcore::Project&>(p), bus, knob);
+}
+
+inline int box_value(const songcore::Project& p, int bus, int knob) {
+    EqCommands commands;
+    return box_value(p, bus, knob, commands);
 }
 
 inline int box_default(const songcore::Project& p, int bus, int knob) {
@@ -132,8 +137,8 @@ inline int box_default(const songcore::Project& p, int bus, int knob) {
 }
 
 // The value in words: a list's name, a band's dB, else two hex digits.
-inline std::string box_text(const songcore::Project& p, int bus, int knob) {
-    const int v = box_value(p, bus, knob);
+inline std::string box_text(const songcore::Project& p, int bus, int knob, EqCommands& commands) {
+    const int v = box_value(p, bus, knob, commands);
     if (box_eq_band(p, bus, knob) >= 0) {
         const int db = (v - EQ_FLAT) / EQ_PER_DB;
         return (db > 0 ? "+" : "") + std::to_string(db);

@@ -13,3 +13,13 @@ inline void copy_finite(float* dst, const float* src, int n) {
         std::memcpy(dst + i, &bits, sizeof bits);
     }
 }
+
+// Every sample is +0.0, to the bit: a stage at rest may leave such a block as it is.
+inline bool all_zero(const float* x, int n) {
+    for (int i = 0; i < n; i++) {
+        uint32_t bits;
+        std::memcpy(&bits, x + i, sizeof bits);
+        if (bits != 0) return false;
+    }
+    return true;
+}

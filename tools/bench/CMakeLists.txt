@@ -13,9 +13,11 @@ add_subdirectory("${PT_NATIVE_DIR}" native EXCLUDE_FROM_ALL)
 
 add_executable(pt-bench bench.cpp android-log.cpp)
 add_executable(render_ptp EXCLUDE_FROM_ALL ../tests/render_ptp.cpp android-log.cpp)
+add_executable(pt-tabletop-load EXCLUDE_FROM_ALL tabletop_load.cpp android-log.cpp)
 option(PT_BENCH_STATIC "Link pt-bench statically" OFF)
-foreach(tool pt-bench render_ptp)
+foreach(tool pt-bench render_ptp pt-tabletop-load)
     target_link_libraries(${tool} PRIVATE songcore)
+    target_include_directories(${tool} PRIVATE "${PT_NATIVE_DIR}")
     # The sequencer headers compiled here round as songcore does.
     if(MSVC)
         target_compile_options(${tool} PRIVATE /fp:precise)

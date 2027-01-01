@@ -5,6 +5,7 @@
 // its filter. A knob the instrument cannot do is not there. No drawing.
 
 #include <algorithm>
+#include <bitset>
 #include <string>
 #include <vector>
 
@@ -90,8 +91,37 @@ inline EqRefs eq_refs(const songcore::Project& p, const std::vector<int>& ids) {
     return out;
 }
 
+// The presets an EQN or EQM of the song names. The song is walked at the first question and the answer
+// kept, so keep one of these no longer than the song stands still: a frame that asks for several EQ
+// knobs walks once (the box screen asked ten times, 2.3x the time of a device panel).
+class EqCommands {
+public:
+    bool name(const songcore::Project& p, int slot) {
+        if (!walked_) walk(p);
+        return slot >= 0 && slot < static_cast<int>(named_.size()) && named_[static_cast<size_t>(slot)];
+    }
+
+private:
+    void walk(const songcore::Project& p) {
+        walked_ = true;
+        const auto mark = [this](const songcore::FxSlots& fx) {
+            for (const songcore::FxSlot& f : fx)
+                if ((f.type == songcore::FX_EQN || f.type == songcore::FX_EQM) && f.value >= 0 &&
+                    f.value < static_cast<int>(named_.size()))
+                    named_[static_cast<size_t>(f.value)] = true;
+        };
+        for (const songcore::Phrase& phrase : p.phrases)
+            for (const songcore::PhraseStep& s : phrase.steps) mark(s.fx);
+        for (const songcore::Table& table : p.tables)
+            for (const songcore::TableRow& r : table.rows) mark(r.fx);
+    }
+
+    std::bitset<256> named_;
+    bool             walked_ = false;
+};
+
 // Does anything but the holders of `mine` play through preset `slot`?
-inline bool eq_used_elsewhere(const songcore::Project& p, int slot, const EqRefs& mine) {
+inline bool eq_used_elsewhere(const songcore::Project& p, int slot, const EqRefs& mine, EqCommands& commands) {
     const auto other = [&](const int& ref) {
         return ref == slot && std::find(mine.begin(), mine.end(), &ref) == mine.end();
     };
@@ -100,31 +130,24 @@ inline bool eq_used_elsewhere(const songcore::Project& p, int slot, const EqRefs
     if (other(p.reverbInputEq) || other(p.delayInputEq) || other(p.masterEqSlot)) return true;
     for (const songcore::BusSlot& bus : p.fxSlots)
         if (bus.inputEq == slot || other(bus.eqSlot)) return true;
-    const auto names = [slot](const songcore::FxSlots& fx) {
-        return std::any_of(fx.begin(), fx.end(), [slot](const songcore::FxSlot& f) {
-            return (f.type == songcore::FX_EQN || f.type == songcore::FX_EQM) && f.value == slot;
-        });
-    };
-    for (const songcore::Phrase& phrase : p.phrases)
-        for (const songcore::PhraseStep& s : phrase.steps)
-            if (names(s.fx)) return true;
-    for (const songcore::Table& table : p.tables)
-        for (const songcore::TableRow& r : table.rows)
-            if (names(r.fx)) return true;
-    return false;
+    return commands.name(p, slot);
 }
 
 // The preset that keeps the knobs off these holders: one the user made, or one something else uses
 // too. -1: none.
-inline int eq_locked(const songcore::Project& p, const EqRefs& refs) {
+inline int eq_locked(const songcore::Project& p, const EqRefs& refs, EqCommands& commands) {
     for (const int* ref : refs) {
         const int slot = *ref;
         if (slot < 0) continue;
         if (slot >= static_cast<int>(p.eqPresets.size())) return slot;
         const songcore::EqPreset& e = p.eqPresets[static_cast<size_t>(slot)];
-        if (!(eq_is_empty(e) || eq_is_mixers(e)) || eq_used_elsewhere(p, slot, refs)) return slot;
+        if (!(eq_is_empty(e) || eq_is_mixers(e)) || eq_used_elsewhere(p, slot, refs, commands)) return slot;
     }
     return -1;
+}
+inline int eq_locked(const songcore::Project& p, const EqRefs& refs) {
+    EqCommands commands;
+    return eq_locked(p, refs, commands);
 }
 inline int eq_locked(const songcore::Project& p, const std::vector<int>& ids) { return eq_locked(p, eq_refs(p, ids)); }
 
@@ -149,8 +172,9 @@ inline int eq_gain(const songcore::Project& p, int instrument, int band) {
 
 // A preset nothing was made on and nothing uses, the last one first; -1: none.
 inline int eq_free_slot(const songcore::Project& p) {
+    EqCommands commands;
     for (int slot = static_cast<int>(p.eqPresets.size()) - 1; slot >= 0; --slot)
-        if (eq_is_empty(p.eqPresets[static_cast<size_t>(slot)]) && !eq_used_elsewhere(p, slot, {})) return slot;
+        if (eq_is_empty(p.eqPresets[static_cast<size_t>(slot)]) && !eq_used_elsewhere(p, slot, {}, commands)) return slot;
     return -1;
 }
 
@@ -214,9 +238,10 @@ inline Turned turn_eq_refs(songcore::Project& p, const std::vector<int*>& refs, 
         wanted += slot < 0;
         writes.push_back({slot, now, freq, {id}});
     }
-    int free = 0;
+    int        free = 0;
+    EqCommands commands;
     for (int slot = 0; wanted > 0 && free < wanted && slot < static_cast<int>(p.eqPresets.size()); ++slot)
-        free += eq_is_empty(p.eqPresets[static_cast<size_t>(slot)]) && !eq_used_elsewhere(p, slot, {});
+        free += eq_is_empty(p.eqPresets[static_cast<size_t>(slot)]) && !eq_used_elsewhere(p, slot, {}, commands);
     if (free < wanted) {
         out.refused = "NO FREE EQ";
         return out;

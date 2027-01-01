@@ -789,7 +789,7 @@ struct Face {
 
 // The preset that keeps a channel's EQ knobs off, or -1. Read once a frame: it looks through the song.
 int channel_eq_lock(const DrawState& s, const std::vector<int>& sounds) {
-    return eq_locked(s.project, knob_sounds(s.project, sounds, StripKnob::HI));
+    return eq_locked(s.project, eq_refs(s.project, knob_sounds(s.project, sounds, StripKnob::HI)), s.eqCommands);
 }
 
 Face locked_face(Canvas& c, int slot) {
@@ -903,7 +903,7 @@ void draw_bus_strip(Canvas& c, const DrawState& s, int bus, int cx, bool here) {
     songcore::Project& p = const_cast<songcore::Project&>(s.project);   // the accessors are read here only
 
     const int* slot   = strip_eq_ref(s.project, bus);
-    const int  locked = eq_locked(s.project, EqRefs{slot});
+    const int  locked = eq_locked(s.project, EqRefs{slot}, s.eqCommands);
     const auto cell   = [&](DeskRow r, const Face& f) {
         const int cy = knob_y(knob_slot(static_cast<int>(r)));
         draw_cell(c, t, left, cy, f);
@@ -987,9 +987,10 @@ std::string eq_point_words(const songcore::Project& p, int slot, StripKnob k) {
 }
 
 // The same for a channel: its first sound's preset.
-std::string channel_eq_words(const songcore::Project& p, const std::vector<int>& sounds, StripKnob k) {
-    const std::vector<int> ids = knob_sounds(p, sounds, k);
-    if (ids.empty() || eq_locked(p, ids) >= 0) return "";
+std::string channel_eq_words(const DrawState& s, const std::vector<int>& sounds, StripKnob k) {
+    const songcore::Project& p   = s.project;
+    const std::vector<int>   ids = knob_sounds(p, sounds, k);
+    if (ids.empty() || eq_locked(p, eq_refs(p, ids), s.eqCommands) >= 0) return "";
     return eq_point_words(p, p.instruments[static_cast<size_t>(ids.front())].eqSlot, k);
 }
 
@@ -1171,7 +1172,7 @@ void draw_live_title(Canvas& c, const DrawState& s) {
         }
     }
     if (note.empty() && s.state.channel < CHANNELS && s.state.liveRow >= LiveRow::HI && s.state.liveRow <= LiveRow::LOW)
-        note = c.cased(channel_eq_words(s.project, channel_instruments(s.project, s.state.rig, s.state.channel),
+        note = c.cased(channel_eq_words(s, channel_instruments(s.project, s.state.rig, s.state.channel),
                                         live_knob(s.state.liveRow)));
     c.text(note, 140, 7, t.textTitle);
     draw_transport(c, s);
@@ -1186,7 +1187,7 @@ void draw_desk_title(Canvas& c, const DrawState& s) {
     if (note.empty() && row == DeskRow::INSERT) note = insert_words(c, s);
     if (note.empty() && row >= DeskRow::HI && row <= DeskRow::LOW && s.state.strip >= STRIPS) {
         const int* slot = strip_eq_ref(s.project, strip_bus(s.state.strip));
-        if (eq_locked(s.project, EqRefs{slot}) < 0) note = c.cased(eq_point_words(s.project, *slot, desk_knob(row)));
+        if (eq_locked(s.project, EqRefs{slot}, s.eqCommands) < 0) note = c.cased(eq_point_words(s.project, *slot, desk_knob(row)));
     }
     if (note.empty() && static_cast<int>(s.state.desk_row()) < KNOB_COUNT) {
         const int mine = s.state.strip_track();
@@ -1194,7 +1195,7 @@ void draw_desk_title(Canvas& c, const DrawState& s) {
         for (int i = 0; id >= 0 && i < STRIPS; ++i)
             if (i != mine && strip_instrument(s.project, s.state.rig, i) == id) note = c.cased("SHARED");
         if (note.empty() && mine >= 0 && row >= DeskRow::HI && row <= DeskRow::LOW)
-            note = c.cased(channel_eq_words(s.project, strip_sounds(s.project, s.state.rig, mine), desk_knob(row)));
+            note = c.cased(channel_eq_words(s, strip_sounds(s.project, s.state.rig, mine), desk_knob(row)));
     }
     c.text(note, 140, 7, t.textTitle);
     draw_transport(c, s);
@@ -1439,7 +1440,7 @@ void draw_rack(Canvas& c, const DrawState& s) {
         }
         const std::string name = c.cased(box_name(s.project, bus));
         c.text(name, x + 14, y + 12, cursor ? t.textValue : t.textTitle);
-        const int ret = box_value(s.project, bus, box_return(s.project, bus));
+        const int ret = box_value(s.project, bus, box_return(s.project, bus), s.eqCommands);
         pt::ui::draw_knob(c, x + CELL_W / 2, y + 68, 16, ret / 255.0, false, t);
         centred(c, c.cased("RET ") + songcore::hex2(ret), x + CELL_W / 2, y + 92, t.textParam, TextSize::SMALL);
         if (!songcore::bus_runs(s.project, bus, s.busBudget))
@@ -1460,12 +1461,12 @@ void draw_box(Canvas& c, const DrawState& s) {
         const int  cx     = KNOBS_X + place * w + w / 2;
         const bool cursor = s.state.boxRow == 0 && i == std::min(s.state.boxKnob, knobs - 1);
         const int  count  = box_knob_count(s.project, bus, i);
-        const double turn = count > 1 ? box_value(s.project, bus, i) / static_cast<double>(count - 1) : 0.0;
+        const double turn = count > 1 ? box_value(s.project, bus, i, s.eqCommands) / static_cast<double>(count - 1) : 0.0;
         const bool eq     = box_eq_band(s.project, bus, i) >= 0;
-        const int  locked = eq ? eq_locked(s.project, EqRefs{box_eq_ref(s.project, bus)}) : -1;
+        const int  locked = eq ? eq_locked(s.project, EqRefs{box_eq_ref(s.project, bus)}, s.eqCommands) : -1;
         pt::ui::draw_knob(c, cx, BOX_KNOB_Y, 22, locked >= 0 ? 0.0 : turn, eq, t);
         centred(c, c.cased(box_knob_name(s.project, bus, i)), cx, BOX_KNOB_Y + 34, t.textParam, TextSize::SMALL);
-        centred(c, locked >= 0 ? c.cased("EQ " + songcore::hex2(locked)) : c.cased(box_text(s.project, bus, i)), cx,
+        centred(c, locked >= 0 ? c.cased("EQ " + songcore::hex2(locked)) : c.cased(box_text(s.project, bus, i, s.eqCommands)), cx,
                 BOX_KNOB_Y + 48, cursor ? t.textValue : t.textTitle);
         if (cursor) c.stroke_rect(cx - w / 2 + 2, BOX_KNOB_Y - 34, w - 4, 104, t.rowCursor, 3);
     }
@@ -1491,7 +1492,7 @@ void draw_box(Canvas& c, const DrawState& s) {
     if (info.empty() && !songcore::bus_runs(s.project, bus, s.busBudget)) info = c.cased("NO CPU FOR BUS");
     const songcore::BusFxType* fx = box_fx(s.project, bus);
     if (info.empty() && s.state.boxRow == 0 && box_eq_band(s.project, bus, s.state.boxKnob) >= 0 &&
-        eq_locked(s.project, EqRefs{box_eq_ref(s.project, bus)}) < 0) {
+        eq_locked(s.project, EqRefs{box_eq_ref(s.project, bus)}, s.eqCommands) < 0) {
         const int band = box_eq_band(s.project, bus, s.state.boxKnob);
         info = c.cased("IN " + eq_point_words(s.project, *box_eq_ref(s.project, bus),
                                               band == 2 ? StripKnob::HI : band == 1 ? StripKnob::MID : StripKnob::LOW));
