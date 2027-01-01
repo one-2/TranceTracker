@@ -67,7 +67,8 @@ The first start copies the sounds into your folders. The copy adds 29.1 MB on th
 
 ## Sounds from early-1990s hardware
 
-TranceTracker includes none of these files. Get each file from its own page. Do not put them in this repository.
+TranceTracker includes none of these files. Facts about the hardware behind them are not verified: we read no
+manual for it. Get each file from its own page. Do not put them in this repository.
 
 | Sound | Where | Price | Licence, as the page or its file states it |
 |---|---|---|---|

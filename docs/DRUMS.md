@@ -10,15 +10,15 @@ TR-808 is a trademark of Roland Corporation. Roland does not make or approve thi
 | Item | Value |
 |---|---|
 | Sound | 116 WAV files, mono, 16 bit, 44.1 kHz, 12.6 MB (`sounds/Samples/Factory/BOOM`) |
-| Drums | 11 channels of the machine. 5 have a switch to a second sound (16 sounds) |
+| Drums | 11 channels of the machine [808 PDF p3]. 5 have a switch to a second sound (16 sounds) [808 PDF p13]. [808](https://archive.org/details/synthmanual-roland-tr-808-owners-manual) |
 | Knobs | the machine's. A knob that changes the recording has 5 positions: 0, 2.5, 5, 7.5, 10 |
 | Level, accent depth | 00–FF. The recordings are at full LEVEL |
-| Source | Michael Fischer, TR-808 sample set 1.0.0 (1994), unit serial 103852 |
+| Source | Michael Fischer, TR-808 sample set 1.0.0 (1994), unit serial 103852 (not verified) |
 | Copy used | [tidalcycles/sounds-tr808-fischer](https://github.com/tidalcycles/sounds-tr808-fischer) at `85fbecf`, files unchanged |
 | Code | `native/synths/drums/drum-kit.h` (GPL-3.0, this project) |
 
 The serial number is from the research notes of the [Lemus TR-808 model](https://github.com/lemus-dev/lemus),
-which fits its circuit to these recordings.
+which fits its circuit to these recordings. The serial number is not verified: no manual or official page.
 
 ## Licence of the recordings
 
@@ -34,9 +34,9 @@ redistribution, so the owner decides this before the merge.
 ## What BOOM does not do
 
 - A knob does not move between its 5 positions.
-- A drum that hits again starts from the same recording. The real circuit changes a little from hit to hit.
+- A drum that hits again starts from the same recording. We assume that the real circuit changes a little from hit to hit (not verified).
 - Pitch commands, tuning by note and scales do nothing.
-- The machine cannot play some pairs at once (CP and MA share a channel). BOOM keeps that limit.
+- The machine cannot play some pairs at once (CP and MA share a channel, [TR-808 manual](https://archive.org/details/synthmanual-roland-tr-808-owners-manual), PDF page 5). BOOM keeps that limit.
 
 ## Cost
 
@@ -65,7 +65,7 @@ document. No independent test by an 808 owner was found for the circuit models.
 |---|---|---|---|---|
 | [Lemus TR-808](https://github.com/lemus-dev/lemus) ([page](https://lemusdev.org/ro-drums-808)) | AGPL-3.0 | each part of the circuit, fitted to unit 103852, compared with other real units | Apple M5 Max, 48 kHz: a kit 14 % of a core, every voice 31 % | not used: CPU |
 | [CoolSynth808](https://github.com/tomcoolpxl/CoolSynth808) and [its engine](https://github.com/tomcoolpxl/coolsynth-engine) | MIT | circuit models, compared with circuit simulations and 2 real units | developer's PC, % of a block, a kit voice: drums 16.1, metal 48.6, snare and clap 32.1 | not used: CPU, needs JUCE |
-| [DrumGroover](https://github.com/ReinerBforartists/Drumgroover) ([netlist](https://github.com/ReinerBforartists/yocto_tr808_ngspice)) | MIT | models a Yocto V2.0 clone, not a TR-808; alpha | hats, ride and cymbals too slow for real time | not used |
+| [DrumGroover](https://github.com/ReinerBforartists/Drumgroover) ([netlist](https://github.com/ReinerBforartists/yocto_tr808_ngspice)) | MIT | models a Yocto V2.0 clone (not verified), not a TR-808; alpha | hats, ride and cymbals too slow for real time | not used |
 | [ChowKick](https://github.com/Chowdhury-DSP/ChowKick) | BSD-3-Clause | bass drum only, after the circuit | not stated | not used: one drum |
 | [Mutable Instruments](https://github.com/pichenettes/eurorack) Plaits and Peaks | MIT | 808-style, no comparison with a TR-808 found. A [review](https://www.musicradar.com/reviews/mutable-instruments-plaits) finds the Plaits snare weak | small microcontroller | not used: fidelity |
 | [SC-808](https://www.gearnews.com/sc-808-a-free-tr-808-drum-machine-built-on-code-and-running-on-supercollider) | no licence text found | SuperCollider recreation | not stated | not used: licence |
@@ -84,4 +84,4 @@ already does.
 | TR-909 | a [Lemus model](https://github.com/lemus-dev/lemus), AGPL-3.0, "about 43 % of one core of an Apple M5 Max" | not included: CPU. No statement by 909 owners that it is close was found |
 | TR-606 | a Lemus model, AGPL-3.0 (its plugin needs the CPU's ROM for all functions); no first-party CC0 recordings found | not evaluated |
 | CR-78 | [recordings marked public domain](https://github.com/oramics/sampled/tree/master/DM/CR-78); who recorded them is not clear | not included |
-| LinnDrum | its sounds are the data of its ROMs | not included |
+| LinnDrum | its sounds are the data of its ROMs (not verified) | not included |

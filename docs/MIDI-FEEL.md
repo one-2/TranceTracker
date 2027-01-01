@@ -16,13 +16,12 @@ Every range and value below has a mark.
 
 | Mark | Meaning |
 |---|---|
-| sourced | A named page gives the number. We saw its text in a search result only, and did not open the page. |
-| derived | Arithmetic on a sourced number. |
+| not verified | A named page gives the number. We saw its text in a search result only, and did not open the page. No manual that we read supports it. |
+| derived | Arithmetic on another number in this document. |
 | assumed | Our choice. No source for it. |
 | measured | Measured on this program. |
 
-**No response figure for a sampler was found.** **No figure for the jitter of a synth or sampler
-response was found.** The jitter figures that were found are for sequencers.
+**We have no response figure for a sampler, and no jitter figure for the response of a synth or sampler.**
 
 ## HUMANISE
 
@@ -54,9 +53,9 @@ delay = wait for the cable
 
 | Part | Rule | Mark |
 |---|---|---|
-| Cable | 1 byte takes 320 us. A note-on is 3 bytes: 960 us. | 320 us sourced; 3 bytes assumed (the MIDI rule, no page recorded); 960 us derived |
+| Cable | 1 byte takes 320 us. A note-on is 3 bytes: 960 us. | 320 us not verified; 3 bytes assumed and not verified; 960 us derived |
 | Queue | Notes on one tick leave one after another: socket by socket, then down each cable in your order. | assumed |
-| RUN STAT | A note to the same box as the message before it takes 2 bytes: 640 us. | assumed (the MIDI rule, no page recorded) |
+| RUN STAT | A note to the same box as the message before it takes 2 bytes: 640 us. | assumed, not verified |
 | SERIES | Daisy chain. A box has one hop for each box above it. | assumed |
 | PARALLEL | THRU box. Each box has one hop. All boxes still share one cable, so the queue stays. | assumed |
 | Chord | Its notes are 640 us apart (960 us with RUN STAT off), unless the song already strums it. | derived |
@@ -69,8 +68,8 @@ delay = wait for the cable
 | RUN STAT | ON | assumed | ON, OFF | | Changes the queue by 320 us a note. |
 | SEED | 00 | assumed | 00 to FF | assumed | Picks another set of random times. |
 | JITTER | 0.5 ms | assumed | 0 to 20 ms | assumed | The random part of a real rig. |
-| THRU | 0.003 ms | sourced | 0 to 2 ms | assumed | A THRU socket or a software copy. |
-| RESP, a synth | 3.0 ms | sourced, n = 1 synth (3.2 ms, rounded) | 0 to 25 ms | assumed | Differs from box to box. |
+| THRU | 0.003 ms | not verified | 0 to 2 ms | assumed | A THRU socket or a software copy. |
+| RESP, a synth | 3.0 ms | not verified, n = 1 synth (3.2 ms, rounded) | 0 to 25 ms | assumed | Differs from box to box. |
 | RESP, a sampler | 3.0 ms | assumed: no figure found | 0 to 25 ms | assumed | The same control. |
 | SERIES / PARALLEL (each socket) | SERIES | assumed | | | The connection. |
 | Order of the boxes | the order added | assumed | | | The send order and the hops. |
@@ -91,12 +90,10 @@ Events of one track keep their order. A note-off is as late as the note before i
 
 | Number | Value used | Source | Mark |
 |---|---|---|---|
-| Baud rate, bits a byte | 31,250 baud, 10 bits, 320 us | [Cornell MIDI notes](https://people.ece.cornell.edu/land/courses/ece4760/FinalProjects/s2000/selan/midi.html) | sourced (also the known standard) |
-| THRU socket | 0.003 ms a hop | [Music Technology: MIDI timing delays](https://www.muzines.co.uk/articles/midi-timing-delays/10529): about 0.5 us to a few us | sourced |
-| Software THRU | about 1 ms (not a default; inside the THRU range) | same article | sourced |
-| JITTER | 0.5 ms | [Don Solaris, REAPER jitter study](https://www.donsolaris.com/?author=1): sequencers. Atari ST mean 0.03 ms, max 0.25 ms; ASR-10 sequencer mean 0.347 ms, max 2.7 ms. n not given | assumed. The source figures are sequencer jitter |
-| Synth response | 3.0 ms | [Sound On Sound, The Truth About Latency](https://www.soundonsound.com/techniques/truth-about-latency-part-1): Korg M1 3.2 ms | sourced, n = 1 synth |
-| Synth response spread between models | about 2 to 14 ms; 40 ms or more under load | [Music Technology, Delaying Tactics, 1992](http://www.muzines.co.uk/articles/delaying-tactics/2337): monotimbral synths | sourced, n not given. The program does not use it |
+| Baud rate, bits a byte | 31,250 baud, 10 bits, 320 us | [Cornell MIDI notes](https://people.ece.cornell.edu/land/courses/ece4760/FinalProjects/s2000/selan/midi.html) | not verified |
+| THRU socket | 0.003 ms a hop | [Music Technology: MIDI timing delays](https://www.muzines.co.uk/articles/midi-timing-delays/10529): about 0.5 us to a few us | not verified |
+| JITTER | 0.5 ms | none | assumed |
+| Synth response | 3.0 ms | [Sound On Sound, The Truth About Latency](https://www.soundonsound.com/techniques/truth-about-latency-part-1): Korg M1 3.2 ms | not verified, n = 1 synth |
 | Sampler response | 3.0 ms (same as synth) | none found | assumed |
 | Jitter of a synth or sampler response | none of its own; JITTER covers all | none found | assumed |
 
