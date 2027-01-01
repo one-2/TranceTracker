@@ -54,8 +54,7 @@ struct InsertBox {
             ott->reset(sampleRate);
             ott->resetForRender(0.0f);
         }
-        if (dust) {   // made anew: DustChain::reset keeps its drift's random state, and a render must repeat
-            dust = std::make_unique<skdust::DustChain>();
+        if (dust) {
             dust->prepare(sampleRate, 2);
             dust->reset();
         }

@@ -335,7 +335,11 @@ void DragonflyReverb::setCells(int decayHex, int sizeHex, int dampHex, int modHe
     impl->mod.store(std::clamp(modHex, 0, 255), std::memory_order_relaxed);
 }
 
-void DragonflyReverb::requestClear() { impl->clearRequested.store(true, std::memory_order_relaxed); }
+// ⚠️ ROOM's noise table plays on through `mute`, so the next `prepare` builds a new ROOM engine.
+void DragonflyReverb::requestClear() {
+    impl->built[kReverbAlgoRoom] = Impl::Key{};
+    impl->clearRequested.store(true, std::memory_order_relaxed);
+}
 
 void DragonflyReverb::prepare(int algo, int decayHex, int sizeHex, int dampHex, int modHex,
                               float sampleRate) {

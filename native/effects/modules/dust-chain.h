@@ -63,6 +63,7 @@ private:
     static constexpr float kDriftLpMax      =    0.07f;  // Hz at knob = 100%
     static constexpr float kDriftAmpMin     =     2.0f;  // samples at knob = 0%
     static constexpr float kDriftAmpMax     =    12.0f;  // samples at knob = 100%
+    static constexpr uint32_t kDriftSeed    = 0x9E3779B9u;
 
     // The compressor: only the threshold follows the knob.
     static constexpr float kCompThresholdMin  =  -25.0f; // dB at knob = 1.0
@@ -112,7 +113,7 @@ private:
     float    wowPhase       = 0.0f;
     float    wowSplitLpCoef = 0.0f;
     float    driftLpZ       = 0.0f;
-    uint32_t driftRng       = 0x9E3779B9u;
+    uint32_t driftRng       = kDriftSeed;
 
     // Low-shelf biquad, set in prepare.
     float lsB0 = 1.0f, lsB1 = 0.0f, lsB2 = 0.0f, lsA1 = 0.0f, lsA2 = 0.0f;
