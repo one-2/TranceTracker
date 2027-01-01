@@ -366,6 +366,7 @@ struct AppState {
     std::string overlayText = "OFF";
     std::string audioOutText = "SYSTEM";   // the output playing now (SETTINGS > AUDIO OUT)
     std::string appVersion{};              // empty in the tools
+    std::string appBuild{};                // SETTINGS > BUILD; empty in the tools
 
     // Sample + SoundFont PCM the engine holds (USED RAM).
     int64_t sampleRamBytes = 0;

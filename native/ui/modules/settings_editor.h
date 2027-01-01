@@ -192,6 +192,7 @@ struct SettingsState {
     std::string overlayText = "OFF";
     std::string audioOutText = "SYSTEM";
     std::string appVersion{};
+    std::string appBuild{};
     std::string themeName   = "CLASSIC";
 
     PlatformCaps caps{};

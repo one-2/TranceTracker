@@ -241,6 +241,8 @@ void SettingsModule::draw(Canvas& c, int x, int y, const SettingsState& s) const
     param_row(SettingsRow::AGE_MONO, "MONO AGE", age_of(synth::unit::MONO));
     param_row(SettingsRow::AGE_SUCKER, "SUCKER AGE", age_of(synth::unit::SUCKER));
 
+    param_row(SettingsRow::BUILD, "BUILD", s.appBuild);
+
     // ── LAYOUT, and its skin column when the layout is skinned ───────────────────────────────────
     if (v.skinCount > 0) {
         dual_row(SettingsRow::LAYOUT, "LAYOUT", word(s.layoutText), "", word(s.skinText));
@@ -312,6 +314,7 @@ CursorContext SettingsModule::cursor_context(const SettingsState& s) const {
 
     const SettingsRow row = static_cast<SettingsRow>(s.cursorRow);
     if (!settings_row_visible(row, s.caps)) return cc::none();
+    if (row == SettingsRow::BUILD) return cc::read_only();
 
     if (const TableRow* r = table_row(row)) return cell_context(cell_at(*r, s.cursorColumn), v);
 

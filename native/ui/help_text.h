@@ -4576,6 +4576,12 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "START play, again stop",
       "R+↓ mixer",
       "B or R+↑ back to boxes"}},
+    /* SET_BUILD */    {"BUILD: which app this is", "Tell this when you report a", "problem with the app.",
+     {"A test build shows mobile-test",
+      "and its number. Others show",
+      "the version and a short code",
+      "for the source."},
+     {}},
 };
 
 // ─── The guide's own lines (ui/guide.h) ──────────────────────────────────────────────────────────

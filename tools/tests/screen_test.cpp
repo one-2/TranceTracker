@@ -16,6 +16,8 @@
 #include "skin/font.h"
 #include "skin/skin.h"
 #include "ui/guide.h"
+#include "ui/help_topic.h"
+#include "ui/modules/settings_editor.h"
 #include "ui/layout.h"
 #include "ui/overlays.h"
 
@@ -672,6 +674,35 @@ void test_faders_drawn() {
     std::printf("ok: the three faders are drawn in every skin\n");
 }
 
+// SETTINGS > BUILD: the last row, read only, drawn, and SELECT explains it.
+void test_build_row(songcore::Project& project) {
+    CHECK(ui::SETTINGS_DISPLAY_ORDER[ui::SETTINGS_ROW_COUNT - 1] == ui::SettingsRow::BUILD);
+    const int row = static_cast<int>(ui::SettingsRow::BUILD);
+    ui::AppState s0;
+    s0.project = &project;
+    s0.currentScreen      = ui::ScreenType::SETTINGS;
+    s0.settingsCursor.row = row;
+    CHECK(ui::help_topic(s0) == ui::HelpTopic::SET_BUILD);
+    ui::AppState s;
+    s.project            = &project;
+    s.currentScreen      = ui::ScreenType::SETTINGS;
+    s.settingsCursor.row = row;
+    const ui::SettingsValues values;
+    ui::SettingsState        st{values};
+    st.cursorRow = row;
+    st.caps      = s.caps;
+    CHECK(!ui::SettingsModule{}.cursor_context(st).is_editable());
+    Frame frame;
+    s.appBuild = "mobile-test-24";
+    const std::vector<uint32_t> test = frame.draw(s);
+    shot("settings-build", test);
+    s.appBuild = "0.9.9.5 c23382a";
+    const std::vector<uint32_t> release = frame.draw(s);
+    shot("settings-build-release", release);
+    CHECK(test != release);
+    std::printf("ok: SETTINGS ends with BUILD, read only\n");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -689,6 +720,7 @@ int main(int argc, char** argv) {
     test_touch_landscape();
     test_faders(project);
     test_faders_drawn();
+    test_build_row(project);
     SDL_Quit();
     return 0;
 }

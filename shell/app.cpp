@@ -1458,6 +1458,7 @@ int run(const AppConfig& cfg) {
     // The UI edits the host's live project in place.
     ui::AppState state;
     state.appVersion = PT_VERSION_STRING;
+    state.appBuild   = PT_BUILD_STRING;
     state.project = &host.edit_project();
 
     state.caps = cfg.caps;
