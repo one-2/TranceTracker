@@ -91,6 +91,9 @@ jobs:
           build/head/va_tests
           cd build && head/va_tracker_test
 
+      - name: No new note cuts a sounding one without its fade
+        run: cd build && head/cut_test
+
       - name: CHD and CH5 chords
         run: mkdir -p build/chord && cd build/chord && ../head/chord_tests
 
