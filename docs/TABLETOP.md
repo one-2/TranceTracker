@@ -106,7 +106,9 @@ canvas, fonts and themes of the tracker.
 | Hold R, press up or down | Table, or mixer |
 | R+B, R+A, L+R | Mute, solo, play all |
 | R+START | REC on or off |
-| L+B | Undo the last take |
+| L+B | Undo the last take, wipe or copy |
+| L+A, on a step | Copy the pattern to the next empty one |
+| SELECT+B, on a step | Wipe the pattern. It asks first |
 | START | Play or stop |
 | L+START | Queue the whole pattern row |
 | SELECT | Help for the control under the cursor |
@@ -130,6 +132,27 @@ REC is the last button of the pattern row. R+START flips it from anywhere on a d
 - A take to SONG writes the chain each track of the device played, one row a pass, below the patterns and
   after an empty row. A pass muted for more than half of it gets a silent chain.
 - L+B, or A+B on REC, undoes the last take. The tabletop keeps 32 takes until another song is loaded.
+
+### Wipe and copy
+
+Both work with the cursor on the steps of a device or a sequencer: STEPS, ACCENT, SLIDE, CHORD, and the
+rings of ORBIT. Both act on the pattern on screen, on every track of that device only.
+
+- **L+A copies** the pattern to the next empty pattern, after 8 comes 1. It then selects the copy. While
+  the song plays, the copy is queued, as with a pattern button. The copy has its own chains and phrases.
+  L+A is the tracker's paste key. The tracker's clone, L+B then A, is not usable here: L+B is undo.
+- **SELECT+B wipes** the pattern, after `WIPE PATTERN?` with A=YES and B=NO. SELECT+B is the delete of
+  the file browser. Notes, hits, accents, and the commands the sequencers write go. `LEN`, `SWG`, PARAM
+  changes and other commands stay. A phrase that another SONG row also plays is wiped for both.
+- **L+B undoes** both. It is in the same list of 32 as the takes.
+- An empty pattern holds no note, hit, command or PARAM change. A length or a swing alone does not count.
+
+### Length while the song plays
+
+A new `LEN` applies at once. A step is read from the song up to 250 ms before it sounds (read:
+`HORIZON_MS`). When the new length ends before the step the track is on, the track goes on at the step
+`position modulo length`, with no gap and no restart. Not covered: a queued pattern finishes the old
+pass first, and a pass that is made longer in its last 250 ms takes the new length one pass later.
 
 ### Swing
 
