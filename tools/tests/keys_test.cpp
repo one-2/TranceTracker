@@ -3166,9 +3166,6 @@ void check_table(const Line& line) {
         r->chord(Button::L_SHIFT, Button::START);
         r->run(30);
         EXPECT(r->host.playing_song() && r->host.live_mode() && d.open);
-    } else if (t == "B back to PROJECT") {
-        r->b();
-        EXPECT(!d.open && r->s.currentScreen == ScreenType::PROJECT);
     } else if (t == "A put it on the table") {
         const std::string before = music();
         const int         count  = d.rig.count;
@@ -3301,9 +3298,6 @@ void check_seq(const Line& line) {
             r->chord(Button::L_SHIFT, Button::START);
             r->run(30);
             EXPECT(r->host.playing_song() && r->host.live_mode() && d.open);
-        } else if (t == "B back to PROJECT") {
-            r->b();
-            EXPECT(!d.open);
         } else {
             std::printf("NO CHECK topic %d \"%s\"\n", static_cast<int>(tp), t.c_str());
             ++g_failures;
@@ -5076,7 +5070,40 @@ bool check_strip(const Line& line) {
     return true;
 }
 
+// The way from TABLETOP to PROJECT and back (ui/tabletop_map.h).
+bool check_project_door(const Line& line) {
+    namespace tt = pt::tabletop;
+    const std::string& t    = line.text;
+    const bool         bOr  = t == "B or R+\u2191 back to PROJECT";
+    const bool         open = t == "R+\u2191 open PROJECT";
+    const bool         rack = t == "R+\u2193 mixer, R+\u2191 PROJECT";
+    const bool         back = t == "R+\u2193 back after R+\u2191 there";
+    if (!bOr && !open && !rack && !back) return false;
+    auto       r = at(line.topic);
+    tt::State& d = r->s.tabletop;
+    if (back) r->a();   // PROJECT's row opens the table
+    const tt::Screen was  = d.screen;
+    const int        cell = d.cell;
+    if (bOr) {
+        r->b();
+        EXPECT(!d.open && r->s.currentScreen == ScreenType::PROJECT);
+        r->a();   // in again, on PROJECT's row
+    }
+    if (rack) {
+        r->chord(Button::R_SHIFT, Button::DPAD_DOWN);
+        EXPECT(d.desk() && d.open);
+        r->b();
+        EXPECT(d.screen == was);
+    }
+    r->chord(Button::R_SHIFT, Button::DPAD_UP);
+    EXPECT(!d.open && d.away && r->s.currentScreen == ScreenType::PROJECT);
+    r->chord(Button::R_SHIFT, Button::DPAD_DOWN);
+    EXPECT(d.open && d.screen == was && d.cell == cell);
+    return true;
+}
+
 bool check_tabletop(const Line& line) {
+    if (check_project_door(line)) return true;
     if (check_strip(line)) return true;
     if (check_click(line)) return true;
     if (check_swing(line)) return true;
