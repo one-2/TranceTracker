@@ -102,7 +102,7 @@ canvas, fonts and themes of the tracker.
 | B | Back. On the table: close the popup |
 | Hold B, press left or right | Steps 1–16, 17–32, 33–48, 49–64 |
 | Hold B, press up or down | Queue the next or previous pattern |
-| Hold R, press left or right | Previous or next device |
+| Hold R, press left or right | Previous or next device, also from the mixer |
 | Hold R, press up or down | Table, or mixer |
 | R+B, R+A, L+R | Mute, solo, play all |
 | R+START | REC on or off |

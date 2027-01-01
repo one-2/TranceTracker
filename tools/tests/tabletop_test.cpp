@@ -774,6 +774,11 @@ void test_send_switch() {
     // The drum machine sends to REV: its mixer knob.
     a.tap(Button::B);
     a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
+    // R with left or right leaves the mixer for a device.
+    a.chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+    CHECK(a.s.tabletop.screen == tt::Screen::DEVICE);
+    a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
+    CHECK(a.s.tabletop.screen == tt::Screen::DESK);
     a.s.tabletop.strip   = tt::input_of(a.s.tabletop.rig, track);
     a.s.tabletop.deskRow = tt::DeskRow::REV;
     for (int i = 0; i < 8; ++i) a.chord(Button::A, Button::DPAD_UP);
