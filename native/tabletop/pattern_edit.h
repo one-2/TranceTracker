@@ -1,12 +1,13 @@
 #pragma once
 
 // A whole pattern of a device: wipe it, or copy it to an empty one. Both write the device's own tracks
-// only. HOP (the length), GRV (the swing), PARAM changes and the commands no sequencer writes stay on a
-// wipe.
+// only. HOP (the length), GRV (the swing), PARAM changes, knob lanes and the commands no sequencer
+// writes stay on a wipe.
 
 #include <map>
 #include <vector>
 
+#include "songcore/knob_lane.h"
 #include "tabletop/rig.h"
 #include "tabletop/step_edit.h"
 
@@ -22,6 +23,8 @@ inline bool step_is_unplayed(const songcore::PhraseStep& s) {
 
 inline bool pattern_empty(const songcore::Project& p, const Device& d, int pattern) {
     for (int i = 0; i < d.trackCount; ++i) {
+        const songcore::KnobLane* lane = songcore::find_lane(p, d.tracks[i], pattern);
+        if (lane && !lane->steps.empty()) return false;   // knob changes, as PARAM changes
         const int chain = songcore::chain_at(p, d.tracks[i], pattern);
         for (int row = 0; chain >= 0 && row < songcore::CHAIN_ROWS; ++row) {
             const int id = songcore::phrase_at(p, chain, row);
@@ -122,6 +125,11 @@ inline bool copy_pattern(songcore::Project& p, const Device& d, int from, int to
             c.transposeValues = of.transposeValues;
         }
         drop_cell(p, track, to);
+        if (const songcore::KnobLane* lane = songcore::find_lane(p, track, from)) {
+            songcore::KnobLane of = *lane;   // make_lane may move the lanes
+            of.pattern            = to;
+            songcore::make_lane(p, track, to) = of;
+        }
         if (copy < 0) continue;
         std::vector<int>& refs = p.tracks[static_cast<size_t>(track)].chainRefs;
         if (static_cast<int>(refs.size()) <= to) refs.resize(static_cast<size_t>(to) + 1, -1);

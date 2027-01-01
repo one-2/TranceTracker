@@ -179,6 +179,22 @@ void InputDispatcher::tabletop_duplicate() {
         return;
     }
     tabletop_record_add(was, /*note=*/true);
+    // The knob lanes went along; L+B takes their steps back too.
+    for (int i = 0; i < d.trackCount; ++i) {
+        const songcore::KnobLane* lane = songcore::find_lane(host_.project(), d.tracks[i], to);
+        if (!lane) continue;
+        for (const auto& [step, knobs] : lane->steps) {
+            tt::Change c;
+            c.kind       = tt::Change::LANE;
+            c.at         = d.tracks[i];
+            c.from       = to;
+            c.row        = step;
+            c.knobsAfter = knobs;
+            tabletop_record_take().push_back(c);
+            t.rec.wrote = true;
+            mark_modified();
+        }
+    }
     tabletop_record_end();
     // What the sequencers hold beside the steps goes along.
     std::copy(std::begin(t.ring[from]), std::end(t.ring[from]), std::begin(t.ring[to]));

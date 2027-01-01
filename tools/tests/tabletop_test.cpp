@@ -2493,6 +2493,37 @@ void test_wipe_copy() {
     std::printf("ok: copy to the next empty pattern, wipe, and undo of both\n");
 }
 
+// The knob lane of a pattern goes with its copy, L+B takes it back, and a wipe leaves it.
+void test_copy_lanes() {
+    App a;
+    a.open();
+    a.chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+    CHECK(a.s.tabletop.rig.device[a.s.tabletop.device].kind == tt::DeviceKind::ACID);
+    on(a, tt::Row::STEPS, 0);
+    a.a();
+    const tt::Device d     = a.s.tabletop.rig.device[a.s.tabletop.device];
+    const int        track = d.tracks[0];
+    const std::string knob = songcore::lock_key(synth::va::acid_engine(), 0, songcore::ParamPart{});
+    songcore::make_lane(a.r.host.edit_project(), track, 0).steps[4] = {{knob, 10}};
+    // A lane alone fills a pattern: the copy passes it by.
+    songcore::make_lane(a.r.host.edit_project(), track, 1).steps[0] = {{knob, 20}};
+    CHECK(!tt::pattern_empty(a.p(), d, 1));
+
+    a.chord(Button::L_SHIFT, Button::A);
+    CHECK(a.view().pattern == 2);
+    const songcore::KnobLane* copy = songcore::find_lane(a.p(), track, 2);
+    CHECK(copy && copy->steps == songcore::find_lane(a.p(), track, 0)->steps);
+    a.chord(Button::L_SHIFT, Button::B);
+    CHECK(!songcore::find_lane(a.p(), track, 2) && tt::pattern_empty(a.p(), d, 2));
+
+    a.view().pattern = 0;
+    a.chord(Button::SELECT, Button::B);
+    a.a();
+    CHECK(tt::find_step(a.p(), track, 0, 0)->note == songcore::Note::EMPTY());
+    CHECK(songcore::find_lane(a.p(), track, 0)->steps.size() == 1);
+    std::printf("ok: a copy takes the knob lane along, undo takes it back, a wipe leaves it\n");
+}
+
 void test_queue() {
     const Project old = older_song();   // a track a drum group
     App a(&old);
@@ -5483,6 +5514,7 @@ int main(int argc, char** argv) {
     test_queue();
     test_length_live();
     test_wipe_copy();
+    test_copy_lanes();
     test_synth();
     test_desk();
     test_strip_sounds();
