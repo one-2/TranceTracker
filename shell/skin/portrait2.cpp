@@ -174,8 +174,8 @@ void PortraitSkin::draw_buttons(SDL_Renderer* r, const Skin& skin, Font& font,
         font.draw_text(lab.text, dst.x + offX, dst.y + offY, px, ink);
     }
 
-    // Chromeless: caps in the theme's ink. Chrome: light grey plastic, the names in the label colour.
-    draw_faders(r, faders_, ox, oy, faces_, useLabelFont ? &font : nullptr, tinted ? ink : 0xC4C8CCu, ink);
+    // Chromeless: caps in the theme's ink. Chrome: light grey plastic.
+    draw_faders(r, faders_, ox, oy, faces_, tinted ? ink : 0xC4C8CCu, ink);
 }
 
 uint64_t PortraitSkin::signature(const SdlInput& input, const pt::ui::StickyButtons& sticky) const {

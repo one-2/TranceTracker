@@ -406,22 +406,20 @@ inline Portrait2Skin portrait2_skin_bare(int deviceW, int deviceH) {
 }
 
 // ─── The three faders: in the room the buttons leave, box-local ──────────────────────────────────
-// PORTRAIT2: the empty slots right of → and START, their names in the one left of ↑. LEFT/RIGHT: right
-// of B and START in the right box, their names left of A. The screen gives up nothing.
+// PORTRAIT2: the empty slots right of → and START. LEFT/RIGHT: right of B and START in the right box.
+// The screen gives up nothing.
 
 inline constexpr int FADERS = 3;
 struct FaderRects {
     LayoutRect fader[FADERS];   // the whole of each one's slot: what a finger takes hold of
-    LayoutRect names;
 };
 
-inline FaderRects split_faders(const LayoutRect& area, const LayoutRect& names) {
+inline FaderRects split_faders(const LayoutRect& area) {
     FaderRects out;
     for (int i = 0; i < FADERS; ++i) {
         const int x0 = area.x + area.w * i / FADERS, x1 = area.x + area.w * (i + 1) / FADERS;
         out.fader[i] = {x0, area.y, x1 - x0, area.h};
     }
-    out.names = names;
     return out;
 }
 
@@ -434,18 +432,17 @@ inline FaderRects portrait2_faders(int available_width, int available_height) {
     const int pad    = static_cast<int>(std::floor(m.x * 1.5f + 0.5f));
     const int cell_h = static_cast<int>(std::floor(m.x * 33.0f + 0.5f));
     int x4[4], w4[4];  weight_split(available_width - 2 * pad, 4, x4, w4);
-    return split_faders({pad + x4[3], pad + 2 * cell_h, w4[3], 2 * cell_h}, {pad + x4[0], pad + cell_h, w4[0], cell_h});
+    return split_faders({pad + x4[3], pad + 2 * cell_h, w4[3], 2 * cell_h});
 }
 
 inline FaderRects right_faders(int available_width, int available_height) {
     const Right m = right(available_width, available_height, 1.0f);
     const BoxRects box = right_rects(available_width, available_height);
-    const ButtonRect &a = box.r[1], &b = box.r[2], &start = box.r[3];
+    const ButtonRect &b = box.r[2], &start = box.r[3];
     const int row_w = m.left_spacer + m.button_size + m.right_spacer;
     const int row_x = (available_width - row_w) / 2;
     const int x0    = std::max(b.x + b.w, start.x + start.w) + m.small_spacer / 2;
-    return split_faders({x0, b.y, row_x + row_w - x0, start.y + start.h - b.y},
-                        {row_x, a.y, m.left_spacer - m.small_spacer, a.h});
+    return split_faders({x0, b.y, row_x + row_w - x0, start.y + start.h - b.y});
 }
 
 // The button under a box-local point (the rects never overlap).

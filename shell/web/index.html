@@ -27,9 +27,6 @@
   .cap { position: absolute; left: 22px; width: 40px; height: 22px; margin-top: -4px; border-radius: 4px;
          background: linear-gradient(#eef1f4, #b9bfc6 48%, #18181c 49%, #18181c 57%, #cdd2d8 58%, #8d949c);
          box-shadow: 0 4px 0 #60666e, 3px 9px 7px #000a; }
-  .what, .value { font: 11px/14px ui-monospace, monospace; height: 14px; overflow: hidden; white-space: nowrap;
-                  color: #fff; }
-  .what { margin-top: 6px; }
   #faders-help { width: 280px; }
   /* Fixed heights above the screen: a line that empties or a button that appears must not move it. */
   #build-line { min-height: 24px; }
@@ -172,8 +169,7 @@ const faders = [0, 1, 2].map((i) => {
   const el = document.createElement('div');
   el.className = 'fader';
   el.innerHTML = '<div class="track" role="slider" aria-label="Slider ' + (i + 1) + '" aria-valuemin="0" aria-valuemax="255">'
-    + '<div class="slot"></div><div class="mark" hidden></div><div class="cap"></div></div>'
-    + '<div class="what">' + (i + 1) + ' SLIDER</div><div class="value"></div>';
+    + '<div class="slot"></div><div class="mark" hidden></div><div class="cap"></div></div>';
   $('faders').appendChild(el);
   const track = el.querySelector('.track');
   const f = { el, pos: 0, grab: null };
@@ -207,8 +203,6 @@ const faders = [0, 1, 2].map((i) => {
 });
 window.ptFader = (i, mapped, name, value, pickup) => {
   const f = faders[i];
-  f.el.querySelector('.what').textContent = (i + 1) + ' ' + (mapped ? name || '---' : 'SLIDER');
-  f.el.querySelector('.value').textContent = value;
   f.mark(pickup);
 };
 
