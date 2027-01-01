@@ -416,7 +416,8 @@ void Sequencer::updatePlaybackBuffer(int64_t aheadMs) {
             int songLength = 0;
             for (int t = 0; t < 8; ++t)
                 songLength = std::max(songLength, static_cast<int>(project.tracks[t].chainRefs.size()));
-            if (songLength == 0) { stop(); break; }
+            // LIVE runs on with nothing written, as a drum machine does: a step added now is heard.
+            if (songLength == 0 && !liveMode_) { stop(); break; }
 
             // Eight cursors: fill whichever track is furthest behind, a row at a time.
             for (int step = 0; step < stepCap; ++step) {

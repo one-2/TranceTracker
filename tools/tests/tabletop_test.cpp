@@ -318,6 +318,7 @@ void test_record_step() {
         a.view().row  = tt::Row::PATTERN;
         a.view().slot = tt::SLOT_LENGTH;
         a.chord(Button::A, Button::DPAD_UP);
+        a.chord(Button::A, Button::DPAD_UP);   // 32, two whole bars
         if (note) {
             a.chord(Button::B, Button::DPAD_RIGHT);
             a.hit(PAD_BD, 0);
@@ -1117,6 +1118,8 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
             expected.instruments[i].transposeEnabled = is.transposeEnabled;
             // A SOUNDFONT device starts on the factory's.
             if (type == InstrumentType::SOUNDFONT) expected.instruments[i].soundfontPath = is.soundfontPath;
+            // A SAMPLER device starts on a factory sample.
+            if (d.kind == tt::DeviceKind::SAMPLER) expected.instruments[i].sampleFilePath = is.sampleFilePath;
         } else if (was.instrumentType != is.instrumentType) {
             fail("a slot in use", d.instrument, 0);
         }
@@ -1571,6 +1574,7 @@ void test_orbit() {
     // A longer pattern: the ring goes round again.
     a.seq_view().row = tt::SeqRow::PATTERN;
     a.view().slot    = tt::SLOT_LENGTH;
+    a.chord(Button::A, Button::DPAD_UP);
     a.chord(Button::A, Button::DPAD_UP);
     CHECK(tt::pattern_length(a.p(), rig.device[0], 0) == 32);
     turn(1, tt::OrbitColumn::PULSES, Button::DPAD_UP);
@@ -2030,6 +2034,91 @@ void test_new_song() {
     a.close();
 }
 
+// The factory sounds in the user's folders, as the app installs them.
+void install_sounds() {
+    for (const char* folder : {"Samples", "Soundfonts"})
+        std::filesystem::copy(g_sounds + "/" + folder, g_dir + "/" + folder,
+                              std::filesystem::copy_options::recursive |
+                                  std::filesystem::copy_options::skip_existing);
+}
+
+// PROJECT > NEW, and YES where it asks.
+void new_project(App& a) {
+    while (a.s.tabletop.open) a.tap(Button::B);
+    a.s.currentScreen = ScreenType::PROJECT;
+    a.s.projectCursor = {static_cast<int>(ProjectRow::PROJECT), 3};
+    a.a();
+    if (a.s.confirm.is_open()) a.a();
+    CHECK(a.s.statusMessage == "NEW PROJECT");
+}
+
+// The panel of the table's device of `kind`, placed where the table has none.
+void open_kind(App& a, tt::DeviceKind kind) {
+    a.open_table();
+    int at = -1;
+    for (int i = 0; i < a.s.tabletop.rig.count; ++i)
+        if (a.s.tabletop.rig.device[i].kind == kind) at = i;
+    if (at < 0) {
+        CHECK(a.place(kind));
+        at = a.s.tabletop.rig.count - 1;
+    }
+    while (a.s.tabletop.screen != tt::Screen::TABLE) a.tap(Button::B);
+    a.s.tabletop.cell = a.s.tabletop.device = at;
+    a.a();
+    CHECK(a.s.tabletop.panel() && a.s.tabletop.device == at);
+}
+
+// A new song is heard from every sound device: steps then START, and START on the empty song, then steps.
+void test_new_song_sounds() {
+    install_sounds();
+    for (int k = 0; k < tt::KIND_COUNT; ++k) {
+        const auto kind = static_cast<tt::DeviceKind>(k);
+        if (kind == tt::DeviceKind::MIDI) continue;   // it sounds in other gear
+        for (const bool started : {false, true}) {
+            App a;
+            a.r.host.set_app_root(g_dir);
+            // The song before: the device with steps, muted, and another device.
+            open_kind(a, kind);
+            for (int i = 0; i < 16; i += 4) a.hit(0, i);
+            a.latch(Button::B);
+            new_project(a);
+
+            open_kind(a, kind);
+            if (started) {
+                a.tap(Button::START);
+                a.run(200);
+                CHECK(a.r.host.playing_song());
+            }
+            for (int i = 0; i < 16; i += 4) a.hit(0, i);
+            if (!started) a.tap(Button::START);
+            a.run(1200);   // past the sound of the button presses
+            const float peak = a.run(800);
+            if (peak < 0.02f)
+                std::fprintf(stderr, "silent: %s, START %s the steps (peak %f)\n", tt::kind_def(kind).name,
+                             started ? "before" : "after", peak);
+            CHECK(a.r.host.playing_song() && peak >= 0.02f);
+        }
+    }
+    // The first opening's ready table, after PROJECT > NEW.
+    App a;
+    a.r.host.set_app_root(g_dir);
+    std::filesystem::remove(g_dir + "/starter.seen");
+    new_project(a);
+    a.d->offerStarter = true;
+    a.open_table();
+    CHECK(a.s.tabletop.rig.count == 3 && a.drum().instrument >= 0);
+    while (a.s.tabletop.open) a.tap(Button::B);
+    a.open_table();
+    a.tap(Button::START);
+    a.run(200);
+    CHECK(a.run(800) >= 0.02f);
+    // The tests after this one start with no sounds in the user's folders.
+    std::filesystem::remove_all(g_dir + "/Samples");
+    std::filesystem::remove_all(g_dir + "/Soundfonts");
+    std::filesystem::remove(g_dir + "/starter.seen");
+    std::printf("ok: a new song is heard from every sound device and the ready table\n");
+}
+
 void test_groups() {
     const Project old = older_song();
     App a(&old);
@@ -2167,8 +2256,8 @@ void on_length(App& a) {
 }
 void shorter(App& a) { a.chord(Button::A, Button::DPAD_LEFT); }
 void longer(App& a) { a.chord(Button::A, Button::DPAD_RIGHT); }
-void longer16(App& a) { a.chord(Button::A, Button::DPAD_UP); }
-void shorter16(App& a) { a.chord(Button::A, Button::DPAD_DOWN); }
+void longer8(App& a) { a.chord(Button::A, Button::DPAD_UP); }
+void shorter8(App& a) { a.chord(Button::A, Button::DPAD_DOWN); }
 
 int length_of(App& a, int track, int pattern) { return tt::cell_length(a.p(), track, pattern); }
 
@@ -2184,15 +2273,17 @@ void test_length() {
     CHECK(length_of(a, 0, 0) == 15);
     CHECK(tt::find_step(a.p(), 0, 0, 15)->fx[0].type == songcore::FX_HOP);
     CHECK(songcore::chain_at(a.p(), 1, 0) < 0);   // a track with no hit gets no chain
-    longer16(a);
-    CHECK(length_of(a, 0, 0) == 31);
+    longer8(a);
+    CHECK(length_of(a, 0, 0) == 23);
     CHECK(tt::find_step(a.p(), 0, 0, 15)->fx[0].type == songcore::FX_NONE);
-    shorter16(a);
-    shorter16(a);
+    shorter8(a);
+    CHECK(length_of(a, 0, 0) == 15);
+    shorter8(a);
+    shorter8(a);
     CHECK(length_of(a, 0, 0) == 1);
     shorter(a);
     CHECK(length_of(a, 0, 0) == 1);
-    for (int i = 0; i < 5; ++i) longer16(a);
+    for (int i = 0; i < 8; ++i) longer8(a);
     CHECK(length_of(a, 0, 0) == 64);
     longer(a);
     CHECK(length_of(a, 0, 0) == 64);
@@ -2205,7 +2296,7 @@ void test_length() {
     on_length(a);
     a.chord(Button::A, Button::B);
     CHECK(length_of(a, 0, 0) == 16 && a.view().page == 0);
-    for (int i = 0; i < 3; ++i) longer16(a);
+    for (int i = 0; i < 6; ++i) longer8(a);
     CHECK(length_of(a, 0, 0) == 64 && mask_at(a, 53) == 1 << drums::BD);
 
     // Past the end, nothing is written.
@@ -2230,7 +2321,8 @@ void test_length() {
     a.chord(Button::B, Button::DPAD_UP);
     CHECK(a.view().pattern == 1);
     on_length(a);
-    longer16(a);
+    longer8(a);
+    longer8(a);
     CHECK(length_of(a, 0, 1) == 32);
     a.hit(PAD_SD, 4);
     CHECK(length_of(a, 1, 1) == 32 && mask_at(a, 4) == 1 << drums::SD);
@@ -3733,7 +3825,8 @@ void shots() {
     shot(a, "06-pattern-queued");
     a.tap(Button::START);
     on_length(a);
-    longer16(a);
+    longer8(a);
+    longer8(a);
     for (int i = 0; i < 8; ++i) shorter(a);
     a.hit(PAD_BD, 0);
     on_length(a);
@@ -4982,6 +5075,7 @@ int main(int argc, char** argv) {
     std::filesystem::create_directories(g_dir);
     test_checker();
     test_new_song();
+    test_new_song_sounds();
     boom_accent_and_knobs();
     test_groups();
     test_refusals();
