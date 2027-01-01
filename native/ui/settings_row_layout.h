@@ -43,14 +43,15 @@ enum class SettingsRow {
     AGE_POLY   = 28,
     AGE_MONO   = 29,
     AGE_SUCKER = 30,
+    BUFFER     = 31,   // AUTO / 128 … 2048 — the audio buffer, where the app can set it
 };
 
-inline constexpr int SETTINGS_ROW_COUNT = 31;
+inline constexpr int SETTINGS_ROW_COUNT = 32;
 
 // The order rows are drawn and walked; every SettingsRow exactly once.
 inline constexpr SettingsRow SETTINGS_DISPLAY_ORDER[SETTINGS_ROW_COUNT] = {
     SettingsRow::LAYOUT,   SettingsRow::SCALING,   SettingsRow::OVERLAY,
-    SettingsRow::AUDIO_OUT,
+    SettingsRow::AUDIO_OUT, SettingsRow::BUFFER,
     SettingsRow::BTN_SOUND, SettingsRow::BTN_VIBRO, SettingsRow::ABXY,
     SettingsRow::METRONOME,
     SettingsRow::KB_INSERT, SettingsRow::CURSOR,    SettingsRow::NAV,
@@ -94,6 +95,7 @@ inline bool settings_row_visible(SettingsRow row, const PlatformCaps& caps) {
         case SettingsRow::BTN_VIBRO: return caps.buttonFeedback;
         case SettingsRow::ABXY:      return caps.padAttached;
         case SettingsRow::AUDIO_OUT: return caps.audioOutputs;
+        case SettingsRow::BUFFER:    return caps.audioBuffer;
         case SettingsRow::RESUME:    return caps.autosave;
         case SettingsRow::TRACE:     return caps.debug;
         case SettingsRow::HELP:      return false;   // retired, on every platform

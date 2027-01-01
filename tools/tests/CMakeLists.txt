@@ -150,4 +150,13 @@ if(TARGET pt-ui AND PT_TESTED_NATIVE STREQUAL PT_HERE_NATIVE)
             "${PT_SHELL_DIR}/skin/font.cpp" "${PT_SHELL_DIR}/skin/font_raster.cpp")
     target_include_directories(screen_test PRIVATE "${PT_SHELL_DIR}" "${PT_NATIVE_DIR}")
     target_link_libraries(screen_test PRIVATE pt-ui SDL2::SDL2-static)
+
+    # SETTINGS > BUFFER: the SDL audio backend on SDL's dummy driver, no sound device.
+    pt_test_exe(buffer_test)
+    target_sources(buffer_test PRIVATE "${PT_SHELL_DIR}/sdl/sdl-audio-engine.cpp")
+    if(UNIX AND NOT APPLE)
+        target_sources(buffer_test PRIVATE "${PT_SHELL_DIR}/linux/alsa-route.cpp")
+    endif()
+    target_include_directories(buffer_test PRIVATE "${PT_SHELL_DIR}" "${PT_NATIVE_DIR}")
+    target_link_libraries(buffer_test PRIVATE pt-ui SDL2::SDL2-static)
 endif()

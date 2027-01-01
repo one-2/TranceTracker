@@ -46,6 +46,11 @@ public:
     // Android 11 that can stall the stream.
     OutputLatency outputLatency() const override;
 
+    bool bufferSettable() const override { return true; }
+    void setBufferFrames(int frames) override { askedFrames_ = frames; }
+    // Live, as `outputLatency`.
+    int bufferFrames() const override { return stream ? stream->getBufferSizeInFrames() : bufferFrames_; }
+
     oboe::DataCallbackResult onAudioReady(
             oboe::AudioStream* audioStream,
             void* audioData,
@@ -64,6 +69,7 @@ private:
     // Cached at openStream: the shell asks after closeStream too.
     int sampleRate_   = 0;
     int bufferFrames_ = 0;  // `outputLatency`'s fallback
+    int askedFrames_  = 0;  // SETTINGS > BUFFER; 0 = two bursts
 
     // What the platform reported (0 = nothing), for the boot line only.
     int platformRate_  = 0;

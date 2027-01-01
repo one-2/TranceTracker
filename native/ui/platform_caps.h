@@ -61,6 +61,9 @@ struct PlatformCaps {
     // AUDIO OUT: the output can be switched while running (Windows: ASIO).
     bool audioOutputs = false;
 
+    // BUFFER: the app can set the audio buffer's size (not on ASIO).
+    bool audioBuffer = false;
+
     // What the optional send buses may cost together.
     int busBudget = platform_bus_budget();
 

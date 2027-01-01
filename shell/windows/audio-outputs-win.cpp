@@ -27,6 +27,8 @@ const AudioBackend& WindowsAudioOutputs::current() const {
     return active_ == 0 ? static_cast<const AudioBackend&>(system_) : asio_;
 }
 
+void WindowsAudioOutputs::setBufferFrames(int frames) { system_.setBufferFrames(frames); }
+
 // ⚠️ Always at the rate in force (loaded samples are pitched for it); an output that cannot run it is
 // refused.
 bool WindowsAudioOutputs::open(int index, int rate) {
