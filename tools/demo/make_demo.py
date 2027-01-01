@@ -20,6 +20,7 @@ fader, and the reverb and chorus returns are raised where a send would pass FF.
 The format is native/songcore/model.h. A key at its default value is left out, as the app writes it.
 """
 import json
+import math
 import pathlib
 import sys
 
@@ -35,6 +36,33 @@ HOP, KIL, VOL, RPT, REV, DEL, AUS, AUF, LPF, HPF, LEG = 0x08, 0x0B, 0x16, 0x12, 
  BOOM, TOM_MID, TOM_HI, SNARE_ROLL) = range(19)
 
 SOUNDFONT = "Soundfonts/Factory.sf2"
+
+# ── EQ slots ──────────────────────────────────────────────────────────────────────────────────
+EQ_KICK, EQ_BASS, EQ_CYMBAL = range(3)
+EQ_LOW_CUT, EQ_BELL, EQ_HIGH_SHELF = 2, 3, 4   # EqBandType, native/effects/modules/eq-band-math.h
+
+
+def band(kind, hz, db=0, q=None):
+    """The file's bytes: FREQ 20 Hz to 20 kHz on a log scale, GAIN 120 = 0 dB in steps of 0.1 dB.
+    Q: a bell runs 0.1 to 10 (80 = 1); a cut or a shelf is smooth at 80."""
+    freq = round(255 * math.log(hz / 20) / math.log(1000))
+    return {"type": kind, "freq": freq, "gain": round(120 + 10 * db),
+            "q": 128 if q is None else round(255 * math.log(q / 0.1) / math.log(100))}
+
+
+def eq_presets():
+    defaults = {"type": 0, "freq": 128, "gain": 120, "q": 128}   # left out, as the app writes it
+    off_band = {}
+    slots = {
+        # The kick: its body, less box, its click.
+        EQ_KICK: [band(EQ_BELL, 60, 4, 1.2), band(EQ_BELL, 320, -3, 1.0), band(EQ_BELL, 3500, 9, 0.8)],
+        # The bass leaves the bottom to the kick.
+        EQ_BASS: [band(EQ_LOW_CUT, 45), band(EQ_BELL, 60, -3, 1.4), off_band],
+        # Cymbals: no low end in the mix, less edge.
+        EQ_CYMBAL: [band(EQ_LOW_CUT, 450), band(EQ_HIGH_SHELF, 9000, -3), off_band],
+    }
+    return [{"id": i, "bands": [{k: v for k, v in b.items() if v != defaults[k]} for b in slots[i]]}
+            for i in sorted(slots)]
 
 
 def va(name, iid, engine, params, **more):
@@ -59,26 +87,27 @@ PAD_PARAMS = {"SWITCH": 0x10, "SUB": 0x20, "CUTOFF": 0x78, "RESO": 0x20, "ENV": 
 INSTRUMENTS = [
     va("ACID 303", ACID, "ACID", {"CUTOFF": 0x40, "RESO": 0xA8, "ENVMOD": 0x78, "DECAY": 0x60,
                                   "ACCENT": 0xA0}, delaySend=0x74, reverbSend=0x4C),
-    va("MONO BASS", BASS, "MONO", {"SUB": 0x20, "CUTOFF": 0x44, "RESO": 0x30, "ENV": 0x50, "DECAY": 0x48}),
+    va("MONO BASS", BASS, "MONO", {"SUB": 0x20, "CUTOFF": 0x44, "RESO": 0x30, "ENV": 0x50, "DECAY": 0x48},
+       eqSlot=EQ_BASS),
     va("PUMP PAD", PUMP, "POLY", PAD_PARAMS, reverbSend=0xAE, fxSends=[0xFF, 0, 0, 0, 0, 0]),
     va("SAW STAB", STAB, "POLY", {"SWITCH": 0x10, "SUB": 0x20, "CUTOFF": 0x68, "RESO": 0x30, "ENV": 0xB0,
                                   "DEC": 0x34, "SUS": 0x40, "REL": 0x28},
        delaySend=0x94, reverbSend=0x7D, fxSends=[0x97, 0, 0, 0, 0, 0]),
-    sample("KICK", KICK, "Kicks/bd_klub.flac"),
+    sample("KICK", KICK, "Kicks/bd_tek.flac", volume=0xD8, drive=0x70, eqSlot=EQ_KICK),
     sample("HAT", HAT, "Hats/hat_zild.flac", reverbSend=0x10),
-    sample("SNARE", SNARE, "Snares/drum_snare_hard.flac", reverbSend=0x3F),
+    sample("SNARE", SNARE, "Snares/drum_snare_hard.flac", volume=0xD0, reverbSend=0x3F),
     # The same snare for the roll: its track's fader is lower than the hats'.
-    sample("SNARE ROLL", SNARE_ROLL, "Snares/drum_snare_hard.flac", reverbSend=0x4F),
-    sample("OPEN HAT", OPEN, "Hats/drum_cymbal_open.flac", reverbSend=0x10),
-    sample("CLAP", CLAP, "Claps/clap_group.wav", reverbSend=0x47),
+    sample("SNARE ROLL", SNARE_ROLL, "Snares/drum_snare_hard.flac", volume=0xD0, reverbSend=0x4F),
+    sample("OPEN HAT", OPEN, "Hats/drum_cymbal_open.flac", volume=0xA8, eqSlot=EQ_CYMBAL, reverbSend=0x10),
+    sample("CLAP", CLAP, "Claps/clap_group.wav", volume=0xD0, reverbSend=0x47),
     soundfont("STRINGS", STRINGS, 48, reverbSend=0xFE, fxSends=[0x7F, 0, 0, 0, 0, 0]),
     # The second 303: one high note, again and again, off centre, with echoes.
     va("ACID PULSE", PULSE, "ACID", {"CUTOFF": 0x48, "RESO": 0xA0, "ENVMOD": 0x60, "DECAY": 0x30},
        pan=0xA8, delaySend=0xEF, reverbSend=0x86),
     # A loop inside an open cymbal: an even wash for the build-ups.
     sample("RISER", RISER, "Hats/drum_cymbal_open.flac", loopMode="png", loopStart=0x30, loopEnd=0x60,
-           reverbSend=0x96, fxSends=[0, 0x86, 0, 0, 0, 0]),
-    sample("CRASH", CRASH, "Cymbals/drum_splash_hard.flac", reverbSend=0x96),
+           reverbSend=0x96, fxSends=[0, 0x30, 0, 0, 0, 0]),
+    sample("CRASH", CRASH, "Cymbals/drum_splash_hard.flac", volume=0xA8, eqSlot=EQ_CYMBAL, reverbSend=0x60),
     sample("RIDE", RIDE, "Cymbals/ride_tri.flac", reverbSend=0x20),
     sample("TOM LO", TOM_LO, "Percussion/drum_tom_lo_hard.flac", pan=0x60, reverbSend=0x58),
     sample("TOM MID", TOM_MID, "Percussion/drum_tom_mid_hard.flac", reverbSend=0x58),
@@ -548,11 +577,14 @@ def build():
 
     return {
         "version": 3, "name": "DEMO", "tempo": TEMPO,
+        # 1.5 dB of headroom: the limiter bends what goes over full scale (kick and clap together).
+        "masterVolume": 0xD8,
         "reverbFeedback": 0x90, "reverbWet": 0x78, "reverbSize": 0x90,
         "delayTime": 10, "delaySync": True, "delayWet": 0x60,
         "delayReverbSend": 0x1E, "delayPong": True,
         "phrases": phrases, "chains": chains, "tracks": tracks,
         "instruments": sorted(INSTRUMENTS, key=lambda i: i["id"]), "tables": tables(),
+        "eqPresets": eq_presets(),
         "fxSlots": [{}, {}, {"type": 5, "chorusMode": 2, "wet": 0xCD},
                     {"type": 6, "flangeRate": 0x30, "flangeDepth": 0xA0}],
     }

@@ -121,6 +121,7 @@ STREAM_EXPORT int stream_start(unsigned seed) {
     g->style = static_cast<int>(seed % radio::profiles().size());
     g->radio = std::make_unique<radio::Radio>(seed, "/", g->style);
     g->state.project = &host().edit_project();
+    g->state.octaTracks = (1 << radio::TRACKS) - 1;   // the radio rewrites its song while it plays
     return FRAMES;
 }
 

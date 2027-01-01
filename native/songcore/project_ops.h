@@ -57,6 +57,37 @@ inline UsedRefs collect_used_refs(const Project& project) {
     return used;
 }
 
+/** Bit t: the song (all its rows) holds a note on track t, muted or not. A BOOM step that only hits drums
+ *  counts. Cheap enough for each drawn frame: every chain and phrase is read once. */
+inline int song_note_tracks(const Project& project) {
+    const auto sounds = [](const Phrase& phrase) {
+        for (const PhraseStep& step : phrase.steps)
+            if (step_has_note(step) || !step.more.empty() || step.hits != 0 || has_fx(step, FX_HIT)) return true;
+        return false;
+    };
+    std::vector<int8_t> known(project.chains.size(), -1), heard(project.phrases.size(), -1);
+    const auto chain_sounds = [&](size_t id) {
+        if (known[id] < 0) {
+            known[id] = 0;
+            for (int ref : project.chains[id].phraseRefs) {
+                if (ref < 0 || ref >= static_cast<int>(project.phrases.size())) continue;
+                int8_t& h = heard[static_cast<size_t>(ref)];
+                if (h < 0) h = sounds(project.phrases[static_cast<size_t>(ref)]);
+                if (h) { known[id] = 1; break; }
+            }
+        }
+        return known[id] > 0;
+    };
+    int mask = 0;
+    for (size_t t = 0; t < project.tracks.size() && t < 8; ++t)
+        for (int ref : project.tracks[t].chainRefs)
+            if (ref >= 0 && ref < static_cast<int>(project.chains.size()) && chain_sounds(static_cast<size_t>(ref))) {
+                mask |= 1 << t;
+                break;
+            }
+    return mask;
+}
+
 /** COMPACT → SEQ. Every chain and phrase the song does not reach goes back to factory. */
 inline void clean_unused_seq(Project& project) {
     const UsedRefs used = collect_used_refs(project);

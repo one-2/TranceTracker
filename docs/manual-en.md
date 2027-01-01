@@ -158,7 +158,7 @@ The entire UI renders at a fixed **640×480** pixel canvas, letterboxed on large
 
 | Mode | What it shows |
 |---|---|
-| OCTA | Mini-scopes side by side, one per active track |
+| OCTA | Mini-scopes side by side, in track order: one for each track with notes in the song. They stay put while the song plays. A song with no notes shows the tracks that play. When stopped, a preview draws across the whole strip |
 | OCTA.F | All 8 track scopes at once (active or not) |
 | SPCT.P | FFT spectrum with peak-hold dots |
 | EMPTY | Blank bar (saves battery / CPU) |
