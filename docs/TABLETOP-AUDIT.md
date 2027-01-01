@@ -50,9 +50,9 @@ Paths: `tt/` is `native/tabletop/`, `ui/` is `native/ui/dispatch/layers/`. `tabl
 | Unit fact | Ours | Same? |
 |---|---|---|
 | TR-808: Tempo knob with 40 steps and FINE [808 p6], 40–300 BPM [808 p24]. KeyStep: Rate knob 30–240 BPM, TAP [KS p12]. Digitakt: TEMPO menu, tap tempo [DT p22] | The table shows the BPM (`tt/draw.h:23`). No TABLETOP button changes it (`tabletop.cpp:1180`) | no |
-| Swing: KeyStep off or 53–75 % [KS p24]. KeyStep 37 off or 52–75 % [KS37 p31]. KeyStep Pro 50–75 % [KSP p139]. Digitakt 51–80 %, 50 is off [DT p40] | Only the MINIKEY arpeggio has swing, 20–80 (`tabletop.cpp`, `tabletop_mini_knob`) | no |
+| Swing: KeyStep off or 53–75 % [KS p24]. KeyStep 37 off or 52–75 % [KS37 p37]. KeyStep Pro 50–75 % [KSP p139]. Digitakt 51–80 %, 50 is off [DT p40] | Only the MINIKEY arpeggio has swing, 20–80 (`tabletop.cpp`, `tabletop_mini_knob`) | no |
 | Metronome: KeyStep Pro Shift + Metronome [KSP p87]. Digitakt FUNC + PTN [DT p36] | `CLK` on ACID, QUADKEY, CRATE and SAMPLER: on, off, level (`tt/state.h`, `has_click`). No time signature or count-in | on/off same |
-| Clear a pattern: TR-808 PATTERN CLEAR [808 p15]. KeyStep Pro Erase + Pattern [KSP p128]. Digitakt [DT p32] | none. A+B acts on one step | no |
+| Clear a pattern: TR-808 PATTERN CLEAR [808 p15]. KeyStep Pro Erase + Pattern [KSP p129]. Digitakt [DT p32] | none. A+B acts on one step | no |
 | Copy a pattern: KeyStep Pro [KSP p128]. Digitakt [DT p32] | none on TABLETOP | no |
 | Undo: KeyStep Pro for Paste, Erase and the last recording [KSP p130]. Digitakt: repeat the keys [DT p40] | L+B undoes recorded takes only (`ui/tabletop_record.cpp:108`) | no |
 | Digitakt: temporary save and reload of a pattern [DT p40] | No reload | no |
@@ -81,7 +81,7 @@ The knob and switch list is in [TR-808 controls](#tr-808-controls-ticket-88).
 
 | Unit fact | Ours | Same? |
 |---|---|---|
-| LEVEL, TONE, DECAY, SNAPPY, TUNING knobs and 5 sound switches [808 p6] | BOOM has no knob row (`tt/state.h:29`). The engine has the sounds and switches (`native/synths/drums/drum-kit.h:24`) | no |
+| LEVEL, TONE, DECAY, SNAPPY, TUNING knobs and 5 sound switches [808 p6, p13] | BOOM has no knob row (`tt/state.h:29`). The engine has the sounds and switches (`native/synths/drums/drum-kit.h:24`) | no |
 | ACCENT track and ACCENT LEVEL knob [808 p6] | No accent row on BOOM (`tt/state.h:33`) | no |
 | Choose the instrument, then press step buttons [808 p15] | Pad row and steps (`tabletop.cpp:390`) | same |
 | TAP writes hits while the pattern plays [808 p15] | REC with pads or MIDI keys (`ui/tabletop_record.cpp:274`) | same function |
@@ -100,7 +100,7 @@ The knob and switch list is in [TR-808 controls](#tr-808-controls-ticket-88).
 | Filter page, amp envelope, overdrive, pan [DT p44–47] | none on the CRATE panel | no |
 | Mute per track [DT p25] | R+B mutes a track of 4 pads, not one pad (`tabletop.cpp:92`) | no |
 
-SAMPLER has no SAMPLE knob (`tt/synth.h`, `SAMPLER_KNOBS`). The Digitakt has a sample control [DT p83].
+SAMPLER has no SAMPLE knob (`tt/synth.h`, `SAMPLER_KNOBS`). The Digitakt has a sample control [DT p84].
 
 ### ACID and TB-303
 
@@ -109,7 +109,7 @@ SAMPLER has no SAMPLE knob (`tt/synth.h`, `SAMPLER_KNOBS`). The Digitakt has a s
 | CUTOFF, RESONANCE, ENV MOD, DECAY, ACCENT knobs [303 p34]. TUNING knob [303 p33] | CUTOFF, RESO, ENVMOD, DECAY, ACCENT, TUNE (`native/synths/va/acid/engine.cpp:134`–`136`) | same |
 | Waveform is a switch with 2 positions [303 p34, p74] | WAVE is a knob 00–FF, a blend | no |
 | The control list has no slide time and no distortion [303 p89] | SLIDE and DIST knobs | no |
-| You write a slide on the first of two notes [303 p43, p44] | SLIDE marks the second note (`tt/synth.h:3`, `ui/help_text.h:3168`) | no |
+| You write a slide on the first of two notes [303 p44] | SLIDE marks the second note (`tt/synth.h:3`, `ui/help_text.h:3182`) | no |
 | A tie makes a note one step longer [303 p51] | No tie button. A+B takes the OFF after a note away: the note holds on | partly |
 | A rest is one silent step [303 p51, p79] | A new note and a step taken off write an OFF (`tt/step_edit.h`) | same |
 | Pitch and time are written in two separate modes [303 p5, p11–16] | One step holds note and time | no |
@@ -121,7 +121,7 @@ SAMPLER has no SAMPLE knob (`tt/synth.h`, `SAMPLER_KNOBS`). The Digitakt has a s
 |---|---|---|
 | RANGE 16', 8', 4', 2' [SH "VCO"] | none (`native/synths/va/mono/engine.cpp:21`–`26`) | no |
 | Separate level controls for pulse, saw, sub and noise. A sub waveform switch [SH "SOURCE MIXER"] | OSC holds saw and pulse in one byte. SUB holds level and type in one byte | no |
-| PWM mode switch MAN, LFO, ENV [SH "VCO"]. Modulator waveform switch. Envelope trigger switch [SH "ENV"] | Byte ranges of PW and SW | no |
+| PWM mode switch MAN, LFO, ENV [SH "VCO"]. Modulator waveform switch [SH "MODULATOR"]. Envelope trigger switch [SH "ENV"] | Byte ranges of PW and SW | no |
 | VCA switch ENV or GATE [SH "VCA"]. VOLUME [SH "Controllers"] | In SW. No volume knob | no |
 | Portamento time and a switch OFF, ON, AUTO [SH "Controllers"] | PORTA time only | no |
 | Arpeggio UP, U&D, DOWN. HOLD [SH "Arpeggio"]. Sequencer to 100 steps [SH "Sequencer"] | Not on the MONO panel. MINIKEY and QUADKEY play it | no |
@@ -162,7 +162,7 @@ SAMPLER has no SAMPLE knob (`tt/synth.h`, `SAMPLER_KNOBS`). The Digitakt has a s
 | Time Shift moves a step earlier or later [KSP p89] | Later only (`tt/step_edit.h:139`) | no |
 | Randomness sets the probability that a step plays [KSP p89] | CHANCE: the note plays or does not | same |
 | Shift + encoder changes all steps [KSP p86] | none | no |
-| Drum mode: 24 tracks, each with its own length [KSP p98] | none. A sequencer cable does not go to a drum machine (`tt/rig.h:509`) | no |
+| Drum mode: 24 tracks. In Poly mode each has its own length [KSP p98] | none. A sequencer cable does not go to a drum machine (`tt/rig.h:509`) | no |
 | Up to 16 notes per step [KSP p80] | A chord of up to 4 notes | no |
 | Record quantize switch: Shift + Record/Quantize [KSP p88] | Always the nearest step (`ui/tabletop_record.cpp:152`) | no |
 | Erase notes and steps, copy steps [KSP p94–96] | A+B erases one step. No copy | no |
@@ -182,10 +182,10 @@ SAMPLER has no SAMPLE knob (`tt/synth.h`, `SAMPLER_KNOBS`). The Digitakt has a s
 
 | Unit fact | Ours | Same? |
 |---|---|---|
-| Up/down buttons choose 1 of 63 programs [MV "OPERATION"] | PROG (`native/songcore/bus_fx.h:84`–`86`) | same function |
-| DEFEAT turns the reverb output off and on [MV "OPERATION"] | No bypass | no |
+| Front-panel buttons step through 63 programs [MV "OPERATION"] | PROG (`native/songcore/bus_fx.h:84`–`86`) | same function |
+| DEFEAT turns the reverb output off and on [MV "OPERATION"] | No bypass control. PROG 64 of UNIT I and FEX has the name DEFEAT; its sound is not tested | partly |
 | Mix control (dry and reverb) on the rear [MV "INSTALLATION"] | No mix control. The box is on a send | no |
-| The text names no input level control [MV "INSTALLATION"] | IN knob. Also UNIT: I, II, FEX | no |
+| The text names no input level control [MV "INSTALLATION", "LEVELS"] | IN knob. Also UNIT: I, II, FEX | no |
 
 ## Proven differences
 
@@ -208,7 +208,7 @@ The most noticeable is first. The order is my judgement. No user test was made.
 15. QUADKEY has no drum mode, arpeggiator, scenes, earlier shift or quantize switch.
 16. BOOM has no fill in, A/B variation or step size.
 17. ACID has no tie and no separate pitch and time modes.
-18. MVERB has no DEFEAT (bypass).
+18. MVERB has no DEFEAT button. PROG 64 of UNIT I and FEX has the name DEFEAT (not tested).
 19. No metronome button on TABLETOP.
 20. DESK 8 PRE stops on mute and follows pan. The unit's pre send does not.
 21. DESK 8 has one PRE/POST switch per track. The unit switches AUX 1 only, for all channels.
@@ -222,8 +222,8 @@ The most noticeable is first. The order is my judgement. No user test was made.
 | Unit | A rest or an off step | Source |
 |---|---|---|
 | TB-303 | A rest is one step with no sound. The GATE output is off in a rest. A normal note's gate is a little shorter than its written length | [303 p49, p51, p79] |
-| TB-303, slide | A slide does not work across a rest. Slide between two equal pitches gives a tied note | [303 p43, p44] |
-| SH-101 sequencer | REST stores a rest. LEGATO stores a slur or tie. All other notes play non-legato. In a rest the GATE signal is off, and the envelope releases in GATE+TRIG mode | [SH "Sequencer", "Loading", "Playing"; figure "Playing (cont'd)", printed page 35, rest marked in the GATE line] |
+| TB-303, slide | A slide does not work across a rest. Slide between two equal pitches gives a tied note | [303 p44] |
+| SH-101 sequencer | REST stores a rest. LEGATO stores a slur or tie. All other notes play non-legato. What GATE and the envelope do in a rest: not verified (only a figure shows it) | [SH "Sequencer", "Loading", "Playing"] |
 | SQ-1 | A step with GATE off sends no signal from CV/GATE. An ACTIVE STEP off step is left out of the sequence. DUTY sets the gate length (not in two modes, where channel B sets it) | [SQ p1] |
 | SQ-1, inferred | The note before an off step ends at its own DUTY time. It does not continue into the off step | from the row above |
 | Juno-106 | ENV sends an envelope when you press a key. R sets the time to reach zero (1.5 ms to 12 s). The VCA switch selects ENV or GATE. Poly 2: only the last note or notes get the full release | [J106 "ENV", "VCA", "Assign Mode", "Specifications"] |
@@ -308,9 +308,9 @@ each manual for this.
 | TR-808: how you play while writing: not found | TAP [808 p15] |
 | Undo: not found | KeyStep Pro [KSP p130] and Digitakt [DT p40] have it |
 | Randomness changes the step | It sets the probability of a step [KSP p89]. Random pitch is in the arpeggio [KSP p71] |
-| Launch quantize is 1, 2 or 4 bars | Scenes: 1 beat, ½, 1, 2 or 4 bars [KSP p133, p134]. Patterns: instant or end of bar or pattern [KSP p135] |
+| Launch quantize is 1, 2 or 4 bars | Scenes: 1 beat, ½, 1, 2 or 4 bars [KSP p134]. Patterns: instant or end of bar or pattern [KSP p135] |
 | KeyStep and KeyStep 37 have 8 arpeggio modes with Up x2, Down x2 | Only the KeyStep has x2. The KeyStep 37 has Walk and Pattern [KS p20, KS37 p53–55] |
-| Swing 50–75 % | KeyStep 53–75 %, KeyStep 37 52–75 % [KS p24, KS37 p31] |
+| Swing 50–75 % | KeyStep 53–75 %, KeyStep 37 52–75 % [KS p24, KS37 p37] |
 | SQ-1 scale or voltage range: not found | It has both [SQ p1] |
 | MidiVerb controls: not found | Programs, MIDI CHAN, DEFEAT, mix [MV] |
 | Digitakt accent/velocity has two levels (assumed for ours to compare) | Velocity 0–127 per trig [DT p44] |

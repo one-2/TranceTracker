@@ -90,7 +90,7 @@ Each instrument has its own 16-row mini-sequencer. It loops continuously while t
 - Loop modes: no loop, forward loop, ping-pong loop
 - Reverse playback
 - Non-destructive start and end point trimming
-- **FM synthesizer**: plays DX7 patches (6 operators), DX21 / DX27 / DX100 / TX81Z and OPM / OPN / OPL3 patches (4 operators) and OPL patches (2 operators) from their own files — `.syx`, `.opm`, `.tfi`, `.dmp`, `.sbi`, `.ibk`, `.op2`, `.wopl` — through the instrument's own filter, envelopes, tables and chords; chip patches run on their chip's own envelopes (the OPN's SSG-EG too), the OPM's noise and LFO, the OPL's rhythm-mode drums, and DMX's two-voice instruments; a DX7 patch answers velocity as a DX7 does; BRIGHT and ENV turn any patch brighter or darker, shorter or longer; ready-made patches for each mode: the DX7's factory banks, Furnace's OPM and OPN instruments and DMXOPL's General MIDI set
+- **FM synthesizer** (facts about Yamaha hardware: not verified): plays DX7 patches (6 operators), DX21 / DX27 / DX100 / TX81Z and OPM / OPN / OPL3 patches (4 operators) and OPL patches (2 operators) from their own files — `.syx`, `.opm`, `.tfi`, `.dmp`, `.sbi`, `.ibk`, `.op2`, `.wopl` — through the instrument's own filter, envelopes, tables and chords; chip patches run on their chip's own envelopes (the OPN's SSG-EG too), the OPM's noise and LFO, the OPL's rhythm-mode drums, and DMX's two-voice instruments; a DX7 patch answers velocity as a DX7 does; BRIGHT and ENV turn any patch brighter or darker, shorter or longer; ready-made patches for each mode: the DX7's factory banks, Furnace's OPM and OPN instruments and DMXOPL's General MIDI set
 - Per-instrument real-time effects: low/high/band-pass and notch filter, a raw, growling low-pass and a soft ladder low-pass, 3-band EQ, overdrive, bitcrusher, sample rate reduction (Lo-Fi)
 - 4 modulation slots per instrument: envelopes (AHD and ADSR, each linear, gently curved like an analog synth, or sharply curved), LFO (swinging both ways, only up or only down) key tracking and velocity, targeting volume, pitch, filter, pan and more — or the amount or speed of any other slot
 - Save and load instruments as preset files (.pti) — bundles all parameters, table, and modulation settings together
@@ -106,11 +106,11 @@ Each instrument has its own 16-row mini-sequencer. It loops continuously while t
 - Apply effects permanently: overdrive, bitcrusher, 3-band EQ, OTT compressor, dust (vinyl noise/wear)
 - Read the sample's own tempo off the header — the BPM it plays at for the bar count on the DURATION row
 - Pitch-shift to match a BPM target without changing length (repitch)
-- Time-stretch to match a BPM target without changing pitch — Akai SOLA algorithm (same "jungle chop" character as the S950/S1000)
+- Time-stretch to match a BPM target without changing pitch — Akai SOLA algorithm (same "jungle chop" character as the S950/S1000; not verified)
 - Hear a repitch or a stretch before applying it; the stretch has its own target tempo, pitch and grain size
 - Auto-detect transients to place slice markers, or divide into equal slices
 - Place slices by hand — drag any boundary, delete one, or press START and tap A on every hit to chop by ear. A sample that already carries slices opens on them, ready to edit
-- Slice markers embedded in the WAV cue chunk — compatible with M8, Blackbox, Reaper, Logic
+- Slice markers embedded in the WAV cue chunk — compatible with M8, Blackbox, Reaper, Logic (not verified)
 - Export all slices as separate WAV files (CHOP)
 - Assign slice playback mode on the instrument: trigger individual slices by note, play from slice to end, or standard pitch mode
 
@@ -132,7 +132,7 @@ Record what's currently playing in the sequencer into a new sample — capture a
 - Save a reverb or a delay you have dialled in as a preset file, and load it into any other project
 - Every preset row — scales, grooves, reverbs, delays and themes — steps through its folder, the built-in presets and your own together, and offers to save first when a step would lose changes no file holds
 - Push the delay's feedback past `E0` and it self-oscillates — the repeats bloom into a steady singing tone that carries on after the input stops
-- Write the delay time from a phrase or a table with `TIM`, and fade it with AUS/AUF — the repeats bend in pitch as the time moves, like a tape delay
+- Write the delay time from a phrase or a table with `TIM`, and fade it with AUS/AUF — the repeats bend in pitch as the time moves, like a tape delay (not verified)
 - Route delay output into the reverb — wet delay signal feeds the reverb input with no extra latency
 - Reverb and delay each have their own 3-band EQ
 - Master bus: OTT 3-band compressor or DUST (lofi/vinyl texture) — switchable, with wet/dry depth control — followed by a soft peak limiter

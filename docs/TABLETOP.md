@@ -7,7 +7,8 @@ phrase, so the tracker screens and the tabletop show one song.
 This is a design. No app code changes. The images are drawings, not screenshots of a working screen.
 
 Labels in this document: **measured** (I ran it), **read** (in the code or manual of this tree),
-**reported** (search result summaries of web pages), **inferred**, **assumed**.
+**inferred**, **assumed**,
+**not verified** (no manual or official page that we read supports it).
 
 ## Principle: we rebuild hardware
 
@@ -21,8 +22,13 @@ follows a common convention.
 The controls are as few and as simple as possible. The player builds muscle memory and forgets the
 screen.
 
-Every fact about a real unit has a citation to its manual or an official page. The part of this
-document that rests on search summaries does not meet this rule yet (ticket #84).
+Every fact about a real unit has a citation to its manual or an official page, or says **not verified**.
+A citation such as `[808 p6]` is PDF page 6 of that document. `[J106 "DCO"]` is a section of a text with no
+page marks. The documents: [808](https://archive.org/details/synthmanual-roland-tr-808-owners-manual) (TR-808 owner's manual),
+[303](https://archive.org/details/synthmanual-roland-tb-303-owners-manual) (TB-303 owner's manual),
+[J106](https://archive.org/details/synthmanual-roland-juno-106-owners-manual) (Juno-106 owner's manual),
+[SQ](https://cdn.korg.com/us/support/download/files/bbfeff342894daac1ecf1c3e087b5b67.pdf) (SQ-1 owner's manual).
+Others have their link where they are cited. [TABLETOP-AUDIT.md](TABLETOP-AUDIT.md#manuals) lists all.
 
 The mixer follows the rule: the mix bus is one more channel strip, with the same controls as the other
 channels. It has no sends.
@@ -198,8 +204,9 @@ This applies to ACID, MONO and every sound that KNOB ROW plays (ticket #87, fact
 - An empty step holds the note before it on: a tie. Delete an OFF to make one.
 - GATE on QUADKEY starts at one step for ACID and MONO. A+B gives that default.
 - The song plays as written. A song saved before sounds the same.
-- POLY, SUCKER and the others stay as before: the manuals do not give them a rest.
-- SLIDE on a note after a rest does not slide, as on the TB-303.
+- POLY, SUCKER and the others stay as before. We found no rest in the Juno-106 text [J106 "ENV",
+  "Assign Mode"]. For the other units: not verified.
+- SLIDE on a note after a rest does not slide, as on the TB-303 [303 p44].
 
 ### Case sliders
 
@@ -257,15 +264,16 @@ has its own character, a number in `settings.json`. It is the same in every song
 - A change works from the next note. A RENDER uses the same condition.
 - NEW is in factory adjustment. Only ACID and MONO move, by at most 1 cent.
 
-**What the manuals say** (archive.org scans of Roland documents, read 2026-12-31):
+**What the manuals say** (archive.org scans of Roland documents). A row marked not verified is a value that
+we used but cannot support now:
 
 | Unit | Statement | Source |
 |---|---|---|
-| ACID (TB-303) | Pitch adjustment: 1 octave of CV is 1.000 V ±3 mV (±3.6 cent) | [service notes](https://archive.org/details/synthmanual-roland-tb-303-service-notes), adjustment |
+| ACID (TB-303) | Pitch adjustment: 1 octave of CV is 1.000 V ±3 mV (±3.6 cent) | not verified: no TB-303 service notes read |
 | ACID (TB-303) | Replace the batteries when BATTERY CHECK flashes or the sound "becomes inferior" | [owner's manual](https://archive.org/details/synthmanual-roland-tb-303-owners-manual), PDF page 3 |
-| MONO (SH-101) | D/A adjustment: ±1 mV (±1.2 cent). TUNE control ±50 cent | [service notes](https://archive.org/details/synthmanual-roland-sh-101-service-notes) |
-| POLY (Juno-106) | The DCO "guarantees an extremely stable pitch". TUNE ±50 cent | [owner's manual](https://archive.org/details/synthmanual-roland-juno-106-owners-manual), [service notes](https://archive.org/details/synthmanual-roland-juno-106-service-notes) |
-| POLY (Juno-106) | VCF adjustment: within ±10 cent. Allow at least 10 minutes of warm-up | [service notes](https://archive.org/details/synthmanual-roland-juno-106-service-notes), adjustment |
+| MONO (SH-101) | D/A adjustment: ±1 mV (±1.2 cent). TUNE control ±50 cent | [service manual](https://archive.org/details/roland_Roland_SH101_Service_Manual), PDF pages 2 and 6. The cent values for mV are our arithmetic |
+| POLY (Juno-106) | The DCO "guarantees an extremely stable pitch". TUNE ±50 cent | [owner's manual](https://archive.org/details/synthmanual-roland-juno-106-owners-manual), introduction and "Specifications" |
+| POLY (Juno-106) | VCF adjustment: within ±10 cent. Allow at least 10 minutes of warm-up | not verified: no Juno-106 service notes read |
 
 **Our design values, not hardware facts.** No manual we read says how far a unit drifts with age. These are
 the most a unit is off. Its character sets each value between. BUSTED stays inside the ±50 cent of TUNE.
@@ -460,7 +468,7 @@ One track belongs to one device. A step of that track holds more than one hit.
 |---|---|---|
 | CRATE: a further pad | The step's `more` list: note, instrument, volume | A voice of its own for each pad |
 | BOOM: a drum beyond the `HIT` columns | The step's `hits` bits | As a `HIT` command |
-| BOOM: closed and open hat | The same | One circuit: the closed hat stops the open one |
+| BOOM: closed and open hat | The same | Our rule: the closed hat stops the open one. Not verified for the TR-808 |
 | Two devices | One track each | A device does not stop another device's voice |
 
 - The engine has more voice slots while the song has a tabletop. A song without a tabletop renders the same
@@ -484,7 +492,7 @@ the KeyStep Pro manual 2.0.
 | Patterns | 8 sequences [KS p11] | 16 per sequencer [KSP p80], 16 scenes [KSP p133] |
 | Steps | 1–64 [KS p34] | Up to 64 [KSP p80]. Last Step sets the length [KSP p81] |
 | Notes per step | Up to 8 [KS p22–23] | Up to 16 [KSP p80] |
-| Drum mode | not verified | 24 tracks, each with its own length [KSP p98] |
+| Drum mode | not verified | 24 tracks. In Poly mode each has its own length. In Mono mode all have one length [KSP p98] |
 | Step entry | Record, then keys. Tap writes a rest or a tie [KS p29–31]. Real-time record quantizes to the nearest step [KS p32] | Step record [KSP p86], real-time record [KSP p87], step buttons [KSP p90] |
 | Step edit | not verified | 5 encoders: Pitch, Gate, Velocity, Time Shift (earlier or later), Randomness (probability of the step) [KSP p89]. Shift + encoder changes all steps [KSP p86] |
 | Arpeggiator | Up, Down, Inclusive, Exclusive, Random, Order, Up x2, Down x2; up to 32 notes [KS p20]. Hold keeps it [KS p21] | Up, Down, Exclu, Inclu, Rand, Order, Poly [KSP p72]. Hold, up to 16 notes [KSP p70] |
@@ -492,7 +500,7 @@ the KeyStep Pro manual 2.0.
 | Gate | 10–90 % [KS p24] | Per step [KSP p89] |
 | Swing | Off (50 %) or 53–75 % [KS p24] | 50–75 %, with an offset per track [KSP p139] |
 
-The KeyStep 37 differs: swing 52–75 % [KS37 p31], and arpeggio modes Up, Down, Inclusive, Exclusive, Random,
+The KeyStep 37 differs: swing 52–75 % [KS37 p37], and arpeggio modes Up, Down, Inclusive, Exclusive, Random,
 Walk, Pattern, Order [KS37 p53–55].
 
 Manuals:
@@ -505,7 +513,7 @@ Manuals:
 
 | | MINIKEY | QUADKEY | ORBIT | KNOB ROW |
 |---|---|---|---|---|
-| Model | KeyStep | KeyStep Pro | Euclidean ring, as Torso T-1 | Knob per step, as Korg SQ-1 (2×8) |
+| Model | KeyStep | KeyStep Pro | Euclidean ring, as Torso T-1 (not verified) | Knob per step, as Korg SQ-1 [SQ p1]. 2×8 layout: inferred |
 | Parts | 1 | 4 | 3 lanes | 1 |
 | Patterns | 8 | 16, plus rows as scenes | 8 | 8 |
 | Controls | SEQ or ARP, mode, divide, gate, swing, HOLD | Pitch, gate, velocity, shift, chance, length | Pulses, rotate, steps | 16 pitches, 16 gates |
@@ -539,8 +547,8 @@ Each instrument type is one device with knobs and its own 16 steps.
 A pad keeps REV and DEL. TUNE, START and END go back. `SAMPLE` still loads one file to one pad. The kits:
 [sounds.md](sounds.md#crate-kits).
 
-**PATCH.** Only a unit with patch memory has it. POLY has it: the Juno-106 has 128 patches ([TABLETOP-AUDIT.md](TABLETOP-AUDIT.md),
-`[J106 "I. Memory Functions"]`). It is above the pattern row. A + left or right picks one of 10 patches. A+B loads
+**PATCH.** Only a unit with patch memory has it. POLY has it: the Juno-106 has 128 patches [J106 introduction,
+"I. Memory Functions"]. It is above the pattern row. A + left or right picks one of 10 patches. A+B loads
 the patch again. ACID and MONO have none. SUCKER, FM and MACRO have none until a manual shows patch memory
 (not verified).
 
@@ -694,10 +702,10 @@ The canvas stays 640×480. The sizes below come from `ui/touch_layout.h` with th
 
 | Display mode | Frame with SCALING `BILINEAR` (the default) | Frame with `INT` |
 |---|---|---|
-| 1344×2992 (reported: [Google](https://store.google.com/in/product/pixel_8_pro_specs?hl=en-GB)) | 1282×962 | 1280×960 |
+| 1344×2992 (not verified) | 1282×962 | 1280×960 |
 | 1008×2244 (assumed second mode) | 962×722 | 640×480 |
 
-At 489 PPI and a 2× frame, normal text (15 canvas px) is 1.56 mm high. Small text (10 px) is 1.04 mm
+At 489 PPI (not verified) and a 2× frame, normal text (15 canvas px) is 1.56 mm high. Small text (10 px) is 1.04 mm
 (calculated). Use small text only for names that you learn once. I did not look at it on a phone.
 
 ### Drawing and cost
