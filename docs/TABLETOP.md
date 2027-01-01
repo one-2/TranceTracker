@@ -97,7 +97,7 @@ canvas, fonts and themes of the tracker.
 | D-pad | Move the cursor |
 | A | Step on or off. Press a button. Take or plug a cable |
 | Hold A, press left or right | Value −1 or +1. A note moves 1 semitone |
-| Hold A, press up or down | Value +16 or −16. A note moves 1 octave |
+| Hold A, press up or down | Value +16 or −16. A note moves 1 octave. `LEN`: +8 or −8 steps |
 | A and B | Delete a step, a device or a cable. On an empty step: note OFF |
 | B | Back. On the table: close the popup |
 | Hold B, press left or right | Steps 1–16, 17–32, 33–48, 49–64 |
@@ -107,7 +107,7 @@ canvas, fonts and themes of the tracker.
 | R+B, R+A, L+R | Mute, solo, play all |
 | R+START | REC on or off |
 | L+B | Undo the last take |
-| START | Play or stop |
+| START | Play or stop. An empty song runs too: a step you add then plays |
 | L+START | Queue the whole pattern row |
 | SELECT | Help for the control under the cursor |
 
@@ -130,6 +130,11 @@ REC is the last button of the pattern row. R+START flips it from anywhere on a d
 - A take to SONG writes the chain each track of the device played, one row a pass, below the patterns and
   after an empty row. A pass muted for more than half of it gets a silent chain.
 - L+B, or A+B on REC, undoes the last take. The tabletop keeps 32 takes until another song is loaded.
+
+### Length
+
+`LEN` is on the pattern row. Hold A and press left or right: 1 step. Hold A and press up or down: 8 steps.
+A+B gives 16. The range is 1 to 64.
 
 ### Swing
 

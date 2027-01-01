@@ -3484,7 +3484,7 @@ void check_seq(const Line& line) {
         r->tap(Button::DPAD_LEFT);
         r->tap(Button::DPAD_LEFT);
         EXPECT(d.cursor().slot == tt::PATTERNS - 1);
-    } else if (t == "A+\u2190/\u2192 1 step less or more" || t == "A+\u2191/\u2193 16 steps more or less" ||
+    } else if (t == "A+\u2190/\u2192 1 step less or more" || t == "A+\u2191/\u2193 8 steps more or less" ||
                t == "A+B back to 16 steps") {
         const auto len = [&] { return tt::cell_length(r->p(), track(), 0); };
         if (t[2] == '\xe2' && t.find("1 step") != std::string::npos) {
@@ -3494,7 +3494,7 @@ void check_seq(const Line& line) {
             EXPECT(len() == 16);
         } else {
             r->chord(Button::A, Button::DPAD_UP);
-            EXPECT(len() == 32);
+            EXPECT(len() == 24);
             if (t == "A+B back to 16 steps") r->aB();
             else r->chord(Button::A, Button::DPAD_DOWN);
             EXPECT(len() == 16);
@@ -5364,11 +5364,11 @@ bool check_tabletop(const Line& line) {
         EXPECT(length() == 15);
         r->chord(Button::A, Button::DPAD_RIGHT);
         EXPECT(length() == 16);
-    } else if (t == "A+\u2191/\u2193 16 steps more or less") {
+    } else if (t == "A+\u2191/\u2193 8 steps more or less") {
         auto r = at(tp);
         const auto length = [&] { return tt::pattern_length(r->p(), r->s.tabletop.rig.device[0], 0); };
         r->chord(Button::A, Button::DPAD_UP);
-        EXPECT(length() == 32);
+        EXPECT(length() == 24);
         r->chord(Button::A, Button::DPAD_DOWN);
         EXPECT(length() == 16);
     } else if (t == "A+B back to 16 steps") {

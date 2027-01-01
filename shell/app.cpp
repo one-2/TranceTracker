@@ -1032,11 +1032,11 @@ void FrameLoop::handle_input(Uint64 now) {
         browserRefreshOwed = false;
         dispatch.refresh_browser_on_foreground();
         // Android: the folder may have just been chosen.
-        if (install_factory_sounds(*cfg.filesystem, sdl_sound_reader(cfg.factorySoundsDir)) > 0) {
-            // A song's "Samples/…" path is found under the new folder now, not only after a restart.
-            host.set_app_root(cfg.filesystem->parent_path(cfg.filesystem->samples_directory()));
-            dispatch.refresh_browser_on_foreground();
-        }
+        const int installed = install_factory_sounds(*cfg.filesystem, sdl_sound_reader(cfg.factorySoundsDir));
+        // A song's "Samples/…" path is found under the new folder now, not only after a restart. Also
+        // for a folder that already had the sounds.
+        host.set_app_root(cfg.filesystem->parent_path(cfg.filesystem->samples_directory()));
+        if (installed > 0) dispatch.refresh_browser_on_foreground();
         if (install_demo_song(*cfg.filesystem, sdl_sound_reader(cfg.factorySoundsDir)).fresh)
             dispatch.refresh_browser_on_foreground();
     }

@@ -941,6 +941,7 @@ class InputDispatcher {
     bool instrument_is_untouched() const;
     // For a slot just made SOUNDFONT: the factory SoundFont, when the file is there.
     void give_factory_soundfont(int id);
+    void tabletop_factory_sample(int slot, pt::tabletop::DeviceKind kind);
     // FM: entry `index` of the PATCH row's list, or the first patch of the instrument's mode.
     bool fm_select_patch(int index);
     void fm_select_first_patch();

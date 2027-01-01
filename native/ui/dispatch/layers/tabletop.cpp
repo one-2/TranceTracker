@@ -236,6 +236,7 @@ int InputDispatcher::tabletop_instrument(int device) {
     const tt::KindDef& kind = tt::kind_def(d.kind);
     host_.set_instrument_type(slot, kind.type, /*keepSettings=*/true);
     give_factory_soundfont(slot);
+    tabletop_factory_sample(slot, d.kind);
     host_.edit_project().instruments[static_cast<size_t>(slot)].name = kind.name;
     host_.push_instrument(slot);
     d.instrument = slot;
@@ -244,6 +245,14 @@ int InputDispatcher::tabletop_instrument(int device) {
     if (host_.project().tabletop.present) tabletop_save_layout();
     mark_modified();
     return slot;
+}
+
+// A new SAMPLER sounds at once, as a new SOUNDFONT does. Without the file it stays empty.
+void InputDispatcher::tabletop_factory_sample(int slot, tt::DeviceKind kind) {
+    if (kind != tt::DeviceKind::SAMPLER) return;
+    const auto&       path = host_.project().instruments[static_cast<size_t>(slot)].sampleFilePath;
+    const std::string file = files_.samples_directory() + "/Factory/Pads/tbd_highkey_c4.flac";
+    if ((!path || !files_.file_exists(*path)) && files_.file_exists(file)) host_.load_sample(slot, file);
 }
 
 // ─── The devices' memory (tabletop/memory.h) ─────────────────────────────────────────────────────
@@ -264,6 +273,7 @@ void InputDispatcher::tabletop_recall_sound(int slot, tt::DeviceKind kind, const
     before_long_operation();   // it may load a sample or a SoundFont
     const bool loaded = host_.load_instrument_preset(slot, path);
     if (!loaded && kind == tt::DeviceKind::SOUNDFONT) give_factory_soundfont(slot);
+    tabletop_factory_sample(slot, kind);   // a memory with no sample, or one that is gone
     tt::keep_mixer_place(host_.edit_project().instruments[static_cast<size_t>(slot)], before, kind);
     host_.push_instrument(slot);
 }
@@ -2449,7 +2459,7 @@ void InputDispatcher::tabletop_seq_gesture(Gesture g) {
     const auto        length   = [&] { return tt::pattern_length(host_.project(), d, v.pattern); };
     // A with a direction: the value under the cursor.
     const auto turn = [&](int small, int big) {
-        if (onLength) tabletop_set_length(length() + (big ? big * tt::BLOCK : small));
+        if (onLength) tabletop_set_length(length() + (big ? big * tt::LENGTH_BIG : small));
         else if (onSwing) { if (small) tabletop_swing(small, /*reset=*/false); }
         else if (sv.row == tt::SeqRow::CHORD) { if (small) tabletop_chord(small, /*reset=*/false); }
         else if (sv.row == tt::SeqRow::STEPS && knobRow) tabletop_knob_note(big ? big * 12 : small, /*reset=*/false);
@@ -2587,7 +2597,7 @@ void InputDispatcher::tabletop_panel_gesture(Gesture g) {
     const bool onKnob   = v.row == tt::Row::KNOBS;
     // A with a direction: the value under the cursor.
     const auto turn = [&](int small, int big) {
-        if (onLength) tabletop_set_length(length() + (big ? big * tt::BLOCK : small));
+        if (onLength) tabletop_set_length(length() + (big ? big * tt::LENGTH_BIG : small));
         else if (onSwing) { if (small) tabletop_swing(small, /*reset=*/false); }
         else if (onKnob && crate) tabletop_crate_knob(small, big, /*reset=*/false);
         else if (onKnob) tabletop_knob(big ? big * 16 : small, /*reset=*/false);

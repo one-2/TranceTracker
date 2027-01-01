@@ -189,7 +189,7 @@ void InputDispatcher::tabletop_orbit_gesture(Gesture g) {
     };
     const auto turn = [&](int small, int big) {
         if (onRow) {
-            if (onLength) tabletop_set_length(length() + (big ? big * tt::BLOCK : small));
+            if (onLength) tabletop_set_length(length() + (big ? big * tt::LENGTH_BIG : small));
             else if (onSwing && small) tabletop_swing(small, /*reset=*/false);
         } else if (column == tt::OrbitColumn::VOICE) {
             if (small) pick(small);

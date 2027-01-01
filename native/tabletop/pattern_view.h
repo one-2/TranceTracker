@@ -15,6 +15,7 @@ namespace pt::tabletop {
 
 inline constexpr int PATTERNS = 8;
 inline constexpr int BLOCK    = 16;   // steps of one phrase
+inline constexpr int LENGTH_BIG = 8;   // LEN: A with up or down
 inline constexpr int BLOCKS   = 4;    // phrases of one pattern
 inline constexpr int ALL_STEPS = BLOCK * BLOCKS;
 
