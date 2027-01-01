@@ -2364,7 +2364,6 @@ void test_wipe_copy() {
     a.view().pattern = 0;
     const std::string full = a.music();
     a.chord(Button::SELECT, Button::B);
-    shot(a, "wipe-question");
     a.a();
     CHECK(tt::pattern_empty(a.p(), d, 0) && !tt::pattern_empty(a.p(), d, 1));
     CHECK(length_of(a, 0, 0) == 15 && a.s.statusMessage == "PATTERN 1 WIPED");
@@ -2389,7 +2388,6 @@ void test_wipe_copy() {
     a.chord(Button::L_SHIFT, Button::A);
     const songcore::LiveSlot q = a.r.host.live_queue(d.tracks[0]);
     CHECK(a.view().pattern == 7 && q.armed() && q.targetRow == 7 && a.r.host.playheads(0).songRow == 0);
-    shot(a, "copied-while-playing");
     a.tap(Button::START);
     std::printf("ok: copy to the next empty pattern, wipe, and undo of both\n");
 }
@@ -3829,6 +3827,22 @@ void beat(App& a) {
 }
 
 void shots() {
+    {   // the chords of a step section
+        const Project old = older_song();
+        App b(&old);
+        b.open();
+        b.hit(PAD_BD, 0);
+        on(b, tt::Row::STEPS, 0);
+        b.s.statusMessage.clear();
+        shot(b, "40-step-lines");
+        b.s.helpFull = true;
+        shot(b, "41-step-help");
+        b.s.helpFull = false;
+        b.chord(Button::SELECT, Button::B);
+        shot(b, "42-wipe-question");
+        b.a();
+        shot(b, "43-wiped");
+    }
     App a;
     a.s.currentScreen = ScreenType::PROJECT;
     a.s.projectCursor = {static_cast<int>(ProjectRow::TABLETOP), 1};
