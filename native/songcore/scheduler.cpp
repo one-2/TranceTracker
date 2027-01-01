@@ -152,7 +152,40 @@ void Sequencer::playChain(int chainId, int trackId, int startRow) {
     }
 }
 
-void Sequencer::playSong(int startRow, int offsetSteps, bool live) {
+SongPlace Sequencer::song_place() {
+    SongPlace place;
+    if (!isPlaying_ || playbackMode_ != PlaybackMode::SONG || liveMode_) return place;
+    for (int t = 0; t < 8; ++t) {
+        const PlaybackPosition p = getPlaybackPosition(t);
+        if (p.songRow >= 0 && p.chainRow >= 0 && p.phraseStep >= 0)
+            place.track[t] = {p.songRow, p.chainRow, p.phraseStep};
+    }
+    return place;
+}
+
+SongPlace Sequencer::usable_place(const SongPlace& place) const {
+    SongPlace out = place;
+    if (project_ == nullptr) return SongPlace{};
+    for (int t = 0; t < 8; ++t) {
+        SongPlace::Track& at = out.track[t];
+        if (at.songRow < 0) continue;
+        if (!song_cell_plays(*project_, t, at.songRow)) { at = {}; continue; }
+        const Chain& chain = project_->chains[static_cast<size_t>(song_cell_chain(*project_, t, at.songRow))];
+        if (!chain_is_empty(chain, at.chainRow)) continue;
+        int row = next_chain_row_no_wrap(chain, at.chainRow);
+        if (row < 0 || row >= CHAIN_ROWS) row = next_chain_row_no_wrap(chain, 0);
+        at.chainRow = row;
+        at.step     = 0;
+    }
+    return out;
+}
+
+void Sequencer::playSongFrom(const SongPlace& place) {
+    const int lead = place.first();
+    if (lead >= 0) playSong(place.track[lead].songRow, 0, false, &place);
+}
+
+void Sequencer::playSong(int startRow, int offsetSteps, bool live, const SongPlace* from) {
     stop();
     currentProject_ = project_;
     playbackStartFrame_ = take_start_frame();
@@ -165,6 +198,21 @@ void Sequencer::playSong(int startRow, int offsetSteps, bool live) {
         std::snprintf(step, sizeof step, " step=%X", offsetSteps);
         detail += step;
     }
+    const int lead = from ? from->first() : -1;
+    if (lead >= 0) {
+        // The steps into the row, for a MIDI clock's song position: the lead track's.
+        const SongPlace::Track& at = from->track[lead];
+        int steps = at.step;
+        const Chain& chain =
+            project_->chains[static_cast<size_t>(song_cell_chain(*project_, lead, startRow))];
+        for (int i = 0; i < at.chainRow; ++i)
+            if (!chain_is_empty(chain, i)) steps += 16;
+        if (steps > 0) {
+            char step[16];
+            std::snprintf(step, sizeof step, " step=%X", steps);
+            detail += step;
+        }
+    }
     router_.t_play("SONG", detail, playbackStartFrame_, tempo, sampleRate_);
     nextFrameToSchedule_ = playbackStartFrame_;
     // ⚠️ All eight start together from the cursor's row — one downbeat. They diverge as their
@@ -176,6 +224,15 @@ void Sequencer::playSong(int startRow, int offsetSteps, bool live) {
         trackDone_[t]      = false;
         liveLoopFrame_[t]  = playbackStartFrame_;
         if (offsetSteps > 0) place_track_at(t, startRow, offsetSteps, live);
+        if (lead >= 0) {
+            // A track with no place joins on the lead's row and step.
+            const bool              own = from->track[t].songRow >= 0;
+            const SongPlace::Track& at  = from->track[own ? t : lead];
+            trackSongRow_[t]  = at.songRow;
+            trackChainRow_[t] = own ? at.chainRow : 0;
+            trackStates_[t].hopTargetRow = at.step > 0 ? at.step : -1;
+            trackStates_[t].grooveStep   = at.step;
+        }
     }
     songPositionStartFrames_.clear();
     phraseStepStartFrames_.clear();

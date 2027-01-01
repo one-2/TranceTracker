@@ -47,7 +47,7 @@ constexpr struct { const char* key; bool V::* field; } BOOLS[] = {
     {"autosaveResumeAuto", &V::autosaveResumeAuto}, {"buttonSound", &V::buttonSoundEnabled},
     {"buttonVibro", &V::buttonVibroEnabled},            {"topPanelAsked", &V::topPanelAsked},
     {"synthArt", &V::synthArt},                     {"perfLog", &V::perfLog},
-    {"loadView", &V::loadView},
+    {"loadView", &V::loadView},                    {"resume_play", &V::resumePlay},
 };
 
 constexpr struct { const char* key; int V::* field; int lo, hi; } INTS[] = {

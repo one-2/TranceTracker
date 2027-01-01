@@ -160,6 +160,9 @@ struct SettingsValues {
     int         audioOutIndex = 0;
     int         audioOutCount = 1;
 
+    // PLAY FROM: true = LAST STOP, START plays on where the song stopped; false = CURSOR.
+    bool resumePlay = true;
+
     // BUFFER, one of AUDIO_BUFFER_SIZES.
     int audioBuffer = 0;
 

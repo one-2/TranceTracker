@@ -65,6 +65,7 @@ constexpr TableRow ROWS[] = {
     {SettingsRow::FOLDER,    "FOLDER",    flag(&V::rememberFolder, "REMEMBER", "REFRESH"), nullptr, NO_CELL},
     {SettingsRow::GET_ROW,   "GET ROW",   flag(&V::getRow), nullptr, NO_CELL},
     {SettingsRow::NOTE_PREV, "NOTE PREV", flag(&V::notePreviewEnabled), nullptr, NO_CELL},
+    {SettingsRow::PLAY_FROM, "PLAY FROM", flag(&V::resumePlay, "LAST STOP", "CURSOR"), nullptr, NO_CELL},
     {SettingsRow::ARP,       "ARP",       choice(&V::arpModel, ARP_NAMES), nullptr, NO_CELL},
     {SettingsRow::RESUME,    "RESUME",    flag(&V::autosaveResumeAuto, "AUTO", "ASK"), nullptr, NO_CELL},
     {SettingsRow::TRACE,     "TRACE",     flag(&V::traceEnabled), nullptr, NO_CELL},

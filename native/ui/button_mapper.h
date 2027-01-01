@@ -128,13 +128,14 @@ Chord handle_button(const ButtonEvent& e, Dispatcher& d, MapperState& ms, uint64
         }
     }
 
-    // ── SELECT + … : the file browser's chords ───────────────────────────────────────────────────
+    // ── SELECT + … : the file browser's chords, and the song from 00 ───────────────────────────────────────────────────
     // ⚠️ The mods include the button being pressed: on SELECT+R, R's press has already set `m.r`.
     if (m.select && !m.l && (!m.r || e.button == Button::R_SHIFT)) {
         switch (e.button) {
             case Button::A:       d.on_select_a(); return one_go(SELECT);   // rename     (opens the keyboard)
             case Button::B:       d.on_select_b(); return one_go(SELECT);   // delete     (arms the confirm)
             case Button::R_SHIFT: d.on_select_r(); return one_go(SELECT);   // new folder (opens the keyboard)
+            case Button::START:   d.on_select_start(); return one_go(SELECT);   // the song from 00
             default: break;
         }
     }

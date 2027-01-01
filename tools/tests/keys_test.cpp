@@ -2597,7 +2597,7 @@ bool check_feel(const Line& line) {
         const bool fine = t == "A+\u2190/\u2192 by 0.001";
         fine ? r->aRight() : r->aUp();
         EXPECT(read(*r).v - was == (fine ? 1 : 100));
-    } else if (t == "START play song from 00") {
+    } else if (t == "START play song") {
         r->tap(Button::START);
         EXPECT(r->host.is_playing());
     } else if (t == "B back") {
@@ -5656,8 +5656,42 @@ bool check_buffer(const Line& line) {
     return true;
 }
 
+// The transport's lines.
+bool check_transport(const Line& line) {
+    if (line.text == "SELECT+START play from 00") {
+        auto r = at(line.topic);
+        r->p().tracks[0].chainRefs = {0, 0, 0};
+        const auto row = [&] { r->run(30); return r->host.playheads(0).songRow; };
+        const auto press = [&] { r->chord(Button::SELECT, Button::START); };
+        r->host.play_song(2);
+        EXPECT(row() == 2);
+        r->host.stop();
+        press();   // stopped
+        EXPECT(r->host.playing_song() && row() == 0 && !r->s.helpFull);
+        r->host.play_song(2);
+        EXPECT(row() == 2);
+        press();   // playing
+        EXPECT(r->host.playing_song() && row() == 0 && !r->s.helpFull);
+        return true;
+    }
+    if (line.text == "L+B select, B copy, L+A paste") {
+        auto r = at(line.topic);
+        fill_if_empty(*r);
+        select_two(*r);
+        EXPECT(r->s.selection.active);
+        r->b();
+        EXPECT(!r->s.selection.active && r->s.clipboard->has_data());
+        r->s.songCursor.row = 4;
+        r->chord(Button::L_SHIFT, Button::A);
+        EXPECT(songcore::chain_at(r->p(), 0, 4) == 0);
+        return true;
+    }
+    return false;
+}
+
 bool check_line(const Line& line) {
     if (check_buffer(line)) return true;
+    if (check_transport(line)) return true;
     if (check_unit(line)) return true;
     if (check_tape(line)) return true;
     if (line.text == "hold R, move a slider: map it" || line.text == "hold L, move a slider: free it") {
@@ -5851,6 +5885,7 @@ bool check_line(const Line& line) {
 
     // ── A+B: clear and delete ──
     if (t == "A+B clear" || t == "A+B clear command" || t == "A+B clear note" || t == "A+B clear, R+→ open" ||
+        t == "A+B clear, R+→ open chain" ||
         t == "A+B remove line" || t == "A+B end list here") {
         {
             auto r = at(tp);
@@ -5860,7 +5895,7 @@ bool check_line(const Line& line) {
             if (t == "A+B remove line") EXPECT(r->p().midiMappings.size() == maps - 1);
             else                        EXPECT(read(*r).empty);
         }
-        if (t == "A+B clear, R+→ open") {
+        if (t == "A+B clear, R+→ open" || t == "A+B clear, R+→ open chain") {
             auto r = at(tp);
             const ScreenType from = r->s.currentScreen;
             r->chord(Button::R_SHIFT, Button::DPAD_RIGHT);
@@ -6467,7 +6502,7 @@ void check_held_names() {
     const struct { HelpTopic screen; Button button; const char* says; } named[] = {
         {HelpTopic::SCREEN_SONG, Button::A, "A+B clear"},
         {HelpTopic::SCREEN_SONG, Button::B, "B+\xE2\x86\x91/\xE2\x86\x93 jump 16 rows"},
-        {HelpTopic::SCREEN_SONG, Button::START, "START play from this row"},
+        {HelpTopic::SCREEN_SONG, Button::START, "START play, again stop"},
         {HelpTopic::SCREEN_MIXER, Button::L_SHIFT, "L+R unmute all"},
         {HelpTopic::SCREEN_FILE_BROWSER, Button::L_SHIFT, "L+B mark files, B copy"},
         {HelpTopic::SCREEN_FILE_BROWSER, Button::R_SHIFT, "R+\xE2\x86\x90 folder up"},

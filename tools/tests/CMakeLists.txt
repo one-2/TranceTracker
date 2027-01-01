@@ -160,3 +160,8 @@ if(TARGET pt-ui AND PT_TESTED_NATIVE STREQUAL PT_HERE_NATIVE)
     target_include_directories(buffer_test PRIVATE "${PT_SHELL_DIR}" "${PT_NATIVE_DIR}")
     target_link_libraries(buffer_test PRIVATE pt-ui SDL2::SDL2-static)
 endif()
+
+if(EXISTS "${PT_NATIVE_DIR}/ui/input_dispatcher.h")
+    pt_test_exe(transport_test)      # START plays the song on from where it stopped
+    target_link_libraries(transport_test PRIVATE pt-ui)
+endif()

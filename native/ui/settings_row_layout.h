@@ -44,9 +44,10 @@ enum class SettingsRow {
     AGE_MONO   = 29,
     AGE_SUCKER = 30,
     BUFFER     = 31,   // AUTO / 128 … 2048 — the audio buffer, where the app can set it
+    PLAY_FROM  = 32,   // LAST STOP / CURSOR — where START plays the song from
 };
 
-inline constexpr int SETTINGS_ROW_COUNT = 32;
+inline constexpr int SETTINGS_ROW_COUNT = 33;
 
 // The order rows are drawn and walked; every SettingsRow exactly once.
 inline constexpr SettingsRow SETTINGS_DISPLAY_ORDER[SETTINGS_ROW_COUNT] = {
@@ -55,7 +56,7 @@ inline constexpr SettingsRow SETTINGS_DISPLAY_ORDER[SETTINGS_ROW_COUNT] = {
     SettingsRow::BTN_SOUND, SettingsRow::BTN_VIBRO, SettingsRow::ABXY,
     SettingsRow::METRONOME,
     SettingsRow::KB_INSERT, SettingsRow::CURSOR,    SettingsRow::NAV,
-    SettingsRow::ONE_HAND,
+    SettingsRow::PLAY_FROM, SettingsRow::ONE_HAND,
     SettingsRow::FOLDER,    SettingsRow::GET_ROW,   SettingsRow::NOTE_PREV, SettingsRow::ARP,
     SettingsRow::VISUALIZER, SettingsRow::HELP,     SettingsRow::FONT,     SettingsRow::THEME,
     SettingsRow::SYNTH_ART, SettingsRow::TEMPLATE,

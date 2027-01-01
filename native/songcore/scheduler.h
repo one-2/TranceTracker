@@ -43,6 +43,19 @@ struct PlaybackPosition {
     int phraseId = -1;   // the phrase `phraseStep` is a step OF
 };
 
+// Where each track of the song was when it was stopped, so START can play on from there.
+struct SongPlace {
+    struct Track { int songRow = -1; int chainRow = 0; int step = 0; };   // songRow -1: no place
+    Track track[8];
+    int   cursorRow = -1;   // the SONG cursor at the stop: a cursor moved since wins
+
+    // The lowest track with a place, or -1.
+    int first() const {
+        for (int t = 0; t < 8; ++t) if (track[t].songRow >= 0) return t;
+        return -1;
+    }
+};
+
 // Where one track is in the song, as scheduled. The track is part of the key.
 struct SongPos {
     int track = 0;
@@ -326,7 +339,14 @@ class Sequencer {
     void playChain(int chainId, int trackId = 0, int startRow = 0);
 
     // `offsetSteps` into the row: each track that far into its own column (a song position).
-    void playSong(int startRow = 0, int offsetSteps = 0, bool live = false);
+    void playSong(int startRow = 0, int offsetSteps = 0, bool live = false,
+                  const SongPlace* from = nullptr);
+    // Where the song's tracks are now; no track has a place unless the song plays outside LIVE.
+    SongPlace song_place();
+    // `place` as the song stands now: a cell or chain row that is gone is moved or dropped.
+    SongPlace usable_place(const SongPlace& place) const;
+    // The song from `place` (one `usable_place` gave, with a track in it), each track at its own step.
+    void playSongFrom(const SongPlace& place);
 
     void stop();
 

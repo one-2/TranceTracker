@@ -133,6 +133,11 @@ class SongcoreHost {
     int64_t play_song(int startRow, int offsetSteps = 0) {
         before_play(); seq_.playSong(startRow, offsetSteps); return after_play();
     }
+    // The song from where `stop` last left it. False, and nothing played: no such place, the SONG
+    // cursor (`cursorRow`) moved since, or the song no longer has it.
+    bool resume_song(int cursorRow);
+    // The SONG cursor `stop` notes beside the place; the owner keeps it alive or passes nullptr.
+    void watch_song_cursor(const int* row) { songCursorRow_ = row; }
     // LIVE from stopped: `mask` bit N launches track N at `songRow`, the rest begin silent.
     int64_t play_song_live(int songRow, int mask, int offsetSteps = 0);
     // From `startRow` (the next phrase at or after it); the loop goes back to the chain's top.
@@ -404,6 +409,8 @@ class SongcoreHost {
     void sync_clock();
 
     void before_play();
+    SongPlace  stopped_;                        // where the song was last stopped
+    const int* songCursorRow_ = nullptr;
 
     int64_t after_play();
 
