@@ -320,15 +320,14 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
     }
 
     // The slot. TRACK_VOICES is the audition's alone, so it sounds over 8 held track notes. A note on
-    // its own lane takes from the samplers' slots; a table's other notes have eight more for tails.
+    // its own lane takes from the samplers' slots; the other notes have eight more for tails (#143).
     const bool audition = note.trackId == PREVIEW_LANE;
     const bool ownLane  = note.noteOn.lane > 0 && !isMacro &&
                          !(note.isSynth && songcore::program_va_engine(note.synthType) >= 0);
-    const bool table = tableVoices.load(std::memory_order_relaxed);
     const auto usable = [&](int v) {
         if (ownLane) return v >= SYNTH_VOICES;
         if (audition) return v <= TRACK_VOICES;
-        return v < TRACK_VOICES || (table && v > TRACK_VOICES && v < SYNTH_VOICES);
+        return v < SYNTH_VOICES && v != TRACK_VOICES;
     };
     // A free one first, so the faded voice's tail plays out…
     int targetSlot = runOn >= 0 ? runOn : audition && !voices[TRACK_VOICES].isActive ? TRACK_VOICES : -1;
