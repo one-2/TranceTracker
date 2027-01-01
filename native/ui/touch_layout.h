@@ -426,7 +426,7 @@ inline FaderRects split_faders(const LayoutRect& area, const LayoutRect& names) 
 }
 
 // A fader's cap, and how far its top moves.
-inline int fader_cap_height(const LayoutRect& r) { return std::max(4, std::min(r.w * 4 / 5, r.h / 4)); }
+inline int fader_cap_height(const LayoutRect& r) { return std::max(4, std::min(r.w, r.h / 4)); }
 inline int fader_travel(const LayoutRect& r) { return std::max(1, r.h - fader_cap_height(r)); }
 
 inline FaderRects portrait2_faders(int available_width, int available_height) {
@@ -434,7 +434,10 @@ inline FaderRects portrait2_faders(int available_width, int available_height) {
     const int pad    = static_cast<int>(std::floor(m.x * 1.5f + 0.5f));
     const int cell_h = static_cast<int>(std::floor(m.x * 33.0f + 0.5f));
     int x4[4], w4[4];  weight_split(available_width - 2 * pad, 4, x4, w4);
-    return split_faders({pad + x4[3], pad + 2 * cell_h, w4[3], 2 * cell_h}, {pad + x4[0], pad + cell_h, w4[0], cell_h});
+    // Clear of the screen's lower edge and its round corner, where a phone takes a swipe for itself.
+    const int top = cell_h / 16, bottom = cell_h / 4;
+    return split_faders({pad + x4[3], pad + 2 * cell_h + top, w4[3] - pad, 2 * cell_h - top - bottom},
+                        {pad + x4[0], pad + cell_h, w4[0], cell_h});
 }
 
 inline FaderRects right_faders(int available_width, int available_height) {

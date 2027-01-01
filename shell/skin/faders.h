@@ -1,5 +1,5 @@
-// The three faders on the case: a slot cut in the plastic and a cap that stands out of it, with a
-// shadow. Both touch layouts draw them, from touch_layout's rects and the dispatcher's faces.
+// The three faders on the case: a dark well in the plastic with a rim, and in it a slot, a scale and a
+// tall cap for each that stands out, with a shadow. Both touch layouts draw them, from touch_layout's rects and the dispatcher's faces.
 
 #ifndef POCKETTRACKER_FADERS_H
 #define POCKETTRACKER_FADERS_H
@@ -61,6 +61,10 @@ inline void fader_text(SDL_Renderer* r, Font* font, const std::string& text, int
     }
 }
 
+// The finger line across a cap, and the plastic of the caps on a case that has art.
+inline constexpr uint32_t FADER_LINE = 0xFF6A00;
+inline constexpr uint32_t FADER_CAP  = 0xE6E8EA;
+
 // `ox`, `oy`: the box the rects are local to. `plastic` colours the caps, `ink` the names.
 inline void draw_faders(SDL_Renderer* r, const pt::ui::touch_layout::FaderRects& rects, int ox, int oy,
                         const FaderFaces& faces, Font* font, uint32_t plastic, uint32_t ink) {
@@ -70,30 +74,40 @@ inline void draw_faders(SDL_Renderer* r, const pt::ui::touch_layout::FaderRects&
         for (int s = 0; s < 24; s += 8) out |= static_cast<uint32_t>(std::min(255, static_cast<int>(c >> s & 0xFF) * percent / 100)) << s;
         return out;
     };
+    // The well the three stand in, like the buttons' own. Its rim shows on a black case.
+    const tl::LayoutRect &first = rects.fader[0], &last = rects.fader[tl::FADERS - 1];
+    if (!first.empty()) {
+        const int x = ox + first.x, y = oy + first.y, w = last.x + last.w - first.x;
+        const int h = first.h + tl::fader_cap_height(first) / 4;   // room under a cap at the bottom
+        const int rim = std::max(2, w / 80);
+        fader_fill(r, x, y, w, h, 0x8A8E94);
+        fader_fill(r, x + rim, y + rim, w - 2 * rim, h - 2 * rim, 0x0B0B0D);
+    }
     for (int i = 0; i < tl::FADERS; ++i) {
         const tl::LayoutRect& at = rects.fader[i];
         if (at.empty()) continue;
         const pt::ui::SliderFace& f = faces[static_cast<size_t>(i)];
         const int x = ox + at.x, y = oy + at.y, cap = tl::fader_cap_height(at), travel = tl::fader_travel(at);
         const int slot = std::max(3, at.w / 7), mid = x + at.w / 2;
-        // The slot, with the light on its lower edge.
-        fader_fill(r, mid - slot / 2 - 1, y + cap / 2 - 1, slot + 2, travel + 2, 0x000000, 120);
-        fader_fill(r, mid - slot / 2, y + cap / 2, slot, travel, 0x08080A);
-        fader_fill(r, mid + slot / 2 + 1, y + cap / 2, 1, travel, 0xFFFFFF, 80);
+        // The scale, then the slot.
+        for (int t = 0; t <= 4; ++t)
+            fader_fill(r, x + at.w / 8, y + cap / 2 + travel * t / 4 - 1, at.w * 3 / 4, 2, 0x70747A);
+        fader_fill(r, mid - slot / 2 - 1, y + cap / 2 - 1, slot + 2, travel + 2, 0x50545A);
+        fader_fill(r, mid - slot / 2, y + cap / 2, slot, travel, 0x000000);
         // Where the value stands, while the fader has not picked it up.
         if (f.pickup >= 0) {
             const int py = y + cap / 2 + travel * (pt::ui::SLIDER_TOP - f.pickup) / pt::ui::SLIDER_TOP;
-            fader_fill(r, x + at.w / 10, py - 1, at.w * 8 / 10, 3, ink);
+            fader_fill(r, x + at.w / 10, py - 2, at.w * 8 / 10, 5, ink);
         }
-        // The cap: its shadow on the case, then its side, its top and the finger line.
-        const int w  = std::max(8, at.w * 7 / 10), cx = mid - w / 2;
+        // The cap: its shadow in the well, then its side, its top and the finger line.
+        const int w  = std::max(8, at.w * 4 / 5), cx = mid - w / 2;
         const int cy = y + travel * (pt::ui::SLIDER_TOP - f.pos) / pt::ui::SLIDER_TOP;
-        const int lift = std::max(2, cap / 4);
-        fader_fill(r, cx + lift, cy + lift, w, cap, 0x000000, 110);
+        const int lift = std::max(2, cap / 5);
+        fader_fill(r, cx + lift / 2, cy + lift, w, cap, 0x000000, 150);
         fader_fill(r, cx, cy, w, cap, shade(plastic, 55));
         fader_fill(r, cx, cy, w, cap - lift, plastic);
         fader_fill(r, cx, cy, w, std::max(1, cap / 12), shade(plastic, 150) | 0x202020);
-        fader_fill(r, cx + 2, cy + (cap - lift) / 2 - 1, w - 4, std::max(2, cap / 10), 0x101014);
+        fader_fill(r, cx, cy + (cap - lift) / 2 - cap / 12, w, std::max(2, cap / 6), FADER_LINE);
     }
     // The names: the fader's number and what it moves, then the value.
     const tl::LayoutRect& n = rects.names;
