@@ -1597,6 +1597,7 @@ void InputDispatcher::tabletop_set_length(int length) {
         return;
     }
     for (int i = 0; i < count; ++i) tt::set_length(p, tracks[i], pattern, length, s_.tabletop.stash);
+    for (int i = 0; i < count; ++i) host_.relength(tracks[i], pattern, length);
     mark_modified();
     tabletop_clamp_page(s_.tabletop.device);
 }
@@ -2547,6 +2548,12 @@ GestureResult InputDispatcher::tabletop_layer(Gesture g) {
             case Gesture::SELECT:     page = -1; break;
             default:                  break;
         }
+        return GestureResult::TAKEN;
+    }
+    // The chords of a step section: L+A copies the pattern, SELECT+B wipes it.
+    if ((g == Gesture::L_A || g == Gesture::SELECT_B) && tabletop_on_steps()) {
+        if (g == Gesture::L_A) tabletop_duplicate();
+        else s_.confirm.open(ConfirmDialogState::Kind::WIPE_PATTERN);
         return GestureResult::TAKEN;
     }
     switch (s_.tabletop.screen) {

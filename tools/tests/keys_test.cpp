@@ -26,6 +26,7 @@
 #include "songcore/host.h"
 #include "songcore/project_io.h"
 #include "songcore/wav_writer.h"
+#include "tabletop/pattern_edit.h"
 #include "tabletop/swing.h"
 #include "tabletop/crate.h"
 #include "tabletop/boxes.h"
@@ -5077,6 +5078,43 @@ bool check_strip(const Line& line) {
     return true;
 }
 
+// L+A and SELECT+B, on every kind of step: the copy, the question, and L+B after each.
+void check_pattern_chords(const Line& line) {
+    auto       r = at(line.topic);
+    tt::State& d = r->s.tabletop;
+    EXPECT(help_topic(r->s) == line.topic);   // SELECT shows it here
+    const tt::Device& dev   = d.rig.device[d.device];
+    const auto        view  = [&]() -> tt::DeviceView& { return d.cursor(); };
+    const int         track = dev.tracks[0];
+    const int         from  = view().pattern;
+    songcore::PhraseStep* s = tt::make_step(r->p(), track, from, 3);
+    EXPECT(s != nullptr);
+    if (!s) return;
+    s->note = songcore::Note{2, 4};
+    const auto note = [&](int pattern) {
+        const songcore::PhraseStep* has = tt::find_step(r->p(), track, pattern, 3);
+        return has && has->note == songcore::Note{2, 4};
+    };
+    r->chord(Button::L_SHIFT, Button::A);
+    const int to = view().pattern;
+    EXPECT(to == from + 1 && note(to) && note(from));
+    EXPECT(tt::step_phrase(r->p(), track, to, 3) != tt::step_phrase(r->p(), track, from, 3));
+    r->chord(Button::L_SHIFT, Button::B);
+    EXPECT(tt::pattern_empty(r->p(), dev, to) && note(from));
+
+    view().pattern = from;
+    const std::string before = songcore::serialize_project(r->p());
+    r->chord(Button::SELECT, Button::B);
+    EXPECT(r->s.confirm.is_open() && note(from) && !r->s.helpFull);   // it asks first
+    r->b();
+    EXPECT(!r->s.confirm.is_open() && songcore::serialize_project(r->p()) == before);
+    r->chord(Button::SELECT, Button::B);
+    r->a();
+    EXPECT(tt::pattern_empty(r->p(), dev, from));
+    r->chord(Button::L_SHIFT, Button::B);
+    EXPECT(note(from));
+}
+
 bool check_tabletop(const Line& line) {
     if (check_strip(line)) return true;
     if (check_click(line)) return true;
@@ -5087,6 +5125,10 @@ bool check_tabletop(const Line& line) {
     const bool boom = tp >= T::TT_DRUM_ACCENT && tp <= T::TT_DRUM_SWITCH;
     const bool drive = tp >= T::TT_DESK_DRIVE && tp <= T::TT_BOX_DRIVE;
     if (tp >= T::TT_JACK_EMPTY && tp <= T::TT_BOX_EQ) { check_insert(line); return true; }
+    if (t == "L+A copy, SELECT+B wipe") {
+        check_pattern_chords(line);
+        return true;
+    }
     if (tp == T::TT_CRATE_KIT) { check_kit(line); return true; }
     if (tp == T::TT_PATCH || tp == T::TT_RESET) { check_patch(line); return true; }
     if (tp != T::PROJECT_TABLETOP && !boom && !drive && (tp < T::SCREEN_TT_DRUM || tp > T::TT_MACRO_ADD)) return false;
@@ -5501,7 +5543,7 @@ void check_tabletop_held() {
     };
     const std::pair<Button, const char*> held[] = {
         {Button::A, "A+B take the hit off"},          {Button::B, "B+\u2190/\u2192 next or last 16 steps"},
-        {Button::L_SHIFT, "L+R unmute all"},     {Button::R_SHIFT, "R+B mute, R+A solo track"},
+        {Button::L_SHIFT, "L+A copy, SELECT+B wipe"}, {Button::R_SHIFT, "R+B mute, R+A solo track"},
         {Button::START, "START play, again stop"}};
     for (const auto& h : held) {
         auto r = at(HelpTopic::TT_DRUM_STEP);

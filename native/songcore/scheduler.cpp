@@ -505,6 +505,23 @@ void Sequencer::updatePlaybackBuffer(int64_t aheadMs) {
     }
 }
 
+void Sequencer::relength(int trackId, int songRow, int length) {
+    if (!isPlaying_ || playbackMode_ != PlaybackMode::SONG || length <= 0) return;
+    const int t = clamp_track(trackId);
+    TrackState& state = trackStates_[t];
+    PhraseWalk& w = state.walk;
+    // A queued launch waits for this pass to end: leave the pass as it is.
+    if (!w.active || trackDone_[t] || liveSilent_[t] || trackSongRow_[t] != songRow || liveQueue_[t].armed())
+        return;
+    // A tabletop chain's rows are its blocks of 16, from row 0.
+    const int at = (trackChainRow_[t] - 1) * 16 + w.row;
+    if (at <= length) return;   // the HOP or the chain's end is still ahead
+    if (w.anyGrooveActive) state.grooveStep = w.localGrooveStep;
+    w.active = false;
+    trackChainRow_[t]  = at % length / 16;
+    state.hopTargetRow = at % length % 16;
+}
+
 int64_t Sequencer::scheduleSongRowRange(int startRow, int endRow, const std::set<int>* trackFilter,
                                         int repeat) {
     const Project& project = *project_;

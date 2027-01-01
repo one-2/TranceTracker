@@ -1240,6 +1240,9 @@ class InputDispatcher {
     void          tabletop_record_advance();
     void          tabletop_midi_key(const songcore::MidiInMessage& msg, int64_t frame);
     void          tabletop_undo();
+    bool          tabletop_on_steps();   // the cursor is on steps; sets the device they belong to
+    void          tabletop_duplicate();  // L+A: the shown pattern to the next empty one
+    void          tabletop_wipe();       // SELECT+B, after its question
     void          tabletop_play_keys(int& instrument, int& track, int& voices) const;
 
     struct TabletopKeys : songcore::IMidiInObserver {
