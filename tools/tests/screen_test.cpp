@@ -267,9 +267,7 @@ void test_popups(songcore::Project& project) {
             for (const auto& h : HELD) {
                 s.*h.held = true;
                 const std::vector<uint32_t> held = frame.draw(s);
-                // TABLETOP covers the top panel: it names a held button in its two lines at the bottom.
-                if (s.tabletop.open) CHECK(std::equal(idle.begin(), idle.begin() + 640 * 428, held.begin()));
-                else CHECK(!differs_outside_panel(idle, held, true));
+                CHECK(!differs_outside_panel(idle, held, true));
                 if (theme.name == "BLUE" && std::strcmp(h.name, "l") == 0)
                     shot(std::string("popup-") + popup.name + "-held-l", held);
                 s.*h.held = false;

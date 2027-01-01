@@ -10,6 +10,24 @@ void NavigationMapModule::draw(Canvas& c, int x, int y, const NavigationMapState
 
     c.fill_rect(x, y, WIDTH, HEIGHT, t.background);
 
+    const auto letter = [&](int row, int gcol, const std::string& name, bool isCurrent) {
+        const int         cellX  = x + (gcol * CELL_WIDTH);
+        const int         cellY  = y + (row * CELL_HEIGHT);
+        const std::string label  = c.cased(name);
+        const int         labelX = cellX + (CELL_WIDTH - c.text_width(label)) / 2;
+        if (isCurrent && s.rHeld)
+            draw_cursor_cell(c, label, labelX, cellY + TEXT_PADDING, true, t.textValue, t);
+        else
+            c.text(label, labelX, cellY + TEXT_PADDING, isCurrent ? cursor_mark_ink(t) : t.textValue);
+    };
+    if (s.letters) {
+        for (int row = 0; row < NAV_ROWS; ++row)
+            for (int gcol = 0; gcol < NAV_COLUMNS; ++gcol)
+                if (!s.letters->cell[row][gcol].empty())
+                    letter(row, gcol, s.letters->cell[row][gcol], row == s.letters->row && gcol == s.letters->col);
+        return;
+    }
+
     // A shared screen uses the column it was entered from.
     const int screenCol  = screen_column(s.currentScreen);
     const int currentCol = (screenCol == -1) ? s.sourceColumn : screenCol;
@@ -32,20 +50,10 @@ void NavigationMapModule::draw(Canvas& c, int x, int y, const NavigationMapState
             if (!grid[row][gcol]) continue;
 
             const ScreenType screen = *grid[row][gcol];
-            const int        cellX  = x + (gcol * CELL_WIDTH);
-            const int        cellY  = y + (row * CELL_HEIGHT);
 
             const bool isCurrent = onPoolInstrument ? (row == 0 && gcol == 4)
                                                     : (screen == s.currentScreen);
-
-            const std::string label  = c.cased(screen_short_label(screen));
-            const int         labelW = c.text_width(label);
-
-            const int labelX = cellX + (CELL_WIDTH - labelW) / 2;
-            if (isCurrent && s.rHeld)
-                draw_cursor_cell(c, label, labelX, cellY + TEXT_PADDING, true, t.textValue, t);
-            else
-                c.text(label, labelX, cellY + TEXT_PADDING, isCurrent ? cursor_mark_ink(t) : t.textValue);
+            letter(row, gcol, screen_short_label(screen), isCurrent);
         }
     }
 }

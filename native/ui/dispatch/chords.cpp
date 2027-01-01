@@ -78,12 +78,21 @@ void InputDispatcher::on_b_down()  { route(Gesture::B_DOWN); }
 
 void InputDispatcher::on_r_up() {
     if (route(Gesture::R_UP)) return;
+    if (tabletop_away()) {   // above TABLETOP: PROJECT, then SETTINGS
+        if (s_.currentScreen == ScreenType::PROJECT) go_to_screen(s_, {ScreenType::SETTINGS, s_.previousColumn});
+        return;
+    }
     go_to_screen(s_, navigate_up(nav_state_of(s_)));
     s_.selection.exit();   // a selection belongs to the screen it was made on
 }
 
 void InputDispatcher::on_r_down() {
     if (route(Gesture::R_DOWN)) return;
+    if (tabletop_away()) {
+        if (s_.currentScreen == ScreenType::SETTINGS) go_to_screen(s_, {ScreenType::PROJECT, s_.previousColumn});
+        else tabletop_return();
+        return;
+    }
     go_to_screen(s_, navigate_down(nav_state_of(s_)));
     s_.selection.exit();
 }
@@ -142,7 +151,7 @@ void InputDispatcher::sync_last_edited_on_screen_switch(ScreenType from, ScreenT
 }
 
 void InputDispatcher::on_r_left() {
-    if (route(Gesture::R_LEFT)) return;
+    if (route(Gesture::R_LEFT) || tabletop_away()) return;   // TABLETOP's map has nothing beside PROJECT
     const NavResult r = navigate_left(nav_state_of(s_));
     if (r.screen != s_.currentScreen) sync_last_edited_on_screen_switch(s_.currentScreen, r.screen);
     go_to_screen(s_, r);
@@ -150,7 +159,7 @@ void InputDispatcher::on_r_left() {
 }
 
 void InputDispatcher::on_r_right() {
-    if (route(Gesture::R_RIGHT)) return;
+    if (route(Gesture::R_RIGHT) || tabletop_away()) return;
     const NavResult r = navigate_right(nav_state_of(s_));
     // ⚠️ The NAV = SONG gate before the sync: a refused press must leave nothing behind.
     if (!song_relative_entry_allowed(s_, r.screen)) return;

@@ -22,6 +22,7 @@ namespace tt = pt::tabletop;
 void InputDispatcher::open_tabletop() {
     tt::State& t = s_.tabletop;
     t.open       = true;
+    t.away       = false;
     t.used       = -1;
     t.screen     = tt::Screen::TABLE;
     t.manual     = -1;
@@ -74,6 +75,31 @@ void InputDispatcher::close_tabletop() {
     host_.set_midi_in_recorder(nullptr);
     s_.tabletop.open = false;
     if (!host_.is_playing()) host_.set_live_mode(s_.tabletop.liveBefore);
+}
+
+void InputDispatcher::tabletop_to_project() {
+    s_.tabletop.held     = -1;
+    s_.tabletop.midiHeld = -1;
+    close_tabletop();
+    s_.tabletop.away = true;
+    s_.currentScreen = ScreenType::PROJECT;
+}
+
+void InputDispatcher::tabletop_return() {
+    tt::State&       t      = s_.tabletop;
+    const tt::Screen screen = t.screen;
+    const int        page   = t.cablePage, jack = t.jack;
+    const bool       live   = t.liveBefore;   // from before the first opening
+    open_tabletop();
+    t.screen     = screen;
+    t.cablePage  = page;
+    t.jack       = jack;
+    t.liveBefore = live;
+}
+
+bool InputDispatcher::tabletop_away() const {
+    return s_.tabletop.away && !s_.tabletop.open &&
+           (s_.currentScreen == ScreenType::PROJECT || s_.currentScreen == ScreenType::SETTINGS);
 }
 
 // The track that R+B and R+A act on: the desk's strip, or the device's. On BOOM's panel it is the one
@@ -1535,6 +1561,7 @@ void InputDispatcher::tabletop_live_cable_gesture(Gesture g) {
             t.held = -1;
             tabletop_open_desk();
             break;
+        case Gesture::R_UP:   tabletop_to_project(); break;
         case Gesture::START:  tabletop_start(); break;
         case Gesture::SELECT: s_.helpFull = true; break;
         default:              break;
@@ -1857,6 +1884,7 @@ void InputDispatcher::tabletop_table_gesture(Gesture g) {
             break;
         case Gesture::R_LEFT: t.screen = tt::Screen::RACK; break;
         case Gesture::R_DOWN: tabletop_open_desk(); break;
+        case Gesture::R_UP:   tabletop_to_project(); break;
         case Gesture::B:      close_tabletop(); break;
         default:              tabletop_common(g); break;
     }
@@ -1956,6 +1984,7 @@ void InputDispatcher::tabletop_cable_gesture(Gesture g) {
             t.held = -1;
             tabletop_open_desk();
             break;
+        case Gesture::R_UP:   tabletop_to_project(); break;
         case Gesture::START:  tabletop_start(); break;
         case Gesture::SELECT: s_.helpFull = true; break;
         default:              break;
@@ -2028,6 +2057,7 @@ void InputDispatcher::tabletop_midi_gesture(Gesture g) {
             t.midiHeld = -1;
             tabletop_open_desk();
             break;
+        case Gesture::R_UP:   tabletop_to_project(); break;
         case Gesture::START:  tabletop_start(); break;
         case Gesture::SELECT: s_.helpFull = true; break;
         default:              break;
