@@ -10,6 +10,8 @@
 #include <cmath>
 #include <cstring>
 #include <filesystem>
+#include <functional>
+#include "tabletop/pattern_edit.h"
 #include <random>
 #include <set>
 
@@ -2264,6 +2266,132 @@ int run_to_row(App& a, int track, int row) {
     }
     CHECK(!"the queued pattern never started");
     return -1;
+}
+
+// The frames, in steps of `step` samples from the first, where a sound starts in `blocks` of audio.
+// `at` runs once, when `when` first holds.
+std::vector<int> onsets(App& a, int blocks, double step, const std::function<bool()>& when,
+                        const std::function<void()>& at) {
+    float out[512];
+    std::vector<int> found;
+    long long frame = 0, first = -1, quiet = 100000;
+    bool done = false;
+    for (int i = 0; i < blocks; ++i) {
+        if (i % 3 == 0) a.r.host.poll();
+        a.r.engine->processLiveBlock(out, 256, 2, static_cast<float>(AudioEngine::SAMPLE_RATE));
+        for (int f = 0; f < 256; ++f, ++frame) {
+            const float v = std::fabs(out[2 * f]);
+            if (v > 0.002f && quiet > 2000) {
+                if (first < 0) first = frame;
+                found.push_back(static_cast<int>(std::lround(static_cast<double>(frame - first) / step)));
+                CHECK(std::fabs(static_cast<double>(frame - first) - found.back() * step) < 0.1 * step);
+            }
+            quiet = v > 0.002f ? 0 : quiet + 1;
+        }
+        if (!done && when()) {
+            done = true;
+            at();
+        }
+    }
+    CHECK(done);
+    return found;
+}
+
+// A new LEN while the song plays, heard: the next steps follow it, on the same grid.
+void test_length_live() {
+    const Project old = older_song();   // a track a drum group
+    App a(&old);
+    a.open();
+    a.hit(PAD_CH, 0);
+    on_length(a);
+    for (int i = 0; i < 6; ++i) longer(a);
+    CHECK(length_of(a, 2, 0) == 22);
+    a.run(400);   // the audition ends
+    const double step = AudioEngine::SAMPLE_RATE * 15.0 / a.p().tempo;
+    const auto   on_step = [&](int n) { return [&a, n] { return a.r.host.playheads(2).phraseStep == n; }; };
+
+    // 22 to 6 on step 9: the pass would have gone on to step 22. It goes on as a pattern of 6 instead.
+    a.tap(Button::START);
+    std::vector<int> at = onsets(a, 900, step, on_step(8), [&] { shorter16(a); });
+    CHECK(length_of(a, 2, 0) == 6);
+    CHECK(at.size() >= 4 && at[1] == 12 && at[2] == 18 && at[3] == 24);
+    a.tap(Button::START);
+
+    // 6 to 22, early in a pass: this pass is the long one already.
+    a.run(400);
+    a.tap(Button::START);
+    at = onsets(a, 1500, step, on_step(1), [&] { longer16(a); });
+    CHECK(length_of(a, 2, 0) == 22);
+    CHECK(at.size() >= 3 && at[1] == 22 && at[2] == 44);
+    a.tap(Button::START);
+    std::printf("ok: a new length applies at once while the song plays, in time\n");
+}
+
+// L+A copies the shown pattern of every track of the machine, SELECT+B wipes it.
+void test_wipe_copy() {
+    const Project old = older_song();   // a track a drum group
+    App a(&old);
+    a.open();
+    a.hit(PAD_BD, 0);
+    a.hit(PAD_CH, 2);
+    on_length(a);
+    shorter(a);
+    const tt::Device d = a.drum();
+
+    // Off the steps, the chords do nothing.
+    std::string before = a.blob();
+    a.chord(Button::L_SHIFT, Button::A);
+    a.chord(Button::SELECT, Button::B);
+    CHECK(a.blob() == before && !a.s.confirm.is_open() && !a.s.helpFull);
+
+    on(a, tt::Row::STEPS, 0);
+    a.chord(Button::L_SHIFT, Button::A);
+    CHECK(a.view().pattern == 1 && length_of(a, 0, 1) == 15 && length_of(a, 2, 1) == 15);
+    CHECK(a.s.statusMessage == "PATTERN 1 COPIED TO 2");
+    CHECK(tt::step_phrase(a.p(), 0, 1, 0) != tt::step_phrase(a.p(), 0, 0, 0));
+    CHECK(tt::find_step(a.p(), 2, 1, 2)->note == tt::find_step(a.p(), 2, 0, 2)->note);
+    // The next empty one, past the ones with notes.
+    a.view().pattern = 0;
+    a.chord(Button::L_SHIFT, Button::A);
+    CHECK(a.view().pattern == 2);
+    for (int i = 0; i < 5; ++i) a.chord(Button::L_SHIFT, Button::A);
+    CHECK(a.view().pattern == 7);
+    before = a.blob();
+    a.chord(Button::L_SHIFT, Button::A);
+    CHECK(a.blob() == before && a.s.statusMessage == "NO EMPTY PATTERN");
+
+    // Wipe: the notes of every track go, the length stays, the other patterns stay.
+    a.view().pattern = 0;
+    const std::string full = a.music();
+    a.chord(Button::SELECT, Button::B);
+    shot(a, "wipe-question");
+    a.a();
+    CHECK(tt::pattern_empty(a.p(), d, 0) && !tt::pattern_empty(a.p(), d, 1));
+    CHECK(length_of(a, 0, 0) == 15 && a.s.statusMessage == "PATTERN 1 WIPED");
+    a.chord(Button::L_SHIFT, Button::A);
+    CHECK(a.s.statusMessage == "PATTERN IS EMPTY");
+    a.chord(Button::L_SHIFT, Button::B);
+    CHECK(a.music() == full);
+    // L+B then A is an undo and no copy.
+    before = a.blob();
+    a.event(Button::L_SHIFT, true);
+    a.tap(Button::B);
+    const std::string undone = a.blob();
+    a.tap(Button::A);
+    a.event(Button::L_SHIFT, false);
+    CHECK(undone != before && a.blob() == undone);
+
+    // While the song plays, the copy is queued.
+    a.view().pattern = 0;
+    a.run(400);
+    a.tap(Button::START);
+    a.run(100);
+    a.chord(Button::L_SHIFT, Button::A);
+    const songcore::LiveSlot q = a.r.host.live_queue(d.tracks[0]);
+    CHECK(a.view().pattern == 7 && q.armed() && q.targetRow == 7 && a.r.host.playheads(0).songRow == 0);
+    shot(a, "copied-while-playing");
+    a.tap(Button::START);
+    std::printf("ok: copy to the next empty pattern, wipe, and undo of both\n");
 }
 
 void test_queue() {
@@ -4988,6 +5116,8 @@ int main(int argc, char** argv) {
     test_playing();
     test_length();
     test_queue();
+    test_length_live();
+    test_wipe_copy();
     test_synth();
     test_desk();
     test_strip_sounds();
