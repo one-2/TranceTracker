@@ -5,7 +5,12 @@
 
 The style is early-1990s Frankfurt trance: minor mode, no melody line. Short figures of one or two bars
 repeat. The change is slow: filters open and close, a layer comes or goes every 8 or 16 bars.
-The first 7 song rows (56 bars) stay as they are: the owner of the fork likes them.
+The notes, figures and form of the first 7 song rows (56 bars) stay: the owner of the fork likes them.
+
+The mix (measured on the render with tools/demo/meter.py; demo_check.py holds the first two):
+  about -12.5 LUFS integrated, drops -11 to -12 LUFS, breakdown 3 to 7 LU below the drops;
+  sample peak under -1 dBFS (the limiter's own ceiling is near -3 dB, plus what its attack lets by);
+  the kick is the loudest part; below 200 Hz it stands about 6 dB over the bass.
 
 How to change the song:
   TEMPO, the chords and the figures are data near the top.
@@ -56,8 +61,8 @@ def eq_presets():
     slots = {
         # The kick: its body, less box, its click.
         EQ_KICK: [band(EQ_BELL, 60, 4, 1.2), band(EQ_BELL, 320, -3, 1.0), band(EQ_BELL, 3500, 9, 0.8)],
-        # The bass leaves the bottom to the kick.
-        EQ_BASS: [band(EQ_LOW_CUT, 45), band(EQ_BELL, 60, -3, 1.4), off_band],
+        # The bass leaves the bottom to the kick and has its own note, around 100 Hz.
+        EQ_BASS: [band(EQ_LOW_CUT, 45), band(EQ_BELL, 100, 4, 1.0), off_band],
         # Cymbals: no low end in the mix, less edge.
         EQ_CYMBAL: [band(EQ_LOW_CUT, 450), band(EQ_HIGH_SHELF, 9000, -3), off_band],
     }
@@ -92,13 +97,13 @@ INSTRUMENTS = [
     va("PUMP PAD", PUMP, "POLY", PAD_PARAMS, reverbSend=0xAE, fxSends=[0xFF, 0, 0, 0, 0, 0]),
     va("SAW STAB", STAB, "POLY", {"SWITCH": 0x10, "SUB": 0x20, "CUTOFF": 0x68, "RESO": 0x30, "ENV": 0xB0,
                                   "DEC": 0x34, "SUS": 0x40, "REL": 0x28},
-       delaySend=0x94, reverbSend=0x7D, fxSends=[0x97, 0, 0, 0, 0, 0]),
+       pan=0x58, delaySend=0x94, reverbSend=0x7D, fxSends=[0x97, 0, 0, 0, 0, 0]),
     sample("KICK", KICK, "Kicks/bd_tek.flac", volume=0xD8, drive=0x70, eqSlot=EQ_KICK),
-    sample("HAT", HAT, "Hats/hat_zild.flac", reverbSend=0x10),
+    sample("HAT", HAT, "Hats/hat_zild.flac", pan=0x58, reverbSend=0x10),
     sample("SNARE", SNARE, "Snares/drum_snare_hard.flac", volume=0xD0, reverbSend=0x3F),
     # The same snare for the roll: its track's fader is lower than the hats'.
     sample("SNARE ROLL", SNARE_ROLL, "Snares/drum_snare_hard.flac", volume=0xD0, reverbSend=0x4F),
-    sample("OPEN HAT", OPEN, "Hats/drum_cymbal_open.flac", volume=0xA8, eqSlot=EQ_CYMBAL, reverbSend=0x10),
+    sample("OPEN HAT", OPEN, "Hats/drum_cymbal_open.flac", volume=0xA8, pan=0xA4, eqSlot=EQ_CYMBAL, reverbSend=0x10),
     sample("CLAP", CLAP, "Claps/clap_group.wav", volume=0xD0, reverbSend=0x47),
     soundfont("STRINGS", STRINGS, 48, reverbSend=0xFE, fxSends=[0x7F, 0, 0, 0, 0, 0]),
     # The second 303: one high note, again and again, off centre, with echoes.
@@ -108,7 +113,7 @@ INSTRUMENTS = [
     sample("RISER", RISER, "Hats/drum_cymbal_open.flac", loopMode="png", loopStart=0x30, loopEnd=0x60,
            reverbSend=0x96, fxSends=[0, 0x30, 0, 0, 0, 0]),
     sample("CRASH", CRASH, "Cymbals/drum_splash_hard.flac", volume=0xA8, eqSlot=EQ_CYMBAL, reverbSend=0x60),
-    sample("RIDE", RIDE, "Cymbals/ride_tri.flac", reverbSend=0x20),
+    sample("RIDE", RIDE, "Cymbals/ride_tri.flac", pan=0xB0, reverbSend=0x20),
     sample("TOM LO", TOM_LO, "Percussion/drum_tom_lo_hard.flac", pan=0x60, reverbSend=0x58),
     sample("TOM MID", TOM_MID, "Percussion/drum_tom_mid_hard.flac", reverbSend=0x58),
     sample("TOM HI", TOM_HI, "Percussion/drum_tom_hi_hard.flac", pan=0xA0, reverbSend=0x58),
@@ -553,7 +558,7 @@ def bars():
 
 def build():
     phrases, chains, seen_phrases, seen_chains, tracks = [], [], {}, {}, []
-    volumes = [0xB0, 0xE0, 0x78, 0x78, 0x80, 0x98, 0xC0, 0xF0]
+    volumes = [0xE8, 0xFF, 0x98, 0x98, 0xA8, 0xB8, 0x98, 0xFF]
     for t, track_bars in enumerate(bars()):
         refs = []
         for start in range(0, len(track_bars), BLOCK):
@@ -571,21 +576,22 @@ def build():
                 chains.append({"id": len(chains), "phraseRefs": block + [-1] * (16 - BLOCK),
                                "transposeValues": [0] * 16})
             refs.append(seen_chains[key])
-        tracks.append({"id": t, "chainRefs": refs, "volume": volumes[t], "sendPost": True})
+        level = {"volume": volumes[t]} if volumes[t] != 0xFF else {}   # FF is the default
+        tracks.append({"id": t, "chainRefs": refs, **level, "sendPost": True})
     if len(phrases) > 256 or len(chains) > 256 or len(SECTIONS) > 256:
         sys.exit(f"over the format's limits: {len(phrases)} phrases, {len(chains)} chains")
 
     return {
         "version": 3, "name": "DEMO", "tempo": TEMPO,
-        # 1.5 dB of headroom: the limiter bends what goes over full scale (kick and clap together).
-        "masterVolume": 0xD8,
+        # LIM 10 is 1.5 dB into the limiter; it takes at most about 2.5 dB off a peak.
+        "limiterPreGain": 0x10,   # the master fader stays at FF, its default
         "reverbFeedback": 0x90, "reverbWet": 0x78, "reverbSize": 0x90,
         "delayTime": 10, "delaySync": True, "delayWet": 0x60,
         "delayReverbSend": 0x1E, "delayPong": True,
         "phrases": phrases, "chains": chains, "tracks": tracks,
         "instruments": sorted(INSTRUMENTS, key=lambda i: i["id"]), "tables": tables(),
         "eqPresets": eq_presets(),
-        "fxSlots": [{}, {}, {"type": 5, "chorusMode": 2, "wet": 0xCD},
+        "fxSlots": [{}, {}, {"type": 5, "chorusMode": 2, "wet": 0xE6},
                     {"type": 6, "flangeRate": 0x30, "flangeDepth": 0xA0}],
     }
 

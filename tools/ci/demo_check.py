@@ -15,12 +15,17 @@ import pathlib
 import sys
 import wave
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "demo"))
+import meter   # noqa: E402  (tools/demo/meter.py)
+
 WINDOW_S = 0.5
 SILENT_DB = -45.0       # a window below this is silent
 MAX_SILENT_S = 1.0      # the one intended break is one beat (0.43 s)
 CLIP_LEVEL = 32700      # of 32767
 MAX_CLIPPED = 0.001     # the share of samples at CLIP_LEVEL or above
 MAX_RMS_DB = -6.0       # the whole song: louder than this is a limiter held down
+LUFS_RANGE = (-14.0, -11.0)   # integrated, ITU-R BS.1770: the master's target is -12.5
+MAX_PEAK_DB = -1.0      # sample peak
 MIN_SECTION_DB = -36.0  # every 8-bar song row
 DRUMS = ("KICK", "HAT", "SNARE", "OPEN HAT", "CLAP", "CRASH")   # each a factory sample
 SOUND_LIST = pathlib.Path(__file__).resolve().parents[2] / "sounds" / "SOURCES.tsv"
@@ -185,6 +190,10 @@ def main():
     check_instruments(song)
     bars, rows = check_song(song)
     check_audio(render, bars * 4 * 60 / song["tempo"], rows)
+    loudness, peak = meter.measure(*meter.read_wav(render))
+    check(LUFS_RANGE[0] <= loudness <= LUFS_RANGE[1], f"{loudness:.1f} LUFS, not {LUFS_RANGE[0]} to {LUFS_RANGE[1]}")
+    check(peak <= MAX_PEAK_DB, f"the peak is {peak:.1f} dBFS, over {MAX_PEAK_DB}")
+    print(f"{loudness:.2f} LUFS integrated, sample peak {peak:.2f} dBFS")
     for what in failures[:30]:
         print(f"::error::demo song: {what}")
     sys.exit(1 if failures else 0)
