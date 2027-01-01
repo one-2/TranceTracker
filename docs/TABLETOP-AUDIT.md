@@ -183,7 +183,7 @@ SAMPLER has no SAMPLE knob (`tt/synth.h`, `SAMPLER_KNOBS`). The Digitakt has a s
 | Unit fact | Ours | Same? |
 |---|---|---|
 | Front-panel buttons step through 63 programs [MV "OPERATION"] | PROG (`native/songcore/bus_fx.h:84`–`86`) | same function |
-| DEFEAT turns the reverb output off and on [MV "OPERATION"] | No bypass control. PROG 64 of UNIT I and FEX has the name DEFEAT; its sound is not tested | partly |
+| DEFEAT turns the reverb output off and on [MV "OPERATION"] | DEFEAT button on UNIT I: no reverb, PROG 1–63 stays. FEX PROG 64 still has the name DEFEAT (Midifex manual not read) | yes (I) |
 | Mix control (dry and reverb) on the rear [MV "INSTALLATION"] | No mix control. The box is on a send | no |
 | The text names no input level control [MV "INSTALLATION", "LEVELS"] | IN knob. Also UNIT: I, II, FEX | no |
 
@@ -208,7 +208,7 @@ The most noticeable is first. The order is my judgement. No user test was made.
 15. QUADKEY has no drum mode, arpeggiator, scenes, earlier shift or quantize switch.
 16. BOOM has no fill in, A/B variation or step size.
 17. ACID has no tie and no separate pitch and time modes.
-18. MVERB has no DEFEAT button. PROG 64 of UNIT I and FEX has the name DEFEAT (not tested).
+18. Fixed (#133): MVERB I has a DEFEAT button and 63 programs. FEX PROG 64 has the name DEFEAT (not verified).
 19. No metronome button on TABLETOP.
 20. DESK 8 PRE stops on mute and follows pan. The unit's pre send does not.
 21. DESK 8 has one PRE/POST switch per track. The unit switches AUX 1 only, for all channels.

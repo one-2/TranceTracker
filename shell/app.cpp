@@ -1285,7 +1285,7 @@ void FrameLoop::draw_frame(Uint64 now) {
     // A track with no position returns -1 everywhere and draws no marker.
     for (int t = 0; t < 8; ++t) {
         const PlaybackPosition p = host.playheads(t);
-        state.playheads[t] = {p.songRow, p.chainId, p.chainRow, p.phraseId, p.phraseStep};
+        state.playheads[t] = {p.songRow, p.chainId, p.chainRow, p.phraseId, p.phraseStep, p.laneCount};
         const songcore::LiveSlot q = host.live_queue(t);
         state.liveQueue[t] = {q.targetRow, q.stop, q.immediate, q.armed()};
     }

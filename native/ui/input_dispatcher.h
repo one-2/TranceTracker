@@ -302,7 +302,8 @@ class InputDispatcher {
     void tabletop_overdub_switch();
     void tabletop_lane_lock(bool lock);      // locked: the pattern's length
     void tabletop_lane_length(int steps);    // 1..64, of an unlocked lane
-    bool tabletop_lane_turn(int step, int knob, int by, bool reset);   // one step by hand
+    // One step by hand, on that step only: the next one goes back to what it had. `to` >= 0: that value.
+    bool tabletop_lane_turn(int step, int knob, int by, bool reset, int to = -1);
     void tabletop_lane_clear(int step, int knob = -1);        // -1: every knob
     int  tabletop_lane_step(int device);     // the step of the lane that plays, -1: none
     bool tabletop_lane_records(int device) const;   // a knob turn goes on the step
@@ -1257,6 +1258,7 @@ class InputDispatcher {
     // Knob lanes, a take's part of it (layers/tabletop_lanes.cpp).
     void          tabletop_lane_play(int knob, int by, bool reset, int to = -1);   // and this is it
     void          tabletop_lane_mark();
+    bool          tabletop_lane_edit_gesture(Gesture g);   // while a step is set; false: it ends that
     void          tabletop_lane_sync();               // each frame of a take
     void          tabletop_lane_put(int track, int pattern, int step, const std::map<std::string, int>& locks,
                                     bool take);

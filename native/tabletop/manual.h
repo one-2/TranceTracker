@@ -10,7 +10,7 @@
 
 namespace pt::tabletop {
 
-enum class Page { TABLE, SHELF, BOOM, CRATE, SYNTH, QUADKEY, MINIKEY, ORBIT, KNOB_ROW, DESK, LIVE, CABLES, BOXES, COUNT };
+enum class Page { TABLE, SHELF, BOOM, CRATE, SYNTH, AUTOMATION, QUADKEY, MINIKEY, ORBIT, KNOB_ROW, DESK, LIVE, CABLES, BOXES, COUNT };
 inline constexpr int PAGES = static_cast<int>(Page::COUNT);
 inline constexpr int PAGE_CONTROLS = 8;
 

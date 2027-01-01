@@ -32,6 +32,7 @@ inline constexpr const char* BUS_FILTER_MODES[] = {"LP", "HP"};
 inline constexpr const char* BUS_CHORUS_MODES[] = {"I", "II", "I+II"};
 
 inline constexpr const char* BUS_MVERB_UNITS[] = {"I", "II", "FEX"};
+inline constexpr const char* BUS_MVERB_DEFEAT_NAMES[] = {"OFF", "ON"};
 
 // MVERB's program names, per unit, from midiverb_emulator (../effects/vendor/midiverb/README.md).
 inline constexpr const char* BUS_MVERB_NAMES_I[] = {
@@ -48,8 +49,14 @@ static_assert(sizeof BUS_MVERB_NAMES_I / sizeof BUS_MVERB_NAMES_I[0] == 64 &&
               sizeof BUS_MVERB_NAMES_FEX / sizeof BUS_MVERB_NAMES_FEX[0] == 64);
 inline constexpr int BUS_MVERB_PROG = 1;   // the PROG cell's place
 
+inline constexpr int BUS_MVERB_DEFEAT = 3;   // the DEFEAT cell's place
+/** The MidiVerb (I) has a DEFEAT button (owner's manual, "OPERATION"). The other two: not verified. */
+inline constexpr bool bus_mverb_has_defeat(int unit) { return unit == 0; }
+/** The ROM program DEFEAT runs on I: the one after its 63 programs. */
+inline constexpr int BUS_MVERB_DEFEAT_PROGRAM = 63;
+
 /** How many programs a unit has. */
-inline constexpr int bus_mverb_programs(int unit) { return unit == 1 ? 100 : 64; }
+inline constexpr int bus_mverb_programs(int unit) { return unit == 1 ? 100 : unit == 0 ? 63 : 64; }
 /** The number the unit gives its first program: II counts from 0, I and FEX from 1. */
 inline constexpr int bus_mverb_first(int unit) { return unit == 1 ? 0 : 1; }
 /** A program's name; `unit` and `index` clamp. */
@@ -94,10 +101,11 @@ inline constexpr BusFxType BUS_FX_TYPES[] = {
      {{"DRIV", "preampDrive", 0x60, nullptr, 256},
       {"TONE", "preampTone", 0xC0, nullptr, 256},
       {"LVL", "preampLevel", 0x80, nullptr, 256}}},
-    {BUS_MVERB, "MVERB", 'M', 3,
+    {BUS_MVERB, "MVERB", 'M', 4,
      {{"UNIT", "mverbUnit", 1, BUS_MVERB_UNITS, 3},
       {"PROG", "mverbProgram", 5, nullptr, 100},   // counts from the unit's first program
-      {"IN", "mverbInput", 0x80, nullptr, 256}}},
+      {"IN", "mverbInput", 0x80, nullptr, 256},
+      {"DEFEAT", "mverbDefeat", 0, BUS_MVERB_DEFEAT_NAMES, 2}}},   // last: only I shows it
     {BUS_BBD, "BBD", 'B', 4,
      {{"TIME", "bbdTime", 0x77, nullptr, 256},
       {"FDBK", "bbdFeedback", 0x80, nullptr, 256},

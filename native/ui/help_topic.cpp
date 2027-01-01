@@ -506,6 +506,7 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
     if (const HelpTopic insert = tabletop_insert(t, project); insert != HelpTopic::NONE) return insert;
     if (t.screen == tt::Screen::BOX) {
         if (t.boxRow != 0) return HelpTopic::TT_BOX_SEND;
+        if (project && tt::box_is_defeat(*project, t.rack, t.boxKnob)) return HelpTopic::TT_BOX_DEFEAT;
         if (project && songcore::bus_exists(*project, t.rack) && tt::box_eq_band(*project, t.rack, t.boxKnob) >= 0)
             return HelpTopic::TT_BOX_EQ;
         return project && songcore::bus_exists(*project, t.rack) && tt::box_is_drive(*project, t.rack, t.boxKnob)
@@ -672,6 +673,7 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
         case tt::Row::PATCH:  return HelpTopic::TT_PATCH;
         case tt::Row::PATTERN:
             if (t.cursor().slot == tt::SLOT_REC) return HelpTopic::TT_REC;
+            if (t.cursor().slot == tt::SLOT_OVERDUB) return HelpTopic::TT_OVERDUB;
             if (t.cursor().slot == tt::SLOT_SWING) return HelpTopic::TT_SWING;
             if (t.cursor().slot == tt::SLOT_CLICK) return HelpTopic::TT_CLICK;
             return t.cursor().slot == tt::SLOT_LENGTH ? HelpTopic::TT_LENGTH : HelpTopic::TT_PATTERN;
@@ -689,6 +691,8 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
         case tt::Row::CHORD:  return HelpTopic::TT_CHORD;
         case tt::Row::ACCENT: return HelpTopic::TT_ACCENT;
         case tt::Row::SLIDE:  return HelpTopic::TT_SLIDE;
+        case tt::Row::LANE:   return HelpTopic::TT_LANE_LEN;
+        case tt::Row::AUTO:   return t.editing_lane() ? HelpTopic::TT_AUTO_EDIT : HelpTopic::TT_AUTO;
         case tt::Row::STEPS:  break;
     }
     if (t.rig.device[t.device].kind != tt::DeviceKind::DRUM) return HelpTopic::TT_NOTE_STEP;

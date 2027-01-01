@@ -4,6 +4,7 @@
 
 #include "tabletop/manual.h"
 #include "tabletop/knob_lanes.h"
+#include "ui/effects_row_layout.h"
 
 #include <chrono>
 
@@ -537,6 +538,37 @@ void test_record_song() {
 
 // ─── The effect boxes ────────────────────────────────────────────────────────────────────────────
 
+// The tracker's EFFECTS screen: DEFEAT has a row on unit I only, and a unit with fewer programs pulls PROG in.
+void shot(App&, const std::string&);
+void test_effects_defeat() {
+    App a;
+    songcore::BusSlot& slot = a.p().fxSlots[songcore::BUS_EXTRA_FIRST];
+    slot.type = songcore::BUS_MVERB;
+    slot.fx   = songcore::bus_fx_defaults(songcore::BUS_MVERB);
+    slot.fx[songcore::BUS_MVERB_PROG] = 99;   // on II
+    const int unit   = effects_fx_row(songcore::BUS_EXTRA_FIRST, 0);
+    const int defeat = effects_fx_row(songcore::BUS_EXTRA_FIRST, songcore::BUS_MVERB_DEFEAT);
+    const auto shown = [&] {
+        const EffectsLines lines = effects_lines(&a.p());
+        for (int i = 0; i < lines.count; ++i)
+            for (int k = 0; k < lines.line[i].count; ++k)
+                if (lines.line[i].cell[k] == defeat) return true;
+        return false;
+    };
+    CHECK(!shown());
+    a.s.currentScreen    = ScreenType::EFFECTS;
+    a.s.effectsCursorRow = unit;
+    a.chord(Button::A, Button::DPAD_LEFT);
+    CHECK(slot.fx[0] == 0 && slot.fx[songcore::BUS_MVERB_PROG] == 62 && shown());
+    a.s.effectsCursorRow = defeat;
+    a.chord(Button::A, Button::DPAD_RIGHT);
+    CHECK(slot.fx[songcore::BUS_MVERB_DEFEAT] == 1);
+    shot(a, "midiverb-3-effects");
+    a.chord(Button::A, Button::DPAD_LEFT);
+    CHECK(slot.fx[songcore::BUS_MVERB_DEFEAT] == 0);
+    std::printf("ok: DEFEAT on the EFFECTS screen, on MVERB I only\n");
+}
+
 void test_boxes() {
     App a;
     a.open();
@@ -563,7 +595,29 @@ void test_boxes() {
     CHECK(a.p().fxSlots[4].fx[songcore::BUS_MVERB_PROG] == 99);
     a.s.tabletop.boxKnob = 0;
     a.chord(Button::A, Button::DPAD_LEFT);
-    CHECK(a.p().fxSlots[4].fx[0] == 0 && a.p().fxSlots[4].fx[songcore::BUS_MVERB_PROG] == 63);
+    CHECK(a.p().fxSlots[4].fx[0] == 0 && a.p().fxSlots[4].fx[songcore::BUS_MVERB_PROG] == 62);
+    {
+        tt::EqCommands none;
+        CHECK(tt::box_text(a.p(), 4, songcore::BUS_MVERB_PROG, none) == "63");   // programs 1 to 63
+        // I has DEFEAT, right of PROG: a button. The other knobs keep their numbers.
+        a.s.tabletop.boxKnob = songcore::BUS_MVERB_PROG;
+        a.tap(Button::DPAD_RIGHT);
+        CHECK(tt::box_is_defeat(a.p(), 4, a.s.tabletop.boxKnob) && help_topic(a.s) == HelpTopic::TT_BOX_DEFEAT);
+        CHECK(tt::box_return(a.p(), 4) == 3);
+        a.a();
+        CHECK(a.p().fxSlots[4].fx[songcore::BUS_MVERB_DEFEAT] == 1);
+        a.a();
+        CHECK(a.p().fxSlots[4].fx[songcore::BUS_MVERB_DEFEAT] == 0);
+        a.a();
+        a.chord(Button::A, Button::B);
+        CHECK(a.p().fxSlots[4].fx[songcore::BUS_MVERB_DEFEAT] == 0);
+        CHECK(a.p().fxSlots[4].fx[songcore::BUS_MVERB_PROG] == 62);
+        // II has no button.
+        a.s.tabletop.boxKnob = 0;
+        a.chord(Button::A, Button::DPAD_RIGHT);
+        CHECK(tt::box_defeat(a.p(), 4) == -1);
+        a.chord(Button::A, Button::DPAD_LEFT);
+    }
 
     // The send of the drum machine into it, and back off.
     a.tap(Button::DPAD_DOWN);
@@ -711,6 +765,8 @@ void test_chords() {
         App b;
         lone_device(b, kind);
         on(b, tt::Row::STEPS, 0);
+        b.tap(Button::DPAD_UP);
+        CHECK(b.view().row == tt::Row::LANE);   // the knob lane's length box, then the macros
         b.tap(Button::DPAD_UP);
         CHECK(b.view().row == tt::Row::MACRO);
     }
@@ -863,6 +919,21 @@ bool only_shown_changed(const Project& before, const Project& after, const tt::R
         std::printf("  not allowed: %s (%d, %d)\n", why, a, b);
         ok = false;
     };
+
+    // The AUTO row and its length box: the knob lanes of the synths that have them, and of no other track.
+    const auto lane_of_synth = [&](const songcore::KnobLane& l) {
+        return l.pattern >= 0 && l.pattern < tt::PATTERNS &&
+               std::any_of(devices.begin(), devices.end(), [&](const tt::Device& d) {
+                   return tt::has_lane(d) && d.tracks[0] == l.track;
+               });
+    };
+    for (const auto& [from, to] : {std::pair{&before, &after}, std::pair{&after, &before}})
+        for (const songcore::KnobLane& l : from->knobLanes) {
+            const songcore::KnobLane* other = songcore::find_lane(*to, l.track, l.pattern);
+            if (!lane_of_synth(l) && (!other || other->steps != l.steps || other->lock != l.lock || other->length != l.length))
+                fail("a knob lane", l.track, l.pattern);
+        }
+    expected.knobLanes = after.knobLanes;
 
     // Mutes are on the panel, and R+A moves all of them.
     for (size_t t = 0; t < after.tracks.size(); ++t) expected.tracks[t].mute = after.tracks[t].mute;
@@ -2638,6 +2709,140 @@ void test_lane_render() {
     std::printf("ok: a knob lane loops on its own length in the render, and saves\n");
 }
 
+// OVERDUB, the length box, the AUTO row and a step being set, all through the buttons.
+void test_lane_buttons() {
+    for (const tt::DeviceKind kind : {tt::DeviceKind::ACID, tt::DeviceKind::MONO, tt::DeviceKind::POLY,
+                                      tt::DeviceKind::SUCKER}) {
+        App a;
+        a.open_table();
+        a.s.tabletop.rig = tt::Rig{};
+        a.place(kind);
+        a.s.tabletop.screen = tt::Screen::DEVICE;
+        const tt::Device& d = a.s.tabletop.rig.device[a.s.tabletop.device];
+        CHECK(d.kind == kind);
+        const auto holds = [&](int step, int knob = -1) { return tt::lane_holds(a.p(), d, 0, step, knob); };
+        const auto value = [&](int step, int knob) { return tt::lane_value(a.p(), d, 0, step, knob); };
+
+        // OVERDUB stands right of REC, and A switches it.
+        a.view().row  = tt::Row::PATTERN;
+        a.view().slot = tt::SLOT_REC;
+        a.tap(Button::DPAD_RIGHT);
+        CHECK(a.view().slot == tt::SLOT_OVERDUB && help_topic(a.s) == HelpTopic::TT_OVERDUB);
+        a.a();
+        CHECK(!a.s.tabletop.rec.overdub);
+        a.a();
+        CHECK(a.s.tabletop.rec.overdub && a.p().knobLanes.empty());
+        a.tap(Button::DPAD_LEFT);
+        CHECK(a.view().slot == tt::SLOT_REC);
+
+        // Down from the knobs: the macros, the length box, ..., SLIDE, then AUTO.
+        a.view().row  = tt::Row::KNOBS;
+        a.view().knob = 0;
+        std::vector<tt::Row> seen{tt::Row::KNOBS};
+        for (int i = 0; i < 12; ++i) {
+            a.tap(Button::DPAD_DOWN);
+            if (a.view().row != seen.back()) seen.push_back(a.view().row);
+        }
+        CHECK(seen.back() == tt::Row::AUTO);
+        CHECK(std::find(seen.begin(), seen.end(), tt::Row::LANE) != seen.end());
+
+        // A on a box opens the step; a turn there changes that step only.
+        a.view().step = 4;
+        CHECK(help_topic(a.s) == HelpTopic::TT_AUTO && !holds(4));
+        a.a();
+        CHECK(a.s.tabletop.editing_lane() && a.s.tabletop.laneEdit == 4 && help_topic(a.s) == HelpTopic::TT_AUTO_EDIT);
+        CHECK(a.p().knobLanes.empty());   // looking changes nothing
+        a.view().knob = 0;
+        const int base = value(0, 0);
+        const Button way = base >= tt::knob_at(a.p().instruments[static_cast<size_t>(d.instrument)], kind, 0).top
+                               ? Button::DPAD_LEFT : Button::DPAD_RIGHT;
+        a.chord(Button::A, way);
+        const int set = value(4, 0);
+        CHECK(set != base && holds(4, 0) && value(3, 0) == base && value(5, 0) == base && value(15, 0) == base);
+        CHECK(tt::lane_returns(a.p(), d, 0, 5) && !tt::lane_returns(a.p(), d, 0, 4));
+        CHECK(tt::knob_at(a.p().instruments[static_cast<size_t>(d.instrument)], kind, 0).value == base);
+        // Another knob on the same step, and A+B takes only the one under the cursor off.
+        a.tap(Button::DPAD_RIGHT);
+        a.chord(Button::A, Button::DPAD_UP);
+        a.chord(Button::A, Button::DPAD_DOWN);
+        CHECK(holds(4, 1));
+        a.chord(Button::A, Button::B);
+        CHECK(!holds(4, 1) && holds(4, 0));
+        a.tap(Button::B);
+        CHECK(!a.s.tabletop.editing_lane() && a.view().row == tt::Row::AUTO && a.s.tabletop.open);
+        // A+B on the box clears the step, and the way back on the next one with it.
+        a.chord(Button::A, Button::B);
+        CHECK(a.p().knobLanes.empty());
+
+        // The length box: A unlocks, A with an arrow changes the length, A+B locks.
+        a.view().row = tt::Row::LANE;
+        CHECK(help_topic(a.s) == HelpTopic::TT_LANE_LEN && tt::lane_locked(a.p(), d, 0));
+        a.chord(Button::A, Button::DPAD_RIGHT);
+        CHECK(tt::lane_locked(a.p(), d, 0) && a.s.statusMessage == "PRESS A TO UNLOCK");
+        a.a();
+        CHECK(!tt::lane_locked(a.p(), d, 0) && tt::lane_length(a.p(), d, 0, 16) == 16);
+        a.chord(Button::A, Button::DPAD_UP);
+        CHECK(tt::lane_length(a.p(), d, 0, 16) == 24);
+        a.chord(Button::A, Button::DPAD_RIGHT);
+        CHECK(tt::lane_length(a.p(), d, 0, 16) == 25);
+        // A lane longer than the pattern: its boxes have a second page.
+        a.view().row  = tt::Row::AUTO;
+        a.view().step = 2;
+        a.chord(Button::B, Button::DPAD_RIGHT);
+        CHECK(a.view().lanePage == 1 && a.view().page == 0);
+        a.a();
+        CHECK(a.s.tabletop.laneEdit == 18);
+        a.tap(Button::B);
+        a.view().step = 12;   // step 29
+        a.a();
+        CHECK(!a.s.tabletop.editing_lane() && a.s.statusMessage == "STEP IS PAST THE END");
+        a.view().row = tt::Row::LANE;
+        a.chord(Button::A, Button::B);
+        CHECK(tt::lane_locked(a.p(), d, 0) && a.p().knobLanes.empty());
+
+        // Any other gesture ends the edit and does its own job.
+        a.view().row  = tt::Row::AUTO;
+        a.view().step = 0;
+        a.a();
+        a.chord(Button::R_SHIFT, Button::DPAD_UP);
+        CHECK(a.s.tabletop.screen == tt::Screen::TABLE && a.s.tabletop.laneEdit == -1);
+    }
+    std::printf("ok: OVERDUB, the lane length and the AUTO boxes work on all four synths\n");
+}
+
+// A value set through the step boxes is heard on that step, and on no other.
+void test_lane_step_sound() {
+    App a;
+    a.open();
+    a.chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+    const tt::Device& d = a.s.tabletop.rig.device[a.s.tabletop.device];
+    CHECK(d.kind == tt::DeviceKind::ACID);
+    for (int i = 0; i < 16; ++i) {
+        on(a, tt::Row::STEPS, i);
+        a.a();
+    }
+    const synth::va::Engine& e = synth::va::acid_engine();
+    int cutoff = -1;
+    for (int i = 0; i < e.paramCount; ++i)
+        if (std::strcmp(e.params[i].name, "CUTOFF") == 0) cutoff = i;
+    a.view().row  = tt::Row::KNOBS;
+    a.view().knob = cutoff;
+    for (int i = 0; i < 16; ++i) a.chord(Button::A, Button::DPAD_DOWN);
+    const std::vector<double> dry = brightness(a.p(), 16);
+    a.view().row  = tt::Row::AUTO;
+    a.view().step = 6;
+    a.a();
+    a.view().knob = cutoff;
+    for (int i = 0; i < 12; ++i) a.chord(Button::A, Button::DPAD_UP);
+    const std::vector<double> wet = brightness(a.p(), 16);
+    double other = 0;
+    for (int i = 0; i < 16; ++i)
+        if (i != 6) other = std::max(other, std::fabs(wet[static_cast<size_t>(i)] / dry[static_cast<size_t>(i)] - 1.0));
+    std::printf("   step 7: %.2f times as bright, other steps within %.3f\n", wet[6] / dry[6], other);
+    CHECK(wet[6] > 1.3 * dry[6] && other < 0.05);
+    std::printf("ok: a value set on a step box changes the sound at that step only\n");
+}
+
 void test_lane_record() {
     App a;
     a.open();
@@ -4099,7 +4304,7 @@ void shot(App& a, const std::string& name) {
         a.s.isPlaying = a.r.host.is_playing();
         for (int t = 0; t < 8; ++t) {
             const songcore::PlaybackPosition at = a.r.host.playheads(t);
-            a.s.playheads[t] = {at.songRow, at.chainId, at.chainRow, at.phraseId, at.phraseStep};
+            a.s.playheads[t] = {at.songRow, at.chainId, at.chainRow, at.phraseId, at.phraseStep, at.laneCount};
             const songcore::LiveSlot q = a.r.host.live_queue(t);
             a.s.liveQueue[t] = {q.targetRow, q.stop, q.immediate, q.armed()};
         }
@@ -4543,6 +4748,82 @@ void record_shots() {
     shot(a, "51-rec-armed-playing");
     a.tap(Button::SELECT);
     shot(a, "52-rec-help");
+}
+
+void lane_shots() {
+    App a;
+    a.open();
+    a.chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+    for (int i = 0; i < 16; i += 3) {
+        on(a, tt::Row::STEPS, i);
+        a.a();
+    }
+    const int track = a.s.tabletop.rig.device[a.s.tabletop.device].tracks[0];
+    a.view().row  = tt::Row::KNOBS;
+    a.view().knob = 1;
+    shot(a, "auto-1-normal");
+    a.view().row  = tt::Row::PATTERN;
+    a.view().slot = tt::SLOT_OVERDUB;
+    shot(a, "auto-2-overdub");
+    a.s.tabletop.rec.loop = true;
+    a.view().slot = tt::SLOT_REC;
+    a.a();
+    a.tap(Button::START);
+    a.view().row  = tt::Row::KNOBS;
+    for (const int step : {2, 7}) {
+        run_to(a, track, step);
+        a.chord(Button::A, Button::DPAD_UP);
+    }
+    run_to(a, track, 10);
+    shot(a, "auto-3-rec-on");
+    a.tap(Button::START);
+    a.chord(Button::R_SHIFT, Button::START);
+    a.view().row  = tt::Row::AUTO;
+    a.view().step = 4;
+    shot(a, "auto-4-box");
+    a.a();
+    a.chord(Button::A, Button::DPAD_UP);
+    shot(a, "auto-5-edit-step");
+    a.tap(Button::SELECT);
+    shot(a, "auto-6-edit-help");
+    a.tap(Button::SELECT);
+    shot(a, "auto-7-manual");
+    a.tap(Button::B);
+    a.tap(Button::B);
+    a.view().row = tt::Row::LANE;
+    a.a();
+    a.chord(Button::A, Button::DPAD_UP);
+    shot(a, "auto-8-unlocked");
+    for (const tt::DeviceKind kind : {tt::DeviceKind::POLY, tt::DeviceKind::SUCKER, tt::DeviceKind::MONO}) {
+        App b;
+        b.open_table();
+        b.s.tabletop.rig = tt::Rig{};
+        b.place(kind);
+        b.s.tabletop.screen = tt::Screen::DEVICE;
+        on(b, tt::Row::STEPS, 0);
+        b.a();
+        b.view().row = tt::Row::CHORD;
+        if (!tt::plays_chords(kind)) b.view().row = tt::Row::LANE;
+        shot(b, std::string("auto-9-") + tt::kind_def(kind).name);
+    }
+}
+
+void defeat_shots() {
+    App a;
+    a.open();
+    a.tap(Button::B);
+    a.chord(Button::R_SHIFT, Button::DPAD_LEFT);
+    a.s.tabletop.rack = 4;
+    a.a();
+    for (int i = 0; i < 4; ++i) a.tap(Button::DPAD_DOWN);
+    a.a();
+    a.a();
+    a.chord(Button::A, Button::DPAD_LEFT);   // UNIT I
+    shot(a, "midiverb-1");
+    a.tap(Button::DPAD_RIGHT);
+    a.tap(Button::DPAD_RIGHT);
+    a.a();
+    shot(a, "midiverb-2-defeat");
 }
 
 void orbit_shots() {
@@ -5539,7 +5820,10 @@ int main(int argc, char** argv) {
     test_record_song();
     test_lane_render();
     test_lane_record();
+    test_lane_buttons();
+    test_lane_step_sound();
     test_boxes();
+    test_effects_defeat();
     test_send_switch();
     test_second_sounds();
     test_macros();
@@ -5569,6 +5853,8 @@ int main(int argc, char** argv) {
         crate_shots();
         patch_shots();
         record_shots();
+        lane_shots();
+        defeat_shots();
         box_shots();
         orbit_shots();
         knob_row_shots();

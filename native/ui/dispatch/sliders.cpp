@@ -261,7 +261,7 @@ InputDispatcher::SliderCell InputDispatcher::slider_cell(const SliderMap& m) {
             if (m.a < 0 || m.a >= tt::RACK_SLOTS || !songcore::bus_exists(p, m.a)) break;
             const std::string box = tt::box_name(p, m.a) + " ";
             if (m.b == 0) {
-                if (m.c < 0 || m.c >= tt::box_knobs(p, m.a)) break;
+                if (m.c < 0 || m.c >= tt::box_knobs(p, m.a) || tt::box_is_defeat(p, m.a, m.c)) break;   // a button
                 // An input EQ the knobs may not write has no slider.
                 if (tt::box_eq_band(p, m.a, m.c) >= 0 && tt::eq_locked(p, tt::EqRefs{tt::box_eq_ref(p, m.a)}) >= 0) break;
                 set(box + tt::box_knob_name(p, m.a, m.c), tt::box_value(p, m.a, m.c), 0,
@@ -481,7 +481,7 @@ SliderMap InputDispatcher::slider_target_here() const {
             const tt::Device&     d = t.rig.device[t.device];
             const tt::DeviceView& v = t.cursor();
             if (v.row == tt::Row::MACRO) return make(SliderKind::TT_KNOB, t.device, tt::KNOB_MACRO + v.macro);
-            if (v.row != tt::Row::KNOBS) return {};
+            if (v.row != tt::Row::KNOBS && !t.editing_lane()) return {};
             if (d.kind == tt::DeviceKind::DRUM)   // -1: no turn has made the instrument yet (slider_move)
                 return make(SliderKind::DRUM, d.instrument, v.ac ? 0 : tt::PAD_VOICE[v.pad] + 1,
                             v.knob == 0 ? DRUM_COL_LEVEL : DRUM_COL_KNOB + v.knob - 1);

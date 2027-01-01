@@ -173,7 +173,7 @@ void InputDispatcher::tabletop_lane_put(int track, int pattern, int step, const 
 
 // ─── By hand ─────────────────────────────────────────────────────────────────────────────────────
 
-bool InputDispatcher::tabletop_lane_turn(int step, int knob, int by, bool reset) {
+bool InputDispatcher::tabletop_lane_turn(int step, int knob, int by, bool reset, int to) {
     tt::State& t = s_.tabletop;
     if (!t.panel() || !tt::has_lane(t.rig.device[t.device]) || step < 0 || step >= songcore::KNOB_LANE_STEPS ||
         knob < 0 || knob >= tt::knob_count(t.rig.device[t.device].kind) || tabletop_instrument() < 0)
@@ -182,12 +182,32 @@ bool InputDispatcher::tabletop_lane_turn(int step, int knob, int by, bool reset)
     const int         pattern = t.cursor().pattern;
     const tt::Knob    k = tt::knob_at(host_.project().instruments[static_cast<size_t>(d.instrument)], d.kind, knob);
     const int         was = tt::lane_value(host_.project(), d, pattern, step, knob);
+    const int         now = turned(k, was, by, reset, to);
+
+    const auto locks_of = [&](int at) {
+        std::map<std::string, int> locks;
+        if (const songcore::KnobLane* has = tt::lane_of(host_.project(), d, pattern))
+            if (const auto found = has->steps.find(at); found != has->steps.end()) locks = found->second;
+        return locks;
+    };
+    // A value holds in the lane until the next change: the step after gets back what it had. At the end
+    // of the lane the next round starts from the instrument.
+    const int  next  = step + 1;
+    const int  end   = tt::lane_length(host_.project(), d, pattern,
+                                       tt::pattern_length(host_.project(), d, pattern));
+    const bool give  = next < end && !tt::lane_holds(host_.project(), d, pattern, next, knob);
+    const int  after = give ? tt::lane_value(host_.project(), d, pattern, next, knob) : 0;
+
     // A step that does not change the knob yet takes it where it stands, turned or not.
-    std::map<std::string, int> locks;
-    if (const songcore::KnobLane* has = tt::lane_of(host_.project(), d, pattern))
-        if (const auto found = has->steps.find(step); found != has->steps.end()) locks = found->second;
-    locks[knob_key(d, knob)] = turned(k, was, by, reset, -1);
+    std::map<std::string, int> locks = locks_of(step);
+    locks[knob_key(d, knob)]         = now;
     tabletop_lane_put(d.tracks[0], pattern, step, locks, /*take=*/false);
+    if (give && after != now) {
+        locks                    = locks_of(next);
+        locks[knob_key(d, knob)] = after;
+        tabletop_lane_put(d.tracks[0], pattern, next, locks, /*take=*/false);
+    }
+    set_status(s_, std::string(k.name) + " " + songcore::hex2(now) + " ON STEP " + std::to_string(step + 1), true);
     return true;
 }
 
@@ -196,11 +216,56 @@ void InputDispatcher::tabletop_lane_clear(int step, int knob) {
     if (!t.panel() || !tt::has_lane(t.rig.device[t.device])) return;
     const tt::Device& d       = t.rig.device[t.device];
     const int         pattern = t.cursor().pattern;
-    std::map<std::string, int> locks;
-    if (const songcore::KnobLane* has = tt::lane_of(host_.project(), d, pattern))
-        if (const auto found = has->steps.find(step); found != has->steps.end() && knob >= 0) locks = found->second;
+    const auto locks_of = [&](int at) {
+        std::map<std::string, int> locks;
+        if (const songcore::KnobLane* has = tt::lane_of(host_.project(), d, pattern))
+            if (const auto found = has->steps.find(at); found != has->steps.end()) locks = found->second;
+        return locks;
+    };
+    std::map<std::string, int> locks = locks_of(step);
     if (knob >= 0) locks.erase(knob_key(d, knob));
+    else locks.clear();
     tabletop_lane_put(d.tracks[0], pattern, step, locks, /*take=*/false);
+
+    // A change on the next step that now says what already holds goes with it.
+    std::map<std::string, int> next = locks_of(step + 1);
+    for (int i = 0; i < tt::knob_count(d.kind); ++i)
+        if ((knob < 0 || knob == i) && tt::lane_holds(host_.project(), d, pattern, step + 1, i) &&
+            tt::lane_value(host_.project(), d, pattern, step + 1, i) ==
+                tt::lane_value(host_.project(), d, pattern, step, i))
+            next.erase(knob_key(d, i));
+    tabletop_lane_put(d.tracks[0], pattern, step + 1, next, /*take=*/false);
+}
+
+// ─── Setting a step ──────────────────────────────────────────────────────────────────────────────
+
+bool InputDispatcher::tabletop_lane_edit_gesture(Gesture g) {
+    tt::State&      t      = s_.tabletop;
+    tt::DeviceView& v      = t.cursor();
+    const int       knobs  = tt::knob_count(t.rig.device[t.device].kind);
+    const int       perRow = tt::knobs_per_row(knobs);
+    switch (g) {
+        case Gesture::DPAD_LEFT:  v.knob = step_wrapping(v.knob, -1, knobs); return true;
+        case Gesture::DPAD_RIGHT: v.knob = step_wrapping(v.knob, +1, knobs); return true;
+        case Gesture::DPAD_UP:
+            if (v.knob >= perRow) v.knob -= perRow;
+            return true;
+        case Gesture::DPAD_DOWN:
+            if (v.knob < perRow && knobs > perRow) v.knob = std::min(v.knob + perRow, knobs - 1);
+            return true;
+        case Gesture::A:
+        case Gesture::A_A:
+        case Gesture::A_RELEASE:      // the A that opened the step, let go
+        case Gesture::STOP_PREVIEW: return true;
+        case Gesture::A_LEFT:  tabletop_knob(-1, false); return true;
+        case Gesture::A_RIGHT: tabletop_knob(+1, false); return true;
+        case Gesture::A_DOWN:  tabletop_knob(-16, false); return true;
+        case Gesture::A_UP:    tabletop_knob(+16, false); return true;
+        case Gesture::A_B:     tabletop_lane_clear(t.laneEdit, v.knob); return true;
+        case Gesture::A_START: tabletop_hear(); return true;
+        case Gesture::B:       t.laneEdit = -1; return true;
+        default:               return tabletop_common(g);
+    }
 }
 
 void InputDispatcher::tabletop_lane_lock(bool lock) {

@@ -540,6 +540,11 @@ inline void parse_fx_buses(const json& j, Project& p) {
                 v = bus_fx_clamp(t->param[i], get_int(e, t->param[i].key, v));
             }
         }
+        // MVERB I's program 64 was DEFEAT: now the switch, over the program a new box has.
+        if (s.type == BUS_MVERB && bus_mverb_has_defeat(s.fx[0]) && s.fx[BUS_MVERB_PROG] >= BUS_MVERB_DEFEAT_PROGRAM) {
+            s.fx[BUS_MVERB_DEFEAT] = 1;
+            s.fx[BUS_MVERB_PROG]   = bus_fx_defaults(BUS_MVERB)[BUS_MVERB_PROG];
+        }
         s.reverb.algo   = get_int(e, "algo", s.reverb.algo);
         s.reverb.size   = get_int(e, "size", s.reverb.size);
         s.reverb.decay  = get_int(e, "decay", s.reverb.decay);

@@ -50,4 +50,21 @@ inline int lane_value(const songcore::Project& p, const Device& d, int pattern, 
     return now.value[knob];
 }
 
+// Does every change of the step only put a knob back where the instrument has it?
+inline bool lane_returns(const songcore::Project& p, const Device& d, int pattern, int step) {
+    if (!lane_holds(p, d, pattern, step) || d.instrument < 0) return false;
+    const songcore::Instrument& ins = p.instruments[static_cast<size_t>(d.instrument)];
+    for (int i = 0; i < knob_count(d.kind); ++i)
+        if (lane_holds(p, d, pattern, step, i) && lane_value(p, d, pattern, step, i) != knob_at(ins, d.kind, i).value)
+            return false;
+    return true;
+}
+
+// The 16 steps of the lane on the AUTO row, from 0: a locked lane's are the panel's.
+inline int lane_page(const songcore::Project& p, const Device& d, int pattern, int panelPage, int ownPage,
+                     int locked) {
+    if (lane_locked(p, d, pattern)) return panelPage;
+    return std::clamp(ownPage, 0, (lane_length(p, d, pattern, locked) - 1) / BLOCK);
+}
+
 }  // namespace pt::tabletop

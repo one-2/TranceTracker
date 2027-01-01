@@ -224,6 +224,8 @@ inline EffectsLines effects_lines(const songcore::Project* p) {
             // A program's name is long: PROG has a line to itself.
             out.add(section, effects_fx_row(bus, 0), effects_fx_row(bus, 2));
             out.add(section, effects_fx_row(bus, songcore::BUS_MVERB_PROG));
+            if (songcore::bus_mverb_has_defeat(p->fxSlots[static_cast<size_t>(bus)].fx[0]))
+                out.add(section, effects_fx_row(bus, songcore::BUS_MVERB_DEFEAT));
         } else if (const songcore::BusFxType* fx = songcore::bus_fx_type(type)) {
             for (int i = 0; i < fx->params; i += 2)
                 out.add(section, effects_fx_row(bus, i), i + 1 < fx->params ? effects_fx_row(bus, i + 1) : -1);
