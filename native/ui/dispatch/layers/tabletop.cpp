@@ -1240,6 +1240,12 @@ void InputDispatcher::tabletop_set_send(unsigned tracks, bool post) {
 
 void InputDispatcher::tabletop_desk_gesture(Gesture g) {
     tt::State& t = s_.tabletop;
+    // R with left or right leaves either mixer for a device, as it steps between devices on a panel.
+    if ((g == Gesture::R_LEFT || g == Gesture::R_RIGHT) && t.rig.count > 0) {
+        tabletop_device(g == Gesture::R_LEFT ? -1 : +1);
+        t.screen = tt::Screen::DEVICE;
+        return;
+    }
     // LIVE 4's returns are DESK 8's page of them.
     if (t.live() && !tt::on_returns_page(t.strip)) {
         tabletop_live_gesture(g);
