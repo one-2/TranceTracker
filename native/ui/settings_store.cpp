@@ -62,6 +62,7 @@ constexpr struct { const char* key; int V::* field; int lo, hi; } INTS[] = {
     {"overlayStrength", &V::overlayStrength, 0, 255},
     {"arpModel", &V::arpModel, 0, 1},
     {"recordLoop", &V::recordLoop, 0, 1},
+    {"audio_buffer", &V::audioBuffer, 0, 1 << 20},  // frames, 0 = AUTO
 };
 
 // Devices by name — port lists reorder on every replug; a missing name resolves to OFF. SKIN and
@@ -158,6 +159,7 @@ bool load_settings(FileSystem& fs, SettingsValues& values, Theme& theme) {
     for (const auto& s : INTS)    values.*s.field = std::clamp(get_int(j, s.key, values.*s.field), s.lo, s.hi);
     for (const auto& s : STRINGS) values.*s.field = get_string(j, s.key, values.*s.field);
 
+    values.audioBuffer = AUDIO_BUFFER_SIZES[audio_buffer_index(values.audioBuffer)];
     load_arp(j, values.arp);
     load_units(j, values);
 

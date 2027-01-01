@@ -358,6 +358,7 @@ HelpTopic settings_cell_topic(int row, int column) {
             return second ? HelpTopic::SET_BTN_VIBRO_POW : HelpTopic::SET_BTN_VIBRO;
         case SettingsRow::ABXY:       return HelpTopic::SET_ABXY;
         case SettingsRow::AUDIO_OUT:  return HelpTopic::SET_AUDIO_OUT;
+        case SettingsRow::BUFFER:     return HelpTopic::SET_BUFFER;
         case SettingsRow::METRONOME:
             return second ? HelpTopic::SET_METRONOME_VOL : HelpTopic::SET_METRONOME;
         case SettingsRow::KB_INSERT:  return HelpTopic::SET_KB_INSERT;

@@ -21,9 +21,9 @@
 
 namespace {
 
-// Frames per callback, 512 @ 48 kHz ≈ 10.7 ms — a latency choice; the engine chunks to its sub-block.
+// AUTO asks 512 frames per callback (`autoFrames_`), @ 48 kHz ≈ 10.7 ms — a latency choice; the engine
+// chunks to its sub-block.
 // ⚠️ A request: WASAPI and an ALSA dmix answer with their own period; only the size read back counts.
-constexpr int FRAMES_PER_CALLBACK = 512;
 
 // Asked where the route honours a small buffer (`choose_linux_route`); 256 holds on a handheld's chip,
 // 128 and 64 do not.
@@ -54,17 +54,17 @@ const char* rate_source_text(RateSource s) {
     return "fixed";
 }
 
-// POCKETTRACKER_AUDIO_FRAMES (a sweep aid) or the default, rounded down to a power of two in
+// POCKETTRACKER_AUDIO_FRAMES (a developer override) or `fallback`, rounded down to a power of two in
 // 32..8192. A bad value is refused on stderr — garbage looks like a device that ignored it.
-int requested_frames() {
+int requested_frames(int fallback) {
     const char* v = std::getenv("POCKETTRACKER_AUDIO_FRAMES");
-    if (v == nullptr || *v == '\0') return FRAMES_PER_CALLBACK;
+    if (v == nullptr || *v == '\0') return fallback;
 
     const long n = std::strtol(v, nullptr, 10);
     if (n < 32 || n > 8192) {
         std::fprintf(stderr, "POCKETTRACKER_AUDIO_FRAMES=%s out of range (32..8192), using %d\n", v,
-                     FRAMES_PER_CALLBACK);
-        return FRAMES_PER_CALLBACK;
+                     fallback);
+        return fallback;
     }
     int pow2 = 32;
     while (pow2 * 2 <= int(n)) pow2 *= 2;
@@ -90,9 +90,9 @@ int requested_rate(RateSource& source) {
 #if defined(__linux__) && !defined(__ANDROID__)
 // Device and buffer size from what stands between the app and the chip (alsa-route.h): a sound server
 // gets the small size; a plain ALSA mixer chain is opened at its chip directly, on a handheld build
-// only (that open is exclusive); anything else is left alone. AUDIODEV or AUDIO_FRAMES win.
-void choose_linux_route(int& frames, bool quiet) {
-    const bool framesPinned = std::getenv("POCKETTRACKER_AUDIO_FRAMES") != nullptr;
+// only (that open is exclusive); anything else is left alone. AUDIODEV wins, and so do `framesPinned`
+// frames (AUDIO_FRAMES or SETTINGS > BUFFER).
+void choose_linux_route(int& frames, bool framesPinned, bool quiet) {
     if (const char* dev = std::getenv("AUDIODEV")) {
         say(quiet, "audio:   route: AUDIODEV=%s given, not inspected\n", dev);
         return;
@@ -229,12 +229,22 @@ bool SdlAudioEngine::openStream() {
         return false;
     }
 
-    int askedFrames = requested_frames();
+    const char* env          = std::getenv("POCKETTRACKER_AUDIO_FRAMES");
+    const bool  envGiven     = env != nullptr && *env != '\0';
+    const bool  framesPinned = envGiven || userFrames_ > 0;
+    int         askedFrames  = requested_frames(autoFrames_);
+    if (!envGiven && userFrames_ > 0) askedFrames = userFrames_;
+#ifdef __EMSCRIPTEN__
+    // createScriptProcessor takes no less.
+    if (askedFrames < 256) askedFrames = 256;
+#endif
 #if defined(__linux__) && defined(PT_HANDHELD)
     aim_at_usb_card(quiet);
 #endif
 #if defined(__linux__) && !defined(__ANDROID__)
-    choose_linux_route(askedFrames, quiet);
+    choose_linux_route(askedFrames, framesPinned, quiet);
+#else
+    (void) framesPinned;
 #endif
     RateSource rateSource  = RateSource::FIXED;
     const int  askedRate   = pinnedRate_ > 0 ? pinnedRate_ : requested_rate(rateSource);

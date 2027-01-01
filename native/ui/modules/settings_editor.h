@@ -32,6 +32,17 @@ inline int one_hand_hold_index(int ms) {
     return ONE_HAND_HOLD_COUNT - 1;
 }
 
+// BUFFER's values, in frames; 0 = AUTO. The file stores the frames.
+inline constexpr int AUDIO_BUFFER_SIZES[] = {0, 128, 256, 512, 1024, 2048};
+inline constexpr int AUDIO_BUFFER_COUNT   = sizeof(AUDIO_BUFFER_SIZES) / sizeof(int);
+
+// Where `frames` sits; a size the row does not offer reads as AUTO.
+inline int audio_buffer_index(int frames) {
+    for (int i = 0; i < AUDIO_BUFFER_COUNT; ++i)
+        if (AUDIO_BUFFER_SIZES[i] == frames) return i;
+    return 0;
+}
+
 // Everything SETTINGS edits; the shell round-trips it through settings.json. The counts sit beside
 // the indices because only the platform knows a cycle's range.
 struct SettingsValues {
@@ -149,6 +160,9 @@ struct SettingsValues {
     int         audioOutIndex = 0;
     int         audioOutCount = 1;
 
+    // BUFFER, one of AUDIO_BUFFER_SIZES.
+    int audioBuffer = 0;
+
     // ⚠️ TOP PANEL lives on the theme (`Theme::visualizerType`), carried across a theme change.
 
     // ── ARP — which model's settings the generator shows (songcore::ArpModel), and what it holds ──
@@ -191,6 +205,7 @@ struct SettingsState {
     std::string skinText{};
     std::string overlayText = "OFF";
     std::string audioOutText = "SYSTEM";
+    std::string audioBufferText{};   // what the device granted (BUFFER)
     std::string appVersion{};
     std::string appBuild{};
     std::string themeName   = "CLASSIC";

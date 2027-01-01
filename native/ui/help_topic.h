@@ -475,6 +475,7 @@ enum class HelpTopic {
     // The insert jacks, their boxes (in INSERT_TYPES order), and the input EQ of REV and DEL: appended.
     TT_JACK_EMPTY, TT_JACK_BOX, TT_SHELF_INSERT,
     TT_INS_COMP, TT_INS_LIMIT, TT_INS_CRUSH, TT_INS_DIST, TT_INS_OTT, TT_INS_DUST, TT_BOX_EQ,
+    SET_BUFFER,
     SET_BUILD,   // SETTINGS: appended
     COUNT
 };

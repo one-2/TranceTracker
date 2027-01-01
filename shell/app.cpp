@@ -1,4 +1,6 @@
 #include "app.h"
+
+#include "audio-buffer.h"
 #include "demo-song.h"
 
 // <cmath> before <SDL.h> — see sdl-audio-engine.h.
@@ -496,6 +498,9 @@ class FrameLoop {
     void update_overlay();
     void show_faders();
     void sync_audio_output(Uint64 now);
+    void sync_audio_buffer(Uint64 now);
+    ptshell::BufferOpen open_audio(Uint64 now);
+    void say_buffer_refused(int frames);
     void handle_input(Uint64 now);
     void handle_sdl_event(const SDL_Event& e, Uint64 now);
     void reopen_audio_if_lost(Uint64 now);
@@ -577,6 +582,9 @@ class FrameLoop {
 
     // SETTINGS > AUDIO OUT: the row value last shown (-1 = boot, which applies the saved NAME) and the
     // output last seen playing (-1 = not read yet).
+    int      appliedBuffer  = 0;   // SETTINGS > BUFFER as the device was last asked; `main` opens AUTO
+    Uint64   bufferTextMs   = 0;   // when the row's text was last read
+    Uint64   bufferSettleMs = 0;   // until then AUTO OFFSET follows a measured latency too
     int shownAudioOut   = -1;
     int playingAudioOut = -1;
     // A new Windows output device and the retries of the saved driver since. A replugged interface's
@@ -820,6 +828,7 @@ void FrameLoop::lay_out_frame(Uint64 now) {
     update_overlay();
     show_faders();
     sync_audio_output(now);
+    sync_audio_buffer(now);
 
     // Portrait first: it decides which geometry `touch` hit-tests (the same rects it draws).
     portrait.layout(outW, outH, useTouch, state.settings.scalingBilinear);
@@ -959,6 +968,50 @@ void FrameLoop::sync_audio_output(Uint64 now) {
     }
     shownAudioOut = sv.audioOutIndex = active;
     state.audioOutText = outs[static_cast<size_t>(active)];
+}
+
+// Opens at SETTINGS > BUFFER, AUTO where the size is refused; the MIDI AUTO offset follows.
+BufferOpen FrameLoop::open_audio(Uint64 now) {
+    const BufferOpen r = open_with_buffer(audio, state.settings.audioBuffer);
+    appliedBuffer = state.settings.audioBuffer;
+    bufferTextMs  = 0;
+    if (r != BufferOpen::FAILED) {
+        if (derive_midi_auto_offset(audio, engineRef, state))
+            std::printf("midi:    OFFSET AUTO now %+d ms\n", state.midiAutoOffsetMs);
+        host.set_midi_offset_ms(ui::midi_offset_in_force(state.settings, state.midiAutoOffsetMs));
+        // A device's timestamp comes only once it plays.
+        bufferSettleMs = now + 3000;
+    }
+    return r;
+}
+
+void FrameLoop::say_buffer_refused(int frames) {
+    state.statusMessage = "BUFFER " + std::to_string(frames) + " REFUSED: AUTO";
+    state.statusNameAt  = std::string::npos;
+    state.statusSuccess = false;
+    std::printf("audio:   %d frames refused, AUTO\n", frames);
+    std::fflush(stdout);
+}
+
+// SETTINGS > BUFFER: a new size reopens the device at once; the engine keeps its song and its place.
+void FrameLoop::sync_audio_buffer(Uint64 now) {
+    state.caps.audioBuffer = audio.bufferSettable();
+    const int want = state.settings.audioBuffer;
+    if (want != appliedBuffer) {
+        if (bg.audioClosed || !audio.bufferSettable()) {
+            audio.setBufferFrames(want);   // the next open takes it
+            appliedBuffer = want;
+        } else {
+            audio.closeStream();
+            const BufferOpen r = open_audio(now);
+            if (r == BufferOpen::REFUSED) say_buffer_refused(want);
+            if (r == BufferOpen::FAILED) bg.audioClosed = true;   // reopen_audio_if_lost takes over
+        }
+    }
+    if (bufferTextMs == 0 || now - bufferTextMs >= 1000) {
+        bufferTextMs          = now;
+        state.audioBufferText = bg.audioClosed ? std::string() : buffer_text(audio, state.settings.audioBuffer);
+    }
 }
 
 void FrameLoop::handle_input(Uint64 now) {
@@ -1104,10 +1157,10 @@ void FrameLoop::reopen_audio_if_lost(Uint64 now) {
         audio.closeStream();
         // ⚠️ Owed until an open succeeds: a backend's lost-device report is spent by the attempt.
         bg.audioClosed = true;
-        if (audio.openStream()) {
+        const int          asked  = state.settings.audioBuffer;
+        const BufferOpen   opened = open_audio(now);
+        if (opened != BufferOpen::FAILED) {
             bg.audioClosed = false;
-            derive_midi_auto_offset(audio, engineRef, state);
-            host.set_midi_offset_ms(ui::midi_offset_in_force(state.settings, state.midiAutoOffsetMs));
             std::printf("audio:   device reopened\n");
             if (const std::string on = audio.outputName(); on != wasOn) {
                 set_audio_out_status(state, on.empty() ? "BUILT-IN" : on, true);
@@ -1115,6 +1168,7 @@ void FrameLoop::reopen_audio_if_lost(Uint64 now) {
                 state.statusMessage = "AUDIO OUTPUT OPENED";
                 state.statusSuccess = true;
             }
+            if (opened == BufferOpen::REFUSED) say_buffer_refused(asked);
             reopenFailing = false;
         } else {
             audioReopenMs = now + 500;
@@ -1196,7 +1250,8 @@ void FrameLoop::pump_midi_and_sequencer(Uint64 now) {
     // sound server). A measured figure is left as the device opened with.
     if (now - autoOffsetCheckMs >= 1000) {
         autoOffsetCheckMs = now;
-        if (!audio.outputLatency().measured && derive_midi_auto_offset(audio, engineRef, state)) {
+        if ((now < bufferSettleMs || !audio.outputLatency().measured) &&
+            derive_midi_auto_offset(audio, engineRef, state)) {
             host.set_midi_offset_ms(ui::midi_offset_in_force(state.settings, state.midiAutoOffsetMs));
             std::printf("midi:    OFFSET AUTO now %+d ms (the device takes %d frames at a time)\n",
                         state.midiAutoOffsetMs, engineRef.getDeviceBlockFrames());

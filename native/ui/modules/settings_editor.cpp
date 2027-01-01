@@ -257,6 +257,14 @@ void SettingsModule::draw(Canvas& c, int x, int y, const SettingsState& s) const
               c.fit_text(s.audioOutText, (WIDTH - VAL1_X - NAME_X) / CHAR_W,
                          on_cell(SettingsRow::AUDIO_OUT, 1)));
 
+    {
+        const int frames = AUDIO_BUFFER_SIZES[audio_buffer_index(v.audioBuffer)];
+        param_row(SettingsRow::BUFFER, "BUFFER", frames == 0 ? word("AUTO") : std::to_string(frames));
+        if (settings_row_visible(SettingsRow::BUFFER, s.caps))
+            c.label(s.audioBufferText, val1X + 6 * CHAR_W, rowY(SettingsRow::BUFFER) + TEXT_PADDING,
+                    t.textParam);
+    }
+
     // POW is LO/HI: the target ROMs have only EFFECT_TICK and EFFECT_CLICK (LO < 128 ≤ HI).
     dual_row(SettingsRow::BTN_VIBRO, "BTN VIBRO", on_off(v.buttonVibroEnabled),
              "POW", word(v.vibroPower >= 128 ? "HI" : "LO"));
@@ -337,6 +345,9 @@ CursorContext SettingsModule::cursor_context(const SettingsState& s) const {
 
         case SettingsRow::AUDIO_OUT:  return cc::enum_cycle(v.audioOutIndex, v.audioOutCount);
 
+        case SettingsRow::BUFFER:
+            return cc::enum_cycle(audio_buffer_index(v.audioBuffer), AUDIO_BUFFER_COUNT);
+
         case SettingsRow::ONE_HAND:
             if (s.cursorColumn == 1) return cc::toggle_binary(v.oneHanded);
             if (!v.oneHanded) return cc::read_only();
@@ -408,6 +419,9 @@ void SettingsModule::handle_input(SettingsValues& v, Theme& theme, const Platfor
 
         // The shell opens the output and writes the NAME once it plays.
         case SettingsRow::AUDIO_OUT: v.audioOutIndex = index_in(value, v.audioOutCount); break;
+
+        // The shell reopens the device.
+        case SettingsRow::BUFFER: v.audioBuffer = AUDIO_BUFFER_SIZES[index_in(value, AUDIO_BUFFER_COUNT)]; break;
 
         case SettingsRow::ONE_HAND:
             if (cursor_column == 1) v.oneHanded = on;

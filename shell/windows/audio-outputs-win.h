@@ -32,6 +32,10 @@ class WindowsAudioOutputs : public AudioBackend, public AudioOutputSelector {
     void setPaused(bool paused) override { current().setPaused(paused); }
     int  sampleRate() const override { return current().sampleRate(); }
     OutputLatency outputLatency() const override { return current().outputLatency(); }
+    // ASIO's size is the driver panel's; the system output keeps the choice meanwhile.
+    bool bufferSettable() const override { return current().bufferSettable(); }
+    void setBufferFrames(int frames) override;
+    int  bufferFrames() const override { return current().bufferFrames(); }
     bool deviceLost() const override { return current().deviceLost(); }
 
   private:

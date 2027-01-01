@@ -33,6 +33,13 @@ class AudioBackend {
     };
     virtual OutputLatency outputLatency() const = 0;
 
+    // SETTINGS > BUFFER. `bufferSettable` false: the app cannot set the size (ASIO), and there is no
+    // row. `setBufferFrames` is read by the next open; 0 = AUTO, the backend's own choice. An open
+    // that cannot take the size returns false. `bufferFrames`: what the device granted.
+    virtual bool bufferSettable() const { return false; }
+    virtual void setBufferFrames(int /*frames*/) {}
+    virtual int  bufferFrames() const { return 0; }
+
     // Did the platform take the device away? ⚠️ False = nothing to report, not "fine": only Oboe on
     // AAudio says.
     virtual bool deviceLost() const { return false; }
