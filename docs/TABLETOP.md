@@ -41,12 +41,16 @@ The tracker screens keep their own way.
 
 ### Rules
 
-- The popup covers the whole 640×480 screen. The screen size does not change.
+- The screen size does not change.
 - Only the buttons control it. There is no touch or mouse action on the screen.
 - A drum machine or an instrument (a **sound device**) owns one track and its instrument slots. Two sound
   devices do not share them. Sequencers and mixers own none.
 - Every voice of every device can play on one step. A device does not cut or block another device.
-- The two lines at the bottom say what the buttons do on the control under the cursor.
+- Every screen stands in the tracker's frame (`native/ui/layout.h`): the top panel, the screen in the editor
+  place (510×392), and the right bar with BPM, the note monitor and the letter map. The manual pages cover
+  the whole screen.
+- The top panel is the tracker's: the visualizer or the guide, as TOP PANEL says. A held button raises it.
+  The guide says what the buttons do on the control under the cursor.
 
 ### Screens
 
@@ -99,11 +103,13 @@ canvas, fonts and themes of the tracker.
 | Hold A, press left or right | Value −1 or +1. A note moves 1 semitone |
 | Hold A, press up or down | Value +16 or −16. A note moves 1 octave |
 | A and B | Delete a step, a device or a cable. On an empty step: note OFF |
-| B | Back. On the table: close the popup |
+| B | Back. On the table: go to PROJECT |
 | Hold B, press left or right | Steps 1–16, 17–32, 33–48, 49–64 |
 | Hold B, press up or down | Queue the next or previous pattern |
 | Hold R, press left or right | Previous or next device |
 | Hold R, press up or down | Table, or mixer |
+| Hold R, press up, on the table, the cables or the boxes | PROJECT. Again: SETTINGS |
+| Hold R, press down, on SETTINGS, then on PROJECT | Back to the TABLETOP screen you left |
 | R+B, R+A, L+R | Mute, solo, play all |
 | R+START | REC on or off |
 | L+B | Undo the last take |
@@ -113,6 +119,22 @@ canvas, fonts and themes of the tracker.
 
 B acts when you release it, because B also pages. Each line of this table needs a help entry in
 `help_text.h` and a check in `keys_test`.
+
+### The letter map
+
+The map at the bottom right shows where R and the D-pad go. The lit letter is the screen you are on.
+
+| Screen | Letters, top to bottom (`[x]` is lit) |
+|---|---|
+| Table | `S` / `P` / `X [T] C` / `V` |
+| PROJECT, after R+up | `S` / `[P]` / `X T C` / `V` |
+| Device (BOOM) | `P` / `T` / the devices, up to 5 / `V` |
+| Sequencer | `P` / `T` / QUADKEY: `1 2 3 4`; others: their letter / `V` |
+| Mixer | where it was opened from / that screen / `[V]` |
+| Boxes, one box | `P` / `X` / the boxes / `V` |
+
+`S` SETTINGS, `P` PROJECT, `T` table, `X` boxes, `C` cables, `V` mixer. A device, sequencer or box shows the
+first letter of its name, so two can be the same. On PROJECT after R+up, R+left and R+right do nothing.
 
 ### Record
 
@@ -145,7 +167,7 @@ REC is the last button of the pattern row. R+START flips it from anywhere on a d
 
 ### Tempo and metronome
 
-- The table shows the BPM on the sequencer screens only. PROJECT has TEMPO.
+- Every screen shows the BPM in the right bar, as the tracker does. PROJECT has TEMPO.
 - `CLK`, after `REC`, is the metronome button of ACID, QUADKEY, CRATE and SAMPLER. A switches it. A with ←/→ or
   ↑/↓ is its level. A+B sets the level to 80.
 - It is the metronome of SETTINGS: one for the whole app. It is in no render and in no tape take.

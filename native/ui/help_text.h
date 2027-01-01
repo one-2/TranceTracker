@@ -4584,6 +4584,13 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "START play, again stop",
       "R+↓ mixer",
       "B or R+↑ back to boxes"}},
+    /* TT_SHELF_BOXES */    {"BOXES: the shelf", "Pick an effect box. It goes on", "an AUX.",
+     {"Six AUX hold one box each."},
+     {"A put it on an AUX",
+      "↑/↓ pick a box",
+      "←/→ other shelves",
+      "START play, again stop",
+      "B go back"}},
 };
 
 // ─── The guide's own lines (ui/guide.h) ──────────────────────────────────────────────────────────

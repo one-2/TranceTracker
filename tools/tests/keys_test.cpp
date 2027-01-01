@@ -978,6 +978,9 @@ bool screen_place(HelpTopic t, Setup& out) {
         case HelpTopic::SCREEN_TT_SHELF:
             out = [](Rig& r) { open_shelf(r); };
             return true;
+        case HelpTopic::TT_SHELF_BOXES:
+            out = [](Rig& r) { open_shelf(r); r.s.tabletop.tab = pt::tabletop::SHELF_BOXES; };
+            return true;
         case HelpTopic::SCREEN_TT_CABLES:
             out = [](Rig& r) { open_cables(r); };
             return true;
@@ -5102,7 +5105,55 @@ bool check_project_door(const Line& line) {
     return true;
 }
 
+// The shelf's BOXES tab.
+bool check_shelf_boxes(const Line& line) {
+    namespace tt = pt::tabletop;
+    if (line.topic != HelpTopic::TT_SHELF_BOXES) return false;
+    const std::string& t = line.text;
+    auto       r = at(line.topic);
+    tt::State& d = r->s.tabletop;
+    const auto boxes = [&] {
+        int n = 0;
+        for (int bus = 0; bus < songcore::BUS_COUNT; ++bus) n += songcore::bus_exists(r->p(), bus);
+        return n;
+    };
+    EXPECT(help_topic(r->s) == HelpTopic::TT_SHELF_BOXES);
+    if (t == "A put it on an AUX") {
+        const int before = boxes();
+        r->a();
+        EXPECT(d.screen == tt::Screen::RACK && boxes() == before + 1);
+    } else if (t == "\u2191/\u2193 pick a box") {
+        r->tap(Button::DPAD_DOWN);
+        EXPECT(d.item == 1);
+        r->tap(Button::DPAD_UP);
+        EXPECT(d.item == 0);
+    } else if (t == "\u2190/\u2192 other shelves") {
+        r->tap(Button::DPAD_LEFT);
+        EXPECT(d.screen == tt::Screen::SHELF && d.tab != tt::SHELF_BOXES);
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(d.tab == tt::SHELF_BOXES);
+    } else if (t == "START play, again stop") {
+        r->start();
+        r->run(30);
+        EXPECT(r->host.playing_song() && d.open);
+        r->start();
+        r->run(30);
+        EXPECT(!r->host.playing_song());
+    } else if (t == "B go back") {
+        r->b();
+        EXPECT(d.screen == tt::Screen::TABLE && d.open);
+        d.screen = tt::Screen::SHELF;
+        d.boxFor = songcore::BUS_EXTRA_FIRST;   // as opened from the rack
+        r->b();
+        EXPECT(d.screen == tt::Screen::RACK && d.open);
+    } else {
+        return false;
+    }
+    return true;
+}
+
 bool check_tabletop(const Line& line) {
+    if (check_shelf_boxes(line)) return true;
     if (check_project_door(line)) return true;
     if (check_strip(line)) return true;
     if (check_click(line)) return true;
@@ -5516,7 +5567,7 @@ bool check_tabletop(const Line& line) {
     return true;
 }
 
-// A button held over TABLETOP names itself in the two lines at the bottom, which the popup draws from
+// A button held over TABLETOP names itself in the top panel, which draws
 // the guide's words.
 void check_tabletop_held() {
     const Line line{HelpTopic::NONE, "tabletop held names"};
