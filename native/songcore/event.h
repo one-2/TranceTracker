@@ -237,10 +237,13 @@ struct ExtChordGlidePayload {                                      // cents0..co
 
 // The parameter changes in force at row `step` of phrase `phrase`; `rows` has a bit for each row that
 // plays on this pass, 0 = none are in force. Only a phrase with changes, and the first row after one,
-// raise it.
-struct ExtStepParamsPayload {                                      // phrase step rows
+// raise it. `lane` is the pattern whose knob lane (knob_lane.h) goes on top, at its step `laneStep`, or
+// -1; the trace prints the two only where there is a lane.
+struct ExtStepParamsPayload {                                      // phrase step rows [lane lstep]
     uint8_t  phrase, step;
     uint16_t rows;
+    int16_t  lane;
+    uint8_t  laneStep;
 };
 
 // ─── The record ─────────────────────────────────────────────────────────────────────────────────

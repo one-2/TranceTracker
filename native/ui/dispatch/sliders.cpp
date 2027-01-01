@@ -400,7 +400,7 @@ void InputDispatcher::slider_write_table(const SliderMap& m, const SliderCell& c
         else if (m.b >= tt::KNOB_MACRO)
             tabletop_macro_turn(m.a, m.b - tt::KNOB_MACRO, by, /*reset=*/false);
         else
-            tabletop_turn_knob(m.a, m.b, by, /*reset=*/false);
+            tabletop_turn_knob(m.a, m.b, by, /*reset=*/false, /*to=*/value);
         if (!t.open) {   // with TABLETOP shut the knob is kept at once
             tabletop_remember();
             t.used = -1;
@@ -589,7 +589,9 @@ void InputDispatcher::slider_move(int i, int pos) {
         return;
     }
     const int want = cell.lo + (pos * (cell.hi - cell.lo) + SLIDER_TOP / 2) / SLIDER_TOP;
-    if (want != cell.value) slider_write(m, cell, want);
+    // While a knob lane records, the step may hold another value than the knob.
+    const bool lane = m.kind == SliderKind::TT_KNOB && tabletop_lane_records(m.a);
+    if (want != cell.value || lane) slider_write(m, cell, want);
     cell       = slider_cell(m);
     st.last[i] = cell.value;
     st.held[i] = m;

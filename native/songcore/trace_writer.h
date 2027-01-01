@@ -161,6 +161,10 @@ class TraceWriter : public IMidiConsumer {
                 s += " phrase="; s += std::to_string(static_cast<int>(ev.extStepParams.phrase));
                 s += " step="; s += std::to_string(static_cast<int>(ev.extStepParams.step));
                 s += " rows="; s += std::to_string(static_cast<int>(ev.extStepParams.rows));
+                if (ev.extStepParams.lane >= 0) {
+                    s += " lane="; s += std::to_string(static_cast<int>(ev.extStepParams.lane));
+                    s += " lstep="; s += std::to_string(static_cast<int>(ev.extStepParams.laneStep));
+                }
                 break;
             default: break;  // schema-complete: no other emitters exist
         }
