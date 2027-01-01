@@ -11,6 +11,7 @@ struct TrackPlayhead {
     int chainRow = -1;
     int phraseId = -1;   // the phrase that `step` is a step OF
     int step     = -1;
+    int laneCount = -1;   // PlaybackPosition::laneCount: where a knob lane of its own length is
 };
 
 // LIVE mode's queue for one track, mirrored for drawing. ⚠️ `row < 0` without `stop` is an empty slot.

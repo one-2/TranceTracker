@@ -39,6 +39,11 @@ const ManualPage BOOK[PAGES] = {
       {T::TT_KNOB, "A+B", "reset to default", "KNOB"}, {T::TT_NOTE_STEP, "A", "note on or off", "STEP"},
       {T::TT_NOTE_STEP, "A+←/→", "1 semitone", "STEP"}, {T::TT_NOTE_STEP, "A+↑/↓", "1 octave", "STEP"},
       {T::SCREEN_TT_SYNTH, "R+←/→", "device"}, {T::TT_NOTE_STEP, "L+A", "copy, SELECT+B wipe", "STEP"}}},
+    {"KNOB AUTOMATION", "Synth knobs that move by themselves.",
+     {{T::TT_REC, "A", "record on or off", "REC"}, {T::TT_OVERDUB, "A", "overdub on or off"},
+      {T::TT_AUTO, "A", "set this step", "AUTO"}, {T::TT_AUTO, "A+B", "clear this step", "AUTO"},
+      {T::TT_AUTO_EDIT, "A+←/→", "by 1", "IN A STEP"}, {T::TT_AUTO_EDIT, "B", "done", "IN A STEP"},
+      {T::TT_LANE_LEN, "A", "lock on or off", "AUTO"}, {T::TT_LANE_LEN, "A+←/→", "1 step less or more", "AUTO"}}},
     {"QUADKEY SEQUENCER", "Four parts, each cabled to a synth.",
      {{T::SCREEN_TT_QUADKEY, "R+←/→", "next or last part"}, {T::TT_SEQ_STEP, "A", "note on or off", "STEP"},
       {T::TT_SEQ_STEP, "A+←/→", "1 semitone", "STEP"}, {T::TT_SEQ_STEP, "↑/↓", "pick a row"},
@@ -259,6 +264,16 @@ void figure(Canvas& c, Page page) {
             centred(c, "ACCENT, SLIDE, NOTES", 320, 244, GREY);
             break;
         }
+        case Page::AUTOMATION: {
+            key(c, 34, 104, 96, 26, "REC", true);
+            key(c, 138, 104, 96, 26, "DUB", true);
+            key(c, 420, 104, 180, 26, "AUTO 12 FREE");
+            for (int i = 0; i < 6; ++i) knob(c, 70 + i * 100, 158, 18, 0.2 + 0.12 * i);
+            for (int i = 0; i < 16; ++i) key(c, 34 + i * 33 + i / 4 * 8, 188, 27, 11, "", 0x0411u >> i & 1);
+            steps(c, 34, 208, 0x6DAD);
+            centred(c, "AUTO BOXES, THEN THE NOTES", 320, 244, GREY);
+            break;
+        }
         case Page::QUADKEY: {
             const char* parts[4] = {"1 ACID", "2 MONO", "3 POLY", "4 ---"};
             for (int i = 0; i < 4; ++i) key(c, 36 + i * 146, 104, 132, 24, parts[i], i == 0);
@@ -385,6 +400,8 @@ Page page_of(const State& s) {
             }
             break;
         case Screen::DEVICE:
+            if (s.has_lanes() && (s.cursor().row == Row::AUTO || s.cursor().row == Row::LANE)) return Page::AUTOMATION;
+            break;
         case Screen::MACRO: break;
     }
     if (s.device >= s.rig.count) return Page::TABLE;

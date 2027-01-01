@@ -479,6 +479,8 @@ enum class HelpTopic {
     SET_PLAY_FROM,
     TT_SHELF_BOXES,   // the shelf's BOXES tab
     SET_BUILD,   // SETTINGS: appended
+    // A synth's knob automation: the OVERDUB switch, the length box, the AUTO row and a step being set.
+    TT_OVERDUB, TT_LANE_LEN, TT_AUTO, TT_AUTO_EDIT,
     COUNT
 };
 

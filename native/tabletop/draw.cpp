@@ -1,6 +1,8 @@
 #include "tabletop/swing.h"
 #include "tabletop/draw.h"
 
+#include "tabletop/knob_lanes.h"
+
 #include <cmath>
 
 #include "songcore/drum_steps.h"
@@ -33,6 +35,11 @@ constexpr int TITLE_Y  = pt::ui::EDITOR_Y + pt::ui::TEXT_PADDING;
 constexpr int PAT_Y = PANEL_Y + 2, PAT_H = 20, PAT_W = 26, PAT_X = PANEL_X, PAT_STEP = 28;
 constexpr int LEN_X = 236, LEN_W = 74, SWG_X = 314, SWG_W = 74, REC_X = 392, REC_W = 70, CLK_X = 466, CLK_W = 40;
 constexpr int PAD_Y = 134, PAD_H = 28;   // CRATE's pads
+// The PATTERN row of a synth with knob lanes: DUB, the overdub switch, stands beside REC.
+constexpr int LL_LEN_X = 236, LL_LEN_W = 66, LL_SWG_X = 306, LL_SWG_W = 66, LL_REC_X = 376, LL_REC_W = 40,
+              LL_OVR_X = 420, LL_OVR_W = 40, LL_CLK_X = 466, LL_CLK_W = 40;
+static_assert(LL_REC_X + LL_REC_W < LL_OVR_X && LL_OVR_X + LL_OVR_W < LL_CLK_X && LL_CLK_X + LL_CLK_W <= PANEL_X + PANEL_W,
+              "REC, DUB, CLK");
 // BOOM: a column for AC and each drum: three knob places, the selector button, then the steps' lanes.
 constexpr int BKNOB_Y = 134, BKNOB_H = 28, BPAD_Y = 221, BPAD_H = 21, BPAD_W = 39, BPAD_X = PANEL_X, BPAD_STEP = 41;
 constexpr int BINFO_Y = 262, BLANE_Y = 280, BLANE_H = 7;
@@ -73,6 +80,19 @@ constexpr int JACK_Y = 134, JACK_ROW = 43, OUT_X = 216, IN_X = 340;
 constexpr int MACRO_X = 244, MACRO_Y = 279, MACRO_W = 80, MACRO_H = 19, MACRO_STEP = 84;
 constexpr int MTOP_Y = 112, MHEAD_Y = 160, MROW_Y = 184, MROW_H = 30;
 constexpr int LEGEND_X = 422;   // the lanes' colours
+// A synth with knob lanes moves up to make room for the AUTO row under SLIDE, and has the lane's length
+// and lock beside CHORD.
+struct SynthRows {
+    int knobY, knobRowH, infoY, macroY, chordY, chordW, chordH, accentY, slideY, autoY, flagH, nameY;
+};
+constexpr SynthRows PLAIN_ROWS = {KNOB_Y, KNOB_ROW_H, SYNTH_INFO_Y, MACRO_Y, CHORD_Y, CHORD_W, CHORD_H,
+                                  ACCENT_Y, SLIDE_Y, 0, FLAG_H, NAME_Y};
+constexpr SynthRows LANE_ROWS  = {150, 66, 268, 265, 285, 252, 22, 311, 326, 341, 12, 355};
+constexpr int LANE_X = 272, LANE_W = 144;
+static_assert(CHORD_X + LANE_ROWS.chordW + 3 < LANE_X - 3 && LANE_X + LANE_W + 3 <= LEGEND_X, "the lane's box fits");
+static_assert(LANE_ROWS.chordY + LANE_ROWS.chordH + 3 < LANE_ROWS.accentY &&
+                  LANE_ROWS.autoY + LANE_ROWS.flagH + 2 <= LANE_ROWS.nameY && LANE_ROWS.nameY + 18 <= LED_Y + 4,
+              "the three lanes fit");
 static_assert(MACRO_X + MACRO_STEP + MACRO_W + 2 <= LEGEND_X, "the macro knobs end before the lanes' colours");
 static_assert(MROW_Y + 9 * MROW_H <= PANEL_Y + PANEL_H, "eight knobs and ADD fit");
 // The sequencers: parts, a line, their knobs, MINIKEY's keys or QUADKEY's lanes, then the steps.
@@ -179,6 +199,22 @@ int playing_step(const DrawState& s, int track, int pattern) {
     return -1;
 }
 
+// The step of the panel's knob lane that plays, or -1.
+int playing_lane_step(const DrawState& s, const Device& d, int pattern) {
+    const int track = d.trackCount > 0 ? d.tracks[0] : -1;
+    const int step  = playing_step(s, track, pattern);
+    if (step < 0) return -1;
+    const songcore::KnobLane* lane = lane_of(s.project, d, pattern);
+    return lane ? songcore::lane_step(*lane, step, std::max(s.playheads[track].laneCount, 0)) : step;
+}
+
+// The step a take writes knobs on now: REC records the panel's synth while the song plays. Else -1.
+int recorded_step(const DrawState& s) {
+    const Recorder& r = s.state.rec;
+    if (!r.armed || r.song || !s.state.has_lanes()) return -1;
+    return playing_lane_step(s, s.state.rig.device[s.state.device], s.state.cursor().pattern);
+}
+
 // The eight patterns, the length, the swing and REC. A ">" marks the pattern playing; a blinking one, the queued.
 // `cursor` is the place on this row the cursor is on, or -1.
 void draw_patterns(Canvas& c, const DrawState& s, int length, int cursor) {
@@ -211,35 +247,54 @@ void draw_patterns(Canvas& c, const DrawState& s, int length, int cursor) {
             c.stroke_rect(x - 3, PAT_Y - 3, PAT_W + 6, PAT_H + 6, t.rowCursor, 3);
     }
 
-    c.stroke_rect(LEN_X, PAT_Y, LEN_W, PAT_H, t.textParam, 2);
-    c.text(c.cased("LEN"), LEN_X + 4, PAT_Y + 4, t.textParam, TextSize::SMALL);
-    c.text(std::to_string(length), LEN_X + 40, PAT_Y + 3, t.textValue);
+    const bool lanes = s.state.has_lanes();
+    const int  lenX = lanes ? LL_LEN_X : LEN_X, lenW = lanes ? LL_LEN_W : LEN_W, swgX = lanes ? LL_SWG_X : SWG_X,
+              swgW = lanes ? LL_SWG_W : SWG_W, recX = lanes ? LL_REC_X : REC_X, recW = lanes ? LL_REC_W : REC_W,
+              clkX = lanes ? LL_CLK_X : CLK_X, clkW = lanes ? LL_CLK_W : CLK_W;
+    // A synth's row is narrower: its numbers and REC are small.
+    const TextSize number  = lanes ? TextSize::SMALL : TextSize::NORMAL;
+    const int      numberY = lanes ? 4 : 3;
+    c.stroke_rect(lenX, PAT_Y, lenW, PAT_H, t.textParam, 2);
+    c.text(c.cased("LEN"), lenX + 4, PAT_Y + 4, t.textParam, TextSize::SMALL);
+    c.text(std::to_string(length), lenX + 40, PAT_Y + numberY, t.textValue, number);
     if (cursor == SLOT_LENGTH)
-        c.stroke_rect(LEN_X - 3, PAT_Y - 3, LEN_W + 6, PAT_H + 6, t.rowCursor, 3);
+        c.stroke_rect(lenX - 3, PAT_Y - 3, lenW + 6, PAT_H + 6, t.rowCursor, 3);
 
     // SWING of this pattern; -- for a groove of the user's own.
     const int swing = device_swing(s.project, d, v.pattern);
-    c.stroke_rect(SWG_X, PAT_Y, SWG_W, PAT_H, t.textParam, 2);
-    c.text(c.cased("SWG"), SWG_X + 4, PAT_Y + 4, t.textParam, TextSize::SMALL);
-    c.text(swing < 0 ? std::string("--") : std::to_string(SWING_PERCENT[swing]), SWG_X + 40, PAT_Y + 3, t.textValue);
+    c.stroke_rect(swgX, PAT_Y, swgW, PAT_H, t.textParam, 2);
+    c.text(c.cased("SWG"), swgX + 4, PAT_Y + 4, t.textParam, TextSize::SMALL);
+    c.text(swing < 0 ? std::string("--") : std::to_string(SWING_PERCENT[swing]), swgX + 40, PAT_Y + numberY, t.textValue,
+           number);
     if (cursor == SLOT_SWING)
-        c.stroke_rect(SWG_X - 3, PAT_Y - 3, SWG_W + 6, PAT_H + 6, t.rowCursor, 3);
+        c.stroke_rect(swgX - 3, PAT_Y - 3, swgW + 6, PAT_H + 6, t.rowCursor, 3);
 
     // REC, lit while it is on; SONG where a take writes SONG's rows.
     const Recorder& r = s.state.rec;
-    c.fill_rect(REC_X, PAT_Y, REC_W, PAT_H, r.armed ? t.meterHigh : t.background);
-    c.stroke_rect(REC_X, PAT_Y, REC_W, PAT_H, r.armed ? t.meterHigh : t.textParam, 2);
-    centred(c, c.cased(r.song ? "SONG" : "REC"), REC_X + REC_W / 2, PAT_Y + 3, r.armed ? t.background : t.textValue);
+    c.fill_rect(recX, PAT_Y, recW, PAT_H, r.armed ? t.meterHigh : t.background);
+    c.stroke_rect(recX, PAT_Y, recW, PAT_H, r.armed ? t.meterHigh : t.textParam, 2);
+    centred(c, c.cased(r.song ? (lanes ? "SNG" : "SONG") : "REC"), recX + recW / 2, PAT_Y + numberY,
+            r.armed ? t.background : t.textValue, number);
     if (cursor == SLOT_REC)
-        c.stroke_rect(REC_X - 3, PAT_Y - 3, REC_W + 6, PAT_H + 6, t.rowCursor, 3);
+        c.stroke_rect(recX - 3, PAT_Y - 3, recW + 6, PAT_H + 6, t.rowCursor, 3);
+
+    // OVERDUB, lit while it is on.
+    if (lanes) {
+        c.fill_rect(LL_OVR_X, PAT_Y, LL_OVR_W, PAT_H, r.overdub ? t.rowSelection : t.background);
+        c.stroke_rect(LL_OVR_X, PAT_Y, LL_OVR_W, PAT_H, t.textParam, 2);
+        centred(c, c.cased("DUB"), LL_OVR_X + LL_OVR_W / 2, PAT_Y + 4, r.overdub ? t.background : t.textValue,
+                TextSize::SMALL);
+        if (cursor == SLOT_OVERDUB)
+            c.stroke_rect(LL_OVR_X - 3, PAT_Y - 3, LL_OVR_W + 6, PAT_H + 6, t.rowCursor, 3);
+    }
 
     // CLK, lit while the metronome is on.
     if (!s.state.has_click()) return;
-    c.fill_rect(CLK_X, PAT_Y, CLK_W, PAT_H, s.click ? t.rowSelection : t.background);
-    c.stroke_rect(CLK_X, PAT_Y, CLK_W, PAT_H, t.textParam, 2);
-    centred(c, c.cased("CLK"), CLK_X + CLK_W / 2, PAT_Y + 4, s.click ? t.background : t.textValue, TextSize::SMALL);
+    c.fill_rect(clkX, PAT_Y, clkW, PAT_H, s.click ? t.rowSelection : t.background);
+    c.stroke_rect(clkX, PAT_Y, clkW, PAT_H, t.textParam, 2);
+    centred(c, c.cased("CLK"), clkX + clkW / 2, PAT_Y + 4, s.click ? t.background : t.textValue, TextSize::SMALL);
     if (cursor == SLOT_CLICK)
-        c.stroke_rect(CLK_X - 3, PAT_Y - 3, CLK_W + 6, PAT_H + 6, t.rowCursor, 3);
+        c.stroke_rect(clkX - 3, PAT_Y - 3, clkW + 6, PAT_H + 6, t.rowCursor, 3);
 }
 
 // One of the sixteen step buttons; `past` is a step after the pattern's end.
@@ -266,11 +321,11 @@ void draw_uses(Canvas& c, const DrawState& s, int track, int y, int x) {
 }
 
 // One cell of the accent or the slide lane.
-void draw_flag(Canvas& c, const Theme& t, int i, int y, bool on, Argb ink, bool past, bool cursor) {
+void draw_flag(Canvas& c, const Theme& t, int i, int y, bool on, Argb ink, bool past, bool cursor, int h = FLAG_H) {
     const int x = step_x(i) + 2;
-    c.fill_rect(x, y, STEP_W - 4, FLAG_H, on && !past ? ink : t.background);
-    c.stroke_rect(x, y, STEP_W - 4, FLAG_H, t.textEmpty);
-    if (cursor) c.stroke_rect(x - 3, y - 3, STEP_W + 2, FLAG_H + 6, t.rowCursor, 2);
+    c.fill_rect(x, y, STEP_W - 4, h, on && !past ? ink : t.background);
+    c.stroke_rect(x, y, STEP_W - 4, h, t.textEmpty);
+    if (cursor) c.stroke_rect(x - 3, y - 3, STEP_W + 2, h + 6, t.rowCursor, 2);
 }
 
 void draw_knobs(Canvas& c, const DrawState& s) {
@@ -286,10 +341,17 @@ void draw_knobs(Canvas& c, const DrawState& s) {
     bool crowded = false;
     for (int i = 0; i < count; ++i)
         crowded = crowded || c.text_width(c.cased(knob_at(ins, d.kind, i).name), TextSize::SMALL) > w;
+    const bool       lanes = s.state.has_lanes();
+    const SynthRows& at    = lanes ? LANE_ROWS : PLAIN_ROWS;
+    // A step of the lane whose values the knobs show: the one being set, else while REC records, the one
+    // that plays.
+    const int  shown   = s.state.editing_lane() ? s.state.laneEdit : recorded_step(s);
     for (int i = 0; i < count; ++i) {
-        const int  cx     = KNOBS_X + (i % perRow) * w + w / 2, cy = KNOB_Y + (i / perRow) * KNOB_ROW_H;
-        const bool cursor = v.row == Row::KNOBS && v.knob == i;
-        const Knob k      = knob_at(ins, d.kind, i);
+        const int  cx     = KNOBS_X + (i % perRow) * w + w / 2, cy = at.knobY + (i / perRow) * at.knobRowH;
+        const bool cursor = (v.row == Row::KNOBS || s.state.editing_lane()) && v.knob == i;
+        Knob k = knob_at(ins, d.kind, i);
+        if (lanes && shown >= 0) k.value = lane_value(s.project, d, v.pattern, shown, i);
+        const bool held = s.state.editing_lane() && lane_holds(s.project, d, v.pattern, shown, i);
         pt::ui::draw_knob(c, cx, cy, KNOB_R, static_cast<double>(std::max(k.value, 0)) / k.top,
                           k.value == k.def && k.def == 0x80, t);
         const bool low = crowded && i % 2;
@@ -298,7 +360,8 @@ void draw_knobs(Canvas& c, const DrawState& s) {
         const std::string value = k.field == Field::FILTER ? c.cased(pt::ui::filter_types()[static_cast<size_t>(k.value)])
                                   : k.value < 0            ? std::string("--")
                                                            : songcore::hex2(k.value);
-        centred(c, value, cx, cy + KNOB_R + (low ? 6 : crowded ? 20 : 23), t.textValue, TextSize::SMALL);
+        centred(c, value, cx, cy + KNOB_R + (low ? 6 : crowded ? 20 : 23), held ? t.textTitle : t.textValue,
+                TextSize::SMALL);
         const int half = std::min(37, w / 2);
         if (cursor) c.stroke_rect(cx - half, cy - KNOB_R - 5, 2 * half, 2 * KNOB_R + 43, t.rowCursor, 3);
     }
@@ -318,12 +381,13 @@ void draw_macros(Canvas& c, const DrawState& s, const Device& d, const DeviceVie
     for (int i = 0; i < MACROS; ++i) {
         const Macro& m = d.macro[i];
         const int    x = MACRO_X + i * MACRO_STEP;
-        c.stroke_rect(x, MACRO_Y, MACRO_W, MACRO_H, m.count > 0 ? t.textParam : t.textEmpty, 2);
-        pt::ui::draw_knob(c, x + 12, MACRO_Y + MACRO_H / 2, 6, m.value / 255.0, false, t);
+        const int    top = (s.state.has_lanes() ? LANE_ROWS : PLAIN_ROWS).macroY;
+        c.stroke_rect(x, top, MACRO_W, MACRO_H, m.count > 0 ? t.textParam : t.textEmpty, 2);
+        pt::ui::draw_knob(c, x + 12, top + MACRO_H / 2, 6, m.value / 255.0, false, t);
         c.text("M" + std::to_string(i + 1) + " " + (m.count > 0 ? songcore::hex2(m.value) : std::string("--")), x + 23,
-               MACRO_Y + 6, m.count > 0 ? t.textValue : t.textParam, TextSize::SMALL);
+               top + 6, m.count > 0 ? t.textValue : t.textParam, TextSize::SMALL);
         if (v.row == Row::MACRO && v.macro == i)
-            c.stroke_rect(x - 2, MACRO_Y - 2, MACRO_W + 4, MACRO_H + 4, t.rowCursor, 3);
+            c.stroke_rect(x - 2, top - 2, MACRO_W + 4, MACRO_H + 4, t.rowCursor, 3);
     }
 }
 
@@ -366,7 +430,7 @@ void draw_macro(Canvas& c, const DrawState& s) {
 
 // The chord of the step under the cursor, by name.
 void draw_chord(Canvas& c, const DrawState& s, const Device& d, const DeviceView& v, int x, int y, int w,
-                TextSize size, bool cursor) {
+                TextSize size, bool cursor, int h = CHORD_H) {
     const Theme& t     = s.theme;
     const songcore::PhraseStep* st =
         d.trackCount > 0 ? find_step(s.project, d.tracks[0], v.pattern, v.at()) : nullptr;
@@ -376,10 +440,10 @@ void draw_chord(Canvas& c, const DrawState& s, const Device& d, const DeviceView
                               : shape != CHORD_NONE ? std::string("CHORD ") + songcore::CHORDS[shape].name
                               : free_fx(*st) < 0    ? "CHORD: FX FULL"
                                                     : "CHORD NONE";
-    c.stroke_rect(x, y, w, CHORD_H, own ? t.textParam : t.textEmpty, 2);
-    centred(c, c.cased(words), x + w / 2, y + (size == TextSize::SMALL ? 7 : 5), own ? t.textValue : t.textParam,
+    c.stroke_rect(x, y, w, h, own ? t.textParam : t.textEmpty, 2);
+    centred(c, c.cased(words), x + w / 2, y + (size == TextSize::SMALL ? 7 : h < CHORD_H ? 4 : 5), own ? t.textValue : t.textParam,
             size);
-    if (cursor) c.stroke_rect(x - 3, y - 3, w + 6, CHORD_H + 6, t.rowCursor, 3);
+    if (cursor) c.stroke_rect(x - 3, y - 3, w + 6, h + 6, t.rowCursor, 3);
 }
 
 // Why a device has no CHORD.
@@ -395,6 +459,8 @@ void draw_synth(Canvas& c, const DrawState& s) {
     const int         length = pattern_length(s.project, d, v.pattern);
     const int         first  = v.page * BLOCK;
     const bool        acid   = d.kind == DeviceKind::ACID;
+    const bool        lanes  = s.state.has_lanes();
+    const SynthRows&  rows   = lanes ? LANE_ROWS : PLAIN_ROWS;
     draw_patterns(c, s, length, v.row == Row::PATTERN ? v.slot : -1);
     draw_knobs(c, s);
 
@@ -404,7 +470,13 @@ void draw_synth(Canvas& c, const DrawState& s) {
         const std::string step = c.cased("STEP ") + std::to_string(v.at() + 1);
         if (v.row == Row::ACCENT) info = c.cased("ACCENT, ") + step;
         else if (v.row == Row::SLIDE) info = c.cased("SLIDE, ") + step;
+        else if (v.row == Row::LANE) info = c.cased("AUTO LENGTH");
+        else if (v.row == Row::AUTO) {
+            const int page = lane_page(s.project, d, v.pattern, v.page, v.lanePage, length);
+            info = c.cased("AUTO, STEP ") + std::to_string(page * BLOCK + v.step + 1);
+        }
         else info = step;
+        if (s.state.editing_lane()) info = c.cased("EDIT STEP ") + std::to_string(s.state.laneEdit + 1) + c.cased(", B: DONE");
         // A transposed chain plays the stored note elsewhere.
         const int chain = track < 0 ? -1 : songcore::chain_at(s.project, track, v.pattern);
         if (chain >= 0) {
@@ -413,21 +485,39 @@ void draw_synth(Canvas& c, const DrawState& s) {
             if (row >= 0 && ch.transposeValues[static_cast<size_t>(row)] != 0) info += c.cased(" TSP");
         }
     }
-    c.text(info, PANEL_X, SYNTH_INFO_Y, t.textValue);
-    draw_uses(c, s, track, SYNTH_INFO_Y, PANEL_X + c.text_width(info) + 6);
-    draw_macros(c, s, d, v);
+    c.text(info, PANEL_X, rows.infoY, s.state.editing_lane() ? t.textTitle : t.textValue);
+    if (v.row != Row::AUTO && v.row != Row::LANE)
+        draw_uses(c, s, track, rows.infoY, PANEL_X + c.text_width(info) + 6);
+    if (!s.state.editing_lane()) draw_macros(c, s, d, v);   // the line that says how to leave needs their room
     if (plays_chords(d.kind))
-        draw_chord(c, s, d, v, CHORD_X, CHORD_Y, CHORD_W, TextSize::NORMAL, v.row == Row::CHORD);
+        draw_chord(c, s, d, v, CHORD_X, rows.chordY, rows.chordW, TextSize::NORMAL, v.row == Row::CHORD, rows.chordH);
     else
-        c.text(c.cased(no_chord_words(d)), PANEL_X, CHORD_Y - 1, t.textParam, TextSize::SMALL);
+        c.text(c.cased(lanes ? std::string(kind_def(d.kind).name) + " PLAYS ONE NOTE" : no_chord_words(d)), PANEL_X,
+               rows.chordY + (lanes ? 6 : -1), t.textParam, TextSize::SMALL);
     // The lanes' colours.
     if (acid) {
-        c.fill_rect(LEGEND_X, SYNTH_INFO_Y, 10, 8, t.meterHigh);
-        c.text(c.cased("ACCENT"), LEGEND_X + 14, SYNTH_INFO_Y - 1, t.textParam, TextSize::SMALL);
+        c.fill_rect(LEGEND_X, rows.infoY, 10, 8, t.meterHigh);
+        c.text(c.cased("ACCENT"), LEGEND_X + 14, rows.infoY - 1, t.textParam, TextSize::SMALL);
     }
-    const int slideY = SYNTH_INFO_Y + (acid ? 12 : 0);
+    const int slideY = rows.infoY + (acid ? 12 : 0);
     c.fill_rect(LEGEND_X, slideY, 10, 8, t.textValue);
     c.text(c.cased("SLIDE"), LEGEND_X + 14, slideY - 1, t.textParam, TextSize::SMALL);
+
+    // The lane's length and lock, and the colour of its row.
+    const int lanePage = lanes ? lane_page(s.project, d, v.pattern, v.page, v.lanePage, length) : 0;
+    const int laneEnd  = lanes ? lane_length(s.project, d, v.pattern, length) : 0;
+    const int laneHead = lanes ? playing_lane_step(s, d, v.pattern) : -1;
+    if (lanes) {
+        const bool locked = lane_locked(s.project, d, v.pattern);
+        c.stroke_rect(LANE_X, rows.chordY, LANE_W, rows.chordH, t.textParam, 2);
+        centred(c, c.cased("AUTO " + std::to_string(laneEnd) + (locked ? " LOCK" : " FREE")), LANE_X + LANE_W / 2,
+                rows.chordY + 6, t.textValue, TextSize::SMALL);
+        if (v.row == Row::LANE) c.stroke_rect(LANE_X - 3, rows.chordY - 3, LANE_W + 6, rows.chordH + 6, t.rowCursor, 3);
+        c.fill_rect(LEGEND_X, slideY + 12, 10, 8, t.textTitle);
+        const std::string name = lanePage == 0 ? std::string("AUTO")
+                                               : "AUTO " + std::to_string(lanePage * BLOCK + 1) + "-";
+        c.text(c.cased(name), LEGEND_X + 14, slideY + 11, t.textParam, TextSize::SMALL);
+    }
 
     const int head = playing_step(s, track, v.pattern);
     for (int i = 0; i < BLOCK; ++i) {
@@ -437,14 +527,29 @@ void draw_synth(Canvas& c, const DrawState& s) {
         const bool own = st && songcore::step_has_note(*st) && st->instrument == d.instrument;
         const bool off = st && songcore::note_is_off(st->note);
         if (acid)
-            draw_flag(c, t, i, ACCENT_Y, own && st->volume >= ACCENT_FROM, t.meterHigh, past,
-                      v.row == Row::ACCENT && v.step == i);
-        draw_flag(c, t, i, SLIDE_Y, own && has_slide(*st), t.textValue, past, v.row == Row::SLIDE && v.step == i);
+            draw_flag(c, t, i, rows.accentY, own && st->volume >= ACCENT_FROM, t.meterHigh, past,
+                      v.row == Row::ACCENT && v.step == i, rows.flagH);
+        draw_flag(c, t, i, rows.slideY, own && has_slide(*st), t.textValue, past, v.row == Row::SLIDE && v.step == i,
+                  rows.flagH);
+        if (lanes) {
+            const int  step   = lanePage * BLOCK + i;
+            const bool beyond = step >= laneEnd;
+            const bool holds  = lane_holds(s.project, d, v.pattern, step);
+            const bool back   = lane_returns(s.project, d, v.pattern, step);
+            const bool cursor = v.row == Row::AUTO && v.step == i;
+            draw_flag(c, t, i, rows.autoY, holds && !back, t.textTitle, beyond, cursor, rows.flagH);
+            const int x = step_x(i) + 2;
+            // Half a box: the step only puts knobs back where the instrument has them.
+            if (holds && back && !beyond) c.fill_rect(x, rows.autoY + rows.flagH / 2, STEP_W - 4, rows.flagH / 2, t.textTitle);
+            if (step == laneHead) c.stroke_rect(x, rows.autoY, STEP_W - 4, rows.flagH, t.textValue, 3);
+            if (s.state.editing_lane() && s.state.laneEdit == step)
+                c.stroke_rect(x - 3, rows.autoY - 3, STEP_W + 2, rows.flagH + 6, t.textTitle, 3);
+        }
         if (own || off) {
             std::string name = songcore::note_name(st->note);
             if (name.size() == 3 && name[1] == '-') name.erase(1, 1);   // "A-1" reads "A1"
             // A sharp is wider than its step: every other one stands a line lower.
-            centred(c, name, step_x(i) + STEP_W / 2, NAME_Y + (name.size() > 2 && i % 2 ? 10 : 0),
+            centred(c, name, step_x(i) + STEP_W / 2, rows.nameY + (name.size() > 2 && i % 2 ? (lanes ? 8 : 10) : 0),
                     past ? t.textEmpty : v.step == i ? t.textValue : t.textParam, TextSize::SMALL);
         }
         draw_step(c, t, i, at + 1, own, st && songcore::step_has_note(*st) && !own, past,

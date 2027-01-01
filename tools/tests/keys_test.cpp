@@ -35,6 +35,7 @@
 #include "ui/button_mapper.h"
 #include "ui/effects_row_layout.h"
 #include "ui/engine_feed.h"
+#include "tabletop/knob_lanes.h"
 #include "ui/help_text.h"
 #include "ui/help_topic.h"
 #include "ui/input_dispatcher.h"
@@ -469,6 +470,7 @@ void open_reset(Rig& r) {
 void open_macro_knob(Rig& r) {
     open_panel(r, 1);
     r.a();
+    r.tap(Button::DPAD_UP);   // the length box
     r.tap(Button::DPAD_UP);
     r.quiet();
 }
@@ -899,8 +901,26 @@ bool feel_place(HelpTopic t, Setup& out) {
 }
 
 // A screen's own entry is shown where no cell has one; its lines hold anywhere on the screen.
+// ACID's panel on the knob automation's controls: OVERDUB, the length box, an AUTO box, a step being set.
+void open_lane(Rig& r, HelpTopic t) {
+    namespace tt = pt::tabletop;
+    open_panel(r, 1);
+    tt::DeviceView& v = r.s.tabletop.cursor();
+    v.row  = t == HelpTopic::TT_OVERDUB ? tt::Row::PATTERN : t == HelpTopic::TT_LANE_LEN ? tt::Row::LANE : tt::Row::AUTO;
+    v.slot = tt::SLOT_OVERDUB;
+    v.step = 0;
+    if (t == HelpTopic::TT_AUTO_EDIT) {
+        r.a();
+        r.quiet();
+    }
+}
+
 bool screen_place(HelpTopic t, Setup& out) {
     if (arp_place(t, out) || rack_place(t, out) || feel_place(t, out)) return true;
+    if (t >= HelpTopic::TT_OVERDUB && t <= HelpTopic::TT_AUTO_EDIT) {
+        out = [t](Rig& r) { open_lane(r, t); };
+        return true;
+    }
     ScreenType screen;
     if (t >= HelpTopic::TT_INS_COMP && t <= HelpTopic::TT_INS_DUST) {   // the box's own screen
         const int type = songcore::INSERT_COMP + static_cast<int>(t) - static_cast<int>(HelpTopic::TT_INS_COMP);
@@ -4704,10 +4724,13 @@ void check_chord(const Line& line) {
         check_seq(line);
     } else if (t == "\u2191/\u2193 pick a row") {
         r->tap(Button::DPAD_UP);
+        EXPECT(d.cursor().row == tt::Row::LANE);
+        r->tap(Button::DPAD_UP);
         EXPECT(d.cursor().row == tt::Row::MACRO);
         r->tap(Button::DPAD_UP);
         EXPECT(d.cursor().row == tt::Row::KNOBS);
         // POLY has two rows of knobs: the first press down is the lower one. Then the macro knobs.
+        r->tap(Button::DPAD_DOWN);
         r->tap(Button::DPAD_DOWN);
         r->tap(Button::DPAD_DOWN);
         r->tap(Button::DPAD_DOWN);
@@ -4925,7 +4948,7 @@ bool check_click(const Line& line) {
         r->chord(Button::A, Button::DPAD_UP);
         r->aB();
         EXPECT(level == 0x80 && !on);
-    } else if (t == "\u2190 REC, \u2192 patterns") {
+    } else if (t == "\u2190 back, \u2192 patterns") {
         r->tap(Button::DPAD_LEFT);
         EXPECT(d.cursor().slot == tt::SLOT_REC);
         r->tap(Button::DPAD_RIGHT);
@@ -5809,7 +5832,157 @@ bool check_transport(const Line& line) {
     return false;
 }
 
+// The lines of OVERDUB, the length box, the AUTO row and a step being set, on ACID.
+bool check_lanes(const Line& line) {
+    if (line.topic < HelpTopic::TT_OVERDUB || line.topic > HelpTopic::TT_AUTO_EDIT) return false;
+    namespace tt = pt::tabletop;
+    const std::string& t    = line.text;
+    const HelpTopic    tp   = line.topic;
+    auto               r    = at(tp);
+    tt::State&         d    = r->s.tabletop;
+    EXPECT(help_topic(r->s) == tp);
+    const tt::Device& dev   = d.rig.device[d.device];
+    EXPECT(dev.kind == tt::DeviceKind::ACID);
+    auto&      v      = d.cursor();
+    const auto holds  = [&](int step, int knob = -1) { return tt::lane_holds(r->p(), dev, v.pattern, step, knob); };
+    const auto value  = [&](int step, int knob) { return tt::lane_value(r->p(), dev, v.pattern, step, knob); };
+    const auto length = [&] { return tt::lane_length(r->p(), dev, v.pattern, 16); };
+    const auto locked = [&] { return tt::lane_locked(r->p(), dev, v.pattern); };
+    // A step with a knob set on it, and the cursor back on its box.
+    const auto set_step = [&] {
+        if (tp != HelpTopic::TT_AUTO_EDIT) r->a();
+        v.knob = 1;
+        r->chord(Button::A, Button::DPAD_UP);
+        if (tp != HelpTopic::TT_AUTO_EDIT) r->b();
+    };
+
+    if (t == "A overdub on or off") {
+        r->a();
+        EXPECT(!d.rec.overdub);
+        r->a();
+        EXPECT(d.rec.overdub);
+    } else if (t == "\u2190/\u2192 pick on this row") {
+        r->tap(Button::DPAD_LEFT);
+        EXPECT(v.slot == tt::SLOT_REC);
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(v.slot == tt::SLOT_OVERDUB);
+    } else if (t == "R+START record on or off") {
+        r->chord(Button::R_SHIFT, Button::START);
+        EXPECT(d.rec.armed);
+        r->chord(Button::R_SHIFT, Button::START);
+        EXPECT(!d.rec.armed);
+    } else if (t == "A lock on or off") {
+        r->a();
+        EXPECT(!locked());
+        r->a();
+        EXPECT(locked());
+    } else if (t == "A+\u2190/\u2192 1 step less or more") {
+        r->a();
+        r->chord(Button::A, Button::DPAD_LEFT);
+        EXPECT(length() == 15);
+        r->chord(Button::A, Button::DPAD_RIGHT);
+        EXPECT(length() == 16);
+    } else if (t == "A+\u2191/\u2193 8 steps more or less") {
+        r->a();
+        r->chord(Button::A, Button::DPAD_UP);
+        EXPECT(length() == 24);
+        r->chord(Button::A, Button::DPAD_DOWN);
+        EXPECT(length() == 16);
+    } else if (t == "A+B lock on") {
+        r->a();
+        r->aB();
+        EXPECT(locked());
+    } else if (t == "A set this step") {
+        r->a();
+        EXPECT(d.editing_lane() && d.laneEdit == 0);
+    } else if (t == "A+B clear this step") {
+        set_step();
+        EXPECT(holds(0));
+        r->aB();
+        EXPECT(!holds(0));
+    } else if (t == "A+B clear this knob here") {
+        set_step();
+        EXPECT(holds(0, 1));
+        r->aB();
+        EXPECT(!holds(0, 1) && d.editing_lane());
+    } else if (t == "A+\u2190/\u2192 by 1, A+\u2191/\u2193 by 16") {
+        v.knob         = 1;
+        const int was  = value(0, 1);
+        r->chord(Button::A, Button::DPAD_RIGHT);
+        EXPECT(value(0, 1) == was + 1 && value(1, 1) == was);
+        r->chord(Button::A, Button::DPAD_LEFT);
+        r->chord(Button::A, Button::DPAD_UP);
+        EXPECT(value(0, 1) == was + 16);
+        r->chord(Button::A, Button::DPAD_DOWN);
+        EXPECT(value(0, 1) == was);
+    } else if (t == "\u2190/\u2192/\u2191/\u2193 pick a knob") {
+        v.knob = 0;
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(v.knob == 1);
+        r->tap(Button::DPAD_LEFT);
+        r->tap(Button::DPAD_DOWN);
+        EXPECT(v.knob > 1);
+        r->tap(Button::DPAD_UP);
+        EXPECT(v.knob == 0 && d.editing_lane());
+    } else if (t == "B done") {
+        r->b();
+        EXPECT(!d.editing_lane() && v.row == tt::Row::AUTO && d.screen == tt::Screen::DEVICE);
+    } else if (t == "A+START play instrument") {
+        r->chord(Button::A, Button::START);
+        EXPECT(d.editing_lane() && !r->host.is_playing());
+    } else if (t == "\u2190/\u2192 pick a step") {
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(v.step == 1);
+    } else if (t == "\u2191/\u2193 pick a row") {
+        const tt::Row was = v.row;
+        r->tap(Button::DPAD_UP);
+        EXPECT(v.row != was);
+        r->tap(Button::DPAD_DOWN);
+        EXPECT(v.row == was);
+    } else if (t == "B+\u2190/\u2192 next or last 16 steps") {
+        v.row = tt::Row::LANE;
+        r->a();
+        r->chord(Button::A, Button::DPAD_UP);
+        v.row = tt::Row::AUTO;
+        r->chord(Button::B, Button::DPAD_RIGHT);
+        EXPECT(v.lanePage == 1);
+        r->chord(Button::B, Button::DPAD_LEFT);
+        EXPECT(v.lanePage == 0);
+    } else if (t == "B+\u2191/\u2193 next or last pattern") {
+        r->chord(Button::B, Button::DPAD_UP);
+        EXPECT(v.pattern == 1);
+        r->chord(Button::B, Button::DPAD_DOWN);
+        EXPECT(v.pattern == 0);
+    } else if (t == "R+\u2190/\u2192 device, R+\u2193 mixer") {
+        const int was = d.device;
+        r->chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+        EXPECT(d.device != was);
+        r->chord(Button::R_SHIFT, Button::DPAD_LEFT);
+        r->chord(Button::R_SHIFT, Button::DPAD_DOWN);
+        EXPECT(d.screen == tt::Screen::DESK);
+    } else if (t == "START play, again stop") {
+        r->tap(Button::START);
+        EXPECT(r->host.is_playing());
+        r->tap(Button::START);
+        EXPECT(!r->host.is_playing());
+    } else if (t == "R+B mute, R+A solo track") {
+        const auto muted = [&] { return r->p().tracks[static_cast<size_t>(dev.tracks[0])].mute; };
+        r->latch(Button::B);
+        EXPECT(muted());
+        r->latch(Button::B);
+        r->latch(Button::A);
+        EXPECT(!muted() && d.screen == tt::Screen::DEVICE);
+    } else if (t == "B or R+\u2191 back to table") {
+        r->b();
+        EXPECT(d.screen == tt::Screen::TABLE);
+    } else {
+        return false;
+    }
+    return true;
+}
+
 bool check_line(const Line& line) {
+    if (check_lanes(line)) return true;
     if (check_buffer(line)) return true;
     if (check_transport(line)) return true;
     if (check_unit(line)) return true;

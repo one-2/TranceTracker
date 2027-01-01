@@ -11,6 +11,7 @@
 #include "tabletop/returns.h"
 #include "tabletop/rig.h"
 #include "tabletop/strip.h"
+#include "tabletop/synth.h"
 #include "ui/modules/drum_panel.h"   // drum_knob_at
 #include "tabletop/patches.h"
 
@@ -21,7 +22,8 @@ namespace pt::tabletop {
 enum class Screen { TABLE, SHELF, DEVICE, DESK, CABLES, SEQ, RACK, BOX, MACRO, INSERT };
 
 // The rows of a device panel, top to bottom (BOOM: its knobs stand above its pads, row_beside).
-enum class Row { RESET, PATCH, PATTERN, PADS, KNOBS, MACRO, CHORD, STEPS, ACCENT, SLIDE };
+// LANE and AUTO are a knob lane's (knob_lanes.h): its length with the lock, and its step boxes.
+enum class Row { RESET, PATCH, PATTERN, PADS, KNOBS, MACRO, LANE, CHORD, STEPS, ACCENT, SLIDE, AUTO };
 
 // Top to bottom on each kind: the drum machines have pads, the synths knobs, and lanes under the steps.
 // CRATE has both.
@@ -37,6 +39,8 @@ inline bool kind_has_row(DeviceKind kind, Row row) {
         case Row::CHORD:  return plays_chords(kind);
         case Row::SLIDE:  return !is_drum(kind);
         case Row::ACCENT: return kind == DeviceKind::ACID || kind == DeviceKind::CRATE;
+        case Row::LANE:
+        case Row::AUTO:   return engine_of(kind) != nullptr;
     }
     return false;
 }
@@ -55,7 +59,7 @@ inline Row row_beside(DeviceKind kind, Row row, int by) {
         while (i < 3 && DRUM_ROWS[i] != row) ++i;
         return DRUM_ROWS[std::clamp(i + by, 0, 3)];
     }
-    for (int r = static_cast<int>(row) + by; r >= 0 && r <= static_cast<int>(Row::SLIDE); r += by)
+    for (int r = static_cast<int>(row) + by; r >= 0 && r <= static_cast<int>(Row::AUTO); r += by)
         if (kind_has_row(kind, static_cast<Row>(r))) return static_cast<Row>(r);
     return row;
 }
@@ -67,6 +71,8 @@ inline constexpr int SLOT_REC    = PATTERNS + 2;
 inline constexpr int SLOTS       = PATTERNS + 3;
 // CLK, the metronome: one more place after REC, only where the unit has one (State::has_click).
 inline constexpr int SLOT_CLICK  = SLOTS;
+// OVERDUB, only on a synth with knob lanes. It stands between REC and CLK.
+inline constexpr int SLOT_OVERDUB = SLOTS + 1;
 
 // The drum pads left to right, by group (rig.h).
 inline constexpr int PADS = synth::drums::VOICES;
@@ -126,6 +132,7 @@ struct DeviceView {
     int page    = 0;    // which 16 steps are on the panel
     int step    = 0;    // 0..15, of the page
     int knob    = 0;    // a synth: the knob under the cursor; BOOM: the knob of the column, 0 = LEVEL
+    int lanePage = 0;      // the 16 steps of an unlocked knob lane on the AUTO row
     bool ac     = false;   // BOOM: the selector is on AC, the accent track; `pad` keeps the last drum
     int macro   = 0;    // and the macro knob
     int note    = 36;   // the MIDI note a new step takes: the last one used
@@ -316,6 +323,7 @@ struct State {
     int        tab    = 0;         // the shelf: DRUMS, SYNTHS, SEQS, MIXERS or BOXES
     int        item   = 0;         // and the row under its cursor
     int        used   = -1;        // the device whose knobs are to be remembered (tabletop/memory.h)
+    int        laneEdit = -1;      // the knob lane's step whose knobs are being set (Row::AUTO), or -1
     int        device = 0;         // the panel on screen, and the one START plays the pattern of
     DeviceView view[MAX_DEVICES];
     Stash      stash;              // phrases a shorter length took off
@@ -387,6 +395,20 @@ struct State {
         return kind == DeviceKind::ACID || kind == DeviceKind::CRATE || kind == DeviceKind::SAMPLER;
     }
     int     slots() const { return SLOTS + (has_click() ? 1 : 0); }
+    // The panel is a synth's with knob lanes: it has OVERDUB, LANE and AUTO.
+    bool    has_lanes() const { return panel() && engine_of(rig.device[device].kind) != nullptr; }
+    // The place on a panel's PATTERN row left (-1) or right (+1) of `slot`, round the ends.
+    int     slot_step(int slot, int by) const {
+        int shown[SLOTS + 2], n = 0;
+        for (int i = 0; i < SLOTS; ++i) shown[n++] = i;
+        if (has_lanes()) shown[n++] = SLOT_OVERDUB;
+        if (has_click()) shown[n++] = SLOT_CLICK;
+        int at = 0;
+        while (at < n - 1 && shown[at] != slot) ++at;
+        return shown[((at + by) % n + n) % n];
+    }
+    // Is a step of the lane being set, so that a knob turn goes on it?
+    bool    editing_lane() const { return laneEdit >= 0 && has_lanes() && cursor().row == Row::AUTO; }
     // The track of the desk's strip under the cursor, or -1 on MIX.
     int     strip_track() const { return strip < STRIPS ? rig.input[strip] : -1; }
 };

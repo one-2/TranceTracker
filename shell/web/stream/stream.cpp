@@ -156,7 +156,7 @@ STREAM_EXPORT uint8_t* stream_draw(double nowMs) {
     s.isPlaying = h.is_playing();
     for (int t = 0; t < radio::TRACKS; ++t) {
         const songcore::PlaybackPosition p = h.playheads(t);
-        s.playheads[t] = {p.songRow, p.chainId, p.chainRow, p.phraseId, p.phraseStep};
+        s.playheads[t] = {p.songRow, p.chainId, p.chainRow, p.phraseId, p.phraseStep, p.laneCount};
     }
     s.blinkPhaseMs = static_cast<int>(now % 1000);
     s.trackMask    = h.track_mask();

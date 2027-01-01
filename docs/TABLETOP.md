@@ -163,14 +163,26 @@ REC is the last button of the pattern row. R+START flips it from anywhere on a d
 
 #### Knob lanes
 
-Each synth (ACID, MONO, POLY, SUCKER) has one knob lane in each pattern. The engine part is built; the
-buttons and boxes for OVERDUB, LOCK, the length and one step are not.
+Each synth (ACID, MONO, POLY, SUCKER) has one knob lane in each pattern: the automation of its knobs.
 
+| Control | Where | Gestures |
+|---|---|---|
+| REC | pattern row | as above |
+| DUB (overdub) | pattern row, right of REC | A on or off. Lit: on |
+| AUTO length, `AUTO 16 LOCK` or `AUTO 12 FREE` | beside CHORD | A lock on or off. A+←/→ 1 step, A+↑/↓ 8 steps (unlocked). A+B locks |
+| AUTO boxes | third row, under SLIDE | A sets the step. A+B clears it. B+←/→ pages an unlocked lane |
+| A step being set, `EDIT STEP 5, B: DONE` | the knobs | A+direction turns the knob on that step. A+B takes that knob off. B leaves |
+
+- A lit box: the step changes a knob. A half box: the step only puts knobs back where the instrument has them.
+- A step set by hand changes that step only: the next step of the lane gets back what it had.
+- The knobs show the step's values while it is set, and the playing step's values while REC records.
+- While a step is set, a case slider and `M1`/`M2` also write on that step. Any other gesture ends the edit
+  and does its own job.
 - With REC on (to notes) and the song playing, a knob turn goes on the step that plays. The knob of the
   instrument does not move. A value holds to the next change. Each round of the lane starts from the
   instrument's knobs.
 - Locked (the default), the lane has the pattern's length. Unlocked, it loops on its own 1 to 64 steps.
-- OVERDUB on (the default) adds to the lane. Off, the take clears the steps it passes. A knob turned then
+- DUB on (the default) adds to the lane. Off, the take clears the steps it passes. A knob turned then
   is held, and written on the first step of each round. The sequencer walks about 250 ms ahead, so the old
   values of knobs you do not turn still sound while they are cleared.
 - The file key is `knobLanes`. Upstream PocketTracker loads the file and plays it without the lanes.

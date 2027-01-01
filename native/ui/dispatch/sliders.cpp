@@ -481,7 +481,7 @@ SliderMap InputDispatcher::slider_target_here() const {
             const tt::Device&     d = t.rig.device[t.device];
             const tt::DeviceView& v = t.cursor();
             if (v.row == tt::Row::MACRO) return make(SliderKind::TT_KNOB, t.device, tt::KNOB_MACRO + v.macro);
-            if (v.row != tt::Row::KNOBS) return {};
+            if (v.row != tt::Row::KNOBS && !t.editing_lane()) return {};
             if (d.kind == tt::DeviceKind::DRUM)   // -1: no turn has made the instrument yet (slider_move)
                 return make(SliderKind::DRUM, d.instrument, v.ac ? 0 : tt::PAD_VOICE[v.pad] + 1,
                             v.knob == 0 ? DRUM_COL_LEVEL : DRUM_COL_KNOB + v.knob - 1);

@@ -3,6 +3,8 @@
 
 #include "ui/dispatch/dispatch_common.h"
 
+#include "tabletop/knob_lanes.h"
+
 #include "songcore/drum_steps.h"
 #include "songcore/project_ops.h"   // the echo of a new song
 #include "tabletop/crate.h"
@@ -30,6 +32,7 @@ void InputDispatcher::open_tabletop() {
     t.rig        = tt::song_rig(host_.project());
     tt::check_macros(t.rig);
     t.held       = -1;
+    t.laneEdit   = -1;
     t.midiHeld   = -1;
     t.cablePage  = 0;
     t.liveBefore = host_.live_mode();
@@ -1140,6 +1143,10 @@ void InputDispatcher::tabletop_knob(int by, bool reset) {
 void InputDispatcher::tabletop_turn_knob(int device, int knob, int by, bool reset, int to) {
     tabletop_recall(device);
     tabletop_record_tick();
+    if (s_.tabletop.editing_lane() && device == s_.tabletop.device) {   // a step is set: on that step
+        tabletop_lane_turn(s_.tabletop.laneEdit, knob, by, reset, to);
+        return;
+    }
     if (tabletop_lane_records(device)) {   // REC, and the song plays: the turn goes on the step
         tabletop_lane_play(knob, by, reset, to);
         return;
@@ -1755,12 +1762,16 @@ void InputDispatcher::tabletop_macro_turn(int device, int macro, int by, bool re
     if (id < 0) return;
     m.value = now;
     tabletop_record_tick();
-    if (tabletop_lane_records(device)) {   // each knob it moves goes on the step that plays
+    const bool editing = s_.tabletop.editing_lane() && device == s_.tabletop.device;
+    if (editing || tabletop_lane_records(device)) {   // each knob it moves goes on a step of the lane
         const tt::DeviceKind kind = s_.tabletop.rig.device[device].kind;
         songcore::Instrument moved = host_.project().instruments[static_cast<size_t>(id)];
         tt::apply_macro(moved, kind, m);
-        for (int i = 0; i < m.count; ++i)
-            tabletop_lane_play(m.target[i].knob, 0, false, tt::knob_at(moved, kind, m.target[i].knob).value);
+        for (int i = 0; i < m.count; ++i) {
+            const int knob = m.target[i].knob, to = tt::knob_at(moved, kind, knob).value;
+            if (editing) tabletop_lane_turn(s_.tabletop.laneEdit, knob, 0, false, to);
+            else tabletop_lane_play(knob, 0, false, to);
+        }
         tabletop_save_layout();
         return;
     }
@@ -2620,8 +2631,10 @@ GestureResult InputDispatcher::tabletop_layer(Gesture g) {
             break;
     }
     tabletop_recall(tabletop_focus());
-    // A device's view is shared with screens that have no CLK: there its cursor is on REC.
-    if (!s_.tabletop.has_click() && s_.tabletop.cursor().slot == tt::SLOT_CLICK) s_.tabletop.cursor().slot = tt::SLOT_REC;
+    // A device's view is shared with screens that have no CLK or OVERDUB: there its cursor is on REC.
+    int& slot = s_.tabletop.cursor().slot;
+    if ((!s_.tabletop.has_click() && slot == tt::SLOT_CLICK) || (!s_.tabletop.has_lanes() && slot == tt::SLOT_OVERDUB))
+        slot = tt::SLOT_REC;
     return GestureResult::TAKEN;   // nothing reaches the screen behind
 }
 
@@ -2640,23 +2653,34 @@ void InputDispatcher::tabletop_panel_gesture(Gesture g) {
             case tt::Row::PATCH:   // the title line: PATCH and RESET
                 if (tt::has_patches(d.kind)) v.row = v.row == tt::Row::PATCH ? tt::Row::RESET : tt::Row::PATCH;
                 break;
-            case tt::Row::PATTERN: v.slot = step_wrapping(v.slot, by, s_.tabletop.slots()); break;
+            case tt::Row::PATTERN: v.slot = s_.tabletop.slot_step(v.slot, by); break;
             case tt::Row::PADS:    v.pad = step_wrapping(v.pad, by, pads); break;
             case tt::Row::KNOBS:   v.knob = step_wrapping(v.knob, by, knobs); break;
             case tt::Row::MACRO:   v.macro = step_wrapping(v.macro, by, tt::MACROS); break;
             case tt::Row::CHORD:
             case tt::Row::STEPS:
             case tt::Row::ACCENT:
-            case tt::Row::SLIDE:   v.step = step_wrapping(v.step, by, tt::BLOCK); break;
+            case tt::Row::SLIDE:
+            case tt::Row::AUTO:    v.step = step_wrapping(v.step, by, tt::BLOCK); break;
+            case tt::Row::LANE:    break;   // one box
         }
     };
     const bool onLength = v.row == tt::Row::PATTERN && v.slot == tt::SLOT_LENGTH;
     const bool onSwing  = v.row == tt::Row::PATTERN && v.slot == tt::SLOT_SWING;
     const bool onKnob   = v.row == tt::Row::KNOBS;
+    const auto laneLength = [&] { return tt::lane_length(host_.project(), d, v.pattern, length()); };
+    const auto laneLocked = [&] { return tt::lane_locked(host_.project(), d, v.pattern); };
+    const auto lanePage   = [&] {
+        return tt::lane_page(host_.project(), d, v.pattern, v.page, v.lanePage, length());
+    };
     // A with a direction: the value under the cursor.
     const auto turn = [&](int small, int big) {
         if (onLength) tabletop_set_length(length() + (big ? big * tt::LENGTH_BIG : small));
         else if (onSwing) { if (small) tabletop_swing(small, /*reset=*/false); }
+        else if (v.row == tt::Row::LANE) {
+            if (laneLocked()) set_status(s_, "PRESS A TO UNLOCK", false);
+            else tabletop_lane_length(laneLength() + (big ? big * tt::LENGTH_BIG : small));
+        }
         else if (onKnob && crate) tabletop_crate_knob(small, big, /*reset=*/false);
         else if (onKnob) tabletop_knob(big ? big * 16 : small, /*reset=*/false);
         else if (v.row == tt::Row::PATCH) { if (small) tabletop_patch(small, /*again=*/false); }
@@ -2666,12 +2690,20 @@ void InputDispatcher::tabletop_panel_gesture(Gesture g) {
         else if (!tt::is_drum(d.kind) && v.row == tt::Row::STEPS) tabletop_pitch(big ? big * 12 : small);
     };
 
+    // A step of the knob lane is being set: its gestures. Any other one ends that and does its own job.
+    if (s_.tabletop.editing_lane() && tabletop_lane_edit_gesture(g)) return;
+    s_.tabletop.laneEdit = -1;
+
     if (g == Gesture::R_START) {
         tabletop_record_switch();
         return;
     }
     if (g == Gesture::L_B) {
         tabletop_undo();
+        return;
+    }
+    if (v.row == tt::Row::PATTERN && v.slot == tt::SLOT_OVERDUB && (g == Gesture::A || g == Gesture::A_A)) {
+        tabletop_overdub_switch();
         return;
     }
     if (v.row == tt::Row::PATTERN && v.slot == tt::SLOT_REC &&
@@ -2725,6 +2757,14 @@ void InputDispatcher::tabletop_panel_gesture(Gesture g) {
                     else tabletop_accent();
                     break;
                 case tt::Row::SLIDE:  tabletop_slide(); break;
+                case tt::Row::LANE:   tabletop_lane_lock(!laneLocked()); break;
+                case tt::Row::AUTO: {
+                    const int step = lanePage() * tt::BLOCK + v.step;
+                    if (!tt::has_lane(d)) set_status(s_, "NO FREE TRACK", false);
+                    else if (step >= laneLength()) set_status(s_, "STEP IS PAST THE END", false);
+                    else if (tabletop_instrument() >= 0) s_.tabletop.laneEdit = step;
+                    break;
+                }
             }
             break;
         case Gesture::A_LEFT:  turn(-1, 0); break;
@@ -2738,6 +2778,10 @@ void InputDispatcher::tabletop_panel_gesture(Gesture g) {
                 if (d.macro[v.macro].count > 0) tabletop_macro_turn(s_.tabletop.device, v.macro, 0, /*reset=*/true);
             } else if (v.row == tt::Row::CHORD) {
                 tabletop_chord(0, /*reset=*/true);
+            } else if (v.row == tt::Row::LANE) {
+                tabletop_lane_lock(true);
+            } else if (v.row == tt::Row::AUTO) {
+                tabletop_lane_clear(lanePage() * tt::BLOCK + v.step);
             } else if (v.row == tt::Row::STEPS) {
                 if (drum) tabletop_toggle(/*remove=*/true);
                 else if (crate) tabletop_crate_toggle(/*remove=*/true);
@@ -2759,13 +2803,17 @@ void InputDispatcher::tabletop_panel_gesture(Gesture g) {
         case Gesture::B_UP:   tabletop_pattern(v.pattern + 1); break;
         case Gesture::B_DOWN: tabletop_pattern(v.pattern - 1); break;
         case Gesture::B_LEFT:
-            --v.page;
+        case Gesture::B_RIGHT: {
+            const int by = g == Gesture::B_LEFT ? -1 : 1;
+            // An unlocked lane's boxes have pages of their own: it may be longer than the pattern.
+            if (v.row == tt::Row::AUTO && !laneLocked()) {
+                v.lanePage = std::clamp(lanePage() + by, 0, (laneLength() - 1) / tt::BLOCK);
+                break;
+            }
+            v.page += by;
             tabletop_clamp_page(s_.tabletop.device);
             break;
-        case Gesture::B_RIGHT:
-            ++v.page;
-            tabletop_clamp_page(s_.tabletop.device);
-            break;
+        }
         case Gesture::R_LEFT:  tabletop_device(-1); break;
         case Gesture::R_RIGHT: tabletop_device(+1); break;
         case Gesture::R_DOWN:  tabletop_open_desk(); break;

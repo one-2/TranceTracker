@@ -672,6 +672,7 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
         case tt::Row::PATCH:  return HelpTopic::TT_PATCH;
         case tt::Row::PATTERN:
             if (t.cursor().slot == tt::SLOT_REC) return HelpTopic::TT_REC;
+            if (t.cursor().slot == tt::SLOT_OVERDUB) return HelpTopic::TT_OVERDUB;
             if (t.cursor().slot == tt::SLOT_SWING) return HelpTopic::TT_SWING;
             if (t.cursor().slot == tt::SLOT_CLICK) return HelpTopic::TT_CLICK;
             return t.cursor().slot == tt::SLOT_LENGTH ? HelpTopic::TT_LENGTH : HelpTopic::TT_PATTERN;
@@ -689,6 +690,8 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
         case tt::Row::CHORD:  return HelpTopic::TT_CHORD;
         case tt::Row::ACCENT: return HelpTopic::TT_ACCENT;
         case tt::Row::SLIDE:  return HelpTopic::TT_SLIDE;
+        case tt::Row::LANE:   return HelpTopic::TT_LANE_LEN;
+        case tt::Row::AUTO:   return t.editing_lane() ? HelpTopic::TT_AUTO_EDIT : HelpTopic::TT_AUTO;
         case tt::Row::STEPS:  break;
     }
     if (t.rig.device[t.device].kind != tt::DeviceKind::DRUM) return HelpTopic::TT_NOTE_STEP;
