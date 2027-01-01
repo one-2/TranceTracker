@@ -377,6 +377,11 @@ class Sequencer {
     // Fill a row at a time until every track is `aheadMs` past the clock; returns at once if it is.
     void updatePlaybackBuffer(int64_t aheadMs = HORIZON_MS);
 
+    // TABLETOP's LEN on a pattern that plays (SONG, LIVE). Where the walk already stands past the new
+    // end, it goes on from the next row, at the step `length` gives that position: in time, no restart.
+    // Rows already walked (HORIZON_MS) still sound.
+    void relength(int trackId, int songRow, int length);
+
     // ── the render path ──
     // nullptr `trackFilter` = all tracks; inaudible ones are always skipped. `repeat` plays the range
     // end to end in one pass, so tails and table positions cross each seam as they do live.

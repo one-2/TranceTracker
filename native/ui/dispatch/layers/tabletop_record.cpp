@@ -7,6 +7,7 @@
 
 #include "songcore/drum_steps.h"
 #include "tabletop/crate.h"
+#include "tabletop/pattern_edit.h"
 #include "tabletop/record.h"
 #include "tabletop/step_edit.h"
 #include "tabletop/synth.h"
@@ -118,6 +119,64 @@ void InputDispatcher::tabletop_undo() {
     mark_modified();
     for (int i = 0; i < s_.tabletop.rig.count; ++i) tabletop_clamp_page(i);
     set_status(s_, "TAKE UNDONE", true);
+}
+
+// ─── Wipe and duplicate ──────────────────────────────────────────────────────────────────────────
+
+bool InputDispatcher::tabletop_on_steps() {
+    tt::State& t = s_.tabletop;
+    if (t.screen == tt::Screen::SEQ && t.rig.seq[t.seq].placed) {
+        tabletop_seq_sync();
+        const tt::SeqRow row = t.seqView[t.seq].row;
+        if (t.rig.seq[t.seq].part[t.seqView[t.seq].part] < 0) return false;
+        // ORBIT's rings are its steps.
+        if (t.seq == static_cast<int>(tt::SeqKind::ORBIT)) return row != tt::SeqRow::PATTERN;
+        return row == tt::SeqRow::STEPS || row == tt::SeqRow::CHORD;
+    }
+    if (t.screen != tt::Screen::DEVICE || !t.panel()) return false;
+    const tt::Row row = t.cursor().row;
+    return row == tt::Row::STEPS || row == tt::Row::ACCENT || row == tt::Row::SLIDE || row == tt::Row::CHORD;
+}
+
+void InputDispatcher::tabletop_wipe() {
+    tt::State& t = s_.tabletop;
+    const int  pattern = t.cursor().pattern;
+    tabletop_record_end();
+    const tt::Snapshot was = tt::snapshot(host_.project());
+    tt::wipe_pattern(host_.edit_project(), t.rig.device[t.device], pattern, t.stash);
+    tabletop_record_add(was, /*note=*/true);   // one take, for L+B
+    const bool wiped = t.rec.open;
+    tabletop_record_end();
+    set_status(s_, wiped ? "PATTERN " + std::to_string(pattern + 1) + " WIPED" : std::string("ALREADY EMPTY"),
+               wiped);
+}
+
+void InputDispatcher::tabletop_duplicate() {
+    tt::State&        t    = s_.tabletop;
+    const tt::Device& d    = t.rig.device[t.device];
+    const int         from = t.cursor().pattern;
+    if (tt::pattern_empty(host_.project(), d, from)) {
+        set_status(s_, "PATTERN IS EMPTY", false);
+        return;
+    }
+    const int to = tt::next_empty_pattern(host_.project(), d, from);
+    if (to < 0) {
+        set_status(s_, "NO EMPTY PATTERN", false);
+        return;
+    }
+    tabletop_record_end();
+    const tt::Snapshot was = tt::snapshot(host_.project());
+    if (!tt::copy_pattern(host_.edit_project(), d, from, to)) {
+        set_status(s_, "NO FREE PHRASE", false);
+        return;
+    }
+    tabletop_record_add(was, /*note=*/true);
+    tabletop_record_end();
+    // What the sequencers hold beside the steps goes along.
+    std::copy(std::begin(t.ring[from]), std::end(t.ring[from]), std::begin(t.ring[to]));
+    std::copy(std::begin(t.knobNote[from]), std::end(t.knobNote[from]), std::begin(t.knobNote[to]));
+    tabletop_pattern(to);
+    set_status(s_, "PATTERN " + std::to_string(from + 1) + " COPIED TO " + std::to_string(to + 1), true);
 }
 
 void InputDispatcher::tabletop_rec_gesture(Gesture g) {
