@@ -8,6 +8,7 @@
 // Output: keys in declaration order (model.h); a field equal to its default is omitted, except
 // fixed-size arrays and fields with no default; nulls omitted; enums by NAME; integers only.
 
+#include "songcore/knob_lane.h"
 #include "midi_map.h"
 #include "model.h"
 #include "program.h"   // the envelope times
@@ -632,6 +633,33 @@ inline void parse_sliders(const json& j, Project& p) {
             p.sliders[i] = SliderMap{SliderKind::TT_KNOB, front[2 * i], front[2 * i + 1], 0, ""};
 }
 
+inline void parse_knob_lanes(const json& j, Project& p) {
+    using namespace detail;
+    auto it = j.find("knobLanes");
+    if (it == j.end() || !it->is_array()) return;
+    for (const auto& e : *it) {
+        if (!e.is_object()) continue;
+        KnobLane lane;
+        lane.track   = std::clamp(get_int(e, "track", 0), 0, 7);
+        lane.pattern = std::clamp(get_int(e, "pattern", 0), 0, 255);
+        lane.lock    = get_bool(e, "lock", true);
+        lane.length  = std::clamp(get_int(e, "length", 0), 0, KNOB_LANE_STEPS);
+        if (!lane.lock && lane.length == 0) lane.length = 16;
+        auto steps = e.find("steps");
+        if (steps != e.end() && steps->is_array())
+            for (const auto& s : *steps) {
+                if (!s.is_object()) continue;
+                const int at = get_int(s, "step", -1);
+                auto      params = s.find("params");
+                if (at < 0 || at >= KNOB_LANE_STEPS || params == s.end() || !params->is_object()) continue;
+                for (const auto& item : params->items())
+                    if (item.value().is_number_integer())
+                        lane.steps[at][item.key()] = std::clamp(item.value().get<int>(), 0, 255);
+            }
+        p.knobLanes.push_back(std::move(lane));
+    }
+}
+
 inline void parse_tabletop(const json& j, Project& p) {
     using namespace detail;
     auto it = j.find("tabletop");
@@ -763,6 +791,7 @@ inline Project parse_project(const json& j) {
     parse_midi_feel(j, p);
     parse_tabletop(j, p);
     parse_sliders(j, p);
+    parse_knob_lanes(j, p);
     cut_bus_loops(p);
     return p;
 }
@@ -1546,6 +1575,33 @@ inline std::string serialize_project(const Project& p) {
         w.end_object();
     }
     // Omitted until the table is changed, so an older song gains no byte.
+    if (!p.knobLanes.empty()) {   // only then: any other song saves byte for byte as before
+        w.key("knobLanes");
+        w.begin_array();
+        for (const KnobLane& lane : p.knobLanes) {
+            w.element();
+            w.begin_object();
+            w.field_int("track", lane.track);
+            w.field_int("pattern", lane.pattern);
+            if (!lane.lock) w.field_bool("lock", false);
+            if (lane.length > 0) w.field_int("length", lane.length);
+            w.key("steps");
+            w.begin_array();
+            for (const auto& [at, params] : lane.steps) {
+                w.element();
+                w.begin_object();
+                w.field_int("step", at);
+                w.key("params");
+                w.begin_object();
+                for (const auto& [key, value] : params) w.field_int(key.c_str(), value);
+                w.end_object();
+                w.end_object();
+            }
+            w.end_array();
+            w.end_object();
+        }
+        w.end_array();
+    }
     if (p.tabletop.present) {
         const TableLayout& t = p.tabletop;
         const auto ints = [&w](const char* key, const std::vector<int>& list) {

@@ -292,6 +292,16 @@ class InputDispatcher {
     // For the top-strip readout ("PHR:2x3").
     const Clipboard& clipboard() const { return clip_; }
 
+    // ── TABLETOP's knob lanes (layers/tabletop_lanes.cpp): the synth on screen and the pattern its panel shows.
+    // tabletop/knob_lanes.h has what to draw.
+    void tabletop_overdub_switch();
+    void tabletop_lane_lock(bool lock);      // locked: the pattern's length
+    void tabletop_lane_length(int steps);    // 1..64, of an unlocked lane
+    bool tabletop_lane_turn(int step, int knob, int by, bool reset);   // one step by hand
+    void tabletop_lane_clear(int step, int knob = -1);        // -1: every knob
+    int  tabletop_lane_step(int device);     // the step of the lane that plays, -1: none
+    bool tabletop_lane_records(int device) const;   // a knob turn goes on the step
+
     // ── Opening the sub-screens (the shell uses these at start-up too) ───────────────────────────
 
     // Show the browser in `directory`, filtered; `purpose` is what A does with the pick. Captures
@@ -1156,7 +1166,8 @@ class InputDispatcher {
     songcore::PhraseStep* tabletop_hit_step(int device, int slot, int voice, int pattern, int at, int length);
     int           tabletop_focus() const;   // the device of the panel or the cabled part, or -1
     void          tabletop_knob(int by, bool reset);
-    void          tabletop_turn_knob(int device, int knob, int by, bool reset);
+    // `to`: the value a fader stands on, for a turn that goes on a step.
+    void          tabletop_turn_knob(int device, int knob, int by, bool reset, int to = -1);
     // A device's macro knob: turned, or put at 00; and its screen's buttons.
     void          tabletop_macro_turn(int device, int macro, int by, bool reset);
     void          tabletop_macro_gesture(Gesture g);
@@ -1231,6 +1242,14 @@ class InputDispatcher {
     bool          tabletop_record_note(int key, int velocity, int track, int pattern, int at);
     void          tabletop_record_hit(int key, int velocity, int64_t frame, bool advance);
     void          tabletop_record_advance();
+    tabletop::Take& tabletop_record_take();          // the take running, begun where there is none
+
+    // Knob lanes, a take's part of it (layers/tabletop_lanes.cpp).
+    void          tabletop_lane_play(int knob, int by, bool reset, int to = -1);   // and this is it
+    void          tabletop_lane_mark();
+    void          tabletop_lane_sync();               // each frame of a take
+    void          tabletop_lane_put(int track, int pattern, int step, const std::map<std::string, int>& locks,
+                                    bool take);
     void          tabletop_midi_key(const songcore::MidiInMessage& msg, int64_t frame);
     void          tabletop_undo();
     void          tabletop_play_keys(int& instrument, int& track, int& voices) const;

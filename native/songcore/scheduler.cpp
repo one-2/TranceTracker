@@ -2,6 +2,7 @@
 
 #include "scheduler.h"
 
+#include "knob_lane.h"
 #include "param_lock.h"
 
 #include <cstdio>
@@ -43,8 +44,8 @@ PlaybackPosition Sequencer::getPlaybackPosition(int trackId) {
 
     // Which ROW the walk actually put under this frame. −1 until the first row is stamped.
     prune_past(phraseStepStartFrames_, currentFrame, positionHorizon);
-    const int stepInForce =
-        step_in_force(trackId >= 0 ? trackId : playbackTrack_, currentFrame);
+    const StepPos inForce = step_in_force(trackId >= 0 ? trackId : playbackTrack_, currentFrame);
+    const int stepInForce = inForce.step;
     if (stepInForce < 0) return pos;
 
     switch (playbackMode_) {
@@ -82,6 +83,7 @@ PlaybackPosition Sequencer::getPlaybackPosition(int trackId) {
                 pos.songRow = held->first.songRow;
                 pos.chainRow = held->first.chainRow;
                 pos.phraseStep = stepInForce;
+                pos.laneCount = inForce.laneCount;
                 // Re-derived from the project, not banked in SongPos, so an edit under a running
                 // track shows the phrase the NEXT lap will play.
                 if (project_) {
@@ -666,22 +668,30 @@ void Sequencer::put_song_position(int trackId, int songRow, int chainRow, int64_
     songPositionStartFrames_.emplace_back(SongPos{trackId, songRow, chainRow}, frame);
 }
 
-void Sequencer::put_phrase_step_position(int trackId, int step, int64_t frame) {
+void Sequencer::put_phrase_step_position(int trackId, int step, int64_t frame, int laneCount) {
     if (phraseStepStartFrames_.size() >= STEP_POSITION_CAP)
         phraseStepStartFrames_.erase(
             phraseStepStartFrames_.begin(),
             phraseStepStartFrames_.begin() + static_cast<long>(STEP_POSITION_CAP / 2));
-    phraseStepStartFrames_.emplace_back(StepPos{trackId, step}, frame);
+    phraseStepStartFrames_.emplace_back(StepPos{trackId, step, laneCount}, frame);
 }
 
-int Sequencer::step_in_force(int trackId, int64_t currentFrame) const {
-    int     step  = -1;
+StepPos Sequencer::step_in_force(int trackId, int64_t currentFrame) const {
+    StepPos found{trackId, -1, -1};
     int64_t stamp = 0;
     for (const auto& e : phraseStepStartFrames_) {
         if (e.first.track != trackId || e.second > currentFrame) continue;
-        if (step < 0 || e.second >= stamp) { stamp = e.second; step = e.first.step; }
+        if (found.step < 0 || e.second >= stamp) { stamp = e.second; found = e.first; }
     }
-    return step;
+    return found;
+}
+
+void Sequencer::set_walk_pattern(int trackId, const Chain& chain, int songRow, int chainRow) {
+    PhraseWalk& w = trackStates_[clampi(trackId, 0, 7)].walk;
+    w.songRow  = songRow;
+    w.stepBase = 0;
+    for (int r = 0; r < chainRow && r < CHAIN_ROWS; ++r)
+        if (!chain_is_empty(chain, r)) w.stepBase += 16;
 }
 
 void Sequencer::row_frames(int trackId, int64_t& now, int64_t& next) const {
@@ -806,6 +816,7 @@ void Sequencer::schedule_track_unit(const Project& project, int trackId, int64_t
     trackChainRow_[trackId] = chainRow + 1;
     begin_phrase(chain_phrase_ref(chain, chainRow), trackNextFrame_[trackId], trackId, transposeSemitones,
                  effectiveStartRow, &chain, chainRow);
+    set_walk_pattern(trackId, chain, songRow, chainRow);
     trackNextFrame_[trackId] += walk_phrase_row(trackId, framesPerStep);
 }
 
@@ -925,6 +936,7 @@ void Sequencer::schedule_live_unit(const Project& project, int trackId, int64_t 
     trackChainRow_[trackId] = chainRow + 1;
     begin_phrase(chain_phrase_ref(chain, chainRow), trackNextFrame_[trackId], trackId, transposeSemitones,
                  effectiveStartRow, &chain, chainRow);
+    set_walk_pattern(trackId, chain, songRow, chainRow);
     trackNextFrame_[trackId] += walk_phrase_row(trackId, framesPerStep);
 }
 
@@ -951,6 +963,8 @@ bool Sequencer::begin_phrase(int phraseId, int64_t startFrame, int trackId, int 
     w.anyGrooveActive = false;
     w.frameOffset     = 0;
     w.rowsScheduled   = 0;
+    w.songRow         = -1;
+    w.stepBase        = 0;
     w.pass            = static_cast<int>(++trackState.phrasePasses[static_cast<size_t>(w.phraseId)]);
 
     // The phrase's AUS/AUF spans, in step indices (automation.h); in a chain they may cross phrases.
@@ -1036,19 +1050,31 @@ int64_t Sequencer::walk_phrase_row(int trackId, int64_t framesPerStep) {
             return 0;
         }
 
+        // A knob lane of its own length counts the rows played, from where the pattern was entered.
+        if (w.songRow >= 0) {
+            if (trackState.lanePattern != w.songRow) {
+                trackState.lanePattern = w.songRow;
+                trackState.laneCount   = w.stepBase + stepIndex;
+            } else {
+                ++trackState.laneCount;
+            }
+        }
+
         // The playhead's row stamp, made as the walk passes (put_phrase_step_position).
-        put_phrase_step_position(trackId, stepIndex, targetFrame);
+        put_phrase_step_position(trackId, stepIndex, targetFrame, w.songRow >= 0 ? trackState.laneCount : -1);
 
         // Parameter changes, after the row's note: the consumer asks which instrument the track plays.
         // The engine applies them before the note all the same (event.h, sortRank).
-        const bool locked = &phrase != standIn_ && phrase_has_locks(phrase);
-        if (locked || trackState.stepParamsOn) {
+        const bool      locked = &phrase != standIn_ && phrase_has_locks(phrase);
+        const KnobLane* lane   = w.songRow >= 0 ? find_lane(project, trackId, w.songRow) : nullptr;
+        if (locked || lane || trackState.stepParamsOn) {
             uint16_t rows = 0;
             for (int r = 0; locked && r <= stepIndex; ++r)
                 if (step_plays_on_pass(played_fx(phrase.steps[static_cast<size_t>(r)].fx), w.pass))
                     rows |= static_cast<uint16_t>(1u << r);
-            router_.ext_step_params(targetFrame, trackId, w.phraseId, stepIndex, rows);
-            trackState.stepParamsOn = locked;
+            router_.ext_step_params(targetFrame, trackId, w.phraseId, stepIndex, rows, lane ? w.songRow : -1,
+                                    lane ? lane_step(*lane, w.stepBase + stepIndex, trackState.laneCount) : 0);
+            trackState.stepParamsOn = locked || lane;
         }
 
         // After the step's own events: a ramp is emitted as the walk passes, never ahead — a fade

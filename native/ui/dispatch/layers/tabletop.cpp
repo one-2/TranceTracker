@@ -1101,8 +1101,13 @@ void InputDispatcher::tabletop_knob(int by, bool reset) {
     tabletop_turn_knob(s_.tabletop.device, s_.tabletop.cursor().knob, by, reset);
 }
 
-void InputDispatcher::tabletop_turn_knob(int device, int knob, int by, bool reset) {
+void InputDispatcher::tabletop_turn_knob(int device, int knob, int by, bool reset, int to) {
     tabletop_recall(device);
+    tabletop_record_tick();
+    if (tabletop_lane_records(device)) {   // REC, and the song plays: the turn goes on the step
+        tabletop_lane_play(knob, by, reset, to);
+        return;
+    }
     const tt::Device& d = s_.tabletop.rig.device[device];
     const songcore::Instrument fresh;
     const songcore::Instrument& ins =
@@ -1705,6 +1710,16 @@ void InputDispatcher::tabletop_macro_turn(int device, int macro, int by, bool re
     const int id = tabletop_instrument(device);
     if (id < 0) return;
     m.value = now;
+    tabletop_record_tick();
+    if (tabletop_lane_records(device)) {   // each knob it moves goes on the step that plays
+        const tt::DeviceKind kind = s_.tabletop.rig.device[device].kind;
+        songcore::Instrument moved = host_.project().instruments[static_cast<size_t>(id)];
+        tt::apply_macro(moved, kind, m);
+        for (int i = 0; i < m.count; ++i)
+            tabletop_lane_play(m.target[i].knob, 0, false, tt::knob_at(moved, kind, m.target[i].knob).value);
+        tabletop_save_layout();
+        return;
+    }
     tabletop_used(device);
     tt::apply_macro(host_.edit_project().instruments[static_cast<size_t>(id)], s_.tabletop.rig.device[device].kind, m);
     host_.push_instrument(id);

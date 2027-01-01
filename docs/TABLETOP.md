@@ -88,7 +88,7 @@ canvas, fonts and themes of the tracker.
    - **Live record:** play pads or a MIDI keyboard. The notes go to the nearest step.
    - **Take:** each track writes the chains it played into its SONG column, below an empty row. A muted
      bar writes a silent chain. A column holds 256 rows: 7.4 minutes of 1-bar chains at 138 BPM.
-   - Knob-move recording comes from its own branch. Audio goes out with the existing RENDER.
+   - **Knobs (ACID, MONO, POLY, SUCKER):** see Knob lanes. Audio goes out with the existing RENDER.
 
 ### Buttons
 
@@ -130,6 +130,21 @@ REC is the last button of the pattern row. R+START flips it from anywhere on a d
 - A take to SONG writes the chain each track of the device played, one row a pass, below the patterns and
   after an empty row. A pass muted for more than half of it gets a silent chain.
 - L+B, or A+B on REC, undoes the last take. The tabletop keeps 32 takes until another song is loaded.
+
+#### Knob lanes
+
+Each synth (ACID, MONO, POLY, SUCKER) has one knob lane in each pattern. The engine part is built; the
+buttons and boxes for OVERDUB, LOCK, the length and one step are not.
+
+- With REC on (to notes) and the song playing, a knob turn goes on the step that plays. The knob of the
+  instrument does not move. A value holds to the next change. Each round of the lane starts from the
+  instrument's knobs.
+- Locked (the default), the lane has the pattern's length. Unlocked, it loops on its own 1 to 64 steps.
+- OVERDUB on (the default) adds to the lane. Off, the take clears the steps it passes. A knob turned then
+  is held, and written on the first step of each round. The sequencer walks about 250 ms ahead, so the old
+  values of knobs you do not turn still sound while they are cleared.
+- The file key is `knobLanes`. Upstream PocketTracker loads the file and plays it without the lanes.
+- A device taken off the table leaves its lanes, as it leaves its steps.
 
 ### Swing
 
@@ -286,7 +301,6 @@ I did not read these branches. They are not in this clone. The notes on the boar
 |---|---|
 | Rack panel per synth engine, small synth drawings | The instrument screens |
 | MIDI cable screen with a timing model | The MIDI half of the cable screen |
-| Knob-move recording | Jam flow step 9 |
 | Drum machines from open-source code | Voices for THUMP |
 | Arpeggio generator | The ARP mode of MINIKEY and QUADKEY |
 

@@ -860,6 +860,16 @@ struct TableLayout {
     bool operator!=(const TableLayout& o) const { return !(*this == o); }
 };
 
+// A TABLETOP device's knob automation in one pattern (songcore/knob_lane.h): the knob changes of each
+// step, keyed as PhraseStep::locks. Locked, its step is the pattern's step; else it loops on `length`
+// steps of its own. Upstream ignores the key in a file.
+struct KnobLane {
+    int  track = 0, pattern = 0;   // the pattern is a SONG row
+    bool lock   = true;
+    int  length = 0;               // unlocked: 1..64; 0: never set
+    std::map<int, std::map<std::string, int>> steps;
+};
+
 struct Project {
     int version = 0;
     std::string name = "UNTITLED";
@@ -914,6 +924,7 @@ struct Project {
     MidiFeel midiFeel;
 
     TableLayout tabletop;
+    std::vector<KnobLane> knobLanes;
 };
 
 /** Is there a bus at this number? REV and DEL always. */

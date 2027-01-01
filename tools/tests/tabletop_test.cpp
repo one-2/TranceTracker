@@ -3,6 +3,7 @@
 #include "common.h"
 
 #include "tabletop/manual.h"
+#include "tabletop/knob_lanes.h"
 
 #include <chrono>
 
@@ -2308,6 +2309,185 @@ const PhraseStep* synth_step(App& a, int i) {
 void on(App& a, tt::Row row, int step) {
     a.view().row  = row;
     a.view().step = step;
+}
+
+// ─── Knob lanes ──────────────────────────────────────────────────────────────────────────────────
+
+// How bright each step of a render of SONG row 0 sounds: the level of the sample-to-sample change over
+// the level.
+std::vector<double> brightness(const Project& p, int steps) {
+    Rig               r;
+    const std::string wav = r.render(p);
+    const double      perStep = AudioEngine::SAMPLE_RATE * 60.0 / p.tempo / 4.0;
+    std::vector<double> out;
+    for (int i = 0; i < steps; ++i) {
+        double all = 0, change = 0, last = 0;
+        for (size_t n = static_cast<size_t>(i * perStep) + 600; n < static_cast<size_t>((i + 1) * perStep); ++n) {
+            int16_t x = 0;
+            CHECK(44 + n * 4 + 2 <= wav.size());
+            std::memcpy(&x, wav.data() + 44 + n * 4, 2);
+            all += static_cast<double>(x) * x;
+            change += (x - last) * (x - last);
+            last = x;
+        }
+        CHECK(all > 0);
+        out.push_back(std::sqrt(change / all));
+    }
+    return out;
+}
+
+void test_lane_render() {
+    const synth::va::Engine& e = synth::va::acid_engine();
+    int cutoff = -1;
+    for (int i = 0; i < e.paramCount; ++i)
+        if (std::strcmp(e.params[i].name, "CUTOFF") == 0) cutoff = i;
+    CHECK(cutoff >= 0);
+    const std::string key = songcore::lock_key(e, cutoff, songcore::ParamPart{});
+
+    Project p = songcore::make_default_project();
+    p.tempo = 120;
+    p.instruments[0].instrumentType = InstrumentType::ACID;
+    songcore::va_set(p.instruments[0], e, cutoff, 0x20);
+    for (PhraseStep& s : p.phrases[0].steps) s.note = Note{0, 3};
+    p.tracks[0].chainRefs = {0};
+    for (int i = 0; i < 4; ++i) p.chains[0].phraseRefs[static_cast<size_t>(i)] = 0;   // 64 steps
+    CHECK(songcore::serialize_project(p).find("knobLanes") == std::string::npos);
+
+    songcore::KnobLane& lane = songcore::make_lane(p, 0, 0);
+    lane.steps[0][key] = 0x10;
+    lane.steps[6][key] = 0xE0;
+
+    const auto check = [&](int period, const char* what) {
+        const std::vector<double> b = brightness(p, 64);
+        double dark = 0, bright = 1e9;
+        for (int i = 0; i < 64; ++i)
+            if (i % period < 6) dark = std::max(dark, b[static_cast<size_t>(i)]);
+            else bright = std::min(bright, b[static_cast<size_t>(i)]);
+        std::printf("   %s: 64 steps, brightest dark step %.3f, darkest bright step %.3f\n", what, dark, bright);
+        CHECK(bright > 1.3 * dark);
+    };
+    check(64, "locked: the pattern's 64 steps");
+    lane.lock   = false;
+    lane.length = 12;
+    check(12, "12 steps of its own");
+
+    // The file holds it, and a second save writes the same bytes.
+    const std::string saved = songcore::serialize_project(p);
+    Rig r;
+    r.load(p);
+    CHECK(songcore::serialize_project(r.host.project()) == saved);
+    const songcore::KnobLane* back = songcore::find_lane(r.host.project(), 0, 0);
+    CHECK(back && !back->lock && back->length == 12 && back->steps == lane.steps);
+    std::printf("ok: a knob lane loops on its own length in the render, and saves\n");
+}
+
+void test_lane_record() {
+    App a;
+    a.open();
+    a.chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+    const int device = a.s.tabletop.device;
+    CHECK(a.s.tabletop.rig.device[device].kind == tt::DeviceKind::ACID);
+    const tt::Device& d     = a.s.tabletop.rig.device[device];
+    const int         track = d.tracks[0];
+    for (int i = 0; i < 16; i += 4) {
+        on(a, tt::Row::STEPS, i);
+        a.a();
+    }
+    const synth::va::Engine& e = synth::va::acid_engine();
+    const auto turn = [&](Button dir) {
+        a.view().row  = tt::Row::KNOBS;
+        a.view().knob = 1;
+        a.chord(Button::A, dir);
+    };
+    const auto base = [&] { return songcore::va_value(a.p().instruments[static_cast<size_t>(d.instrument)], e, 1); };
+    const auto holds = [&](int step) { return tt::lane_holds(a.p(), d, 0, step, 1); };
+    const auto value = [&](int step) { return tt::lane_value(a.p(), d, 0, step, 1); };
+    const int  def   = base();
+
+    // Stopped, a knob turn with REC on sets the instrument, as ever.
+    a.chord(Button::R_SHIFT, Button::START);
+    turn(Button::DPAD_UP);
+    CHECK(base() == def + 16 && a.p().knobLanes.empty());
+    a.chord(Button::A, Button::B);
+    CHECK(base() == def);
+
+    // Playing: the turn goes on the step that plays, and the instrument stays.
+    a.s.tabletop.rec.loop = true;
+    a.tap(Button::START);
+    CHECK(a.s.tabletop.rec.armed && a.s.tabletop.rec.overdub);
+    run_to(a, track, 3);
+    turn(Button::DPAD_UP);
+    CHECK(base() == def && holds(3) && value(3) == def + 16 && value(2) == def && value(9) == def + 16);
+    CHECK(a.d->tabletop_lane_step(device) == 3);
+    // Overdub: another step adds to it.
+    run_to(a, track, 9);
+    turn(Button::DPAD_UP);
+    CHECK(holds(3) && holds(9) && value(9) == def + 32);
+    run_to(a, track, 2);
+    run_to(a, track, 5);
+    CHECK(holds(3) && holds(9));
+
+    // Replace: the steps passed lose what they had, and the turned knob is recorded anew.
+    a.d->tabletop_overdub_switch();
+    CHECK(!a.s.tabletop.rec.overdub && a.s.statusMessage == "OVERDUB OFF");
+    run_to(a, track, 11);
+    CHECK(holds(3) && !holds(9));   // step 3 was not passed yet
+    run_to(a, track, 5);
+    CHECK(!holds(3) && a.p().knobLanes.empty());
+    // A knob turned while it replaces is held: it goes on, and starts the next round.
+    run_to(a, track, 8);
+    turn(Button::DPAD_UP);
+    CHECK(holds(8) && value(8) == def + 16);
+    run_to(a, track, 2);
+    run_to(a, track, 9);
+    CHECK(holds(0) && value(0) == def + 16 && !holds(8));
+    a.d->tabletop_overdub_switch();
+    a.d->tabletop_overdub_switch();
+    run_to(a, track, 2);
+    CHECK(a.p().knobLanes.empty());
+
+    // Unlocked, 12 steps: the turn goes on the lane's own step.
+    a.d->tabletop_overdub_switch();
+    a.d->tabletop_lane_lock(false);
+    CHECK(!tt::lane_locked(a.p(), d, 0) && tt::lane_length(a.p(), d, 0, 16) == 16);
+    a.d->tabletop_lane_length(12);
+    CHECK(tt::lane_length(a.p(), d, 0, 16) == 12);
+    run_to(a, track, 7);
+    const int at = a.d->tabletop_lane_step(device);
+    CHECK(at >= 0 && at < 12);
+    turn(Button::DPAD_UP);
+    CHECK(holds(at));
+    // A pattern later the lane stands 16 - 12 = 4 steps further on.
+    run_to(a, track, 8);
+    run_to(a, track, 7);
+    CHECK(a.d->tabletop_lane_step(device) == (at + 4) % 12);
+
+    // Undo takes the take's lane changes back.
+    a.tap(Button::START);
+    a.chord(Button::L_SHIFT, Button::B);
+    CHECK(!holds(at));
+    // The same round had cleared step 0 while replacing: that comes back too.
+    CHECK(holds(0));
+
+    // By hand, one step at a time.
+    a.d->tabletop_lane_lock(true);
+    a.d->tabletop_lane_clear(0);
+    CHECK(a.p().knobLanes.empty());
+    CHECK(a.d->tabletop_lane_turn(5, 1, 16, false));
+    CHECK(holds(5) && value(5) == def + 16 && value(4) == def && base() == def);
+    a.d->tabletop_lane_clear(5, 1);
+    CHECK(a.p().knobLanes.empty());
+
+    // One loop: a take that turned a knob ends with the pattern.
+    a.s.tabletop.rec.loop = false;
+    a.chord(Button::R_SHIFT, Button::START);
+    a.tap(Button::START);
+    CHECK(a.s.tabletop.rec.armed);
+    run_to(a, track, 6);
+    turn(Button::DPAD_UP);
+    run_to(a, track, 2);
+    CHECK(!a.s.tabletop.rec.armed && holds(6) && !holds(2));
+    std::printf("ok: REC puts knob turns on the step that plays, OVERDUB off replaces, per step by hand\n");
 }
 
 void test_synth() {
@@ -5010,6 +5190,8 @@ int main(int argc, char** argv) {
     test_record_live();
     test_record_midi();
     test_record_song();
+    test_lane_render();
+    test_lane_record();
     test_boxes();
     test_send_switch();
     test_second_sounds();
