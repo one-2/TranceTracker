@@ -122,7 +122,7 @@ Project make_project(const std::string& sounds, const Load& load) {
         }
         Chain& chain = p.chains[static_cast<size_t>(t)];
         for (int row = 0; row < CHAIN_ROWS; ++row) chain.phraseRefs[static_cast<size_t>(row)] = t;
-        p.tracks[static_cast<size_t>(t)].chainRefs = std::vector<int>(64, t);
+        p.tracks[static_cast<size_t>(t)].chainRefs = std::vector<int>(4, t);   // 2 minutes: short enough to render
     }
 
     // The jacks: the tracks, the returns, MIX.
