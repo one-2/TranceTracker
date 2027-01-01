@@ -112,6 +112,9 @@ void popup_lines(const AppState& s, const HelpEntry& cell, std::string& title, L
 // out; empty on a popup and under a layer, where none does. Asked of the functions that move.
 std::string screen_moves(const AppState& s) {
     if (top_overlay(s) != nullptr) return {};
+    // Above TABLETOP, the moves are its map's (dispatch/chords.cpp).
+    if (s.tabletop.away && s.currentScreen == ScreenType::PROJECT) return "↑SETTINGS ↓TABLETOP";
+    if (s.tabletop.away && s.currentScreen == ScreenType::SETTINGS) return "↓PROJECT";
     NavState from = nav_state_of(s);
     // BOOM's panel is off the grid: R+D-PAD leaves it as from INSTRUMENT, where it was opened.
     if (from.currentScreen == ScreenType::BOOM) from.currentScreen = ScreenType::INSTRUMENT;
@@ -174,7 +177,8 @@ bool guide_held(const AppState& s) {
             case Overlay::RENDER_DIALOG:
             case Overlay::STRETCH:
             case Overlay::FX_HELPER:
-            case Overlay::MAP_PICKER: break;
+            case Overlay::MAP_PICKER:
+            case Overlay::TABLETOP: break;
             default: return false;
         }
     }

@@ -22,6 +22,7 @@
 #include "ui/modules/render_dialog.h"
 #include "ui/overlays.h"
 #include "ui/song_pointer.h"
+#include "ui/tabletop_map.h"
 #include "ui/ui_fonts.h"
 
 namespace pt::ui {
@@ -67,18 +68,16 @@ void TrackerLayout::draw_frame(Canvas& c, const AppState& s) {
         // The visualizer draws even under TABLETOP: its spectrum bars decay a step each frame.
         draw_scope_strip(c, s);
 
-        // TABLETOP paints the whole screen, so what it hides is not drawn (half of its frame time).
-        if (!s.tabletop.open || overlay_in_editor(s)) {
-            draw_editor(c, s);
+        // TABLETOP paints over the editor's place, so what it hides is not drawn (half of its frame time).
+        if (!s.tabletop.open || overlay_in_editor(s)) draw_editor(c, s);
 
-            if (s.currentScreen != ScreenType::SETTINGS) draw_right_bar(c, s);
+        if (s.currentScreen != ScreenType::SETTINGS) draw_right_bar(c, s);
 
-            // Over the visualizer. The guide carries both in its own lines.
-            if (!guide_up(s)) {
-                draw_status_line(c, s);
-                draw_selection_clipboard(c, s);
-                if (s.tapeOn) c.text(tape_words(c, s.tapeSeconds), SIDE_SPACER + 10, STRIP_ROW_2, 0xFFFF0000);
-            }
+        // Over the visualizer. The guide carries both in its own lines.
+        if (!guide_up(s)) {
+            draw_status_line(c, s);
+            draw_selection_clipboard(c, s);
+            if (s.tapeOn) c.text(tape_words(c, s.tapeSeconds), SIDE_SPACER + 10, STRIP_ROW_2, 0xFFFF0000);
         }
     }
     draw_overlays(c, s);
@@ -542,9 +541,7 @@ void TrackerLayout::draw_overlays(Canvas& c, const AppState& s) {
                 break;
             case Overlay::CONFIRM: draw_confirm_dialog(c, s.confirm, t); break;
             case Overlay::TABLETOP:
-                tabletop::draw(c, {*s.project, s.tabletop, t, s.playheads, s.isPlaying,
-                                   songcore::tempo_in_force(*s.project),
-                                   status_text(c, s.statusMessage, s.statusNameAt), guide_lines(c, s), s.liveQueue, s.blinkPhaseMs,
+                tabletop::draw(c, {*s.project, s.tabletop, t, s.playheads, s.isPlaying, s.liveQueue, s.blinkPhaseMs,
                               s.trackPeaks, s.masterPeaks, s.caps.midi, s.caps.busBudget,
                               s.tapeOn ? s.tapeSeconds : -1, s.settings.metronomeEnabled,
                               s.sendPeaks, s.busPeaks});
@@ -674,6 +671,12 @@ void TrackerLayout::draw_right_bar(Canvas& c, const AppState& s) const {
     ns.instrumentFromPool = s.instrumentFromPool;
     ns.rHeld              = s.rHeld;
     ns.theme              = t;
+    // TABLETOP's own letters: on its screens, and on PROJECT when R+D-PAD went there from it.
+    MapLetters letters;
+    if (s.tabletop.open || (s.tabletop.away && s.currentScreen == ScreenType::PROJECT)) {
+        letters    = tabletop_map(s);
+        ns.letters = &letters;
+    }
     navigationMap_.draw(c, RIGHT_BAR_X, DESIGN_H - NavigationMapModule::HEIGHT - SCREEN_SPACER, ns);
 }
 

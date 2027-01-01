@@ -1,14 +1,13 @@
 #pragma once
 
-// The tabletop drawn over the whole 640x480 screen: a title, one device panel, and two lines that say
-// what the buttons do. Drawing only.
+// The tabletop drawn in the tracker frame's editor place (ui/layout.h): a title and one panel. The top
+// panel and the right bar are the tracker's own. The manual covers the whole screen. Drawing only.
 
 #include <string>
 
 #include "songcore/model.h"
 #include "tabletop/state.h"
 #include "ui/canvas.h"
-#include "ui/guide.h"
 #include "ui/playhead.h"
 #include "ui/theme.h"
 
@@ -20,9 +19,6 @@ struct DrawState {
     const pt::ui::Theme&         theme;
     const pt::ui::TrackPlayhead* playheads;   // 8, one per track
     bool                         playing = false;
-    int                          tempo   = 0;
-    std::string                  status;      // the status message, or empty
-    pt::ui::GuideLines           hints;       // lines 1 and 2 are drawn at the bottom
     const pt::ui::LiveQueue*     queue        = nullptr;   // 8, one per track
     int                          blinkPhaseMs = 0;
     const float*                 trackPeaks   = nullptr;   // 16, L and R a track; the desk's meters

@@ -66,6 +66,7 @@ void InputDispatcher::tabletop_rack_gesture(Gesture g) {
         case Gesture::R_RIGHT:
         case Gesture::B:      t.screen = tt::Screen::TABLE; break;
         case Gesture::R_DOWN: tabletop_open_desk(); break;
+        case Gesture::R_UP:   tabletop_to_project(); break;
         default:              tabletop_common(g); break;
     }
 }

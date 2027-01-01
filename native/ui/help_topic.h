@@ -477,6 +477,7 @@ enum class HelpTopic {
     TT_INS_COMP, TT_INS_LIMIT, TT_INS_CRUSH, TT_INS_DIST, TT_INS_OTT, TT_INS_DUST, TT_BOX_EQ,
     SET_BUFFER,
     SET_PLAY_FROM,
+    TT_SHELF_BOXES,   // the shelf's BOXES tab
     COUNT
 };
 

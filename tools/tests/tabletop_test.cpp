@@ -32,6 +32,7 @@
 #include "ui/input_dispatcher.h"
 #include "ui/layout.h"
 #include "ui/std_filesystem.h"
+#include "ui/tabletop_map.h"
 
 using songcore::FxSlot;
 using songcore::InstrumentType;
@@ -1239,6 +1240,8 @@ bool mash(App& a, unsigned seed, int presses, std::vector<tt::Device>& seen, boo
                 break;
             default: if (rng() % 4 == 0) a.tap(Button::START); a.run(2); break;
         }
+        // R+up goes to PROJECT; R+down comes back.
+        if (a.s.tabletop.away) a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
         CHECK(a.s.tabletop.open);
         remember(a.s.tabletop.rig, seen);
         live = live || a.s.tabletop.live();
@@ -2409,7 +2412,7 @@ void test_length_live() {
 
     // 22 to 6 on step 9: the pass would have gone on to step 22. It goes on as a pattern of 6 instead.
     a.tap(Button::START);
-    std::vector<int> at = onsets(a, 900, step, on_step(8), [&] { shorter16(a); });
+    std::vector<int> at = onsets(a, 900, step, on_step(8), [&] { shorter8(a), shorter8(a); });
     CHECK(length_of(a, 2, 0) == 6);
     CHECK(at.size() >= 4 && at[1] == 12 && at[2] == 18 && at[3] == 24);
     a.tap(Button::START);
@@ -2417,7 +2420,7 @@ void test_length_live() {
     // 6 to 22, early in a pass: this pass is the long one already.
     a.run(400);
     a.tap(Button::START);
-    at = onsets(a, 1500, step, on_step(1), [&] { longer16(a); });
+    at = onsets(a, 1500, step, on_step(1), [&] { longer8(a), longer8(a); });
     CHECK(length_of(a, 2, 0) == 22);
     CHECK(at.size() >= 3 && at[1] == 22 && at[2] == 44);
     a.tap(Button::START);
@@ -5028,15 +5031,84 @@ void test_tempo_place() {
         layout.draw(two, a.s);
         return std::memcmp(one.pixels(), two.pixels(), 640 * 480 * sizeof(uint32_t)) != 0;
     };
+    // The tracker's right bar has the BPM on every screen.
     for (const tt::Screen screen : {tt::Screen::TABLE, tt::Screen::SHELF, tt::Screen::DEVICE, tt::Screen::DESK,
-                                    tt::Screen::CABLES, tt::Screen::RACK, tt::Screen::BOX, tt::Screen::MACRO}) {
+                                    tt::Screen::CABLES, tt::Screen::RACK, tt::Screen::BOX, tt::Screen::MACRO,
+                                    tt::Screen::SEQ}) {
         a.s.tabletop.screen = screen;
         a.s.tabletop.device = screen == tt::Screen::MACRO ? 1 : 0;
-        CHECK(!differs());
+        a.s.tabletop.seq    = static_cast<int>(tt::SeqKind::QUADKEY);
+        CHECK(differs());
     }
-    a.s.tabletop.screen = tt::Screen::SEQ;
-    a.s.tabletop.seq    = static_cast<int>(tt::SeqKind::QUADKEY);
-    CHECK(differs());
+}
+
+// The letters of the map, and R+D-PAD by them: to PROJECT and SETTINGS and back to what was left.
+void test_map() {
+    App a;
+    a.open_table();
+    tt::State& t = a.s.tabletop;
+    const auto at = [&](const MapLetters& m, int row, int col) { return m.cell[row][col]; };
+    const auto here = [&] {
+        const MapLetters m = tabletop_map(a.s);
+        return at(m, m.row, m.col);
+    };
+    MapLetters m = tabletop_map(a.s);
+    CHECK(here() == "T" && at(m, 0, 2) == "S" && at(m, 1, 2) == "P" && at(m, 3, 2) == "V");
+    CHECK(at(m, 2, 1) == "X" && at(m, 2, 3) == "C");
+
+    // The table to PROJECT, to SETTINGS, and back, with the cursor where it was.
+    a.tap(Button::DPAD_RIGHT);
+    const int cell = t.cell;
+    CHECK(cell == 1);
+    a.chord(Button::R_SHIFT, Button::DPAD_UP);
+    CHECK(!t.open && t.away && a.s.currentScreen == ScreenType::PROJECT);
+    CHECK(here() == "P");
+    a.chord(Button::R_SHIFT, Button::DPAD_LEFT);   // nothing beside it
+    a.chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+    CHECK(a.s.currentScreen == ScreenType::PROJECT);
+    a.chord(Button::R_SHIFT, Button::DPAD_UP);
+    CHECK(a.s.currentScreen == ScreenType::SETTINGS);
+    a.chord(Button::R_SHIFT, Button::DPAD_UP);     // the top
+    CHECK(a.s.currentScreen == ScreenType::SETTINGS);
+    a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
+    CHECK(a.s.currentScreen == ScreenType::PROJECT);
+    a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
+    CHECK(t.open && !t.away && t.screen == tt::Screen::TABLE && t.cell == cell);
+
+    // From the cables and the boxes too.
+    for (const Button side : {Button::DPAD_RIGHT, Button::DPAD_LEFT}) {
+        a.chord(Button::R_SHIFT, side);
+        const tt::Screen was = t.screen;
+        CHECK(was != tt::Screen::TABLE && here() == (was == tt::Screen::CABLES ? "C" : "X"));
+        a.chord(Button::R_SHIFT, Button::DPAD_UP);
+        a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
+        CHECK(t.open && t.screen == was);
+        a.tap(Button::B);
+    }
+
+    // SONG's LIVE mode goes back to what it was, also after the trip.
+    a.chord(Button::R_SHIFT, Button::DPAD_UP);
+    a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
+    a.close();
+    CHECK(!t.away && !a.r.host.live_mode());
+    a.chord(Button::R_SHIFT, Button::DPAD_UP);   // not from TABLETOP: the tracker's own PROJECT
+    CHECK(a.s.currentScreen == ScreenType::PROJECT);
+
+    // A device: its letter among the others, the table above, the mixer below.
+    a.open_table();
+    CHECK(a.place(tt::DeviceKind::ACID));
+    CHECK(a.place(tt::DeviceKind::MONO));
+    t.screen = tt::Screen::DEVICE;
+    t.device = 1;
+    m        = tabletop_map(a.s);
+    CHECK(here() == "A" && at(m, 2, 0) == "B" && at(m, 2, 2) == "M" && at(m, 1, 1) == "T" && at(m, 3, 1) == "V");
+    a.chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+    CHECK(here() == "M");
+    a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
+    m = tabletop_map(a.s);
+    CHECK(here() == "V" && at(m, 1, m.col) == "M");
+    a.chord(Button::R_SHIFT, Button::DPAD_UP);
+    CHECK(here() == "M");
 }
 
 // SETTINGS on the condition of the synths, and each page of the manual.
@@ -5266,6 +5338,7 @@ int main(int argc, char** argv) {
     test_swing();
     test_click();
     test_tempo_place();
+    test_map();
     for (int i = 2; i < argc; ++i) test_sound_unchanged(argv[i]);
     for (int i = 2; i < argc; ++i) report_tracks(argv[i]);
     test_only_shown(std::vector<std::string>(argv + 2, argv + argc));

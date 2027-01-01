@@ -1132,6 +1132,9 @@ class InputDispatcher {
     // ── TABLETOP (ui/dispatch/layers/tabletop.cpp) ───────────────────────────────────────────────
     void          open_tabletop();    // PROJECT's TABLETOP button
     void          close_tabletop();
+    void          tabletop_to_project();   // R+up: closed, and remembered
+    void          tabletop_return();       // R+down on PROJECT: as it was left
+    bool          tabletop_away() const;   // on PROJECT or SETTINGS, above TABLETOP
     void          tabletop_first_steps();
     GestureResult tabletop_layer(Gesture g);
     int           tabletop_track() const;    // the track under the cursor, or -1

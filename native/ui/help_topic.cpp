@@ -517,7 +517,8 @@ HelpTopic tabletop_topic(const pt::tabletop::State& t, const songcore::Project* 
         if (t.macroRow > count) return HelpTopic::TT_MACRO_ADD;
         return t.macroCol == 0 ? HelpTopic::TT_MACRO_KNOB : HelpTopic::TT_MACRO_RANGE;
     }
-    if (t.screen == tt::Screen::SHELF) return HelpTopic::SCREEN_TT_SHELF;
+    if (t.screen == tt::Screen::SHELF)
+        return t.tab == tt::SHELF_BOXES ? HelpTopic::TT_SHELF_BOXES : HelpTopic::SCREEN_TT_SHELF;
     if (const HelpTopic unwired = tabletop_unwired(t); unwired != HelpTopic::NONE) return unwired;
     if (t.screen == tt::Screen::CABLES && t.cablePage == 1)
         return t.midiHeld < 0 ? HelpTopic::SCREEN_TT_MIDI : HelpTopic::TT_MIDI_HELD;
@@ -698,7 +699,8 @@ HelpTopic tabletop_screen(const pt::tabletop::State& t) {
     if (t.screen == tt::Screen::RACK) return HelpTopic::SCREEN_TT_RACK;
     if (const HelpTopic insert = tabletop_insert(t, nullptr); insert != HelpTopic::NONE) return insert;
     if (t.screen == tt::Screen::BOX) return HelpTopic::SCREEN_TT_BOX;
-    if (t.screen == tt::Screen::SHELF) return HelpTopic::SCREEN_TT_SHELF;
+    if (t.screen == tt::Screen::SHELF)
+        return t.tab == tt::SHELF_BOXES ? HelpTopic::TT_SHELF_BOXES : HelpTopic::SCREEN_TT_SHELF;
     if (const HelpTopic unwired = tabletop_unwired(t); unwired != HelpTopic::NONE) return unwired;
     if (t.screen == tt::Screen::CABLES)
         return t.cablePage == 1 ? HelpTopic::SCREEN_TT_MIDI
