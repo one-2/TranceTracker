@@ -34,7 +34,8 @@ android {
         manifestPlaceholders["ptCleartext"] = perfUrl.startsWith("http://").toString()
         applicationId = "com.conanizer.pockettracker"
         minSdk = 26
-        targetSdk = 34
+        // Phone test builds target 35: Android 17 then lets Obtainium install an update without a tap.
+        targetSdk = if (providers.gradleProperty("ptTestBuild").isPresent) 35 else 34
         // Hand-bumped per release: 990 = 0.9.9, 994 = 0.9.9.4, 1000 = 1.0.0 next. F-Droid's update check and
         // the changelog file name (changelogs/<versionCode>.txt) need a literal value.
         versionCode = 995

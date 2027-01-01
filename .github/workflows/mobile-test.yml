@@ -57,6 +57,7 @@ jobs:
           "$TOOLS/apksigner" verify --print-certs "$APK" | grep -i 'SHA-256'
           BADGING=$("$TOOLS/aapt" dump badging "$APK")
           grep "^package: .*versionCode='$((100000 + GITHUB_RUN_NUMBER))'" <<< "$BADGING"
+          grep "^targetSdkVersion:'35'" <<< "$BADGING"
           # A phone's installer refuses a testOnly APK ("Invalid"): only `adb install -t` takes it.
           if grep '^testOnly' <<< "$BADGING"; then exit 1; fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
