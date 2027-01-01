@@ -83,6 +83,9 @@ jobs:
       - name: Desk drive follows its reference curve
         run: build/head/drive_test
 
+      - name: A drive stage at rest skips silence and keeps its tail
+        run: build/head/rest_test
+
       - name: Synth engine tests
         run: |
           build/head/va_tests
