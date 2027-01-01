@@ -7,6 +7,7 @@
 
 #include "songcore/drum_steps.h"
 #include "tabletop/crate.h"
+#include "tabletop/pattern_edit.h"
 #include "tabletop/record.h"
 #include "tabletop/step_edit.h"
 #include "tabletop/synth.h"
@@ -25,7 +26,7 @@ int InputDispatcher::tabletop_record_device() const {
 
 void InputDispatcher::tabletop_record_end() {
     tt::Recorder& r = s_.tabletop.rec;
-    if (r.open && !r.wrote && !r.takes.empty()) r.takes.pop_back();   // chains made to record on only
+    if (r.open && !r.wrote && !r.turned && !r.takes.empty()) r.takes.pop_back();   // chains made to record on only
     r.end();
 }
 
@@ -34,14 +35,20 @@ void InputDispatcher::tabletop_record_add(const tt::Snapshot& was, bool note) {
     tt::Take      changes;
     tt::changes_since(host_.project(), was, changes);
     if (changes.empty()) return;
+    tt::Take& take = tabletop_record_take();
+    take.insert(take.end(), changes.begin(), changes.end());
+    r.wrote = r.wrote || note;
+    mark_modified();
+}
+
+tt::Take& InputDispatcher::tabletop_record_take() {
+    tt::Recorder& r = s_.tabletop.rec;
     if (!r.open) {
         if (static_cast<int>(r.takes.size()) >= tt::MAX_TAKES) r.takes.erase(r.takes.begin());
         r.takes.emplace_back();
         r.open = true;
     }
-    r.takes.back().insert(r.takes.back().end(), changes.begin(), changes.end());
-    r.wrote = r.wrote || note;
-    mark_modified();
+    return r.takes.back();
 }
 
 void InputDispatcher::tabletop_record_cells() {
@@ -101,6 +108,8 @@ void InputDispatcher::tabletop_record_switch() {
     r.armed   = true;
     r.device  = device;
     r.playing = host_.playing_song();
+    r.lane_forget();
+    tabletop_lane_mark();   // the step already playing is not passed
     if (r.playing && !r.song) tabletop_record_launch();
     set_status(s_, r.loop ? "REC ON, UNTIL STOPPED" : "REC ON, ONE LOOP", true);
 }
@@ -118,6 +127,80 @@ void InputDispatcher::tabletop_undo() {
     mark_modified();
     for (int i = 0; i < s_.tabletop.rig.count; ++i) tabletop_clamp_page(i);
     set_status(s_, "TAKE UNDONE", true);
+}
+
+// ─── Wipe and duplicate ──────────────────────────────────────────────────────────────────────────
+
+bool InputDispatcher::tabletop_on_steps() {
+    tt::State& t = s_.tabletop;
+    if (t.screen == tt::Screen::SEQ && t.rig.seq[t.seq].placed) {
+        tabletop_seq_sync();
+        const tt::SeqRow row = t.seqView[t.seq].row;
+        if (t.rig.seq[t.seq].part[t.seqView[t.seq].part] < 0) return false;
+        // ORBIT's rings are its steps.
+        if (t.seq == static_cast<int>(tt::SeqKind::ORBIT)) return row != tt::SeqRow::PATTERN;
+        return row == tt::SeqRow::STEPS || row == tt::SeqRow::CHORD;
+    }
+    if (t.screen != tt::Screen::DEVICE || !t.panel()) return false;
+    const tt::Row row = t.cursor().row;
+    return row == tt::Row::STEPS || row == tt::Row::ACCENT || row == tt::Row::SLIDE || row == tt::Row::CHORD;
+}
+
+void InputDispatcher::tabletop_wipe() {
+    tt::State& t = s_.tabletop;
+    const int  pattern = t.cursor().pattern;
+    tabletop_record_end();
+    const tt::Snapshot was = tt::snapshot(host_.project());
+    tt::wipe_pattern(host_.edit_project(), t.rig.device[t.device], pattern, t.stash);
+    tabletop_record_add(was, /*note=*/true);   // one take, for L+B
+    const bool wiped = t.rec.open;
+    tabletop_record_end();
+    set_status(s_, wiped ? "PATTERN " + std::to_string(pattern + 1) + " WIPED" : std::string("ALREADY EMPTY"),
+               wiped);
+}
+
+void InputDispatcher::tabletop_duplicate() {
+    tt::State&        t    = s_.tabletop;
+    const tt::Device& d    = t.rig.device[t.device];
+    const int         from = t.cursor().pattern;
+    if (tt::pattern_empty(host_.project(), d, from)) {
+        set_status(s_, "PATTERN IS EMPTY", false);
+        return;
+    }
+    const int to = tt::next_empty_pattern(host_.project(), d, from);
+    if (to < 0) {
+        set_status(s_, "NO EMPTY PATTERN", false);
+        return;
+    }
+    tabletop_record_end();
+    const tt::Snapshot was = tt::snapshot(host_.project());
+    if (!tt::copy_pattern(host_.edit_project(), d, from, to)) {
+        set_status(s_, "NO FREE PHRASE", false);
+        return;
+    }
+    tabletop_record_add(was, /*note=*/true);
+    // The knob lanes went along; L+B takes their steps back too.
+    for (int i = 0; i < d.trackCount; ++i) {
+        const songcore::KnobLane* lane = songcore::find_lane(host_.project(), d.tracks[i], to);
+        if (!lane) continue;
+        for (const auto& [step, knobs] : lane->steps) {
+            tt::Change c;
+            c.kind       = tt::Change::LANE;
+            c.at         = d.tracks[i];
+            c.from       = to;
+            c.row        = step;
+            c.knobsAfter = knobs;
+            tabletop_record_take().push_back(c);
+            t.rec.wrote = true;
+            mark_modified();
+        }
+    }
+    tabletop_record_end();
+    // What the sequencers hold beside the steps goes along.
+    std::copy(std::begin(t.ring[from]), std::end(t.ring[from]), std::begin(t.ring[to]));
+    std::copy(std::begin(t.knobNote[from]), std::end(t.knobNote[from]), std::begin(t.knobNote[to]));
+    tabletop_pattern(to);
+    set_status(s_, "PATTERN " + std::to_string(from + 1) + " COPIED TO " + std::to_string(to + 1), true);
 }
 
 void InputDispatcher::tabletop_rec_gesture(Gesture g) {
@@ -400,8 +483,9 @@ void InputDispatcher::tabletop_record_tick() {
     const bool playing = host_.playing_song();
     if (device != r.device) {
         // Another device on screen: it is the armed one now, and the take on the last one is over.
-        const bool done = r.open && r.wrote && !r.loop;
+        const bool done = r.open && (r.wrote || r.turned) && !r.loop;
         tabletop_record_end();
+        r.lane_forget();
         r.device = device;
         r.held   = 0;
         if (done) {
@@ -413,13 +497,14 @@ void InputDispatcher::tabletop_record_tick() {
     }
     if (playing != r.playing) {
         r.playing = playing;
+        r.lane_forget();
         if (!playing) {
             tabletop_record_end();
             r.armed = false;   // STOP ends recording
             return;
         }
         // START: a step take is over. Chains just made to record on stay with the take to come.
-        if (r.wrote) tabletop_record_end();
+        if (r.wrote || r.turned) tabletop_record_end();
     }
     if (!r.armed || device < 0 || !playing) return;
     if (r.song) {
@@ -439,7 +524,7 @@ void InputDispatcher::tabletop_record_tick() {
         was.start   = row;
         was.step    = step;
         was.songRow = pattern;
-        if (round && r.wrote) {
+        if (round && (r.wrote || r.turned)) {
             if (r.forward) {
                 r.forward = false;   // the note was written ahead, on the loop that now starts
             } else {
@@ -455,6 +540,7 @@ void InputDispatcher::tabletop_record_tick() {
         }
         break;
     }
+    if (r.armed) tabletop_lane_sync();   // after the loop's end: a take of one loop stops before it
 }
 
 void InputDispatcher::tabletop_record_song() {

@@ -40,7 +40,7 @@
 
 ## 1. Introduction
 
-PocketTracker is a sample-based music tracker for Android handhelds and budget Android devices. It is inspired by M8, LSDJ, and Little GP Tracker (LGPT/Picotracker), and designed to run natively at **640×480** — the resolution of devices like the Miyoo Flip.
+PocketTracker is a sample-based music tracker for Android handhelds and budget Android devices. It is inspired by M8, LSDJ, and Little GP Tracker (LGPT/Picotracker), and designed to run natively at **640×480** — the resolution of devices like the Miyoo Flip (not verified).
 
 **New to trackers?** A tracker is a music sequencer where notes are arranged in a grid, with time flowing downward. Each row is a step, each column carries a parameter (note, instrument, volume, effect). Songs are built by chaining together short patterns called **phrases**, grouped into **chains**, arranged in a **song**. Think of it as building music from small, reusable blocks.
 
@@ -158,7 +158,7 @@ The entire UI renders at a fixed **640×480** pixel canvas, letterboxed on large
 
 | Mode | What it shows |
 |---|---|
-| OCTA | Mini-scopes side by side, one per active track |
+| OCTA | Mini-scopes side by side, in track order: one for each track with notes in the song. They stay put while the song plays. A song with no notes shows the tracks that play. When stopped, a preview draws across the whole strip |
 | OCTA.F | All 8 track scopes at once (active or not) |
 | SPCT.P | FFT spectrum with peak-hold dots |
 | EMPTY | Blank bar (saves battery / CPU) |
@@ -701,7 +701,8 @@ that a stop in the same phrase would cut its first note when it repeats. The sto
 phrase: go there with **R + RIGHT** and WRITE. Without that, the next note of the track ends it.
 
 **SETTINGS → ARP** picks the settings: **JD-08** (after the Roland synth) or **SUMMIT** (after the
-Novation synth). The chord and the settings are kept in `settings.json`, not in the song.
+Novation synth). The chord and the settings are kept in `settings.json`, not in the song. How close the
+control names and values are to the two synths is not verified: we read no manual for them.
 
 | Input | Action |
 |---|---|
@@ -742,7 +743,7 @@ table, `X` is loud, `x` softer, `o` softest, `-` holds the note, `.` is silent.
 
 | RHYTHM | 16 steps | What it is | Source |
 |---|---|---|---|
-| 1 | `X---X---X---X---` | Quarter notes | [Novation Summit User Guide](https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/downloads/Summit%20User%20Guide%201.1%20EN.pdf): its pattern 1 is quarter notes |
+| 1 | `X---X---X---X---` | Quarter notes | [Novation Summit User Guide](https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/downloads/Summit%20User%20Guide%201.1%20EN.pdf): its pattern 1 is quarter notes (not verified) |
 | 2 | `X-X-X-X-X-X-X-X-` | 8ths. With OCTAVES 2 and one note: the octave bass | [The Producer School, bass patterns](https://theproducerschool.com/blogs/featured-blogs/5-essential-bass-patterns-that-define-hard-house-and-trance-music) |
 | 3 | `XXXXXXXXXXXXXXXX` | Rolling 16ths | The Producer School, as above |
 | 7 | `X-XXXXX-XXXXXXXX` | 12 short notes, 2 long: the long ones on beat 1 and after beat 2 | [Myloops, programming trance arpeggios](https://www.myloops.net/programming-trance-arpeggios-and-rhythmic-sequences) |
@@ -889,7 +890,8 @@ An FM instrument plays a patch for a DX7, a four-operator Yamaha (DX21, DX27, DX
 itself is not edited here: pick one, turn it brighter or longer with BRIGHT and ENV, then shape it with the
 instrument's FILTER, envelopes (MODS), tables, chords and effects. A note sounds until the patch's own
 envelopes end it, or the next note; an OFF lets the patch release. The patch is saved in the song, so the
-song plays without the file.
+song plays without the file. Facts in this section about Yamaha synths and FM chips are not verified: we
+read no manual for them.
 
 | Parameter | Values | Description |
 |---|---|---|
@@ -998,9 +1000,9 @@ after a MIDI key is let go. See [How a note ends](#how-a-note-ends).
 | `FLUT` | Flute | Air pressure | Geometry |
 | `BELL` | Bell | Decay | Harmonicity |
 | `DRUM` | Metallic drum | Decay | Harmonicity |
-| `KICK` | 808 bass drum | Decay | Brightness |
+| `KICK` | 808 bass drum (likeness not verified) | Decay | Brightness |
 | `CYMB` | Cymbal noise | Cutoff | Noisiness |
-| `SNAR` | 808 snare drum | Tone | Noisiness/decay |
+| `SNAR` | 808 snare drum (likeness not verified) | Tone | Noisiness/decay |
 | `WTBL` | 21 wavetables | Position | Table |
 | `WMAP` | 16x16 wave map | X position | Y position |
 | `WLIN` | Wavetable scan | Position | Interpolation |
@@ -1040,7 +1042,8 @@ in a `.pti` file.
 - **CHD and CH5 on POLY and SUCKER** play a chord, as on a sample. Each note of the chord is a whole voice of the
   synth, with its own envelopes and filter. Inversions, strums, slides and the level are the same as
   CHD's elsewhere. Four notes cost about four times the CPU of one note, five about five times.
-- **CHD and CH5 on ACID and MONO** do nothing: the hardware plays one note. The row's note plays.
+- **CHD and CH5 on ACID and MONO** do nothing: each plays one note, as the SH-101 does
+  ([owner's manual](https://archive.org/details/synthmanual-roland-sh-101-owners-manual), "Specifications"). The row's note plays.
 - **Older projects:** a CHD on a POLY or SUCKER note did nothing before. It now plays the chord. Delete the
   CHD to get the single note again.
 - A note that slides in with `LEG` or `PSL`, while a note of the same instrument sounds, does not
@@ -1131,7 +1134,7 @@ A bass synth after the TB-303. The filters and envelopes are from Open303.
 - A note that already has V `7F`, for example one whose instrument you change to ACID, is accented.
 - An accented note has a decay of 200 ms. DECAY does not change it.
 - **Slide**: put `LEG` or `PSL` on the note to slide into.
-- A note that you hold fades out, as on the 303.
+- A note that you hold fades out, as on the 303 ([TB-303 owner's manual](https://archive.org/details/synthmanual-roland-tb-303-owners-manual), PDF page 34).
 
 #### MONO
 
@@ -1154,7 +1157,8 @@ engines.
 
 ### BOOM, the drum machine
 
-BOOM is a TR-808 played from recordings of one. One instrument holds the eleven drums. The recordings come
+BOOM is a TR-808 played from recordings of one. One instrument holds the eleven drums
+([TR-808 owner's manual](https://archive.org/details/synthmanual-roland-tr-808-owners-manual), PDF page 3). The recordings come
 with the factory sounds (`Samples/Factory/BOOM`). [DRUMS.md](DRUMS.md) gives the sources and limits.
 
 The note picks the drum:
@@ -1395,7 +1399,7 @@ sample cannot be.
 | Sub-mode | Description |
 |---|---|
 | RPITCH | Pitch-shifts the selection to align its length to a target beat count, without changing duration. |
-| TSTRETCH | Time-stretches the selection to a target beat duration without changing pitch. Uses SOLA (Synchronized Overlap-Add), Akai-cyclic mode — the same algorithm as the Akai S950/S1000. |
+| TSTRETCH | Time-stretches the selection to a target beat duration without changing pitch. Uses SOLA (Synchronized Overlap-Add), Akai-cyclic mode — the same algorithm as the Akai S950/S1000 (not verified). |
 
 With SYNC on the EFFECT row, **START** plays the sample as APPLY would leave it.
 
@@ -1437,7 +1441,7 @@ The SLICE row controls how slice markers are managed:
 | DIVIDE | Divide the sample into equal slices. |
 | MANUAL | Place the boundaries yourself. Opens on the sample's existing markers, or empty if it has none. No SENS/BY parameter. |
 
-Slice markers are stored in the WAV `cue ` chunk — compatible with M8, Blackbox, Reaper, Logic, and Adobe Audition.
+Slice markers are stored in the WAV `cue ` chunk — compatible with M8, Blackbox, Reaper, Logic, and Adobe Audition (not verified).
 
 The row below shows which slice you are on and where it starts. Stepping it selects that slice, so you
 can dial through them and hear each one with START.
@@ -1652,7 +1656,7 @@ Armed, both A axes do the same move of 1, because one tick is exactly one step o
 
 ### Built-in grooves, and groove files
 
-The name row steps through the built-in grooves — **STRAIGHT**, the six `16TH` and six `8TH` swing settings (54 / 58 / 62 / 66 / 71 / 75, the same numbers drum machines have used since the MPC60 — each one tick apart), **TRIPLET 8**, **TRIPLET 4**, **HALFTIME** and **DOUBLETIME** — then the `.ptg` files you have saved in `PocketTracker/Presets/Grooves`, in file-name order. Landing on one replaces every tick in the slot; if what is in the slot is not saved in any file, it first offers **SAVE**, **DISCARD** or **CANCEL**.
+The name row steps through the built-in grooves — **STRAIGHT**, the six `16TH` and six `8TH` swing settings (54 / 58 / 62 / 66 / 71 / 75, each one tick apart), **TRIPLET 8**, **TRIPLET 4**, **HALFTIME** and **DOUBLETIME** — then the `.ptg` files you have saved in `PocketTracker/Presets/Grooves`, in file-name order. Landing on one replaces every tick in the slot; if what is in the slot is not saved in any file, it first offers **SAVE**, **DISCARD** or **CANCEL**.
 
 **SAVE** names the slot and writes it to that folder; **LOAD** reads a groove from anywhere back into the slot you are looking at, with the PPQ it was written in. The built-ins live inside the app: they are always in the name row and are never written into the folder. To change one, land on it, edit the ticks and SAVE it under a name of your own.
 
@@ -1926,12 +1930,12 @@ A bus sends back only the processed signal. The dry signal is the track itself. 
 |---|---|---|
 | REVERB | `R` | As the reverb (bus 1) |
 | DELAY | `D` | As the delay (bus 2) |
-| FILTER | `F` | **MODE** LP or HP, **CUT** cutoff, **RES** resonance, **DRIV** drive. An MS-20 style (Korg 35) filter. |
+| FILTER | `F` | **MODE** LP or HP, **CUT** cutoff, **RES** resonance, **DRIV** drive. An MS-20 style (Korg 35) filter (likeness not verified). |
 | COMP | `C` | **THR** threshold (-48 to 0 dB), **RAT** ratio (1:1 to ∞:1), **ATK** attack (0.1 to 200 ms), **REL** release (20 ms to 2 s), **GAIN** make-up (0 to +24 dB). Feed-forward, RMS detector, soft knee. |
-| CHORUS | `H` | **MODE** I (0.51 Hz), II (0.84 Hz) or I+II (7.85 Hz, shallow). The KR-106 Juno chorus: mono in, stereo out. |
+| CHORUS | `H` | **MODE** I (0.51 Hz), II (0.84 Hz) or I+II (7.85 Hz, shallow). The KR-106 Juno chorus: mono in, stereo out. Rates and likeness to a Juno: not verified. |
 | FLANGER | `L` | **RATE** (0.02 to 10 Hz), **DPTH** depth (up to ±2 octaves of delay), **FDBK** feedback (`80` none; above positive, below negative), **MAN** middle delay (0.1 to 10 ms). |
 | PREAMP | `P` | **DRIV** drive (0 to +36 dB), **TONE** low-pass (800 Hz to 20 kHz), **LVL** level (`80` unity). Asymmetric waveshaper, 4x oversampling. |
-| MVERB | `M` | **UNIT** I (MidiVerb), II (MidiVerb II) or FEX (Midifex), **PROG** the program by number and name (I and FEX 1–64, II 0–99), **IN** input level (`80` unity). The units' own programs at their sample rate (23437.5 Hz) on 16-bit data: mono in, stereo out. A new UNIT or PROG fades over and starts empty. |
+| MVERB | `M` | **UNIT** I (MidiVerb), II (MidiVerb II) or FEX (Midifex), **PROG** the program by number and name (I and FEX 1–64, II 0–99; the MidiVerb has 63 programs and a DEFEAT button, [owner's manual](https://archive.org/details/synthmanual-alesis-midiverb-owners-manual), "OPERATION", and our I 64 is named DEFEAT), **IN** input level (`80` unity). The units' own programs at their sample rate (23437.5 Hz) on 16-bit data: mono in, stereo out (MidiVerb II, Midifex and the sample rate: not verified). A new UNIT or PROG fades over and starts empty. |
 | BBD | `B` | **TIME** 80 ms to 2 s, shown as time, **FDBK** repeats (up to 0.70, so they die), **TONE** cut-off (500 Hz to 10 kHz), **LVL** level (`80` unity). The bucket-brigade delay of Chowdhury DSP's BYOD. A short TIME costs the most CPU. |
 
 #### CPU budget
@@ -2003,7 +2007,7 @@ The reverb return volume is set on the MIXER screen (REV row in master column).
 | *preset name* | The first line of the section. **A + D-pad** on the name steps through the seven built-in delays, from **DIGITAL** (a clean echo) to dub and endless repeats, then the `.ptd` files you have saved in `PocketTracker/Presets/Delays`. Landing on one sets every cell of the section except EQ; if what is in the slot is not saved in any file, it first offers **SAVE**, **DISCARD** or **CANCEL**. Turn a cell afterwards and a `*` appears in front of the name; `----` is a delay set by hand that no built-in matches. **A + B** goes back to DIGITAL, the delay a new project starts with. |
 | SAVE / LOAD | To the right of the name. **SAVE** names the delay and writes every cell of the section except EQ — TIME and its sync, FDBK and REV included — to `PocketTracker/Presets/Delays` as a `.ptd` file; **LOAD** reads one back, into this or any other project. |
 | PONG | Repeats alternate left and right instead of echoing on their own side (`ON` / `OFF`). |
-| TIME | Delay time. **SYNC off:** free time `00`–`FF` spans 0 to 2 seconds. **SYNC on:** `00`–`0B` selects a BPM-locked subdivision (1/1 … 1/16.). Press **A** on this row to switch between the two. Changing it while the delay is sounding slides the repeats into the new time and bends their pitch on the way, the way a tape delay does; `TIM` (§23) writes the same time from a phrase or a table. |
+| TIME | Delay time. **SYNC off:** free time `00`–`FF` spans 0 to 2 seconds. **SYNC on:** `00`–`0B` selects a BPM-locked subdivision (1/1 … 1/16.). Press **A** on this row to switch between the two. Changing it while the delay is sounding slides the repeats into the new time and bends their pitch on the way, the way a tape delay does (not verified); `TIM` (§23) writes the same time from a phrase or a table. |
 | TONE | How bright the repeats stay (`00`–`FF`). Lower darkens each repeat more than the one before it; `FF` leaves them untouched. |
 | FDBK | Feedback amount (`00`–`FF`). Higher = more repeats. From about `E0` the repeats stop fading and the delay begins to sing: around `F0` they hang almost forever, and above it they bloom into a steady tone that keeps going after the input stops. Turn WOBL up to make that tone drift. |
 | WOBL | How far the tape speed drifts (`00`–`FF`), bending the pitch of the repeats. `00` holds them steady. |
@@ -2956,7 +2960,7 @@ Like `VTR` and `VMV` it belongs to no track, works from any of them, persists un
 is restored when playback stops.
 
 The delay's read head **glides** to a new time rather than jumping to it, and a moving head plays the
-repeats back at a different speed — so the echoes bend in pitch on the way, the way a tape delay does.
+repeats back at a different speed — so the echoes bend in pitch on the way, the way a tape delay does (not verified).
 A `TIM` under `AUS`/`AUF` is a long tape swoop; a single `TIM` is a shorter one.
 
 It also works on a **table** row, where it fires once per tick — that is where the fastest and finest
@@ -3564,10 +3568,10 @@ malformed file costs you nothing — the defaults simply stand.
 | `xbox` | The button printed **A** is the **bottom** one. |
 
 Most controllers report their buttons correctly and `auto` is right — a handheld's built-in pad and a
-real Switch Pro controller both work with nothing configured.
+real Switch Pro controller both work with nothing configured (Switch Pro: not verified).
 
 The exception is a pad that misreports itself. Many third-party controllers, and **8BitDo pads in
-XInput mode in particular**, tell the computer they are Xbox 360 controllers. Their buttons are
+XInput mode in particular**, tell the computer they are Xbox 360 controllers (not verified). Their buttons are
 printed the Nintendo way round, but the app is told the Xbox layout, and the result is unmistakable:
 **A and B do each other's jobs** (as do X and Y).
 

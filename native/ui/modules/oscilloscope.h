@@ -21,8 +21,8 @@ struct OscilloscopeState {
     // TRACK_WAVEFORM_COUNT × WAVEFORM_SIZE, flat (`AudioEngine::getTrackWaveforms`).
     const float* trackWaveforms = nullptr;
 
-    // Which OCTA lanes to draw: bits 0-7 the tracks with a note this phrase; bit 8 the preview lane,
-    // set only while stopped.
+    // Which OCTA lanes to draw: bits 0-7 one lane per track; bit 8 the preview lane, set only while
+    // stopped, which takes no lane of its own: it is drawn across the whole strip.
     int activeTrackMask = 0;
 
     // NUM_BARS log-spaced magnitudes (0..1), or null.

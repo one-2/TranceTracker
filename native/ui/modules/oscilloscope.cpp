@@ -81,33 +81,35 @@ void OscilloscopeModule::draw_octa(Canvas& c, int x, int y, const float* tracks,
     const int centerY      = y + HEIGHT / 2;
     const int maxAmplitude = (HEIGHT / 2) - 4;
 
-    if (!tracks || mask == 0) {
-        // Nothing scheduled: one panel and a centre line.
-        c.fill_rect(x, y, WIDTH, HEIGHT, t.vizBackground);
-        c.fill_rect(x, centerY, WIDTH, 1, t.vizCenterLine);
-        return;
-    }
-
-    // Lane 8 is the preview (set only when stopped). OCTA_FULL forces all eight on, so the layout
-    // never reflows mid-song.
-    int activeTracks[TRACK_WAVEFORM_COUNT];
+    // Lane 8 is the preview (set only when stopped). It has no lane of its own, so that a preview
+    // moves no scope: its wave goes over the lanes, across the whole strip.
+    int activeTracks[PREVIEW_LANE];
     int count = 0;
-    for (int i = 0; i < TRACK_WAVEFORM_COUNT; ++i) {
+    for (int i = 0; i < PREVIEW_LANE; ++i) {
         if ((mask >> i) & 1) activeTracks[count++] = i;
     }
-    if (count == 0) return;
 
-    const int totalGap = OCTA_TRACK_GAP * (count - 1);
-    const int trackW   = (WIDTH - totalGap) / count;
+    if (!tracks || count == 0) {
+        // No track to show: one panel and a centre line.
+        c.fill_rect(x, y, WIDTH, HEIGHT, t.vizBackground);
+        c.fill_rect(x, centerY, WIDTH, 1, t.vizCenterLine);
+    } else {
+        const int totalGap = OCTA_TRACK_GAP * (count - 1);
+        const int trackW   = (WIDTH - totalGap) / count;
 
-    for (int idx = 0; idx < count; ++idx) {
-        const int    scopeX = x + idx * (trackW + OCTA_TRACK_GAP);
-        const float* wave   = tracks + static_cast<size_t>(activeTracks[idx]) * WAVEFORM_SIZE;
+        for (int idx = 0; idx < count; ++idx) {
+            const int    scopeX = x + idx * (trackW + OCTA_TRACK_GAP);
+            const float* wave   = tracks + static_cast<size_t>(activeTracks[idx]) * WAVEFORM_SIZE;
 
-        c.fill_rect(scopeX, y, trackW, HEIGHT, t.vizBackground);
-        c.fill_rect(scopeX, centerY, trackW, 1, t.vizCenterLine);
-        draw_wave_dots(c, scopeX, trackW, wave, centerY, maxAmplitude, t.vizWave);
+            c.fill_rect(scopeX, y, trackW, HEIGHT, t.vizBackground);
+            c.fill_rect(scopeX, centerY, trackW, 1, t.vizCenterLine);
+            draw_wave_dots(c, scopeX, trackW, wave, centerY, maxAmplitude, t.vizWave);
+        }
     }
+
+    if (tracks && ((mask >> PREVIEW_LANE) & 1))
+        draw_wave_dots(c, x, WIDTH, tracks + static_cast<size_t>(PREVIEW_LANE) * WAVEFORM_SIZE, centerY,
+                       maxAmplitude, t.vizWave);
 }
 
 void OscilloscopeModule::draw_bar_amps(Canvas& c, int x, int y, const float* amps, const Theme& t,

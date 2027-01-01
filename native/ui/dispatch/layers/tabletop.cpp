@@ -22,6 +22,7 @@ namespace tt = pt::tabletop;
 void InputDispatcher::open_tabletop() {
     tt::State& t = s_.tabletop;
     t.open       = true;
+    t.away       = false;
     t.used       = -1;
     t.screen     = tt::Screen::TABLE;
     t.manual     = -1;
@@ -74,6 +75,31 @@ void InputDispatcher::close_tabletop() {
     host_.set_midi_in_recorder(nullptr);
     s_.tabletop.open = false;
     if (!host_.is_playing()) host_.set_live_mode(s_.tabletop.liveBefore);
+}
+
+void InputDispatcher::tabletop_to_project() {
+    s_.tabletop.held     = -1;
+    s_.tabletop.midiHeld = -1;
+    close_tabletop();
+    s_.tabletop.away = true;
+    s_.currentScreen = ScreenType::PROJECT;
+}
+
+void InputDispatcher::tabletop_return() {
+    tt::State&       t      = s_.tabletop;
+    const tt::Screen screen = t.screen;
+    const int        page   = t.cablePage, jack = t.jack;
+    const bool       live   = t.liveBefore;   // from before the first opening
+    open_tabletop();
+    t.screen     = screen;
+    t.cablePage  = page;
+    t.jack       = jack;
+    t.liveBefore = live;
+}
+
+bool InputDispatcher::tabletop_away() const {
+    return s_.tabletop.away && !s_.tabletop.open &&
+           (s_.currentScreen == ScreenType::PROJECT || s_.currentScreen == ScreenType::SETTINGS);
 }
 
 // The track that R+B and R+A act on: the desk's strip, or the device's. On BOOM's panel it is the one
@@ -1111,8 +1137,13 @@ void InputDispatcher::tabletop_knob(int by, bool reset) {
     tabletop_turn_knob(s_.tabletop.device, s_.tabletop.cursor().knob, by, reset);
 }
 
-void InputDispatcher::tabletop_turn_knob(int device, int knob, int by, bool reset) {
+void InputDispatcher::tabletop_turn_knob(int device, int knob, int by, bool reset, int to) {
     tabletop_recall(device);
+    tabletop_record_tick();
+    if (tabletop_lane_records(device)) {   // REC, and the song plays: the turn goes on the step
+        tabletop_lane_play(knob, by, reset, to);
+        return;
+    }
     const tt::Device& d = s_.tabletop.rig.device[device];
     const songcore::Instrument fresh;
     const songcore::Instrument& ins =
@@ -1551,6 +1582,7 @@ void InputDispatcher::tabletop_live_cable_gesture(Gesture g) {
             t.held = -1;
             tabletop_open_desk();
             break;
+        case Gesture::R_UP:   tabletop_to_project(); break;
         case Gesture::START:  tabletop_start(); break;
         case Gesture::SELECT: s_.helpFull = true; break;
         default:              break;
@@ -1597,6 +1629,7 @@ void InputDispatcher::tabletop_set_length(int length) {
         return;
     }
     for (int i = 0; i < count; ++i) tt::set_length(p, tracks[i], pattern, length, s_.tabletop.stash);
+    for (int i = 0; i < count; ++i) host_.relength(tracks[i], pattern, length);
     mark_modified();
     tabletop_clamp_page(s_.tabletop.device);
 }
@@ -1721,6 +1754,16 @@ void InputDispatcher::tabletop_macro_turn(int device, int macro, int by, bool re
     const int id = tabletop_instrument(device);
     if (id < 0) return;
     m.value = now;
+    tabletop_record_tick();
+    if (tabletop_lane_records(device)) {   // each knob it moves goes on the step that plays
+        const tt::DeviceKind kind = s_.tabletop.rig.device[device].kind;
+        songcore::Instrument moved = host_.project().instruments[static_cast<size_t>(id)];
+        tt::apply_macro(moved, kind, m);
+        for (int i = 0; i < m.count; ++i)
+            tabletop_lane_play(m.target[i].knob, 0, false, tt::knob_at(moved, kind, m.target[i].knob).value);
+        tabletop_save_layout();
+        return;
+    }
     tabletop_used(device);
     tt::apply_macro(host_.edit_project().instruments[static_cast<size_t>(id)], s_.tabletop.rig.device[device].kind, m);
     host_.push_instrument(id);
@@ -1873,6 +1916,7 @@ void InputDispatcher::tabletop_table_gesture(Gesture g) {
             break;
         case Gesture::R_LEFT: t.screen = tt::Screen::RACK; break;
         case Gesture::R_DOWN: tabletop_open_desk(); break;
+        case Gesture::R_UP:   tabletop_to_project(); break;
         case Gesture::B:      close_tabletop(); break;
         default:              tabletop_common(g); break;
     }
@@ -1972,6 +2016,7 @@ void InputDispatcher::tabletop_cable_gesture(Gesture g) {
             t.held = -1;
             tabletop_open_desk();
             break;
+        case Gesture::R_UP:   tabletop_to_project(); break;
         case Gesture::START:  tabletop_start(); break;
         case Gesture::SELECT: s_.helpFull = true; break;
         default:              break;
@@ -2044,6 +2089,7 @@ void InputDispatcher::tabletop_midi_gesture(Gesture g) {
             t.midiHeld = -1;
             tabletop_open_desk();
             break;
+        case Gesture::R_UP:   tabletop_to_project(); break;
         case Gesture::START:  tabletop_start(); break;
         case Gesture::SELECT: s_.helpFull = true; break;
         default:              break;
@@ -2547,6 +2593,12 @@ GestureResult InputDispatcher::tabletop_layer(Gesture g) {
             case Gesture::SELECT:     page = -1; break;
             default:                  break;
         }
+        return GestureResult::TAKEN;
+    }
+    // The chords of a step section: L+A copies the pattern, SELECT+B wipes it.
+    if ((g == Gesture::L_A || g == Gesture::SELECT_B) && tabletop_on_steps()) {
+        if (g == Gesture::L_A) tabletop_duplicate();
+        else s_.confirm.open(ConfirmDialogState::Kind::WIPE_PATTERN);
         return GestureResult::TAKEN;
     }
     switch (s_.tabletop.screen) {

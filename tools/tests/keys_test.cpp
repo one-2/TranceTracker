@@ -26,6 +26,7 @@
 #include "songcore/host.h"
 #include "songcore/project_io.h"
 #include "songcore/wav_writer.h"
+#include "tabletop/pattern_edit.h"
 #include "tabletop/swing.h"
 #include "tabletop/crate.h"
 #include "tabletop/boxes.h"
@@ -978,6 +979,9 @@ bool screen_place(HelpTopic t, Setup& out) {
             return true;
         case HelpTopic::SCREEN_TT_SHELF:
             out = [](Rig& r) { open_shelf(r); };
+            return true;
+        case HelpTopic::TT_SHELF_BOXES:
+            out = [](Rig& r) { open_shelf(r); r.s.tabletop.tab = pt::tabletop::SHELF_BOXES; };
             return true;
         case HelpTopic::SCREEN_TT_CABLES:
             out = [](Rig& r) { open_cables(r); };
@@ -3167,9 +3171,6 @@ void check_table(const Line& line) {
         r->chord(Button::L_SHIFT, Button::START);
         r->run(30);
         EXPECT(r->host.playing_song() && r->host.live_mode() && d.open);
-    } else if (t == "B back to PROJECT") {
-        r->b();
-        EXPECT(!d.open && r->s.currentScreen == ScreenType::PROJECT);
     } else if (t == "A put it on the table") {
         const std::string before = music();
         const int         count  = d.rig.count;
@@ -3302,9 +3303,6 @@ void check_seq(const Line& line) {
             r->chord(Button::L_SHIFT, Button::START);
             r->run(30);
             EXPECT(r->host.playing_song() && r->host.live_mode() && d.open);
-        } else if (t == "B back to PROJECT") {
-            r->b();
-            EXPECT(!d.open);
         } else {
             std::printf("NO CHECK topic %d \"%s\"\n", static_cast<int>(tp), t.c_str());
             ++g_failures;
@@ -5077,7 +5075,125 @@ bool check_strip(const Line& line) {
     return true;
 }
 
+// L+A and SELECT+B, on every kind of step: the copy, the question, and L+B after each.
+void check_pattern_chords(const Line& line) {
+    auto       r = at(line.topic);
+    tt::State& d = r->s.tabletop;
+    EXPECT(help_topic(r->s) == line.topic);   // SELECT shows it here
+    const tt::Device& dev   = d.rig.device[d.device];
+    const auto        view  = [&]() -> tt::DeviceView& { return d.cursor(); };
+    const int         track = dev.tracks[0];
+    const int         from  = view().pattern;
+    songcore::PhraseStep* s = tt::make_step(r->p(), track, from, 3);
+    EXPECT(s != nullptr);
+    if (!s) return;
+    s->note = songcore::Note{2, 4};
+    const auto note = [&](int pattern) {
+        const songcore::PhraseStep* has = tt::find_step(r->p(), track, pattern, 3);
+        return has && has->note == songcore::Note{2, 4};
+    };
+    r->chord(Button::L_SHIFT, Button::A);
+    const int to = view().pattern;
+    EXPECT(to == from + 1 && note(to) && note(from));
+    EXPECT(tt::step_phrase(r->p(), track, to, 3) != tt::step_phrase(r->p(), track, from, 3));
+    r->chord(Button::L_SHIFT, Button::B);
+    EXPECT(tt::pattern_empty(r->p(), dev, to) && note(from));
+
+    view().pattern = from;
+    const std::string before = songcore::serialize_project(r->p());
+    r->chord(Button::SELECT, Button::B);
+    EXPECT(r->s.confirm.is_open() && note(from) && !r->s.helpFull);   // it asks first
+    r->b();
+    EXPECT(!r->s.confirm.is_open() && songcore::serialize_project(r->p()) == before);
+    r->chord(Button::SELECT, Button::B);
+    r->a();
+    EXPECT(tt::pattern_empty(r->p(), dev, from));
+    r->chord(Button::L_SHIFT, Button::B);
+    EXPECT(note(from));
+}
+
+// The way from TABLETOP to PROJECT and back (ui/tabletop_map.h).
+bool check_project_door(const Line& line) {
+    namespace tt = pt::tabletop;
+    const std::string& t    = line.text;
+    const bool         bOr  = t == "B or R+\u2191 back to PROJECT";
+    const bool         open = t == "R+\u2191 open PROJECT";
+    const bool         rack = t == "R+\u2193 mixer, R+\u2191 PROJECT";
+    const bool         back = t == "R+\u2193 back after R+\u2191 there";
+    if (!bOr && !open && !rack && !back) return false;
+    auto       r = at(line.topic);
+    tt::State& d = r->s.tabletop;
+    if (back) r->a();   // PROJECT's row opens the table
+    const tt::Screen was  = d.screen;
+    const int        cell = d.cell;
+    if (bOr) {
+        r->b();
+        EXPECT(!d.open && r->s.currentScreen == ScreenType::PROJECT);
+        r->a();   // in again, on PROJECT's row
+    }
+    if (rack) {
+        r->chord(Button::R_SHIFT, Button::DPAD_DOWN);
+        EXPECT(d.desk() && d.open);
+        r->b();
+        EXPECT(d.screen == was);
+    }
+    r->chord(Button::R_SHIFT, Button::DPAD_UP);
+    EXPECT(!d.open && d.away && r->s.currentScreen == ScreenType::PROJECT);
+    r->chord(Button::R_SHIFT, Button::DPAD_DOWN);
+    EXPECT(d.open && d.screen == was && d.cell == cell);
+    return true;
+}
+
+// The shelf's BOXES tab.
+bool check_shelf_boxes(const Line& line) {
+    namespace tt = pt::tabletop;
+    if (line.topic != HelpTopic::TT_SHELF_BOXES) return false;
+    const std::string& t = line.text;
+    auto       r = at(line.topic);
+    tt::State& d = r->s.tabletop;
+    const auto boxes = [&] {
+        int n = 0;
+        for (int bus = 0; bus < songcore::BUS_COUNT; ++bus) n += songcore::bus_exists(r->p(), bus);
+        return n;
+    };
+    EXPECT(help_topic(r->s) == HelpTopic::TT_SHELF_BOXES);
+    if (t == "A put it on an AUX") {
+        const int before = boxes();
+        r->a();
+        EXPECT(d.screen == tt::Screen::RACK && boxes() == before + 1);
+    } else if (t == "\u2191/\u2193 pick a box") {
+        r->tap(Button::DPAD_DOWN);
+        EXPECT(d.item == 1);
+        r->tap(Button::DPAD_UP);
+        EXPECT(d.item == 0);
+    } else if (t == "\u2190/\u2192 other shelves") {
+        r->tap(Button::DPAD_LEFT);
+        EXPECT(d.screen == tt::Screen::SHELF && d.tab != tt::SHELF_BOXES);
+        r->tap(Button::DPAD_RIGHT);
+        EXPECT(d.tab == tt::SHELF_BOXES);
+    } else if (t == "START play, again stop") {
+        r->start();
+        r->run(30);
+        EXPECT(r->host.playing_song() && d.open);
+        r->start();
+        r->run(30);
+        EXPECT(!r->host.playing_song());
+    } else if (t == "B go back") {
+        r->b();
+        EXPECT(d.screen == tt::Screen::TABLE && d.open);
+        d.screen = tt::Screen::SHELF;
+        d.boxFor = songcore::BUS_EXTRA_FIRST;   // as opened from the rack
+        r->b();
+        EXPECT(d.screen == tt::Screen::RACK && d.open);
+    } else {
+        return false;
+    }
+    return true;
+}
+
 bool check_tabletop(const Line& line) {
+    if (check_shelf_boxes(line)) return true;
+    if (check_project_door(line)) return true;
     if (check_strip(line)) return true;
     if (check_click(line)) return true;
     if (check_swing(line)) return true;
@@ -5087,6 +5203,10 @@ bool check_tabletop(const Line& line) {
     const bool boom = tp >= T::TT_DRUM_ACCENT && tp <= T::TT_DRUM_SWITCH;
     const bool drive = tp >= T::TT_DESK_DRIVE && tp <= T::TT_BOX_DRIVE;
     if (tp >= T::TT_JACK_EMPTY && tp <= T::TT_BOX_EQ) { check_insert(line); return true; }
+    if (t == "L+A copy, SELECT+B wipe") {
+        check_pattern_chords(line);
+        return true;
+    }
     if (tp == T::TT_CRATE_KIT) { check_kit(line); return true; }
     if (tp == T::TT_PATCH || tp == T::TT_RESET) { check_patch(line); return true; }
     if (tp != T::PROJECT_TABLETOP && !boom && !drive && (tp < T::SCREEN_TT_DRUM || tp > T::TT_MACRO_ADD)) return false;
@@ -5490,7 +5610,7 @@ bool check_tabletop(const Line& line) {
     return true;
 }
 
-// A button held over TABLETOP names itself in the two lines at the bottom, which the popup draws from
+// A button held over TABLETOP names itself in the top panel, which draws
 // the guide's words.
 void check_tabletop_held() {
     const Line line{HelpTopic::NONE, "tabletop held names"};
@@ -5501,7 +5621,7 @@ void check_tabletop_held() {
     };
     const std::pair<Button, const char*> held[] = {
         {Button::A, "A+B take the hit off"},          {Button::B, "B+\u2190/\u2192 next or last 16 steps"},
-        {Button::L_SHIFT, "L+R unmute all"},     {Button::R_SHIFT, "R+B mute, R+A solo track"},
+        {Button::L_SHIFT, "L+A copy, SELECT+B wipe"}, {Button::R_SHIFT, "R+B mute, R+A solo track"},
         {Button::START, "START play, again stop"}};
     for (const auto& h : held) {
         auto r = at(HelpTopic::TT_DRUM_STEP);

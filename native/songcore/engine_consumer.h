@@ -5,6 +5,7 @@
 
 #include <cstdint>
 
+#include "songcore/knob_lane.h"
 #include "../audio-engine.h"
 #include "table_automation.h"  // only for the cross-checks below
 #include "automation.h"           // only for the cross-checks below
@@ -185,10 +186,13 @@ class EngineConsumer : public IMidiConsumer {
             case EV_EXT_STEP_PARAMS: {
                 const ExtStepParamsPayload& p = ev.extStepParams;
                 StepParams sp;
-                if (p.rows != 0 && instr >= 0 && instr < static_cast<int16_t>(project_->instruments.size()) &&
-                    p.phrase < project_->phrases.size())
+                const KnobLane* lane = p.lane < 0 ? nullptr : find_lane(*project_, ev.track, p.lane);
+                if ((p.rows != 0 || lane) && instr >= 0 &&
+                    instr < static_cast<int16_t>(project_->instruments.size()) && p.phrase < project_->phrases.size()) {
                     sp = step_params(project_->instruments[static_cast<size_t>(instr)],
                                      project_->phrases[p.phrase], p.step, p.rows);
+                    if (lane && sp.engine >= 0) apply_lane(sp, *lane, p.laneStep);
+                }
                 engine_->scheduleSynthParams(ev.frame, ev.track, sp.engine, sp.mask, sp.value);
                 break;
             }

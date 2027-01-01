@@ -31,7 +31,7 @@ send `.wasm` as `application/wasm`.
 |---|---|
 | controls | Play, Mute, volume. The program takes no key, pointer or file input |
 | music | the style changes after 8 units (64 bars, about 2 minutes). 7 profiles, in a fixed order |
-| screen | SONG, PHRASE, MIXER, INSTRUMENT, 12 s each. PHRASE and INSTRUMENT follow one track |
+| screen | SONG, PHRASE, MIXER, INSTRUMENT, 12 s each. PHRASE and INSTRUMENT follow one track. The top panel shows a scope for each of the 8 tracks |
 | audio | 48 kHz, 2048-frame buffers, `ScriptProcessorNode` on the main thread |
 
 ## In a background tab

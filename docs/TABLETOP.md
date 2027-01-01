@@ -7,7 +7,8 @@ phrase, so the tracker screens and the tabletop show one song.
 This is a design. No app code changes. The images are drawings, not screenshots of a working screen.
 
 Labels in this document: **measured** (I ran it), **read** (in the code or manual of this tree),
-**reported** (search result summaries of web pages), **inferred**, **assumed**.
+**inferred**, **assumed**,
+**not verified** (no manual or official page that we read supports it).
 
 ## Principle: we rebuild hardware
 
@@ -21,8 +22,13 @@ follows a common convention.
 The controls are as few and as simple as possible. The player builds muscle memory and forgets the
 screen.
 
-Every fact about a real unit has a citation to its manual or an official page. The part of this
-document that rests on search summaries does not meet this rule yet (ticket #84).
+Every fact about a real unit has a citation to its manual or an official page, or says **not verified**.
+A citation such as `[808 p6]` is PDF page 6 of that document. `[J106 "DCO"]` is a section of a text with no
+page marks. The documents: [808](https://archive.org/details/synthmanual-roland-tr-808-owners-manual) (TR-808 owner's manual),
+[303](https://archive.org/details/synthmanual-roland-tb-303-owners-manual) (TB-303 owner's manual),
+[J106](https://archive.org/details/synthmanual-roland-juno-106-owners-manual) (Juno-106 owner's manual),
+[SQ](https://cdn.korg.com/us/support/download/files/bbfeff342894daac1ecf1c3e087b5b67.pdf) (SQ-1 owner's manual).
+Others have their link where they are cited. [TABLETOP-AUDIT.md](TABLETOP-AUDIT.md#manuals) lists all.
 
 The mixer follows the rule: the mix bus is one more channel strip, with the same controls as the other
 channels. It has no sends.
@@ -41,12 +47,16 @@ The tracker screens keep their own way.
 
 ### Rules
 
-- The popup covers the whole 640×480 screen. The screen size does not change.
+- The screen size does not change.
 - Only the buttons control it. There is no touch or mouse action on the screen.
 - A drum machine or an instrument (a **sound device**) owns one track and its instrument slots. Two sound
   devices do not share them. Sequencers and mixers own none.
 - Every voice of every device can play on one step. A device does not cut or block another device.
-- The two lines at the bottom say what the buttons do on the control under the cursor.
+- Every screen stands in the tracker's frame (`native/ui/layout.h`): the top panel, the screen in the editor
+  place (510×392), and the right bar with BPM, the note monitor and the letter map. The manual pages cover
+  the whole screen.
+- The top panel is the tracker's: the visualizer or the guide, as TOP PANEL says. A held button raises it.
+  The guide says what the buttons do on the control under the cursor.
 
 ### Screens
 
@@ -88,7 +98,7 @@ canvas, fonts and themes of the tracker.
    - **Live record:** play pads or a MIDI keyboard. The notes go to the nearest step.
    - **Take:** each track writes the chains it played into its SONG column, below an empty row. A muted
      bar writes a silent chain. A column holds 256 rows: 7.4 minutes of 1-bar chains at 138 BPM.
-   - Knob-move recording comes from its own branch. Audio goes out with the existing RENDER.
+   - **Knobs (ACID, MONO, POLY, SUCKER):** see Knob lanes. Audio goes out with the existing RENDER.
 
 ### Buttons
 
@@ -99,20 +109,40 @@ canvas, fonts and themes of the tracker.
 | Hold A, press left or right | Value −1 or +1. A note moves 1 semitone |
 | Hold A, press up or down | Value +16 or −16. A note moves 1 octave. `LEN`: +8 or −8 steps |
 | A and B | Delete a step, a device or a cable. On an empty step: note OFF |
-| B | Back. On the table: close the popup |
+| B | Back. On the table: go to PROJECT |
 | Hold B, press left or right | Steps 1–16, 17–32, 33–48, 49–64 |
 | Hold B, press up or down | Queue the next or previous pattern |
 | Hold R, press left or right | Previous or next device, also from the mixer |
 | Hold R, press up or down | Table, or mixer |
+| Hold R, press up, on the table, the cables or the boxes | PROJECT. Again: SETTINGS |
+| Hold R, press down, on SETTINGS, then on PROJECT | Back to the TABLETOP screen you left |
 | R+B, R+A, L+R | Mute, solo, play all |
 | R+START | REC on or off |
-| L+B | Undo the last take |
+| L+B | Undo the last take, wipe or copy |
+| L+A, on a step | Copy the pattern to the next empty one |
+| SELECT+B, on a step | Wipe the pattern. It asks first |
 | START | Play or stop. An empty song runs too: a step you add then plays |
 | L+START | Queue the whole pattern row |
 | SELECT | Help for the control under the cursor |
 
 B acts when you release it, because B also pages. Each line of this table needs a help entry in
 `help_text.h` and a check in `keys_test`.
+
+### The letter map
+
+The map at the bottom right shows where R and the D-pad go. The lit letter is the screen you are on.
+
+| Screen | Letters, top to bottom (`[x]` is lit) |
+|---|---|
+| Table | `S` / `P` / `X [T] C` / `V` |
+| PROJECT, after R+up | `S` / `[P]` / `X T C` / `V` |
+| Device (BOOM) | `P` / `T` / the devices, up to 5 / `V` |
+| Sequencer | `P` / `T` / QUADKEY: `1 2 3 4`; others: their letter / `V` |
+| Mixer | where it was opened from / that screen / `[V]` |
+| Boxes, one box | `P` / `X` / the boxes / `V` |
+
+`S` SETTINGS, `P` PROJECT, `T` table, `X` boxes, `C` cables, `V` mixer. A device, sequencer or box shows the
+first letter of its name, so two can be the same. On PROJECT after R+up, R+left and R+right do nothing.
 
 ### Record
 
@@ -131,10 +161,47 @@ REC is the last button of the pattern row. R+START flips it from anywhere on a d
   after an empty row. A pass muted for more than half of it gets a silent chain.
 - L+B, or A+B on REC, undoes the last take. The tabletop keeps 32 takes until another song is loaded.
 
+#### Knob lanes
+
+Each synth (ACID, MONO, POLY, SUCKER) has one knob lane in each pattern. The engine part is built; the
+buttons and boxes for OVERDUB, LOCK, the length and one step are not.
+
+- With REC on (to notes) and the song playing, a knob turn goes on the step that plays. The knob of the
+  instrument does not move. A value holds to the next change. Each round of the lane starts from the
+  instrument's knobs.
+- Locked (the default), the lane has the pattern's length. Unlocked, it loops on its own 1 to 64 steps.
+- OVERDUB on (the default) adds to the lane. Off, the take clears the steps it passes. A knob turned then
+  is held, and written on the first step of each round. The sequencer walks about 250 ms ahead, so the old
+  values of knobs you do not turn still sound while they are cleared.
+- The file key is `knobLanes`. Upstream PocketTracker loads the file and plays it without the lanes.
+- A device taken off the table leaves its lanes, as it leaves its steps.
+
 ### Length
 
 `LEN` is on the pattern row. Hold A and press left or right: 1 step. Hold A and press up or down: 8 steps.
 A+B gives 16. The range is 1 to 64.
+
+### Wipe and copy
+
+Both work with the cursor on the steps of a device or a sequencer: STEPS, ACCENT, SLIDE, CHORD, and the
+rings of ORBIT. Both act on the pattern on screen, on every track of that device only.
+
+- **L+A copies** the pattern to the next empty pattern, after 8 comes 1. It then selects the copy. While
+  the song plays, the copy is queued, as with a pattern button. The copy has its own chains, phrases and
+  knob lanes.
+  L+A is the tracker's paste key. The tracker's clone, L+B then A, is not usable here: L+B is undo.
+- **SELECT+B wipes** the pattern, after `WIPE PATTERN?` with A=YES and B=NO. SELECT+B is the delete of
+  the file browser. Notes, hits, accents, and the commands the sequencers write go. `LEN`, `SWG`, PARAM
+  changes, knob lanes and other commands stay. A phrase that another SONG row also plays is wiped for both.
+- **L+B undoes** both. It is in the same list of 32 as the takes.
+- An empty pattern holds no note, hit, command, PARAM change or knob change. A length or a swing alone does not count.
+
+### Length while the song plays
+
+A new `LEN` applies at once. A step is read from the song up to 250 ms before it sounds (read:
+`HORIZON_MS`). When the new length ends before the step the track is on, the track goes on at the step
+`position modulo length`, with no gap and no restart. Not covered: a queued pattern finishes the old
+pass first, and a pass that is made longer in its last 250 ms takes the new length one pass later.
 
 ### Swing
 
@@ -150,7 +217,7 @@ A+B gives 16. The range is 1 to 64.
 
 ### Tempo and metronome
 
-- The table shows the BPM on the sequencer screens only. PROJECT has TEMPO.
+- Every screen shows the BPM in the right bar, as the tracker does. PROJECT has TEMPO.
 - `CLK`, after `REC`, is the metronome button of ACID, QUADKEY, CRATE and SAMPLER. A switches it. A with ←/→ or
   ↑/↓ is its level. A+B sets the level to 80.
 - It is the metronome of SETTINGS: one for the whole app. It is in no render and in no tape take.
@@ -198,8 +265,9 @@ This applies to ACID, MONO and every sound that KNOB ROW plays (ticket #87, fact
 - An empty step holds the note before it on: a tie. Delete an OFF to make one.
 - GATE on QUADKEY starts at one step for ACID and MONO. A+B gives that default.
 - The song plays as written. A song saved before sounds the same.
-- POLY, SUCKER and the others stay as before: the manuals do not give them a rest.
-- SLIDE on a note after a rest does not slide, as on the TB-303.
+- POLY, SUCKER and the others stay as before. We found no rest in the Juno-106 text [J106 "ENV",
+  "Assign Mode"]. For the other units: not verified.
+- SLIDE on a note after a rest does not slide, as on the TB-303 [303 p44].
 
 ### Case sliders
 
@@ -257,15 +325,16 @@ has its own character, a number in `settings.json`. It is the same in every song
 - A change works from the next note. A RENDER uses the same condition.
 - NEW is in factory adjustment. Only ACID and MONO move, by at most 1 cent.
 
-**What the manuals say** (archive.org scans of Roland documents, read 2026-12-31):
+**What the manuals say** (archive.org scans of Roland documents). A row marked not verified is a value that
+we used but cannot support now:
 
 | Unit | Statement | Source |
 |---|---|---|
-| ACID (TB-303) | Pitch adjustment: 1 octave of CV is 1.000 V ±3 mV (±3.6 cent) | [service notes](https://archive.org/details/synthmanual-roland-tb-303-service-notes), adjustment |
+| ACID (TB-303) | Pitch adjustment: 1 octave of CV is 1.000 V ±3 mV (±3.6 cent) | not verified: no TB-303 service notes read |
 | ACID (TB-303) | Replace the batteries when BATTERY CHECK flashes or the sound "becomes inferior" | [owner's manual](https://archive.org/details/synthmanual-roland-tb-303-owners-manual), PDF page 3 |
-| MONO (SH-101) | D/A adjustment: ±1 mV (±1.2 cent). TUNE control ±50 cent | [service notes](https://archive.org/details/synthmanual-roland-sh-101-service-notes) |
-| POLY (Juno-106) | The DCO "guarantees an extremely stable pitch". TUNE ±50 cent | [owner's manual](https://archive.org/details/synthmanual-roland-juno-106-owners-manual), [service notes](https://archive.org/details/synthmanual-roland-juno-106-service-notes) |
-| POLY (Juno-106) | VCF adjustment: within ±10 cent. Allow at least 10 minutes of warm-up | [service notes](https://archive.org/details/synthmanual-roland-juno-106-service-notes), adjustment |
+| MONO (SH-101) | D/A adjustment: ±1 mV (±1.2 cent). TUNE control ±50 cent | [service manual](https://archive.org/details/roland_Roland_SH101_Service_Manual), PDF pages 2 and 6. The cent values for mV are our arithmetic |
+| POLY (Juno-106) | The DCO "guarantees an extremely stable pitch". TUNE ±50 cent | [owner's manual](https://archive.org/details/synthmanual-roland-juno-106-owners-manual), introduction and "Specifications" |
+| POLY (Juno-106) | VCF adjustment: within ±10 cent. Allow at least 10 minutes of warm-up | not verified: no Juno-106 service notes read |
 
 **Our design values, not hardware facts.** No manual we read says how far a unit drifts with age. These are
 the most a unit is off. Its character sets each value between. BUSTED stays inside the ±50 cent of TUNE.
@@ -291,7 +360,6 @@ I did not read these branches. They are not in this clone. The notes on the boar
 |---|---|
 | Rack panel per synth engine, small synth drawings | The instrument screens |
 | MIDI cable screen with a timing model | The MIDI half of the cable screen |
-| Knob-move recording | Jam flow step 9 |
 | Drum machines from open-source code | Voices for THUMP |
 | Arpeggio generator | The ARP mode of MINIKEY and QUADKEY |
 
@@ -460,7 +528,7 @@ One track belongs to one device. A step of that track holds more than one hit.
 |---|---|---|
 | CRATE: a further pad | The step's `more` list: note, instrument, volume | A voice of its own for each pad |
 | BOOM: a drum beyond the `HIT` columns | The step's `hits` bits | As a `HIT` command |
-| BOOM: closed and open hat | The same | One circuit: the closed hat stops the open one |
+| BOOM: closed and open hat | The same | Our rule: the closed hat stops the open one. Not verified for the TR-808 |
 | Two devices | One track each | A device does not stop another device's voice |
 
 - The engine has more voice slots while the song has a tabletop. A song without a tabletop renders the same
@@ -484,7 +552,7 @@ the KeyStep Pro manual 2.0.
 | Patterns | 8 sequences [KS p11] | 16 per sequencer [KSP p80], 16 scenes [KSP p133] |
 | Steps | 1–64 [KS p34] | Up to 64 [KSP p80]. Last Step sets the length [KSP p81] |
 | Notes per step | Up to 8 [KS p22–23] | Up to 16 [KSP p80] |
-| Drum mode | not verified | 24 tracks, each with its own length [KSP p98] |
+| Drum mode | not verified | 24 tracks. In Poly mode each has its own length. In Mono mode all have one length [KSP p98] |
 | Step entry | Record, then keys. Tap writes a rest or a tie [KS p29–31]. Real-time record quantizes to the nearest step [KS p32] | Step record [KSP p86], real-time record [KSP p87], step buttons [KSP p90] |
 | Step edit | not verified | 5 encoders: Pitch, Gate, Velocity, Time Shift (earlier or later), Randomness (probability of the step) [KSP p89]. Shift + encoder changes all steps [KSP p86] |
 | Arpeggiator | Up, Down, Inclusive, Exclusive, Random, Order, Up x2, Down x2; up to 32 notes [KS p20]. Hold keeps it [KS p21] | Up, Down, Exclu, Inclu, Rand, Order, Poly [KSP p72]. Hold, up to 16 notes [KSP p70] |
@@ -492,7 +560,7 @@ the KeyStep Pro manual 2.0.
 | Gate | 10–90 % [KS p24] | Per step [KSP p89] |
 | Swing | Off (50 %) or 53–75 % [KS p24] | 50–75 %, with an offset per track [KSP p139] |
 
-The KeyStep 37 differs: swing 52–75 % [KS37 p31], and arpeggio modes Up, Down, Inclusive, Exclusive, Random,
+The KeyStep 37 differs: swing 52–75 % [KS37 p37], and arpeggio modes Up, Down, Inclusive, Exclusive, Random,
 Walk, Pattern, Order [KS37 p53–55].
 
 Manuals:
@@ -505,7 +573,7 @@ Manuals:
 
 | | MINIKEY | QUADKEY | ORBIT | KNOB ROW |
 |---|---|---|---|---|
-| Model | KeyStep | KeyStep Pro | Euclidean ring, as Torso T-1 | Knob per step, as Korg SQ-1 (2×8) |
+| Model | KeyStep | KeyStep Pro | Euclidean ring, as Torso T-1 (not verified) | Knob per step, as Korg SQ-1 [SQ p1]. 2×8 layout: inferred |
 | Parts | 1 | 4 | 3 lanes | 1 |
 | Patterns | 8 | 16, plus rows as scenes | 8 | 8 |
 | Controls | SEQ or ARP, mode, divide, gate, swing, HOLD | Pitch, gate, velocity, shift, chance, length | Pulses, rotate, steps | 16 pitches, 16 gates |
@@ -539,8 +607,8 @@ Each instrument type is one device with knobs and its own 16 steps.
 A pad keeps REV and DEL. TUNE, START and END go back. `SAMPLE` still loads one file to one pad. The kits:
 [sounds.md](sounds.md#crate-kits).
 
-**PATCH.** Only a unit with patch memory has it. POLY has it: the Juno-106 has 128 patches ([TABLETOP-AUDIT.md](TABLETOP-AUDIT.md),
-`[J106 "I. Memory Functions"]`). It is above the pattern row. A + left or right picks one of 10 patches. A+B loads
+**PATCH.** Only a unit with patch memory has it. POLY has it: the Juno-106 has 128 patches [J106 introduction,
+"I. Memory Functions"]. It is above the pattern row. A + left or right picks one of 10 patches. A+B loads
 the patch again. ACID and MONO have none. SUCKER, FM and MACRO have none until a manual shows patch memory
 (not verified).
 
@@ -694,10 +762,10 @@ The canvas stays 640×480. The sizes below come from `ui/touch_layout.h` with th
 
 | Display mode | Frame with SCALING `BILINEAR` (the default) | Frame with `INT` |
 |---|---|---|
-| 1344×2992 (reported: [Google](https://store.google.com/in/product/pixel_8_pro_specs?hl=en-GB)) | 1282×962 | 1280×960 |
+| 1344×2992 (not verified) | 1282×962 | 1280×960 |
 | 1008×2244 (assumed second mode) | 962×722 | 640×480 |
 
-At 489 PPI and a 2× frame, normal text (15 canvas px) is 1.56 mm high. Small text (10 px) is 1.04 mm
+At 489 PPI (not verified) and a 2× frame, normal text (15 canvas px) is 1.56 mm high. Small text (10 px) is 1.04 mm
 (calculated). Use small text only for names that you learn once. I did not look at it on a phone.
 
 ### Drawing and cost

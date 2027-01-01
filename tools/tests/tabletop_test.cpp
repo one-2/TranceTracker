@@ -3,6 +3,7 @@
 #include "common.h"
 
 #include "tabletop/manual.h"
+#include "tabletop/knob_lanes.h"
 
 #include <chrono>
 
@@ -10,6 +11,8 @@
 #include <cmath>
 #include <cstring>
 #include <filesystem>
+#include <functional>
+#include "tabletop/pattern_edit.h"
 #include <random>
 #include <set>
 
@@ -30,6 +33,7 @@
 #include "ui/input_dispatcher.h"
 #include "ui/layout.h"
 #include "ui/std_filesystem.h"
+#include "ui/tabletop_map.h"
 
 using songcore::FxSlot;
 using songcore::InstrumentType;
@@ -1237,6 +1241,8 @@ bool mash(App& a, unsigned seed, int presses, std::vector<tt::Device>& seen, boo
                 break;
             default: if (rng() % 4 == 0) a.tap(Button::START); a.run(2); break;
         }
+        // R+up goes to PROJECT; R+down comes back.
+        if (a.s.tabletop.away) a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
         CHECK(a.s.tabletop.open);
         remember(a.s.tabletop.rig, seen);
         live = live || a.s.tabletop.live();
@@ -2363,6 +2369,161 @@ int run_to_row(App& a, int track, int row) {
     return -1;
 }
 
+// The frames, in steps of `step` samples from the first, where a sound starts in `blocks` of audio.
+// `at` runs once, when `when` first holds.
+std::vector<int> onsets(App& a, int blocks, double step, const std::function<bool()>& when,
+                        const std::function<void()>& at) {
+    float out[512];
+    std::vector<int> found;
+    long long frame = 0, first = -1, quiet = 100000;
+    bool done = false;
+    for (int i = 0; i < blocks; ++i) {
+        if (i % 3 == 0) a.r.host.poll();
+        a.r.engine->processLiveBlock(out, 256, 2, static_cast<float>(AudioEngine::SAMPLE_RATE));
+        for (int f = 0; f < 256; ++f, ++frame) {
+            const float v = std::fabs(out[2 * f]);
+            if (v > 0.002f && quiet > 2000) {
+                if (first < 0) first = frame;
+                found.push_back(static_cast<int>(std::lround(static_cast<double>(frame - first) / step)));
+                CHECK(std::fabs(static_cast<double>(frame - first) - found.back() * step) < 0.1 * step);
+            }
+            quiet = v > 0.002f ? 0 : quiet + 1;
+        }
+        if (!done && when()) {
+            done = true;
+            at();
+        }
+    }
+    CHECK(done);
+    return found;
+}
+
+// A new LEN while the song plays, heard: the next steps follow it, on the same grid.
+void test_length_live() {
+    const Project old = older_song();   // a track a drum group
+    App a(&old);
+    a.open();
+    a.hit(PAD_CH, 0);
+    on_length(a);
+    for (int i = 0; i < 6; ++i) longer(a);
+    CHECK(length_of(a, 2, 0) == 22);
+    a.run(400);   // the audition ends
+    const double step = AudioEngine::SAMPLE_RATE * 15.0 / a.p().tempo;
+    const auto   on_step = [&](int n) { return [&a, n] { return a.r.host.playheads(2).phraseStep == n; }; };
+
+    // 22 to 6 on step 9: the pass would have gone on to step 22. It goes on as a pattern of 6 instead.
+    a.tap(Button::START);
+    std::vector<int> at = onsets(a, 900, step, on_step(8), [&] { shorter8(a), shorter8(a); });
+    CHECK(length_of(a, 2, 0) == 6);
+    CHECK(at.size() >= 4 && at[1] == 12 && at[2] == 18 && at[3] == 24);
+    a.tap(Button::START);
+
+    // 6 to 22, early in a pass: this pass is the long one already.
+    a.run(400);
+    a.tap(Button::START);
+    at = onsets(a, 1500, step, on_step(1), [&] { longer8(a), longer8(a); });
+    CHECK(length_of(a, 2, 0) == 22);
+    CHECK(at.size() >= 3 && at[1] == 22 && at[2] == 44);
+    a.tap(Button::START);
+    std::printf("ok: a new length applies at once while the song plays, in time\n");
+}
+
+// L+A copies the shown pattern of every track of the machine, SELECT+B wipes it.
+void test_wipe_copy() {
+    const Project old = older_song();   // a track a drum group
+    App a(&old);
+    a.open();
+    a.hit(PAD_BD, 0);
+    a.hit(PAD_CH, 2);
+    on_length(a);
+    shorter(a);
+    const tt::Device d = a.drum();
+
+    // Off the steps, the chords do nothing.
+    std::string before = a.blob();
+    a.chord(Button::L_SHIFT, Button::A);
+    a.chord(Button::SELECT, Button::B);
+    CHECK(a.blob() == before && !a.s.confirm.is_open() && !a.s.helpFull);
+
+    on(a, tt::Row::STEPS, 0);
+    a.chord(Button::L_SHIFT, Button::A);
+    CHECK(a.view().pattern == 1 && length_of(a, 0, 1) == 15 && length_of(a, 2, 1) == 15);
+    CHECK(a.s.statusMessage == "PATTERN 1 COPIED TO 2");
+    CHECK(tt::step_phrase(a.p(), 0, 1, 0) != tt::step_phrase(a.p(), 0, 0, 0));
+    CHECK(tt::find_step(a.p(), 2, 1, 2)->note == tt::find_step(a.p(), 2, 0, 2)->note);
+    // The next empty one, past the ones with notes.
+    a.view().pattern = 0;
+    a.chord(Button::L_SHIFT, Button::A);
+    CHECK(a.view().pattern == 2);
+    for (int i = 0; i < 5; ++i) a.chord(Button::L_SHIFT, Button::A);
+    CHECK(a.view().pattern == 7);
+    before = a.blob();
+    a.chord(Button::L_SHIFT, Button::A);
+    CHECK(a.blob() == before && a.s.statusMessage == "NO EMPTY PATTERN");
+
+    // Wipe: the notes of every track go, the length stays, the other patterns stay.
+    a.view().pattern = 0;
+    const std::string full = a.music();
+    a.chord(Button::SELECT, Button::B);
+    a.a();
+    CHECK(tt::pattern_empty(a.p(), d, 0) && !tt::pattern_empty(a.p(), d, 1));
+    CHECK(length_of(a, 0, 0) == 15 && a.s.statusMessage == "PATTERN 1 WIPED");
+    a.chord(Button::L_SHIFT, Button::A);
+    CHECK(a.s.statusMessage == "PATTERN IS EMPTY");
+    a.chord(Button::L_SHIFT, Button::B);
+    CHECK(a.music() == full);
+    // L+B then A is an undo and no copy.
+    before = a.blob();
+    a.event(Button::L_SHIFT, true);
+    a.tap(Button::B);
+    const std::string undone = a.blob();
+    a.tap(Button::A);
+    a.event(Button::L_SHIFT, false);
+    CHECK(undone != before && a.blob() == undone);
+
+    // While the song plays, the copy is queued.
+    a.view().pattern = 0;
+    a.run(400);
+    a.tap(Button::START);
+    a.run(100);
+    a.chord(Button::L_SHIFT, Button::A);
+    const songcore::LiveSlot q = a.r.host.live_queue(d.tracks[0]);
+    CHECK(a.view().pattern == 7 && q.armed() && q.targetRow == 7 && a.r.host.playheads(0).songRow == 0);
+    a.tap(Button::START);
+    std::printf("ok: copy to the next empty pattern, wipe, and undo of both\n");
+}
+
+// The knob lane of a pattern goes with its copy, L+B takes it back, and a wipe leaves it.
+void test_copy_lanes() {
+    App a;
+    a.open();
+    a.chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+    CHECK(a.s.tabletop.rig.device[a.s.tabletop.device].kind == tt::DeviceKind::ACID);
+    on(a, tt::Row::STEPS, 0);
+    a.a();
+    const tt::Device d     = a.s.tabletop.rig.device[a.s.tabletop.device];
+    const int        track = d.tracks[0];
+    const std::string knob = songcore::lock_key(synth::va::acid_engine(), 0, songcore::ParamPart{});
+    songcore::make_lane(a.r.host.edit_project(), track, 0).steps[4] = {{knob, 10}};
+    // A lane alone fills a pattern: the copy passes it by.
+    songcore::make_lane(a.r.host.edit_project(), track, 1).steps[0] = {{knob, 20}};
+    CHECK(!tt::pattern_empty(a.p(), d, 1));
+
+    a.chord(Button::L_SHIFT, Button::A);
+    CHECK(a.view().pattern == 2);
+    const songcore::KnobLane* copy = songcore::find_lane(a.p(), track, 2);
+    CHECK(copy && copy->steps == songcore::find_lane(a.p(), track, 0)->steps);
+    a.chord(Button::L_SHIFT, Button::B);
+    CHECK(!songcore::find_lane(a.p(), track, 2) && tt::pattern_empty(a.p(), d, 2));
+
+    a.view().pattern = 0;
+    a.chord(Button::SELECT, Button::B);
+    a.a();
+    CHECK(tt::find_step(a.p(), track, 0, 0)->note == songcore::Note::EMPTY());
+    CHECK(songcore::find_lane(a.p(), track, 0)->steps.size() == 1);
+    std::printf("ok: a copy takes the knob lane along, undo takes it back, a wipe leaves it\n");
+}
+
 void test_queue() {
     const Project old = older_song();   // a track a drum group
     App a(&old);
@@ -2405,6 +2566,185 @@ const PhraseStep* synth_step(App& a, int i) {
 void on(App& a, tt::Row row, int step) {
     a.view().row  = row;
     a.view().step = step;
+}
+
+// ─── Knob lanes ──────────────────────────────────────────────────────────────────────────────────
+
+// How bright each step of a render of SONG row 0 sounds: the level of the sample-to-sample change over
+// the level.
+std::vector<double> brightness(const Project& p, int steps) {
+    Rig               r;
+    const std::string wav = r.render(p);
+    const double      perStep = AudioEngine::SAMPLE_RATE * 60.0 / p.tempo / 4.0;
+    std::vector<double> out;
+    for (int i = 0; i < steps; ++i) {
+        double all = 0, change = 0, last = 0;
+        for (size_t n = static_cast<size_t>(i * perStep) + 600; n < static_cast<size_t>((i + 1) * perStep); ++n) {
+            int16_t x = 0;
+            CHECK(44 + n * 4 + 2 <= wav.size());
+            std::memcpy(&x, wav.data() + 44 + n * 4, 2);
+            all += static_cast<double>(x) * x;
+            change += (x - last) * (x - last);
+            last = x;
+        }
+        CHECK(all > 0);
+        out.push_back(std::sqrt(change / all));
+    }
+    return out;
+}
+
+void test_lane_render() {
+    const synth::va::Engine& e = synth::va::acid_engine();
+    int cutoff = -1;
+    for (int i = 0; i < e.paramCount; ++i)
+        if (std::strcmp(e.params[i].name, "CUTOFF") == 0) cutoff = i;
+    CHECK(cutoff >= 0);
+    const std::string key = songcore::lock_key(e, cutoff, songcore::ParamPart{});
+
+    Project p = songcore::make_default_project();
+    p.tempo = 120;
+    p.instruments[0].instrumentType = InstrumentType::ACID;
+    songcore::va_set(p.instruments[0], e, cutoff, 0x20);
+    for (PhraseStep& s : p.phrases[0].steps) s.note = Note{0, 3};
+    p.tracks[0].chainRefs = {0};
+    for (int i = 0; i < 4; ++i) p.chains[0].phraseRefs[static_cast<size_t>(i)] = 0;   // 64 steps
+    CHECK(songcore::serialize_project(p).find("knobLanes") == std::string::npos);
+
+    songcore::KnobLane& lane = songcore::make_lane(p, 0, 0);
+    lane.steps[0][key] = 0x10;
+    lane.steps[6][key] = 0xE0;
+
+    const auto check = [&](int period, const char* what) {
+        const std::vector<double> b = brightness(p, 64);
+        double dark = 0, bright = 1e9;
+        for (int i = 0; i < 64; ++i)
+            if (i % period < 6) dark = std::max(dark, b[static_cast<size_t>(i)]);
+            else bright = std::min(bright, b[static_cast<size_t>(i)]);
+        std::printf("   %s: 64 steps, brightest dark step %.3f, darkest bright step %.3f\n", what, dark, bright);
+        CHECK(bright > 1.3 * dark);
+    };
+    check(64, "locked: the pattern's 64 steps");
+    lane.lock   = false;
+    lane.length = 12;
+    check(12, "12 steps of its own");
+
+    // The file holds it, and a second save writes the same bytes.
+    const std::string saved = songcore::serialize_project(p);
+    Rig r;
+    r.load(p);
+    CHECK(songcore::serialize_project(r.host.project()) == saved);
+    const songcore::KnobLane* back = songcore::find_lane(r.host.project(), 0, 0);
+    CHECK(back && !back->lock && back->length == 12 && back->steps == lane.steps);
+    std::printf("ok: a knob lane loops on its own length in the render, and saves\n");
+}
+
+void test_lane_record() {
+    App a;
+    a.open();
+    a.chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+    const int device = a.s.tabletop.device;
+    CHECK(a.s.tabletop.rig.device[device].kind == tt::DeviceKind::ACID);
+    const tt::Device& d     = a.s.tabletop.rig.device[device];
+    const int         track = d.tracks[0];
+    for (int i = 0; i < 16; i += 4) {
+        on(a, tt::Row::STEPS, i);
+        a.a();
+    }
+    const synth::va::Engine& e = synth::va::acid_engine();
+    const auto turn = [&](Button dir) {
+        a.view().row  = tt::Row::KNOBS;
+        a.view().knob = 1;
+        a.chord(Button::A, dir);
+    };
+    const auto base = [&] { return songcore::va_value(a.p().instruments[static_cast<size_t>(d.instrument)], e, 1); };
+    const auto holds = [&](int step) { return tt::lane_holds(a.p(), d, 0, step, 1); };
+    const auto value = [&](int step) { return tt::lane_value(a.p(), d, 0, step, 1); };
+    const int  def   = base();
+
+    // Stopped, a knob turn with REC on sets the instrument, as ever.
+    a.chord(Button::R_SHIFT, Button::START);
+    turn(Button::DPAD_UP);
+    CHECK(base() == def + 16 && a.p().knobLanes.empty());
+    a.chord(Button::A, Button::B);
+    CHECK(base() == def);
+
+    // Playing: the turn goes on the step that plays, and the instrument stays.
+    a.s.tabletop.rec.loop = true;
+    a.tap(Button::START);
+    CHECK(a.s.tabletop.rec.armed && a.s.tabletop.rec.overdub);
+    run_to(a, track, 3);
+    turn(Button::DPAD_UP);
+    CHECK(base() == def && holds(3) && value(3) == def + 16 && value(2) == def && value(9) == def + 16);
+    CHECK(a.d->tabletop_lane_step(device) == 3);
+    // Overdub: another step adds to it.
+    run_to(a, track, 9);
+    turn(Button::DPAD_UP);
+    CHECK(holds(3) && holds(9) && value(9) == def + 32);
+    run_to(a, track, 2);
+    run_to(a, track, 5);
+    CHECK(holds(3) && holds(9));
+
+    // Replace: the steps passed lose what they had, and the turned knob is recorded anew.
+    a.d->tabletop_overdub_switch();
+    CHECK(!a.s.tabletop.rec.overdub && a.s.statusMessage == "OVERDUB OFF");
+    run_to(a, track, 11);
+    CHECK(holds(3) && !holds(9));   // step 3 was not passed yet
+    run_to(a, track, 5);
+    CHECK(!holds(3) && a.p().knobLanes.empty());
+    // A knob turned while it replaces is held: it goes on, and starts the next round.
+    run_to(a, track, 8);
+    turn(Button::DPAD_UP);
+    CHECK(holds(8) && value(8) == def + 16);
+    run_to(a, track, 2);
+    run_to(a, track, 9);
+    CHECK(holds(0) && value(0) == def + 16 && !holds(8));
+    a.d->tabletop_overdub_switch();
+    a.d->tabletop_overdub_switch();
+    run_to(a, track, 2);
+    CHECK(a.p().knobLanes.empty());
+
+    // Unlocked, 12 steps: the turn goes on the lane's own step.
+    a.d->tabletop_overdub_switch();
+    a.d->tabletop_lane_lock(false);
+    CHECK(!tt::lane_locked(a.p(), d, 0) && tt::lane_length(a.p(), d, 0, 16) == 16);
+    a.d->tabletop_lane_length(12);
+    CHECK(tt::lane_length(a.p(), d, 0, 16) == 12);
+    run_to(a, track, 7);
+    const int at = a.d->tabletop_lane_step(device);
+    CHECK(at >= 0 && at < 12);
+    turn(Button::DPAD_UP);
+    CHECK(holds(at));
+    // A pattern later the lane stands 16 - 12 = 4 steps further on.
+    run_to(a, track, 8);
+    run_to(a, track, 7);
+    CHECK(a.d->tabletop_lane_step(device) == (at + 4) % 12);
+
+    // Undo takes the take's lane changes back.
+    a.tap(Button::START);
+    a.chord(Button::L_SHIFT, Button::B);
+    CHECK(!holds(at));
+    // The same round had cleared step 0 while replacing: that comes back too.
+    CHECK(holds(0));
+
+    // By hand, one step at a time.
+    a.d->tabletop_lane_lock(true);
+    a.d->tabletop_lane_clear(0);
+    CHECK(a.p().knobLanes.empty());
+    CHECK(a.d->tabletop_lane_turn(5, 1, 16, false));
+    CHECK(holds(5) && value(5) == def + 16 && value(4) == def && base() == def);
+    a.d->tabletop_lane_clear(5, 1);
+    CHECK(a.p().knobLanes.empty());
+
+    // One loop: a take that turned a knob ends with the pattern.
+    a.s.tabletop.rec.loop = false;
+    a.chord(Button::R_SHIFT, Button::START);
+    a.tap(Button::START);
+    CHECK(a.s.tabletop.rec.armed);
+    run_to(a, track, 6);
+    turn(Button::DPAD_UP);
+    run_to(a, track, 2);
+    CHECK(!a.s.tabletop.rec.armed && holds(6) && !holds(2));
+    std::printf("ok: REC puts knob turns on the step that plays, OVERDUB off replaces, per step by hand\n");
 }
 
 void test_synth() {
@@ -3798,6 +4138,22 @@ void beat(App& a) {
 }
 
 void shots() {
+    {   // the chords of a step section
+        const Project old = older_song();
+        App b(&old);
+        b.open();
+        b.hit(PAD_BD, 0);
+        on(b, tt::Row::STEPS, 0);
+        b.s.statusMessage.clear();
+        shot(b, "40-step-lines");
+        b.s.helpFull = true;
+        shot(b, "41-step-help");
+        b.s.helpFull = false;
+        b.chord(Button::SELECT, Button::B);
+        shot(b, "42-wipe-question");
+        b.a();
+        shot(b, "43-wiped");
+    }
     App a;
     a.s.currentScreen = ScreenType::PROJECT;
     a.s.projectCursor = {static_cast<int>(ProjectRow::TABLETOP), 1};
@@ -4886,15 +5242,84 @@ void test_tempo_place() {
         layout.draw(two, a.s);
         return std::memcmp(one.pixels(), two.pixels(), 640 * 480 * sizeof(uint32_t)) != 0;
     };
+    // The tracker's right bar has the BPM on every screen.
     for (const tt::Screen screen : {tt::Screen::TABLE, tt::Screen::SHELF, tt::Screen::DEVICE, tt::Screen::DESK,
-                                    tt::Screen::CABLES, tt::Screen::RACK, tt::Screen::BOX, tt::Screen::MACRO}) {
+                                    tt::Screen::CABLES, tt::Screen::RACK, tt::Screen::BOX, tt::Screen::MACRO,
+                                    tt::Screen::SEQ}) {
         a.s.tabletop.screen = screen;
         a.s.tabletop.device = screen == tt::Screen::MACRO ? 1 : 0;
-        CHECK(!differs());
+        a.s.tabletop.seq    = static_cast<int>(tt::SeqKind::QUADKEY);
+        CHECK(differs());
     }
-    a.s.tabletop.screen = tt::Screen::SEQ;
-    a.s.tabletop.seq    = static_cast<int>(tt::SeqKind::QUADKEY);
-    CHECK(differs());
+}
+
+// The letters of the map, and R+D-PAD by them: to PROJECT and SETTINGS and back to what was left.
+void test_map() {
+    App a;
+    a.open_table();
+    tt::State& t = a.s.tabletop;
+    const auto at = [&](const MapLetters& m, int row, int col) { return m.cell[row][col]; };
+    const auto here = [&] {
+        const MapLetters m = tabletop_map(a.s);
+        return at(m, m.row, m.col);
+    };
+    MapLetters m = tabletop_map(a.s);
+    CHECK(here() == "T" && at(m, 0, 2) == "S" && at(m, 1, 2) == "P" && at(m, 3, 2) == "V");
+    CHECK(at(m, 2, 1) == "X" && at(m, 2, 3) == "C");
+
+    // The table to PROJECT, to SETTINGS, and back, with the cursor where it was.
+    a.tap(Button::DPAD_RIGHT);
+    const int cell = t.cell;
+    CHECK(cell == 1);
+    a.chord(Button::R_SHIFT, Button::DPAD_UP);
+    CHECK(!t.open && t.away && a.s.currentScreen == ScreenType::PROJECT);
+    CHECK(here() == "P");
+    a.chord(Button::R_SHIFT, Button::DPAD_LEFT);   // nothing beside it
+    a.chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+    CHECK(a.s.currentScreen == ScreenType::PROJECT);
+    a.chord(Button::R_SHIFT, Button::DPAD_UP);
+    CHECK(a.s.currentScreen == ScreenType::SETTINGS);
+    a.chord(Button::R_SHIFT, Button::DPAD_UP);     // the top
+    CHECK(a.s.currentScreen == ScreenType::SETTINGS);
+    a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
+    CHECK(a.s.currentScreen == ScreenType::PROJECT);
+    a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
+    CHECK(t.open && !t.away && t.screen == tt::Screen::TABLE && t.cell == cell);
+
+    // From the cables and the boxes too.
+    for (const Button side : {Button::DPAD_RIGHT, Button::DPAD_LEFT}) {
+        a.chord(Button::R_SHIFT, side);
+        const tt::Screen was = t.screen;
+        CHECK(was != tt::Screen::TABLE && here() == (was == tt::Screen::CABLES ? "C" : "X"));
+        a.chord(Button::R_SHIFT, Button::DPAD_UP);
+        a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
+        CHECK(t.open && t.screen == was);
+        a.tap(Button::B);
+    }
+
+    // SONG's LIVE mode goes back to what it was, also after the trip.
+    a.chord(Button::R_SHIFT, Button::DPAD_UP);
+    a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
+    a.close();
+    CHECK(!t.away && !a.r.host.live_mode());
+    a.chord(Button::R_SHIFT, Button::DPAD_UP);   // not from TABLETOP: the tracker's own PROJECT
+    CHECK(a.s.currentScreen == ScreenType::PROJECT);
+
+    // A device: its letter among the others, the table above, the mixer below.
+    a.open_table();
+    CHECK(a.place(tt::DeviceKind::ACID));
+    CHECK(a.place(tt::DeviceKind::MONO));
+    t.screen = tt::Screen::DEVICE;
+    t.device = 1;
+    m        = tabletop_map(a.s);
+    CHECK(here() == "A" && at(m, 2, 0) == "B" && at(m, 2, 2) == "M" && at(m, 1, 1) == "T" && at(m, 3, 1) == "V");
+    a.chord(Button::R_SHIFT, Button::DPAD_RIGHT);
+    CHECK(here() == "M");
+    a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
+    m = tabletop_map(a.s);
+    CHECK(here() == "V" && at(m, 1, m.col) == "M");
+    a.chord(Button::R_SHIFT, Button::DPAD_UP);
+    CHECK(here() == "M");
 }
 
 // SETTINGS on the condition of the synths, and each page of the manual.
@@ -5087,6 +5512,9 @@ int main(int argc, char** argv) {
     test_playing();
     test_length();
     test_queue();
+    test_length_live();
+    test_wipe_copy();
+    test_copy_lanes();
     test_synth();
     test_desk();
     test_strip_sounds();
@@ -5109,6 +5537,8 @@ int main(int argc, char** argv) {
     test_record_live();
     test_record_midi();
     test_record_song();
+    test_lane_render();
+    test_lane_record();
     test_boxes();
     test_send_switch();
     test_second_sounds();
@@ -5122,6 +5552,7 @@ int main(int argc, char** argv) {
     test_swing();
     test_click();
     test_tempo_place();
+    test_map();
     for (int i = 2; i < argc; ++i) test_sound_unchanged(argv[i]);
     for (int i = 2; i < argc; ++i) report_tracks(argv[i]);
     test_only_shown(std::vector<std::string>(argv + 2, argv + argc));

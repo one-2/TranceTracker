@@ -8,19 +8,22 @@
 #include <vector>
 
 #include "songcore/effect_codes.h"
+#include "songcore/knob_lane.h"
 #include "songcore/model.h"
 #include "tabletop/pattern_view.h"
 
 namespace pt::tabletop {
 
-// One thing a take wrote: a step of a phrase, a row of a chain, a SONG cell, or a longer SONG column.
+// One thing a take wrote: a step of a phrase, a row of a chain, a SONG cell, a longer SONG column, or a
+// step of a knob lane.
 struct Change {
-    enum Kind : uint8_t { STEP, CHAIN, CELL, COLUMN };
+    enum Kind : uint8_t { STEP, CHAIN, CELL, COLUMN, LANE };
     Kind                 kind = STEP;
-    int                  at   = 0;   // the phrase, the chain or the track
+    int                  at   = 0;   // the phrase, the chain or the track (LANE: `from` is the pattern)
     int                  row  = 0;   // the step, the chain row or the SONG row
     songcore::PhraseStep before, after;   // STEP
     int                  from = -1, to = -1;   // a chain row's phrase, a SONG cell's chain; COLUMN: its length
+    std::map<std::string, int> knobsBefore{}, knobsAfter{};   // LANE
 };
 using Take = std::vector<Change>;
 
@@ -29,7 +32,7 @@ inline constexpr int SONG_ROWS = 256;   // 00-FF, what SONG shows
 
 inline bool same_step(const songcore::PhraseStep& a, const songcore::PhraseStep& b) {
     return a.note == b.note && a.instrument == b.instrument && a.volume == b.volume && a.fx == b.fx &&
-           a.more == b.more && a.hits == b.hits && a.ownLane == b.ownLane;
+           a.more == b.more && a.hits == b.hits && a.ownLane == b.ownLane && a.locks == b.locks;
 }
 
 // The song's notes before a write.
@@ -108,13 +111,20 @@ inline bool chain_has_note(const songcore::Project& p, int chain) {
 inline void undo_take(songcore::Project& p, const Take& take) {
     for (auto c = take.rbegin(); c != take.rend(); ++c) {
         const size_t at = static_cast<size_t>(c->at), row = static_cast<size_t>(c->row);
+        if (c->kind == Change::LANE) {
+            songcore::KnobLane& lane = songcore::make_lane(p, c->at, c->from);
+            if (lane.steps[c->row] == c->knobsAfter) lane.steps[c->row] = c->knobsBefore;
+            if (lane.steps[c->row].empty()) lane.steps.erase(c->row);
+            songcore::prune_lanes(p);
+            continue;
+        }
         if (c->kind != Change::STEP || at >= p.phrases.size() || row >= p.phrases[at].steps.size()) continue;
         if (same_step(p.phrases[at].steps[row], c->after)) p.phrases[at].steps[row] = c->before;
     }
     // The steps first: then a chain or a cell the take made is known to be empty.
     for (auto c = take.rbegin(); c != take.rend(); ++c) {
         const size_t at = static_cast<size_t>(c->at), row = static_cast<size_t>(c->row);
-        if (c->kind == Change::STEP) continue;
+        if (c->kind == Change::STEP || c->kind == Change::LANE) continue;
         if (at >= (c->kind == Change::CHAIN ? p.chains.size() : p.tracks.size())) continue;
         if (c->kind == Change::COLUMN) {
             std::vector<int>& column = p.tracks[at].chainRefs;
@@ -229,12 +239,14 @@ struct Recorder {
     bool armed = false;
     bool song  = false;   // a take writes the SONG rows, not the pattern's notes
     bool loop  = false;   // goes on past the end of a loop
+    bool overdub = true;  // knob lanes: a take adds to them; off: it replaces the steps it passes
 
     int  device  = -1;      // the device on screen as the last frame saw it, -1 none
     bool playing = false;   // and the song
 
     bool open   = false;   // takes.back() is the take running
     bool wrote  = false;   // and it has a note in it
+    bool turned = false;   // or it changed a knob lane
     bool forward = false;  // its first note went round to the next loop: that end does not count
     bool moveOn  = false;  // step record: a key wrote the step, the cursor moves when the keys are up
     int  held    = 0;      // MIDI keys down
@@ -253,19 +265,30 @@ struct Recorder {
         bool done  = false;  // one loop is in
     } seen[8];   // one a track of the device
 
+    // The knob lane: the pattern and the row count last seen, and the knobs turned since REC came on,
+    // which a take that replaces holds on to.
+    int      laneRow = -1, laneSeen = -1;
+    uint16_t knobs = 0;
+    uint8_t  knobValue[16] = {};
+
     std::vector<Take> takes;
 
     // Forget the take running; what it wrote stays, and undo still takes it back.
     void end() {
-        open = wrote = forward = moveOn = false;
+        open = wrote = turned = forward = moveOn = false;
         noteTrack = noteKey = -1;
         for (Seen& s : seen) s = Seen{};
+    }
+    void lane_forget() {
+        laneRow = laneSeen = -1;
+        knobs = 0;
     }
     void forget() {
         end();
         armed  = false;
         device = -1;
         held   = 0;
+        lane_forget();
         takes.clear();
     }
 };

@@ -257,9 +257,11 @@ struct MidiRouter {
         emit(ev);
     }
 
-    void ext_step_params(int64_t frame, int track, int phrase, int step, uint16_t rows) {
+    void ext_step_params(int64_t frame, int track, int phrase, int step, uint16_t rows, int lane = -1,
+                         int laneStep = 0) {
         Event ev = base(frame, track, INSTRUMENT_NONE, EV_EXT_STEP_PARAMS);
-        ev.extStepParams = {static_cast<uint8_t>(phrase), static_cast<uint8_t>(step), rows};
+        ev.extStepParams = {static_cast<uint8_t>(phrase), static_cast<uint8_t>(step), rows,
+                            static_cast<int16_t>(lane), static_cast<uint8_t>(laneStep)};
         emit(ev);
     }
 

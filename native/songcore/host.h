@@ -354,6 +354,7 @@ class SongcoreHost {
     void set_live_mode(bool on)                       { sync_clock(); apply_rollback(seq_.set_live_mode(on, seq_.clock())); }
     void queue_live(int track, int songRow, bool now) { sync_clock(); apply_rollback(seq_.queue_live(track, songRow, now, seq_.clock())); }
     void queue_live_stop(int track, bool now)         { sync_clock(); apply_rollback(seq_.queue_live_stop(track, now, seq_.clock())); }
+    void relength(int track, int songRow, int length)  { seq_.relength(track, songRow, length); }
     void queue_live_row(int songRow, bool now)        { sync_clock(); apply_rollback(seq_.queue_live_row(songRow, now, seq_.clock())); }
 
     // ── the note preview, on the preview lane (track 8, a ninth voice) so it steals nothing ──

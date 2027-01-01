@@ -153,6 +153,9 @@ jobs:
       - name: Parameter changes on a step
         run: cd build && head/param_test ../tools/tests/fixtures/v2_basic.ptp
 
+      - name: The OCTA scopes stay put while the song plays
+        run: cd build && head/octa_test ../shell/web/demo.ptp ../sounds
+
       - name: the tape recorder and the popup after a render
         run: cd build && head/tape_test
 

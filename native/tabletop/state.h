@@ -304,6 +304,7 @@ inline int shelf_count(int tab, bool midi) {
 
 struct State {
     bool       open   = false;
+    bool       away   = false;      // R+up went to PROJECT: R+down comes back to `screen`
     int        manual = -1;         // the page of the manual on screen (tabletop/manual.h), or -1
     Screen     screen = Screen::TABLE;
     Rig        rig;                // read when the popup opens

@@ -34,6 +34,7 @@ struct ConfirmDialogState {
         TOP_PANEL,
 
         RESET_SOUND,  // a TABLETOP device's RESET
+        WIPE_PATTERN, // SELECT+B on a TABLETOP step
         ADD_BUS,      // MIXER `+`; the bus is in `step`
         REMOVE_BUS,   // a bus editor's REMOVE; the bus is in `step`
 

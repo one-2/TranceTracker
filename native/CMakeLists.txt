@@ -456,6 +456,7 @@ add_library(pt-ui STATIC
         ui/dispatch/layers/send_editor.cpp
         ui/dispatch/layers/stretch_editor.cpp
         ui/dispatch/layers/tabletop.cpp
+        ui/dispatch/layers/tabletop_lanes.cpp
         ui/dispatch/layers/tabletop_record.cpp
         ui/dispatch/layers/tabletop_boxes.cpp
         ui/dispatch/layers/tabletop_orbit.cpp
@@ -608,7 +609,8 @@ if(ANDROID)
     # The boot banner's version, from the parse the desktop and the Windows .rc use. On Android the log
     # is the only place it shows.
     include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/pt_version.cmake")
-    target_compile_definitions(pockettracker-sdl PRIVATE "PT_VERSION_STRING=\"${PT_VERSION}\"")
+    target_compile_definitions(pockettracker-sdl PRIVATE "PT_VERSION_STRING=\"${PT_VERSION}\""
+                                                          "PT_BUILD_STRING=\"${PT_BUILD}\"")
     include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/pt_perf.cmake")
     pt_perf_definitions(pockettracker-sdl)
 

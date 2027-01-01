@@ -104,6 +104,10 @@ android {
             // A separate package (`.debug`) so a dev build installs beside a real one instead of
             // replacing it (different signing keys). Each has its own preferences and folder grant.
             applicationIdSuffix = ".debug"
+            // The number of a phone test build, for SETTINGS > BUILD (native/cmake/pt_version.cmake).
+            providers.gradleProperty("ptTestBuild").orNull?.let {
+                externalNativeBuild { cmake { arguments += "-DPT_TEST_BUILD=$it" } }
+            }
         }
         release {
             // R8 and resource shrinking. The JNI keep rules are in proguard-rules.pro. Overlay PNGs

@@ -45,9 +45,10 @@ enum class SettingsRow {
     AGE_SUCKER = 30,
     BUFFER     = 31,   // AUTO / 128 … 2048 — the audio buffer, where the app can set it
     PLAY_FROM  = 32,   // LAST STOP / CURSOR — where START plays the song from
+    BUILD      = 33,   // which build this is; read only. Last on screen
 };
 
-inline constexpr int SETTINGS_ROW_COUNT = 33;
+inline constexpr int SETTINGS_ROW_COUNT = 34;
 
 // The order rows are drawn and walked; every SettingsRow exactly once.
 inline constexpr SettingsRow SETTINGS_DISPLAY_ORDER[SETTINGS_ROW_COUNT] = {
@@ -64,6 +65,7 @@ inline constexpr SettingsRow SETTINGS_DISPLAY_ORDER[SETTINGS_ROW_COUNT] = {
     SettingsRow::PERF_LOG,  SettingsRow::LOAD_VIEW,
     SettingsRow::AGE_BOOM,  SettingsRow::AGE_ACID,  SettingsRow::AGE_POLY,
     SettingsRow::AGE_MONO,  SettingsRow::AGE_SUCKER,
+    SettingsRow::BUILD,
 };
 
 // Where `row` sits in the display order.
@@ -81,6 +83,7 @@ inline bool settings_row_gap_after(SettingsRow row) {
         case SettingsRow::ARP:        // …before VISUALIZER
         case SettingsRow::SYNTH_ART:  // …before TEMPLATE
         case SettingsRow::LOAD_VIEW:  // …before the synths' ages
+        case SettingsRow::AGE_SUCKER: // …before BUILD
             return true;
         default:
             return false;

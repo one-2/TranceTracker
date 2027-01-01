@@ -41,6 +41,9 @@ struct PlaybackPosition {
     int songRow = -1;
     int chainId = -1;    // the chain `chainRow` is a row OF
     int phraseId = -1;   // the phrase `phraseStep` is a step OF
+    // SONG: the rows this track has played since it came to `songRow`, from its first step; -1: none.
+    // A knob lane of its own length loops on it (knob_lane.h).
+    int laneCount = -1;
 };
 
 // Where each track of the song was when it was stopped, so START can play on from there.
@@ -68,6 +71,7 @@ struct SongPos {
 struct StepPos {
     int track = 0;
     int step  = 0;
+    int laneCount = -1;
 };
 
 // What a LIVE rewind asks the host to drop: per track, the frame it rolled back to, or −1.
@@ -144,6 +148,8 @@ struct PhraseWalk {
     int64_t frameOffset = 0;      // frames scheduled so far, from `startFrame`
     int     rowsScheduled = 0;
     int     pass = 1;             // which entry of this phrase on this track this is (NTH), from 1
+    int     songRow  = -1;        // SONG: the pattern, for its knob lane; else -1
+    int     stepBase = 0;         // and the steps of the chain before this phrase
     // The phrase's ramps, paired when it began (automation.h), and where each has got to.
     std::vector<RampSpec>      ramps;
     std::vector<RampLastValue> rampLast;
@@ -177,6 +183,9 @@ struct TrackState {
 
     int   hopTargetRow = -1;
     bool  trackStopped = false;
+    // The pattern the lane count belongs to, and the count (PlaybackPosition::laneCount).
+    int  lanePattern = -1;
+    int  laneCount   = 0;
     // The track plays a phrase's parameter changes, so the next phrase without any must end them.
     bool  stepParamsOn = false;
     // Consecutive phrases that scheduled nothing because their entry row hopped.
@@ -397,6 +406,11 @@ class Sequencer {
     // Fill a row at a time until every track is `aheadMs` past the clock; returns at once if it is.
     void updatePlaybackBuffer(int64_t aheadMs = HORIZON_MS);
 
+    // TABLETOP's LEN on a pattern that plays (SONG, LIVE). Where the walk already stands past the new
+    // end, it goes on from the next row, at the step `length` gives that position: in time, no restart.
+    // Rows already walked (HORIZON_MS) still sound.
+    void relength(int trackId, int songRow, int length);
+
     // ── the render path ──
     // nullptr `trackFilter` = all tracks; inaudible ones are always skipped. `repeat` plays the range
     // end to end in one pass, so tails and table positions cross each seam as they do live.
@@ -490,10 +504,13 @@ class Sequencer {
     // Stamp the row the walk is on — once per row that plays.
     // ⚠️ The one place that knows a row's real start frame; never derive it a second time.
     // ⚠️ Capped: a render writes a whole song and nobody prunes it; past the cap the oldest half goes.
-    void put_phrase_step_position(int trackId, int step, int64_t frame);
+    void put_phrase_step_position(int trackId, int step, int64_t frame, int laneCount);
 
     // The latest row stamped at or before `currentFrame`, else −1.
-    int step_in_force(int trackId, int64_t currentFrame) const;
+    StepPos step_in_force(int trackId, int64_t currentFrame) const;   // step -1: none
+
+    // The phrase just begun plays `songRow` at this chain row: where its knob lane is.
+    void set_walk_pattern(int trackId, const Chain& chain, int songRow, int chainRow);
 
   public:
     // The frame the row `trackId` is on started at, and the frame its next row starts at (the walk is

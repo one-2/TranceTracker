@@ -204,8 +204,12 @@ struct AppState {
     const float* trackWaveforms = nullptr;  // TRACK_WAVEFORM_COUNT × WAVEFORM_SIZE, flat (OCTA)
     const float* spectrum       = nullptr;  // NUM_BARS magnitudes (SPECTRUM modes)
 
-    // Bit N set once track N has had a note scheduled this phrase.
+    // Bit N set once track N has had a note scheduled this phrase. OCTA reads it only for a song with
+    // no notes in it (a phrase tried out before it is placed).
     int  trackMask         = 0;
+    // Non-zero: OCTA draws these tracks and no others. The stream page sets it, its song is rewritten
+    // while it plays.
+    int  octaTracks        = 0;
     // The preview lane had audio last block (OCTA lights its scope only while stopped).
     bool previewLaneActive = false;
 
@@ -367,6 +371,7 @@ struct AppState {
     std::string audioOutText = "SYSTEM";   // the output playing now (SETTINGS > AUDIO OUT)
     std::string audioBufferText;           // "512 11 MS": frames granted and latency (SETTINGS > BUFFER)
     std::string appVersion{};              // empty in the tools
+    std::string appBuild{};                // SETTINGS > BUILD; empty in the tools
 
     // Sample + SoundFont PCM the engine holds (USED RAM).
     int64_t sampleRamBytes = 0;

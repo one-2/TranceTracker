@@ -152,6 +152,26 @@ inline bool phrase_has_locks(const Phrase& p) {
     return false;
 }
 
+// One step's changes on top of `out`; out.engine says which keys count.
+inline void apply_locks(StepParams& out, const std::map<std::string, int>& locks) {
+    const synth::va::Engine& e = synth::va::engine(out.engine);
+    // Switches first: MONO's amounts read the switch beside them.
+    for (const bool switches : {true, false})
+        for (const auto& [key, v] : locks) {
+            int       param = 0;
+            ParamPart part;
+            if (!lock_parse(key, e, param, part)) continue;
+            const bool isSwitch = part.field != ParamField::BITS && part.field != ParamField::PW_AMOUNT &&
+                                  part.field != ParamField::SUB_LEVEL;
+            if (isSwitch != switches) continue;
+            const uint8_t top = e.params[param].top;
+            uint8_t       byte = part_set(part, out.value[param], top, v);
+            if (part_is_whole(part)) byte = static_cast<uint8_t>(synth::va::snap(out.value[param], byte, top));
+            out.value[param] = byte;
+            out.mask |= static_cast<uint16_t>(1u << param);
+        }
+}
+
 // The instrument's parameters as they are at row `step` of the phrase: every change on rows 0..step
 // that is in `rows` (a bit per row that plays), over the instrument's own settings.
 inline StepParams step_params(const Instrument& ins, const Phrase& phrase, int step, uint16_t rows = 0xFFFF) {
@@ -161,24 +181,8 @@ inline StepParams step_params(const Instrument& ins, const Phrase& phrase, int s
     const synth::va::Engine& e = synth::va::engine(out.engine);
     for (int i = 0; i < e.paramCount && i < synth::va::PARAMS; ++i)
         out.value[i] = static_cast<uint8_t>(va_value(ins, e, i));
-    for (int r = 0; r <= step && r < static_cast<int>(phrase.steps.size()); ++r) {
-        if (!(rows >> r & 1)) continue;
-        // Switches first: MONO's amounts read the switch beside them.
-        for (const bool switches : {true, false})
-            for (const auto& [key, v] : phrase.steps[static_cast<size_t>(r)].locks) {
-                int       param = 0;
-                ParamPart part;
-                if (!lock_parse(key, e, param, part)) continue;
-                const bool isSwitch = part.field != ParamField::BITS && part.field != ParamField::PW_AMOUNT &&
-                                      part.field != ParamField::SUB_LEVEL;
-                if (isSwitch != switches) continue;
-                const uint8_t top = e.params[param].top;
-                uint8_t       byte = part_set(part, out.value[param], top, v);
-                if (part_is_whole(part)) byte = static_cast<uint8_t>(synth::va::snap(out.value[param], byte, top));
-                out.value[param] = byte;
-                out.mask |= static_cast<uint16_t>(1u << param);
-            }
-    }
+    for (int r = 0; r <= step && r < static_cast<int>(phrase.steps.size()); ++r)
+        if (rows >> r & 1) apply_locks(out, phrase.steps[static_cast<size_t>(r)].locks);
     return out;
 }
 

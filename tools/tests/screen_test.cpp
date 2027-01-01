@@ -16,6 +16,8 @@
 #include "skin/font.h"
 #include "skin/skin.h"
 #include "ui/guide.h"
+#include "ui/help_topic.h"
+#include "ui/modules/settings_editor.h"
 #include "ui/layout.h"
 #include "ui/overlays.h"
 
@@ -267,9 +269,7 @@ void test_popups(songcore::Project& project) {
             for (const auto& h : HELD) {
                 s.*h.held = true;
                 const std::vector<uint32_t> held = frame.draw(s);
-                // TABLETOP covers the top panel: it names a held button in its two lines at the bottom.
-                if (s.tabletop.open) CHECK(std::equal(idle.begin(), idle.begin() + 640 * 428, held.begin()));
-                else CHECK(!differs_outside_panel(idle, held, true));
+                CHECK(!differs_outside_panel(idle, held, true));
                 if (theme.name == "BLUE" && std::strcmp(h.name, "l") == 0)
                     shot(std::string("popup-") + popup.name + "-held-l", held);
                 s.*h.held = false;
@@ -526,23 +526,30 @@ void shot_case(const std::string& name, int w, int h, const char* skinId, const 
         set_skin(portrait, d);
         portrait.set_theme(state.theme.background, state.theme.textValue);
         portrait.layout(w, h, true, false);
+        SdlTouch   side;   // a phone on its side: the panels
+        const int  scale = std::max(1, std::min(w / 640, h / 480));
+        const SDL_Rect mid{(w - 640 * scale) / 2, (h - 480 * scale) / 2, 640 * scale, 480 * scale};
+        side.set_enabled(true);
+        side.layout(mid, w, h);
         ptshell::FaderFaces faces{};
         faces[0] = {200, true, "T3 VOL", "C8", -1};
         faces[1] = {60, true, "00 CUTOFF", "90", 144};
         portrait.set_faders(faces);
+        side.set_faders(faces);
         Frame frame;
         frame.draw(state);
-        const uint32_t clear = portrait.casing_argb();
+        const uint32_t clear = portrait.active() ? portrait.casing_argb() : state.theme.background;
         SDL_SetRenderDrawColor(r, (clear >> 16) & 0xFF, (clear >> 8) & 0xFF, clear & 0xFF, 255);
         SDL_RenderClear(r);
         portrait.draw_chrome(r, skin, state.theme.background);
         SDL_Texture* tex = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, 640, 480);
         SDL_UpdateTexture(tex, nullptr, frame.canvas.pixels(), frame.canvas.pitch_bytes());
-        const SDL_Rect fr = portrait.frame_rect();
+        const SDL_Rect fr = portrait.active() ? portrait.frame_rect() : mid;
         SDL_RenderCopy(r, tex, nullptr, &fr);
         SdlInput           input;
         ui::StickyButtons sticky;
         portrait.draw_buttons(r, skin, font, input, sticky);
+        if (!portrait.active()) side.draw(r, input, sticky);
         SDL_RenderPresent(r);
         SDL_DestroyTexture(tex);
         font.unload();
@@ -592,7 +599,106 @@ void test_faders(const songcore::Project& project) {
     for (const char* skin : {"amiga-2", "amiga", "oled", "amiga-transparent"})
         shot_case(std::string("case-") + skin, 1080, 2340, skin, s);
     shot_case("case-short-phone", 800, 1280, "amiga-2", s);
+    for (const char* skin : {"amiga-2", "amiga", "oled", "amiga-transparent"}) {
+        shot_case(std::string("pixel8pro-") + skin, 1344, 2992, skin, s);
+        shot_case(std::string("pixel8pro-side-") + skin, 2992, 1344, skin, s);
+    }
     std::printf("ok: three faders clear of the buttons; only a finger on a cap moves one\n");
+}
+
+// The case as the app draws it, read back: each fader has a bright cap with its orange line, in a dark
+// well, clear of the screen's edges. Every skin, upright and on its side.
+void check_drawn(SDL_Surface* surface, const tl::FaderRects& faders, int ox, int oy) {
+    const auto at = [&](int x, int y) {
+        return static_cast<const uint32_t*>(surface->pixels)[y * surface->pitch / 4 + x] & 0xFFFFFFu;
+    };
+    for (const tl::LayoutRect& r : faders.fader) {
+        CHECK(!r.empty());
+        CHECK(ox + r.x >= 0 && ox + r.x + r.w <= surface->w && oy + r.y + r.h <= surface->h);
+        int line = 0, bright = 0, dark = 0;
+        for (int y = oy + r.y; y < oy + r.y + r.h; ++y)
+            for (int x = ox + r.x; x < ox + r.x + r.w; ++x) {
+                const uint32_t c    = at(x, y);
+                const uint32_t luma = ((c >> 16) * 3 + ((c >> 8) & 0xFF) * 6 + (c & 0xFF)) / 10;
+                if (c == ptshell::FADER_LINE) ++line;
+                else if (luma > 130) ++bright;
+                else if (luma < 30) ++dark;
+            }
+        const int cap = r.w * tl::fader_cap_height(r);
+        CHECK(line > cap / 12);
+        CHECK(bright > cap / 3);
+        CHECK(dark > r.w * r.h / 3);
+    }
+}
+
+void test_faders_drawn() {
+    for (const Size out : {Size{1344, 2992}, Size{1008, 2244}, Size{2992, 1344}, Size{800, 1280}}) {
+        for (const ptshell::DeviceSkinDef& d : ptshell::kDeviceSkins) {
+            SDL_Surface*  surface = SDL_CreateRGBSurfaceWithFormat(0, out.w, out.h, 32, SDL_PIXELFORMAT_ARGB8888);
+            SDL_Renderer* r       = SDL_CreateSoftwareRenderer(surface);
+            CHECK(surface && r);
+            ptshell::Skin      skin;
+            ptshell::Font      font;
+            SdlInput           input;
+            ui::StickyButtons  sticky;
+            const ui::Theme    theme = ui::theme_builtins().front();
+            SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+            SDL_RenderClear(r);
+            if (out.h > out.w) {
+                ptshell::PortraitSkin portrait;
+                set_skin(portrait, d);
+                portrait.set_theme(theme.background, theme.textValue);
+                portrait.layout(out.w, out.h, true, false);
+                portrait.set_faders(ptshell::FaderFaces{});
+                portrait.draw_buttons(r, skin, font, input, sticky);
+                const SDL_Rect c = portrait.cluster_rect();
+                SDL_RenderPresent(r);
+                check_drawn(surface, portrait.fader_rects(), c.x, c.y);
+            } else {
+                const SDL_Rect frame{(out.w - 1280) / 2, (out.h - 960) / 2, 1280, 960};
+                SdlTouch       touch;
+                touch.set_enabled(true);
+                touch.layout(frame, out.w, out.h);
+                touch.set_faders(ptshell::FaderFaces{});
+                touch.draw(r, input, sticky);
+                SDL_RenderPresent(r);
+                const int x = frame.x + frame.w;
+                check_drawn(surface, tl::right_faders(out.w - x, out.h), x, 0);
+            }
+            SDL_DestroyRenderer(r);
+            SDL_FreeSurface(surface);
+        }
+    }
+    std::printf("ok: the three faders are drawn in every skin\n");
+}
+
+// SETTINGS > BUILD: the last row, read only, drawn, and SELECT explains it.
+void test_build_row(songcore::Project& project) {
+    CHECK(ui::SETTINGS_DISPLAY_ORDER[ui::SETTINGS_ROW_COUNT - 1] == ui::SettingsRow::BUILD);
+    const int row = static_cast<int>(ui::SettingsRow::BUILD);
+    ui::AppState s0;
+    s0.project = &project;
+    s0.currentScreen      = ui::ScreenType::SETTINGS;
+    s0.settingsCursor.row = row;
+    CHECK(ui::help_topic(s0) == ui::HelpTopic::SET_BUILD);
+    ui::AppState s;
+    s.project            = &project;
+    s.currentScreen      = ui::ScreenType::SETTINGS;
+    s.settingsCursor.row = row;
+    const ui::SettingsValues values;
+    ui::SettingsState        st{values};
+    st.cursorRow = row;
+    st.caps      = s.caps;
+    CHECK(!ui::SettingsModule{}.cursor_context(st).is_editable());
+    Frame frame;
+    s.appBuild = "mobile-test-24";
+    const std::vector<uint32_t> test = frame.draw(s);
+    shot("settings-build", test);
+    s.appBuild = "0.9.9.5 c23382a";
+    const std::vector<uint32_t> release = frame.draw(s);
+    shot("settings-build-release", release);
+    CHECK(test != release);
+    std::printf("ok: SETTINGS ends with BUILD, read only\n");
 }
 
 }  // namespace
@@ -611,6 +717,8 @@ int main(int argc, char** argv) {
     test_touch_portrait();
     test_touch_landscape();
     test_faders(project);
+    test_faders_drawn();
+    test_build_row(project);
     SDL_Quit();
     return 0;
 }

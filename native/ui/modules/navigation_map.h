@@ -3,11 +3,19 @@
 // The 5×5 navigation map, bottom right: where you are and what R+DPAD reaches (`SCREEN_GRID`). Only
 // the main row and the current column are drawn.
 
+#include <string>
+
 #include "ui/canvas.h"
 #include "ui/screen.h"
 #include "ui/theme.h"
 
 namespace pt::ui {
+
+// Letters of another screen's own grid (TABLETOP's, ui/tabletop_map.h), drawn in the tracker map's place.
+struct MapLetters {
+    std::string cell[5][5];   // [row][column]; empty: nothing there
+    int         row = -1, col = -1;   // where the cursor is
+};
 
 struct NavigationMapState {
     ScreenType currentScreen = ScreenType::PHRASE;
@@ -16,6 +24,7 @@ struct NavigationMapState {
     bool instrumentFromPool = false;  // on INSTRUMENT, entered via the pool's R+RIGHT
     bool rHeld              = false;  // R moves between these screens: the current one wears the cursor
     Theme theme = theme_classic();
+    const MapLetters* letters = nullptr;   // set: these, and none of the tracker's
 };
 
 class NavigationMapModule {
