@@ -172,6 +172,27 @@ void test_every_cell() {
     EXPECT(seen.count(static_cast<int>(SettingsRow::THEME)) == 1);
 }
 
+// PROJECT > LOAD takes a song that TranceTracker wrote, and stays inside.
+void test_load() {
+    App a(true);
+    a.d->boot_tabletop();
+    a.s.tabletop.manual = -1;
+    fsys::copy_file(fsys::path(__FILE__).parent_path() / "fixtures" / "v2_basic.ptp", g_dir + "/Projects/SONG.ptp");
+    a.tap(Button::B);
+    a.s.projectCursor = {static_cast<int>(ProjectRow::PROJECT), 2};   // SAVE LOAD NEW
+    a.tap(Button::A);
+    EXPECT(a.s.currentScreen == ScreenType::FILE_BROWSER);
+    for (int i = 0; i < 6 && a.s.currentScreen == ScreenType::FILE_BROWSER; ++i) {
+        a.tap(Button::A);
+        if (a.s.confirm.is_open()) a.tap(Button::A);
+        if (a.s.currentScreen == ScreenType::FILE_BROWSER) a.tap(Button::DPAD_DOWN);
+    }
+    EXPECT(a.s.currentScreen == ScreenType::PROJECT && a.inside());
+    EXPECT(std::strstr(a.s.projectPath.c_str(), "SONG.ptp") != nullptr);
+    a.chord(Button::R_SHIFT, Button::DPAD_DOWN);
+    EXPECT(a.s.tabletop.open);
+}
+
 // RECOVER WORK? comes first: the table is laid for the song that is kept.
 void test_recover() {
     App a(true);
@@ -220,6 +241,9 @@ void test_random(unsigned seed, int presses) {
             ++g_failures;
             return;
         }
+        // MIDI KEYBOARD's help: off the table, instrument 00.
+        EXPECT(a.s.lastEditedInstrument == 0);
+        if (g_failures) return;
     }
 }
 
@@ -268,6 +292,7 @@ int main(int argc, char** argv) {
 
     test_moves();
     test_every_cell();
+    test_load();
     test_recover();
     test_guide();
     for (unsigned seed = 1; seed <= 10; ++seed) test_random(seed, presses);

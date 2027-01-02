@@ -123,6 +123,8 @@ against the parent commit. Sizes are assumed, except the measured line counts.
 | 7 | Add the TABLETOP app: entry point, Gradle flavor, package, CI build | 300 to 600 lines | Medium: a second release to keep up |
 
 - Step 1 comes first. Steps 2 and 3 come before step 4. Steps 5 to 7 follow in order.
+- A thin form of step 7 exists before steps 5 and 6 (issue #160): the same code with `-PptTabletop`, its
+  own application ID, name and icon, and `PlatformCaps::tabletopOnly`. It has no separate library.
 - Step 4, first pull request: add `Host` and the empty controller. Then move one file at a time.
 - Step 7 does not change the tracker's output. The TABLETOP screens of both apps must be the same.
 - Start step 4 when few TABLETOP branches are open. 21 remote branches with commits since 2026-12-26
