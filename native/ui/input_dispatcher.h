@@ -15,6 +15,7 @@
 #include "songcore/tape.h"
 #include "songcore/host.h"
 #include "songcore/midi_map.h"
+#include "tabletop/state.h"
 #include "ui/app_state.h"
 #include "ui/autosave.h"
 #include "ui/clipboard.h"
@@ -1298,6 +1299,18 @@ class InputDispatcher {
     void          tabletop_knob_note(int by, bool reset);
     void          tabletop_orbit_gesture(Gesture g);
     void          tabletop_orbit_write(int lane, pt::tabletop::Ring ring, bool confirmed);
+    // What the shared files ask of TABLETOP (ui/page.h, layers/tabletop_page.cpp).
+    struct TabletopInput final : PageInput {
+        explicit TabletopInput(InputDispatcher& o) : owner(o) {}
+        InputDispatcher& owner;
+        GestureResult handle(Gesture g) override;
+        bool          above() const override;
+        void          come_back() override;
+        void          help_manual() override;
+        void          mute_targets(int (&out)[8], int& count) const override;
+        void          confirmed(ConfirmDialogState::Kind kind) override;
+    } tabletopInput_{*this};
+    PageInput&    page_ = tabletopInput_;
 
     // ── BOOM's panel (ui/dispatch/screens/drums.cpp) ─────────────────────────────────────────────
     void          open_drum_panel();   // INSTRUMENT's PANEL button

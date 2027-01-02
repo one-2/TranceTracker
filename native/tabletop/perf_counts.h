@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "tabletop/rig.h"
+#include "tabletop/state.h"
 #include "ui/app_state.h"
 
 namespace pt::tabletop {

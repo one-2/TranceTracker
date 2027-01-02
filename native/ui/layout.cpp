@@ -11,7 +11,6 @@
 #include "songcore/project_ops.h"
 #include "songcore/scales.h"
 #include "songcore/timing.h"
-#include "tabletop/draw.h"
 #include "ui/buttons.h"
 #include "ui/clipboard.h"
 #include "ui/fx_columns.h"
@@ -23,7 +22,6 @@
 #include "ui/modules/render_dialog.h"
 #include "ui/overlays.h"
 #include "ui/song_pointer.h"
-#include "ui/tabletop_map.h"
 #include "ui/ui_fonts.h"
 
 namespace pt::ui {
@@ -52,7 +50,7 @@ void TrackerLayout::draw(Canvas& c, const AppState& s) {
     if (s.settings.loadView && s.project) draw_load_view(c, s);
 
     // These two are outside `draw_frame`, which the full-screen modules return from early.
-    if (s.helpFull && s.project) helpOverlay_.draw(c, help_topic(s), s.theme, s.tabletop.open);
+    if (s.helpFull && s.project) helpOverlay_.draw(c, help_topic(s), s.theme, s.page->open());
     draw_loading_strip(c, s.loading, s.theme);
 }
 
@@ -66,11 +64,11 @@ void TrackerLayout::draw_frame(Canvas& c, const AppState& s) {
         // Over its title rows, only while a button is held.
         if (guide_held(s)) helpPanel_.draw(c, SIDE_SPACER, SCREEN_SPACER, guide_lines(c, s), s.theme);
     } else {
-        // The visualizer draws even under TABLETOP: its spectrum bars decay a step each frame.
+        // The visualizer draws even under a page: its spectrum bars decay a step each frame.
         draw_scope_strip(c, s);
 
-        // TABLETOP paints over the editor's place, so what it hides is not drawn (half of its frame time).
-        if (!s.tabletop.open || overlay_in_editor(s)) draw_editor(c, s);
+        // A page paints over the editor's place, so what it hides is not drawn (half of its frame time).
+        if (!s.page->open() || overlay_in_editor(s)) draw_editor(c, s);
 
         if (s.currentScreen != ScreenType::SETTINGS) draw_right_bar(c, s);
 
@@ -545,12 +543,7 @@ void TrackerLayout::draw_overlays(Canvas& c, const AppState& s) {
                 draw_popup_guide(c, s);
                 break;
             case Overlay::CONFIRM: draw_confirm_dialog(c, s.confirm, t); break;
-            case Overlay::TABLETOP:
-                tabletop::draw(c, {*s.project, s.tabletop, t, s.playheads, s.isPlaying, s.liveQueue, s.blinkPhaseMs,
-                              s.trackPeaks, s.masterPeaks, s.caps.midi, s.caps.busBudget,
-                              s.tapeOn ? s.tapeSeconds : -1, s.settings.metronomeEnabled,
-                              s.sendPeaks, s.busPeaks});
-                break;
+            case Overlay::PAGE:          s.page->draw(c, s); break;
             default: break;
         }
     }
@@ -572,8 +565,8 @@ bool TrackerLayout::has_falling_meters(const AppState& s) const {
     if (s.currentScreen == ScreenType::MIXER && !overlay_in_editor(s) && !mixer_.peaks_at_rest())
         return true;
 
-    // TABLETOP's desk, until its meters have fallen.
-    if (s.tabletop.open && s.tabletop.desk()) {
+    // A page's meters, until they have fallen.
+    if (s.page->meters()) {
         for (const float peak : s.trackPeaks)
             if (peak > 0.01f) return true;
         if (s.masterPeaks[0] > 0.01f || s.masterPeaks[1] > 0.01f) return true;
@@ -676,10 +669,10 @@ void TrackerLayout::draw_right_bar(Canvas& c, const AppState& s) const {
     ns.instrumentFromPool = s.instrumentFromPool;
     ns.rHeld              = s.rHeld;
     ns.theme              = t;
-    // TABLETOP's own letters: on its screens, and on PROJECT when R+D-PAD went there from it.
+    // A page's own letters: on its screens, and on PROJECT when R+D-PAD went there from it.
     MapLetters letters;
-    if (s.tabletop.open || (s.tabletop.away && s.currentScreen == ScreenType::PROJECT)) {
-        letters    = tabletop_map(s);
+    if (s.page->open() || (s.page->letters_above() && s.currentScreen == ScreenType::PROJECT)) {
+        letters    = s.page->map_letters(s);
         ns.letters = &letters;
     }
     navigationMap_.draw(c, RIGHT_BAR_X, DESIGN_H - NavigationMapModule::HEIGHT - SCREEN_SPACER, ns);

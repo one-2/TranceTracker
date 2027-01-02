@@ -17,7 +17,7 @@
 #include "ui/map_picker.h"
 #include "ui/modules/confirm_dialog.h"
 #include "ui/modules/drum_panel.h"
-#include "tabletop/state.h"
+#include "ui/page.h"
 #include "ui/modules/effects_editor.h"
 #include "ui/modules/eq_editor.h"
 #include "ui/modules/file_browser.h"
@@ -54,7 +54,8 @@ class Clipboard;   // only pointed at, for the readout
 inline constexpr CursorPosition GRID_HOME{0, 1};
 inline constexpr CursorPosition GROOVE_HOME{0, GROOVE_COL_TICK};
 
-struct AppState {
+// `page` and `tabletop` come from PageSlot (ui/page.h).
+struct AppState : PageSlot {
     // ⚠️ The one Project the host owns, edited in place (`host.edit_project()`) — never a copy.
     songcore::Project* project = nullptr;
 
@@ -311,8 +312,6 @@ struct AppState {
     // waveform's min/max pairs. The audio itself is in the engine.
     SampleEditorState sampleEditor{};
     DrumPanelCursor   drumCursor{};
-
-    pt::tabletop::State tabletop{};   // the TABLETOP popup (native/tabletop/)
 
     std::string loadViewLines[2];     // LOAD VIEW's numbers; the shell writes them (perf_log.h)
 

@@ -17,6 +17,7 @@
 #include "skin/font.h"
 #include "skin/image.h"
 #include "skin/skin.h"
+#include "tabletop/state.h"
 #include "ui/guide.h"
 #include "ui/help_topic.h"
 #include "ui/modules/settings_editor.h"

@@ -186,8 +186,8 @@ private:
     void poll_peaks(AudioEngine& engine, AppState& state, long long now_ms) {
         if (state.isPlaying) peaksLiveMs_ = now_ms;
 
-        // TABLETOP's desk has the track and master meters too.
-        const bool desk = state.tabletop.open && state.tabletop.desk();
+        // A page's desk (TABLETOP's) has the track and master meters too.
+        const bool desk = state.page->meters();
         if (state.currentScreen != ScreenType::MIXER && !desk) return;
 
         const bool first = (peaksPolledMs_ == 0);

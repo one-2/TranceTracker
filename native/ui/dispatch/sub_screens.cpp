@@ -25,8 +25,8 @@ bool InputDispatcher::defer_a_to_release() const {
     if (const OverlayRow* top = top_overlay(s_)) {
         // ARP's SEED: a plain A draws a new one, so it must not fire ahead of A+←.
         if (top->id == Overlay::ARP) return s_.arp.row == ArpRow::SEED;
-        // TABLETOP: A toggles a step, so it waits for the release and A+START or A+B toggle nothing.
-        if (top->id == Overlay::TABLETOP) return true;
+        // TABLETOP (the page): A toggles a step, so it waits for the release and A+START or A+B toggle nothing.
+        if (top->id == Overlay::PAGE) return true;
         return send_editor_on_top() &&
                self.effects_release_action(s_.sendEditor.cursorRow, /*peek=*/true);
     }
@@ -65,7 +65,7 @@ bool InputDispatcher::defer_b_to_release() const {
     // ARP: B closes, and B+D-pad switches phrase.
     if (s_.arp.isOpen) return true;
     // TABLETOP: B closes, B+D-pad turns patterns, R+B mutes.
-    if (s_.tabletop.open) return true;
+    if (s_.page->open()) return true;
     // BOOM's panel: B closes it and B+L/R changes the phrase, so only the release says which.
     if (s_.currentScreen == ScreenType::BOOM) return true;
 

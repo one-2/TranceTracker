@@ -78,7 +78,7 @@ void InputDispatcher::on_b_down()  { route(Gesture::B_DOWN); }
 
 void InputDispatcher::on_r_up() {
     if (route(Gesture::R_UP)) return;
-    if (tabletop_away()) {   // above TABLETOP: PROJECT, then SETTINGS
+    if (page_.above()) {   // above TABLETOP: PROJECT, then SETTINGS
         if (s_.currentScreen == ScreenType::PROJECT) go_to_screen(s_, {ScreenType::SETTINGS, s_.previousColumn});
         return;
     }
@@ -88,9 +88,9 @@ void InputDispatcher::on_r_up() {
 
 void InputDispatcher::on_r_down() {
     if (route(Gesture::R_DOWN)) return;
-    if (tabletop_away()) {
+    if (page_.above()) {
         if (s_.currentScreen == ScreenType::SETTINGS) go_to_screen(s_, {ScreenType::PROJECT, s_.previousColumn});
-        else tabletop_return();
+        else page_.come_back();
         return;
     }
     go_to_screen(s_, navigate_down(nav_state_of(s_)));
@@ -151,7 +151,7 @@ void InputDispatcher::sync_last_edited_on_screen_switch(ScreenType from, ScreenT
 }
 
 void InputDispatcher::on_r_left() {
-    if (route(Gesture::R_LEFT) || tabletop_away()) return;   // TABLETOP's map has nothing beside PROJECT
+    if (route(Gesture::R_LEFT) || page_.above()) return;   // TABLETOP's map has nothing beside PROJECT
     const NavResult r = navigate_left(nav_state_of(s_));
     if (r.screen != s_.currentScreen) sync_last_edited_on_screen_switch(s_.currentScreen, r.screen);
     go_to_screen(s_, r);
@@ -159,7 +159,7 @@ void InputDispatcher::on_r_left() {
 }
 
 void InputDispatcher::on_r_right() {
-    if (route(Gesture::R_RIGHT) || tabletop_away()) return;
+    if (route(Gesture::R_RIGHT) || page_.above()) return;
     const NavResult r = navigate_right(nav_state_of(s_));
     // ⚠️ The NAV = SONG gate before the sync: a refused press must leave nothing behind.
     if (!song_relative_entry_allowed(s_, r.screen)) return;
@@ -184,41 +184,8 @@ void InputDispatcher::on_l_a() { route(Gesture::L_A); }
 
 void InputDispatcher::mute_solo_targets(int (&out)[8], int& count) const {
     count = 0;
-    if (s_.tabletop.open) {
-        const tabletop::State& t = s_.tabletop;
-        // A device on the table: all of its tracks.
-        const bool onPlace = t.screen == tabletop::Screen::TABLE;
-        if (onPlace && tabletop::table_item(t.rig, t.cell) == tabletop::Item::DEVICE) {
-            const tabletop::Device& d = t.rig.device[t.cell];
-            for (int i = 0; i < d.trackCount; ++i) out[count++] = d.tracks[i];
-        // A sequencer on the table: the tracks its cables reach.
-        } else if (onPlace && tabletop::table_item(t.rig, t.cell) == tabletop::Item::SEQ) {
-            const tabletop::Seq& seq = t.rig.seq[static_cast<int>(tabletop::table_seq(t.rig, t.cell))];
-            unsigned mask = 0;
-            for (const int device : seq.part)
-                for (int i = 0; device >= 0 && i < t.rig.device[device].trackCount; ++i)
-                    mask |= 1u << t.rig.device[device].tracks[i];
-            for (int track = 0; track < 8; ++track)
-                if (mask >> track & 1) out[count++] = track;
-        // A channel of LIVE 4: its group.
-        } else if (t.desk() && tabletop::strip_bus(t.strip) >= 0) {   // a return: MIXER's own channel
-            out[count++] = songcore::MIX_CH_REVERB + tabletop::strip_bus(t.strip);
-        } else if (t.desk() && t.live() && !tabletop::on_returns_page(t.strip) && t.channel < tabletop::CHANNELS) {
-            const unsigned mask = tabletop::channel_tracks(host_.project(), t.rig, t.channel);
-            for (int track = 0; track < 8; ++track)
-                if (mask >> track & 1) out[count++] = track;
-        } else if (tabletop_track() >= 0) {
-            out[count++] = tabletop_track();
-            // A drum group's second sounds: the tracks the machine took for them go with it.
-            const int device = t.desk() ? -1 : tabletop_focus();
-            if (device >= 0 && tabletop::is_drum(t.rig.device[device].kind)) {
-                const tabletop::Device& d     = t.rig.device[device];
-                const int               pad   = t.view[device].pad;
-                const int               voice = d.kind == tabletop::DeviceKind::CRATE ? pad : tabletop::PAD_VOICE[pad];
-                for (int i = tabletop::home_tracks(d); i < d.trackCount && count < 8; ++i)
-                    if (tabletop::holds_group(host_.project(), d, d.tracks[i], voice)) out[count++] = d.tracks[i];
-            }
-        }
+    if (s_.page->open()) {
+        page_.mute_targets(out, count);
         return;
     }
     switch (s_.currentScreen) {

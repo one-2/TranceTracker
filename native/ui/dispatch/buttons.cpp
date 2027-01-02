@@ -3,7 +3,6 @@
 #include "ui/dispatch/dispatch_common.h"
 
 #include "songcore/traversal.h"
-#include "tabletop/manual.h"
 #include "ui/song_pointer.h"
 
 namespace pt::ui {
@@ -30,9 +29,7 @@ void InputDispatcher::on_help_dismiss() {
     if (s_.fxHelper.isOpen && !s_.aHeld) s_.fxHelper = FxHelperState{};
 }
 
-void InputDispatcher::on_help_manual() {
-    if (s_.tabletop.open) s_.tabletop.manual = static_cast<int>(tabletop::page_of(s_.tabletop));
-}
+void InputDispatcher::on_help_manual() { page_.help_manual(); }
 
 // Each screen that can start an audition stops its own — under the confirm and the FX picker too.
 void InputDispatcher::on_stop_preview() { route(Gesture::STOP_PREVIEW); }
@@ -43,9 +40,9 @@ void InputDispatcher::start_song(int row) {
     host_.play_song(row);
 }
 
-// Where START is the transport and no box is up. LIVE launches by hand, and TABLETOP has patterns.
+// Where START is the transport and no box is up. LIVE launches by hand, and a page has patterns.
 void InputDispatcher::on_select_start() {
-    if (s_.tabletop.open || top_overlay(s_) || host_.live_mode()) return;
+    if (s_.page->open() || top_overlay(s_) || host_.live_mode()) return;
     switch (s_.currentScreen) {
         case ScreenType::FILE_BROWSER:
         case ScreenType::SAMPLE_EDITOR:
