@@ -6,9 +6,9 @@
 
 namespace pt::ui {
 
-GestureResult InputDispatcher::TabletopInput::handle(Gesture g) { return owner.tabletop_layer(g); }
-bool InputDispatcher::TabletopInput::above() const { return owner.tabletop_away(); }
-void InputDispatcher::TabletopInput::come_back() { owner.tabletop_return(); }
+GestureResult InputDispatcher::TabletopInput::handle(Gesture g) { return owner.tabletopController_.tabletop_layer(g); }
+bool InputDispatcher::TabletopInput::above() const { return owner.tabletopController_.tabletop_away(); }
+void InputDispatcher::TabletopInput::come_back() { owner.tabletopController_.tabletop_return(); }
 
 void InputDispatcher::TabletopInput::help_manual() {
     if (owner.s_.tabletop.open) owner.s_.tabletop.manual = static_cast<int>(tabletop::page_of(owner.s_.tabletop));
@@ -37,10 +37,10 @@ void InputDispatcher::TabletopInput::mute_targets(int (&out)[8], int& count) con
         const unsigned mask = tabletop::channel_tracks(owner.host_.project(), t.rig, t.channel);
         for (int track = 0; track < 8; ++track)
             if (mask >> track & 1) out[count++] = track;
-    } else if (owner.tabletop_track() >= 0) {
-        out[count++] = owner.tabletop_track();
+    } else if (owner.tabletopController_.tabletop_track() >= 0) {
+        out[count++] = owner.tabletopController_.tabletop_track();
         // A drum group's second sounds: the tracks the machine took for them go with it.
-        const int device = t.desk() ? -1 : owner.tabletop_focus();
+        const int device = t.desk() ? -1 : owner.tabletopController_.tabletop_focus();
         if (device >= 0 && tabletop::is_drum(t.rig.device[device].kind)) {
             const tabletop::Device& d     = t.rig.device[device];
             const int               pad   = t.view[device].pad;
@@ -54,13 +54,13 @@ void InputDispatcher::TabletopInput::mute_targets(int (&out)[8], int& count) con
 void InputDispatcher::TabletopInput::confirmed(ConfirmDialogState::Kind kind) {
     tabletop::State& t = owner.s_.tabletop;
     switch (kind) {
-        case ConfirmDialogState::Kind::RESET_SOUND:  owner.tabletop_reset(); break;
-        case ConfirmDialogState::Kind::WIPE_PATTERN: owner.tabletop_wipe(); break;
+        case ConfirmDialogState::Kind::RESET_SOUND:  owner.tabletopController_.tabletop_reset(); break;
+        case ConfirmDialogState::Kind::WIPE_PATTERN: owner.tabletopController_.tabletop_wipe(); break;
         case ConfirmDialogState::Kind::ARP_OVERWRITE:   // ORBIT's WRITE, else MINIKEY's
             if (t.seq == static_cast<int>(tabletop::SeqKind::ORBIT))
-                owner.tabletop_orbit_write(t.seqView[t.seq].key, t.ringAsked, /*confirmed=*/true);
+                owner.tabletopController_.tabletop_orbit_write(t.seqView[t.seq].key, t.ringAsked, /*confirmed=*/true);
             else
-                owner.tabletop_arp_write(/*confirmed=*/true);
+                owner.tabletopController_.tabletop_arp_write(/*confirmed=*/true);
             break;
         default: break;
     }

@@ -1,6 +1,6 @@
 // TABLETOP's effect boxes: the rack of the song's send buses, and one box's knobs and sends.
 
-#include "ui/dispatch/dispatch_common.h"
+#include "ui/dispatch/tabletop_controller.h"
 
 #include "tabletop/boxes.h"
 #include "tabletop/insert.h"
@@ -10,7 +10,7 @@ namespace pt::ui {
 namespace tt = pt::tabletop;
 
 // From the shelf onto the rack: on the AUX the shelf was opened for, else the first free one.
-void InputDispatcher::tabletop_place_box(int type) {
+void TabletopController::tabletop_place_box(int type) {
     tt::State&     t = s_.tabletop;
     const Project& p = host_.project();
     const bool     empty = t.boxFor >= 0 && !songcore::bus_exists(p, t.boxFor);
@@ -33,7 +33,7 @@ void InputDispatcher::tabletop_place_box(int type) {
                        std::to_string(bus - songcore::BUS_EXTRA_FIRST + 1), true);
 }
 
-void InputDispatcher::tabletop_rack_gesture(Gesture g) {
+void TabletopController::tabletop_rack_gesture(Gesture g) {
     tt::State& t = s_.tabletop;
     const auto onto = [&](int slot) { t.rack = (slot + tt::RACK_SLOTS) % tt::RACK_SLOTS; };
     switch (g) {
@@ -73,7 +73,7 @@ void InputDispatcher::tabletop_rack_gesture(Gesture g) {
 
 // ─── The insert jacks ────────────────────────────────────────────────────────────────────────────
 
-void InputDispatcher::tabletop_open_insert() {
+void TabletopController::tabletop_open_insert() {
     tt::State& t  = s_.tabletop;
     const int  at = t.insert_here();
     if (at >= tt::INSERT_LIVE &&
@@ -92,21 +92,21 @@ void InputDispatcher::tabletop_open_insert() {
     }
 }
 
-void InputDispatcher::tabletop_write_insert(int at, const songcore::Insert& box) {
+void TabletopController::tabletop_write_insert(int at, const songcore::Insert& box) {
     tt::put_insert(host_.edit_project(), s_.tabletop.rig, at, box);
     if (at >= tt::INSERT_LIVE) tabletop_save_layout();
     host_.push_globals();
     mark_modified();
 }
 
-void InputDispatcher::tabletop_fit_insert(int type) {
+void TabletopController::tabletop_fit_insert(int type) {
     tt::State& t = s_.tabletop;
     tabletop_write_insert(t.insertFor, songcore::insert_box(type));
     t.insertFor = -1;
     t.screen    = tt::Screen::INSERT;
 }
 
-void InputDispatcher::tabletop_take_insert() {
+void TabletopController::tabletop_take_insert() {
     tt::State& t  = s_.tabletop;
     const int  at = t.insert_here();
     const int  was = tt::insert_at(host_.project(), t.rig, at).type;
@@ -116,7 +116,7 @@ void InputDispatcher::tabletop_take_insert() {
     if (tt::is_mix_strip(at) && was == songcore::INSERT_LIMIT) set_status(s_, "NO LIMIT: CAN CLIP", false);
 }
 
-void InputDispatcher::tabletop_insert_turn(int by, bool reset) {
+void TabletopController::tabletop_insert_turn(int by, bool reset) {
     tt::State&             t   = s_.tabletop;
     const int              at  = t.insertAt;
     const songcore::Insert box = tt::insert_at(host_.project(), t.rig, at);
@@ -133,7 +133,7 @@ void InputDispatcher::tabletop_insert_turn(int by, bool reset) {
     mark_modified();
 }
 
-void InputDispatcher::tabletop_insert_gesture(Gesture g) {
+void TabletopController::tabletop_insert_gesture(Gesture g) {
     tt::State&                  t    = s_.tabletop;
     const songcore::InsertType* type = songcore::insert_type(tt::insert_at(host_.project(), t.rig, t.insertAt).type);
     if (!type) {   // taken out, or the song changed
@@ -156,7 +156,7 @@ void InputDispatcher::tabletop_insert_gesture(Gesture g) {
 }
 
 // The knob or the send under the cursor: `by`, or back to its default.
-void InputDispatcher::tabletop_box_turn(int by, bool reset) {
+void TabletopController::tabletop_box_turn(int by, bool reset) {
     tt::State& t   = s_.tabletop;
     const int  bus = t.rack;
     if (t.boxRow == 0) {
@@ -199,7 +199,7 @@ void InputDispatcher::tabletop_box_turn(int by, bool reset) {
 }
 
 // HI, MID or LOW of the input EQ of REV or DEL, as a strip's. `step`: A on it, the band's next point.
-void InputDispatcher::tabletop_box_eq(int by, bool reset, bool step) {
+void TabletopController::tabletop_box_eq(int by, bool reset, bool step) {
     tt::State& t    = s_.tabletop;
     const int  bus  = t.rack;
     const int  band = tt::box_eq_band(host_.project(), bus, t.boxKnob);
@@ -212,7 +212,7 @@ void InputDispatcher::tabletop_box_eq(int by, bool reset, bool step) {
     mark_modified();
 }
 
-void InputDispatcher::tabletop_box_gesture(Gesture g) {
+void TabletopController::tabletop_box_gesture(Gesture g) {
     tt::State&     t = s_.tabletop;
     const Project& p = host_.project();
     if (!songcore::bus_exists(p, t.rack)) {

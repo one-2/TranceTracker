@@ -2,6 +2,7 @@
 // `ui/dispatch/`; nothing else includes it.
 #pragma once
 
+#include "ui/dispatch/step.h"
 #include "ui/input_dispatcher.h"
 #include "ui/filesystem.h"
 
@@ -30,16 +31,6 @@ struct LoadScope {
   private:
     InputDispatcher& d_;
 };
-
-/** B+LEFT/RIGHT through a pool of `count` items, wrapping at both ends. */
-inline int step_wrapping(int value, int delta, int count) {
-    return ((value + delta) % count + count) % count;
-}
-
-/** B+UP/DOWN through the same pool, 16 at a time. Stops at the ends, where a single step wraps. */
-inline int page_clamping(int value, int direction, int count) {
-    return std::clamp(value + direction * 16, 0, count - 1);
-}
 
 /** `base`, or the first free `base_2`, `base_3`, … — a WAV name in `dir` that nothing holds yet. */
 inline std::string free_wav_stem(FileSystem& fs, const std::string& dir, const std::string& base) {

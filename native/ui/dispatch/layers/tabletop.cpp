@@ -1,7 +1,7 @@
 // TABLETOP (native/tabletop/, docs/TABLETOP.md): a popup over PROJECT with its own buttons. It writes
 // only the steps and commands it shows, and the chains, phrases and instrument a new step needs.
 
-#include "ui/dispatch/dispatch_common.h"
+#include "ui/dispatch/tabletop_controller.h"
 
 #include "tabletop/knob_lanes.h"
 
@@ -21,7 +21,7 @@ namespace pt::ui {
 
 namespace tt = pt::tabletop;
 
-void InputDispatcher::open_tabletop() {
+void TabletopController::open_tabletop() {
     tt::State& t = s_.tabletop;
     t.open       = true;
     t.away       = false;
@@ -62,7 +62,7 @@ void InputDispatcher::open_tabletop() {
 }
 
 // A page the pattern still has.
-void InputDispatcher::tabletop_clamp_page(int device) {
+void TabletopController::tabletop_clamp_page(int device) {
     if (device >= s_.tabletop.rig.count) return;
     tt::DeviceView& v      = s_.tabletop.view[device];
     const int       length = tt::pattern_length(host_.project(), s_.tabletop.rig.device[device], v.pattern);
@@ -70,7 +70,7 @@ void InputDispatcher::tabletop_clamp_page(int device) {
 }
 
 // Stopped, SONG's LIVE mode goes back to what it was. Playing, it stays: the song must not move on.
-void InputDispatcher::close_tabletop() {
+void TabletopController::close_tabletop() {
     tabletop_record_end();
     tabletop_remember();
     s_.tabletop.used      = -1;
@@ -80,7 +80,7 @@ void InputDispatcher::close_tabletop() {
     if (!host_.is_playing()) host_.set_live_mode(s_.tabletop.liveBefore);
 }
 
-void InputDispatcher::tabletop_to_project() {
+void TabletopController::tabletop_to_project() {
     s_.tabletop.held     = -1;
     s_.tabletop.midiHeld = -1;
     close_tabletop();
@@ -88,7 +88,7 @@ void InputDispatcher::tabletop_to_project() {
     s_.currentScreen = ScreenType::PROJECT;
 }
 
-void InputDispatcher::tabletop_return() {
+void TabletopController::tabletop_return() {
     tt::State&       t      = s_.tabletop;
     const tt::Screen screen = t.screen;
     const int        page   = t.cablePage, jack = t.jack;
@@ -100,20 +100,20 @@ void InputDispatcher::tabletop_return() {
     t.liveBefore = live;
 }
 
-bool InputDispatcher::tabletop_away() const {
+bool TabletopController::tabletop_away() const {
     return s_.tabletop.away && !s_.tabletop.open &&
            (s_.currentScreen == ScreenType::PROJECT || s_.currentScreen == ScreenType::SETTINGS);
 }
 
 // The track that R+B and R+A act on: the desk's strip, or the device's. On BOOM's panel it is the one
 // the drum under the cursor plays on. -1: none.
-int InputDispatcher::tabletop_focus() const {
+int TabletopController::tabletop_focus() const {
     const tt::State& t = s_.tabletop;
     if (t.screen == tt::Screen::SEQ) return t.rig.seq[t.seq].part[t.seqView[t.seq].part];
     return t.panel() || t.screen == tt::Screen::MACRO ? t.device : -1;
 }
 
-int InputDispatcher::tabletop_track() const {
+int TabletopController::tabletop_track() const {
     const tt::State& t = s_.tabletop;
     if (t.desk()) return t.live() ? -1 : t.strip_track();   // LIVE 4 mutes whole groups; a return: -1
     if (t.screen == tt::Screen::INSERT)
@@ -132,7 +132,7 @@ int InputDispatcher::tabletop_track() const {
 }
 
 // The table, with its cursor on the device or sequencer that was open.
-void InputDispatcher::tabletop_to_table() {
+void TabletopController::tabletop_to_table() {
     tt::State& t = s_.tabletop;
     if (t.screen == tt::Screen::SEQ) t.cell = tt::seq_cell(t.rig, static_cast<tt::SeqKind>(t.seq));
     else if (t.screen == tt::Screen::DEVICE && t.device < t.rig.count) t.cell = t.device;
@@ -140,7 +140,7 @@ void InputDispatcher::tabletop_to_table() {
 }
 
 // Every button of the device's panel works on a sequencer's part too, on the device it is cabled to.
-void InputDispatcher::tabletop_seq_sync() {
+void TabletopController::tabletop_seq_sync() {
     tt::State& t      = s_.tabletop;
     tt::SeqRow& row   = t.seqView[t.seq].row;
     // ORBIT has no steps to stand on: its cursor starts on a ring.
@@ -156,7 +156,7 @@ void InputDispatcher::tabletop_seq_sync() {
     tabletop_clamp_page(device);
 }
 
-void InputDispatcher::tabletop_open_desk() {
+void TabletopController::tabletop_open_desk() {
     // A box taken off takes its strip with it.
     const int bus = tt::strip_bus(s_.tabletop.strip);
     if (bus >= 0 && !songcore::bus_exists(host_.project(), bus)) s_.tabletop.strip = tt::STRIP_RETURN;
@@ -164,14 +164,14 @@ void InputDispatcher::tabletop_open_desk() {
     s_.tabletop.screen   = tt::Screen::DESK;
 }
 
-void InputDispatcher::tabletop_device(int by) {
+void TabletopController::tabletop_device(int by) {
     s_.tabletop.device = step_wrapping(s_.tabletop.device, by, s_.tabletop.rig.count);
     s_.tabletop.cell   = s_.tabletop.device;
     tabletop_clamp_page(s_.tabletop.device);
 }
 
 // The table into the song.
-void InputDispatcher::tabletop_save_layout() {
+void TabletopController::tabletop_save_layout() {
     // LIVE 4's DRIVE follows the tracks of each channel.
     if (s_.tabletop.rig.mixer == tt::MixerKind::LIVE && tt::apply_drives(host_.edit_project(), s_.tabletop.rig)) {
         host_.push_globals();
@@ -185,7 +185,7 @@ void InputDispatcher::tabletop_save_layout() {
 }
 
 // Puts the shelf's device on the table.
-void InputDispatcher::tabletop_place(tt::DeviceKind kind) {
+void TabletopController::tabletop_place(tt::DeviceKind kind) {
     tt::State& t = s_.tabletop;
     tabletop_remember();   // a second device of a kind gets the knobs of the first
     switch (tt::place_device(host_.project(), t.rig, kind)) {
@@ -213,7 +213,7 @@ void InputDispatcher::tabletop_place(tt::DeviceKind kind) {
     tabletop_save_layout();
 }
 
-void InputDispatcher::tabletop_place_seq(tt::SeqKind kind) {
+void TabletopController::tabletop_place_seq(tt::SeqKind kind) {
     tt::State& t = s_.tabletop;
     if (!t.rig.seq[static_cast<int>(kind)].placed && tt::table_full(t.rig)) {
         set_status(s_, "THE TABLE IS FULL", false);
@@ -231,7 +231,7 @@ void InputDispatcher::tabletop_place_seq(tt::SeqKind kind) {
 }
 
 // Takes what is under the table's cursor off it. Its steps stay in the song.
-void InputDispatcher::tabletop_remove() {
+void TabletopController::tabletop_remove() {
     tt::State& t = s_.tabletop;
     if (tt::table_item(t.rig, t.cell) == tt::Item::SEQ) {
         t.rig.seq[static_cast<int>(tt::table_seq(t.rig, t.cell))] = tt::Seq{};
@@ -254,7 +254,7 @@ void InputDispatcher::tabletop_remove() {
 }
 
 // The device's instrument, taking a free slot and making it one where there is none. -1: none free.
-int InputDispatcher::tabletop_instrument(int device) {
+int TabletopController::tabletop_instrument(int device) {
     tt::Device& d = s_.tabletop.rig.device[device < 0 ? s_.tabletop.device : device];
     if (d.instrument >= 0) return d.instrument;
     const int slot = tt::free_instrument(host_.project(), s_.tabletop.rig);
@@ -277,7 +277,7 @@ int InputDispatcher::tabletop_instrument(int device) {
 }
 
 // A new SAMPLER sounds at once, as a new SOUNDFONT does. Without the file it stays empty.
-void InputDispatcher::tabletop_factory_sample(int slot, tt::DeviceKind kind) {
+void TabletopController::tabletop_factory_sample(int slot, tt::DeviceKind kind) {
     if (kind != tt::DeviceKind::SAMPLER) return;
     const auto&       path = host_.project().instruments[static_cast<size_t>(slot)].sampleFilePath;
     const std::string file = files_.samples_directory() + "/Factory/Pads/tbd_highkey_c4.flac";
@@ -286,13 +286,13 @@ void InputDispatcher::tabletop_factory_sample(int slot, tt::DeviceKind kind) {
 
 // ─── The devices' memory (tabletop/memory.h) ─────────────────────────────────────────────────────
 
-std::string InputDispatcher::tabletop_memory(tt::DeviceKind kind, int pad) {
+std::string TabletopController::tabletop_memory(tt::DeviceKind kind, int pad) {
     return files_.parent_path(files_.settings_path()) + "/device-" + tt::stored_name(kind) +
            (pad < 0 ? std::string() : std::to_string(pad + 1)) + ".json";
 }
 
 // The knobs of `path` on the new instrument `slot`; the mixer's part of it stays.
-void InputDispatcher::tabletop_recall_sound(int slot, tt::DeviceKind kind, const std::string& path) {
+void TabletopController::tabletop_recall_sound(int slot, tt::DeviceKind kind, const std::string& path) {
     std::string text;
     if (!files_.file_exists(path) || !files_.read_file(path, text)) return;
     const auto j = songcore::json::parse(text, nullptr, false);
@@ -308,7 +308,7 @@ void InputDispatcher::tabletop_recall_sound(int slot, tt::DeviceKind kind, const
 }
 
 // The macro knobs of a device that has none set.
-void InputDispatcher::tabletop_recall_macros(tt::Device& d) {
+void TabletopController::tabletop_recall_macros(tt::Device& d) {
     for (const tt::Macro& m : d.macro)
         if (m.count > 0 || m.value != 0) return;
     std::string text;
@@ -334,7 +334,7 @@ void InputDispatcher::tabletop_recall_macros(tt::Device& d) {
 }
 
 // A device with no instrument whose kind has a memory gets it now, so its knobs show what they are.
-void InputDispatcher::tabletop_recall(int device) {
+void TabletopController::tabletop_recall(int device) {
     tt::State& t = s_.tabletop;
     if (!t.open || device < 0 || device >= t.rig.count || t.rig.device[device].trackCount == 0) return;
     const tt::Device& d     = t.rig.device[device];
@@ -351,12 +351,12 @@ void InputDispatcher::tabletop_recall(int device) {
 }
 
 // The player turned a knob of `device`: it is the one of its kind to keep.
-void InputDispatcher::tabletop_used(int device) {
+void TabletopController::tabletop_used(int device) {
     if (s_.tabletop.used != device) tabletop_remember();
     s_.tabletop.used = device;
 }
 
-void InputDispatcher::tabletop_remember() {
+void TabletopController::tabletop_remember() {
     const tt::State& t = s_.tabletop;
     if (t.used < 0 || t.used >= t.rig.count) return;
     const tt::Device& d     = t.rig.device[t.used];
@@ -387,7 +387,7 @@ void InputDispatcher::tabletop_remember() {
 }
 
 // RESET, answered with yes: every knob of the device plain.
-void InputDispatcher::tabletop_reset() {
+void TabletopController::tabletop_reset() {
     tt::State& t = s_.tabletop;
     if (!t.panel()) return;
     const int device = t.device;
@@ -409,7 +409,7 @@ void InputDispatcher::tabletop_reset() {
     set_status(s_, "SOUND RESET", true);
 }
 
-void InputDispatcher::tabletop_hear() {
+void TabletopController::tabletop_hear() {
     const bool crate = s_.tabletop.rig.device[s_.tabletop.device].kind == tt::DeviceKind::CRATE;
     const int  id    = crate ? tabletop_pad_instrument(s_.tabletop.cursor().pad) : tabletop_instrument();
     if (id < 0) return;
@@ -435,7 +435,7 @@ void InputDispatcher::tabletop_hear() {
 
 // Can the step under the cursor be written on `track`? A new chain, or one that ends before the step,
 // gets the device's length first.
-bool InputDispatcher::tabletop_step_fits(int track, int length) {
+bool TabletopController::tabletop_step_fits(int track, int length) {
     const Project&        p = host_.project();
     const tt::DeviceView& v = s_.tabletop.cursor();
     const bool lengthen = songcore::chain_at(p, track, v.pattern) < 0 ? length != tt::BLOCK
@@ -443,7 +443,7 @@ bool InputDispatcher::tabletop_step_fits(int track, int length) {
     return !lengthen || tabletop_length_fits(track, length);
 }
 
-songcore::PhraseStep* InputDispatcher::tabletop_step(int track, int length) {
+songcore::PhraseStep* TabletopController::tabletop_step(int track, int length) {
     Project&              p = host_.edit_project();
     const tt::DeviceView& v = s_.tabletop.cursor();
     if (!tabletop_step_fits(track, length)) return nullptr;
@@ -473,7 +473,7 @@ const char* length_words(tt::LengthError e) {
 
 // The step for a hit of `voice` that no step holds yet, ready to write; null when it has no place, and
 // the status line says why. `slot` is BOOM's instrument.
-songcore::PhraseStep* InputDispatcher::tabletop_hit_step(int device, int slot, int voice, int pattern, int at,
+songcore::PhraseStep* TabletopController::tabletop_hit_step(int device, int slot, int voice, int pattern, int at,
                                                          int length) {
     tt::State&        t = s_.tabletop;
     const tt::Device& d = t.rig.device[device];
@@ -504,7 +504,7 @@ songcore::PhraseStep* InputDispatcher::tabletop_hit_step(int device, int slot, i
 }
 
 // The drum under the cursor on the step under it: on, or off. `remove` only takes it off.
-void InputDispatcher::tabletop_toggle(bool remove) {
+void TabletopController::tabletop_toggle(bool remove) {
     tt::Device&           d     = s_.tabletop.rig.device[s_.tabletop.device];
     const tt::DeviceView& v     = s_.tabletop.cursor();
     const int             voice = tt::PAD_VOICE[v.pad];
@@ -555,7 +555,7 @@ void InputDispatcher::tabletop_toggle(bool remove) {
 // ─── BOOM's knobs and accent ─────────────────────────────────────────────────────────────────────
 
 // The accent track is one for the whole machine; an older song's machine has more than one track.
-bool InputDispatcher::tabletop_drum_accent(int device, int pattern, int at) const {
+bool TabletopController::tabletop_drum_accent(int device, int pattern, int at) const {
     const tt::Device& d = s_.tabletop.rig.device[device];
     for (int i = 0; i < d.trackCount; ++i)
         if (const songcore::PhraseStep* s = tt::find_step(host_.project(), d.tracks[i], pattern, at))
@@ -564,7 +564,7 @@ bool InputDispatcher::tabletop_drum_accent(int device, int pattern, int at) cons
 }
 
 // AC on the step under the cursor: on, or off. `remove` only takes it off.
-void InputDispatcher::tabletop_boom_accent(bool remove) {
+void TabletopController::tabletop_boom_accent(bool remove) {
     tt::Device&           d  = s_.tabletop.rig.device[s_.tabletop.device];
     const tt::DeviceView& v  = s_.tabletop.cursor();
     const int             at = v.at();
@@ -607,7 +607,7 @@ void InputDispatcher::tabletop_boom_accent(bool remove) {
 
 // The knob under the cursor. LEVEL and ACCENT LEVEL by 1 or 16; a recorded knob has five places; the
 // switch goes where the arrow points.
-void InputDispatcher::tabletop_boom_turn(int small, int big, bool reset) {
+void TabletopController::tabletop_boom_turn(int small, int big, bool reset) {
     const tt::Device&     d = s_.tabletop.rig.device[s_.tabletop.device];
     const tt::DeviceView& v = s_.tabletop.cursor();
     const synth::drums::Patch fresh;
@@ -646,7 +646,7 @@ void InputDispatcher::tabletop_boom_turn(int small, int big, bool reset) {
     mark_modified();
 }
 
-bool InputDispatcher::tabletop_boom_gesture(Gesture g) {
+bool TabletopController::tabletop_boom_gesture(Gesture g) {
     tt::DeviceView& v = s_.tabletop.cursor();
     const auto select = [&](int by) {
         const int column = step_wrapping(tt::boom_column(v), by, tt::BOOM_COLUMNS);
@@ -717,7 +717,7 @@ bool InputDispatcher::tabletop_boom_gesture(Gesture g) {
 // ─── CRATE ───────────────────────────────────────────────────────────────────────────────────────
 
 // The pad's instrument: a sampler with the kit's sample, made on first use. -1: none free.
-int InputDispatcher::tabletop_pad_instrument(int pad, int device, const std::string& chosen) {
+int TabletopController::tabletop_pad_instrument(int pad, int device, const std::string& chosen) {
     tt::Device& d = s_.tabletop.rig.device[device < 0 ? s_.tabletop.device : device];
     if (d.pads[pad] >= 0) return d.pads[pad];
     const int slot = tt::free_instrument(host_.project(), s_.tabletop.rig);
@@ -743,7 +743,7 @@ int InputDispatcher::tabletop_pad_instrument(int pad, int device, const std::str
 }
 
 // The pad under the cursor on the step under it: on, or off. `remove` only takes it off.
-void InputDispatcher::tabletop_crate_toggle(bool remove) {
+void TabletopController::tabletop_crate_toggle(bool remove) {
     tt::Device&     d = s_.tabletop.rig.device[s_.tabletop.device];
     tt::DeviceView& v = s_.tabletop.cursor();
     if (tt::crate_track(d, v.pad) < 0) {
@@ -781,7 +781,7 @@ void InputDispatcher::tabletop_crate_toggle(bool remove) {
     if (!host_.is_playing()) tabletop_hear();
 }
 
-void InputDispatcher::tabletop_crate_accent() {
+void TabletopController::tabletop_crate_accent() {
     const tt::Device&     d = s_.tabletop.rig.device[s_.tabletop.device];
     const tt::DeviceView& v = s_.tabletop.cursor();
     for (int i = 0; d.pads[v.pad] >= 0 && i < d.trackCount; ++i) {
@@ -796,7 +796,7 @@ void InputDispatcher::tabletop_crate_accent() {
     set_status(s_, "NO HIT ON THIS STEP", false);
 }
 
-void InputDispatcher::tabletop_crate_knob(int small, int big, bool reset) {
+void TabletopController::tabletop_crate_knob(int small, int big, bool reset) {
     const tt::DeviceView& v    = s_.tabletop.cursor();
     const tt::CrateKnob   knob = static_cast<tt::CrateKnob>(v.knob);
     if (knob == tt::CrateKnob::SAMPLE) {
@@ -811,7 +811,7 @@ void InputDispatcher::tabletop_crate_knob(int small, int big, bool reset) {
 }
 
 // A knob of a pad: TUNE, START, END, REV or DEL.
-void InputDispatcher::tabletop_turn_crate(int device, int pad, tt::CrateKnob knob, int small, int big, bool reset) {
+void TabletopController::tabletop_turn_crate(int device, int pad, tt::CrateKnob knob, int small, int big, bool reset) {
     tabletop_recall(device);
     const songcore::Instrument fresh;
     const int id  = s_.tabletop.rig.device[device].pads[pad];
@@ -831,7 +831,7 @@ void InputDispatcher::tabletop_turn_crate(int device, int pad, tt::CrateKnob kno
 
 // SAMPLE: `small` picks the file before or after in the pad's folder, `big` the folder beside it, and
 // a reset the kit's file.
-void InputDispatcher::tabletop_crate_sample(int small, int big, bool reset) {
+void TabletopController::tabletop_crate_sample(int small, int big, bool reset) {
     tt::Device&           d   = s_.tabletop.rig.device[s_.tabletop.device];
     const tt::DeviceView& v   = s_.tabletop.cursor();
     const std::string     kit = files_.samples_directory() + "/Factory/" + tt::CRATE_KIT[v.pad].file;
@@ -893,7 +893,7 @@ void InputDispatcher::tabletop_crate_sample(int small, int big, bool reset) {
 
 // KIT: all 8 pads at once. The factory kits, then the folders of Samples/Kits/ by name; `by` steps
 // through them, a reset loads the first. A pad keeps REV and DEL; TUNE, START and END go to plain.
-void InputDispatcher::tabletop_crate_kit(int by, bool reset) {
+void TabletopController::tabletop_crate_kit(int by, bool reset) {
     struct Kit {
         std::string              name;
         std::vector<std::string> files;   // pad by pad
@@ -975,7 +975,7 @@ void InputDispatcher::tabletop_crate_kit(int by, bool reset) {
 
 // PATCH: the patch `by` places on, or the same one again. It sets every knob of the synth; the mixer
 // and the sends stay.
-void InputDispatcher::tabletop_patch(int by, bool again) {
+void TabletopController::tabletop_patch(int by, bool again) {
     const tt::Device&          d = s_.tabletop.rig.device[s_.tabletop.device];
     const synth::va::Engine*   e = tt::engine_of(d.kind);
     if (!e || !tt::has_patches(d.kind)) return;
@@ -995,7 +995,7 @@ void InputDispatcher::tabletop_patch(int by, bool again) {
 
 // ─── The synths ──────────────────────────────────────────────────────────────────────────────────
 
-songcore::PhraseStep* InputDispatcher::tabletop_own_note() {
+songcore::PhraseStep* TabletopController::tabletop_own_note() {
     const tt::Device&     d = s_.tabletop.rig.device[s_.tabletop.device];
     const tt::DeviceView& v = s_.tabletop.cursor();
     if (d.instrument < 0 || d.trackCount == 0) return nullptr;
@@ -1005,14 +1005,14 @@ songcore::PhraseStep* InputDispatcher::tabletop_own_note() {
 }
 
 // Does a rest end the note here? On ACID and MONO, and for every sound KNOB ROW plays.
-bool InputDispatcher::tabletop_rests() const {
+bool TabletopController::tabletop_rests() const {
     const tt::State& t = s_.tabletop;
     if (t.screen == tt::Screen::SEQ && t.seq == static_cast<int>(tt::SeqKind::KNOB_ROW)) return true;
     return tt::kind_rests(t.rig.device[t.device].kind);
 }
 
 // A: the step's note off, else a note on it.
-void InputDispatcher::tabletop_note() {
+void TabletopController::tabletop_note() {
     tt::Device&     d = s_.tabletop.rig.device[s_.tabletop.device];
     tt::DeviceView& v = s_.tabletop.cursor();
     if (songcore::PhraseStep* own = tabletop_own_note()) {
@@ -1060,7 +1060,7 @@ void InputDispatcher::tabletop_note() {
 }
 
 // A+B: a note or an OFF is taken away; an empty step gets an OFF, which ends the note before it.
-void InputDispatcher::tabletop_erase() {
+void TabletopController::tabletop_erase() {
     tt::Device&     d = s_.tabletop.rig.device[s_.tabletop.device];
     tt::DeviceView& v = s_.tabletop.cursor();
     if (tabletop_own_note()) {
@@ -1084,7 +1084,7 @@ void InputDispatcher::tabletop_erase() {
     }
 }
 
-void InputDispatcher::tabletop_pitch(int semitones) {
+void TabletopController::tabletop_pitch(int semitones) {
     songcore::PhraseStep* step = tabletop_own_note();
     if (!step) return;
     const int was = songcore::note_to_midi(step->note);
@@ -1096,7 +1096,7 @@ void InputDispatcher::tabletop_pitch(int semitones) {
     if (!host_.is_playing()) tabletop_hear();
 }
 
-void InputDispatcher::tabletop_accent() {
+void TabletopController::tabletop_accent() {
     songcore::PhraseStep* step = tabletop_own_note();
     if (!step) {
         set_status(s_, "NO NOTE ON THIS STEP", false);
@@ -1106,7 +1106,7 @@ void InputDispatcher::tabletop_accent() {
     mark_modified();
 }
 
-void InputDispatcher::tabletop_slide() {
+void TabletopController::tabletop_slide() {
     songcore::PhraseStep* step = tabletop_own_note();
     if (!step) {
         set_status(s_, "NO NOTE ON THIS STEP", false);
@@ -1117,7 +1117,7 @@ void InputDispatcher::tabletop_slide() {
 }
 
 // The chord of the note on the step under the cursor: the next shape or the one before, or none.
-void InputDispatcher::tabletop_chord(int by, bool reset) {
+void TabletopController::tabletop_chord(int by, bool reset) {
     songcore::PhraseStep* step = tabletop_own_note();
     if (!step) {
         set_status(s_, "NO NOTE ON THIS STEP", false);
@@ -1136,11 +1136,11 @@ void InputDispatcher::tabletop_chord(int by, bool reset) {
 
 // The knob under the cursor: `by` up or down, or back to its default. The first turn makes the
 // instrument.
-void InputDispatcher::tabletop_knob(int by, bool reset) {
+void TabletopController::tabletop_knob(int by, bool reset) {
     tabletop_turn_knob(s_.tabletop.device, s_.tabletop.cursor().knob, by, reset);
 }
 
-void InputDispatcher::tabletop_turn_knob(int device, int knob, int by, bool reset, int to) {
+void TabletopController::tabletop_turn_knob(int device, int knob, int by, bool reset, int to) {
     tabletop_recall(device);
     tabletop_record_tick();
     if (s_.tabletop.editing_lane() && device == s_.tabletop.device) {   // a step is set: on that step
@@ -1179,7 +1179,7 @@ void InputDispatcher::tabletop_turn_knob(int device, int knob, int by, bool rese
 // ─── The desk ────────────────────────────────────────────────────────────────────────────────────
 
 // A knob of a channel, written into the song and sent to the engine. `together`: tabletop/strip.h.
-void InputDispatcher::tabletop_strip_knob(const std::vector<int>& sounds, tt::StripKnob knob, int by, bool reset,
+void TabletopController::tabletop_strip_knob(const std::vector<int>& sounds, tt::StripKnob knob, int by, bool reset,
                                           bool together, bool step) {
     Project&         p      = host_.edit_project();
     const auto       kept   = s_.tabletop.rig.kept;
@@ -1200,7 +1200,7 @@ void InputDispatcher::tabletop_strip_knob(const std::vector<int>& sounds, tt::St
 
 // The knobs are the instrument's own values; the faders are the track's and the song's volume. A
 // return's strip and MIX are tabletop/returns.h.
-void InputDispatcher::tabletop_desk_turn(int by, bool reset) {
+void TabletopController::tabletop_desk_turn(int by, bool reset) {
     const tt::State& t   = s_.tabletop;
     const tt::DeskRow row = t.desk_row();
     if (row == tt::DeskRow::MUTE) return;
@@ -1244,7 +1244,7 @@ void InputDispatcher::tabletop_desk_turn(int by, bool reset) {
 }
 
 // The knob, fader or switch under the cursor on a return's strip or on MIX. `step`: A on it.
-void InputDispatcher::tabletop_return_turn(int by, bool reset, bool step) {
+void TabletopController::tabletop_return_turn(int by, bool reset, bool step) {
     const tt::State&  t   = s_.tabletop;
     const tt::DeskRow row = t.desk_row();
     const int         bus = tt::strip_bus(t.strip);   // -1: MIX
@@ -1273,7 +1273,7 @@ void InputDispatcher::tabletop_return_turn(int by, bool reset, bool step) {
 }
 
 // PRE or POST for every track of `tracks`, pushed to the engine as a mute is.
-void InputDispatcher::tabletop_set_send(unsigned tracks, bool post) {
+void TabletopController::tabletop_set_send(unsigned tracks, bool post) {
     Project& p       = host_.edit_project();
     bool     changed = false;
     for (int i = 0; i < tt::INPUTS; ++i)
@@ -1286,7 +1286,7 @@ void InputDispatcher::tabletop_set_send(unsigned tracks, bool post) {
     mark_modified();
 }
 
-void InputDispatcher::tabletop_desk_gesture(Gesture g) {
+void TabletopController::tabletop_desk_gesture(Gesture g) {
     tt::State& t = s_.tabletop;
     // R with left or right leaves either mixer for a device, as it steps between devices on a panel.
     if ((g == Gesture::R_LEFT || g == Gesture::R_RIGHT) && t.rig.count > 0) {
@@ -1356,7 +1356,7 @@ void InputDispatcher::tabletop_desk_gesture(Gesture g) {
 // ─── LIVE 4 ──────────────────────────────────────────────────────────────────────────────────────
 
 // Another mixer in the place of the one on the table. The mixer's filters come off with it.
-void InputDispatcher::tabletop_place_mixer(tt::MixerKind kind) {
+void TabletopController::tabletop_place_mixer(tt::MixerKind kind) {
     tt::State& t = s_.tabletop;
     if (t.rig.mixer == kind) {
         set_status(s_, "ALREADY ON THE TABLE", false);
@@ -1376,7 +1376,7 @@ void InputDispatcher::tabletop_place_mixer(tt::MixerKind kind) {
 }
 
 // The knob or fader under LIVE 4's cursor: `by` up or down, or back to its default.
-void InputDispatcher::tabletop_live_turn(int by, bool reset) {
+void TabletopController::tabletop_live_turn(int by, bool reset) {
     tt::State& t = s_.tabletop;
     if (t.on_insert_row()) {
         if (reset) tabletop_take_insert();
@@ -1472,7 +1472,7 @@ void InputDispatcher::tabletop_live_turn(int by, bool reset) {
     }
 }
 
-void InputDispatcher::tabletop_live_gesture(Gesture g) {
+void TabletopController::tabletop_live_gesture(Gesture g) {
     tt::State& t   = s_.tabletop;
     const bool mix = t.channel == tt::LIVE_MIX;
     const auto up_down = [&](int by) {
@@ -1539,7 +1539,7 @@ void InputDispatcher::tabletop_live_gesture(Gesture g) {
 }
 
 // LIVE 4's cables: each track into one of its four channels.
-void InputDispatcher::tabletop_live_cable_gesture(Gesture g) {
+void TabletopController::tabletop_live_cable_gesture(Gesture g) {
     tt::State& t = s_.tabletop;
     int        out[tt::INPUTS];
     const int  n = tt::cable_outputs(host_.project(), t.rig, out);
@@ -1598,7 +1598,7 @@ void InputDispatcher::tabletop_live_cable_gesture(Gesture g) {
 
 // ─── Length ──────────────────────────────────────────────────────────────────────────────────────
 
-bool InputDispatcher::tabletop_length_fits(int track, int length) {
+bool TabletopController::tabletop_length_fits(int track, int length) {
     int needs = 0;
     tt::LengthError e = tt::check_length(host_.project(), track, s_.tabletop.cursor().pattern, length,
                                          s_.tabletop.stash, needs);
@@ -1608,7 +1608,7 @@ bool InputDispatcher::tabletop_length_fits(int track, int length) {
 }
 
 // The machine's pattern made `length` long: every track that has a chain in it, or its first track.
-void InputDispatcher::tabletop_set_length(int length) {
+void TabletopController::tabletop_set_length(int length) {
     const tt::Device& d       = s_.tabletop.rig.device[s_.tabletop.device];
     const int         pattern = s_.tabletop.cursor().pattern;
     Project&          p       = host_.edit_project();
@@ -1643,7 +1643,7 @@ void InputDispatcher::tabletop_set_length(int length) {
 
 // SWING on the PATTERN row: one place up or down the groove, A+B straight. A groove of the user's own
 // counts as straight.
-void InputDispatcher::tabletop_swing(int by, bool reset) {
+void TabletopController::tabletop_swing(int by, bool reset) {
     const tt::Device& d       = s_.tabletop.rig.device[s_.tabletop.device];
     const int         pattern = s_.tabletop.cursor().pattern;
     const int         now     = tt::device_swing(host_.project(), d, pattern);
@@ -1659,7 +1659,7 @@ void InputDispatcher::tabletop_swing(int by, bool reset) {
 }
 
 // CLK: the metronome of SETTINGS, on A. A with a direction is its level knob.
-bool InputDispatcher::tabletop_click_gesture(Gesture g) {
+bool TabletopController::tabletop_click_gesture(Gesture g) {
     bool& on    = s_.settings.metronomeEnabled;
     int&  level = s_.settings.metronomeVolume;
     switch (g) {
@@ -1680,14 +1680,14 @@ bool InputDispatcher::tabletop_click_gesture(Gesture g) {
 
 // ─── Patterns and the transport ──────────────────────────────────────────────────────────────────
 
-void InputDispatcher::tabletop_all_show(int pattern) {
+void TabletopController::tabletop_all_show(int pattern) {
     for (tt::DeviceView& v : s_.tabletop.view) v.pattern = pattern;
     for (int i = 0; i < s_.tabletop.rig.count; ++i) tabletop_clamp_page(i);
 }
 
 // Puts `pattern` on the panel. While the song plays, the device's tracks queue it: it starts when
 // their pattern ends, or at the next bar when it is already queued.
-void InputDispatcher::tabletop_pattern(int pattern) {
+void TabletopController::tabletop_pattern(int pattern) {
     tt::DeviceView&   v = s_.tabletop.cursor();
     const tt::Device& d = s_.tabletop.rig.device[s_.tabletop.device];
     v.pattern = std::clamp(pattern, 0, tt::PATTERNS - 1);
@@ -1705,7 +1705,7 @@ void InputDispatcher::tabletop_pattern(int pattern) {
 }
 
 // L+START: every track goes to the pattern on the panel; stopped, it starts there.
-void InputDispatcher::tabletop_queue_row() {
+void TabletopController::tabletop_queue_row() {
     const int pattern = s_.tabletop.cursor().pattern;
     tabletop_all_show(pattern);
     if (s_.tabletop.rec.armed && !s_.tabletop.rec.song) tabletop_record_cells();
@@ -1719,7 +1719,7 @@ void InputDispatcher::tabletop_queue_row() {
 }
 
 // START: the pattern plays in LIVE mode, or everything stops.
-void InputDispatcher::tabletop_start() {
+void TabletopController::tabletop_start() {
     if (host_.is_playing()) {
         host_.stop();
         host_.set_live_mode(s_.tabletop.liveBefore);
@@ -1734,7 +1734,7 @@ void InputDispatcher::tabletop_start() {
 // ─── The screens' buttons ────────────────────────────────────────────────────────────────────────
 
 // What every screen but the shelf does with the transport and the mutes.
-bool InputDispatcher::tabletop_common(Gesture g) {
+bool TabletopController::tabletop_common(Gesture g) {
     switch (g) {
         case Gesture::START:   tabletop_start(); return true;
         case Gesture::L_START: tabletop_queue_row(); return true;
@@ -1749,7 +1749,7 @@ bool InputDispatcher::tabletop_common(Gesture g) {
 // ─── The macro knobs ─────────────────────────────────────────────────────────────────────────────
 
 // The first turn makes the instrument, as a knob's does.
-void InputDispatcher::tabletop_macro_turn(int device, int macro, int by, bool reset) {
+void TabletopController::tabletop_macro_turn(int device, int macro, int by, bool reset) {
     tabletop_recall(device);
     tt::Macro& m = s_.tabletop.rig.device[device].macro[macro];
     if (m.count == 0) {
@@ -1783,7 +1783,7 @@ void InputDispatcher::tabletop_macro_turn(int device, int macro, int by, bool re
 }
 
 // The macro's screen: its knob, the knobs it moves with their FROM and TO, and ADD.
-void InputDispatcher::tabletop_macro_gesture(Gesture g) {
+void TabletopController::tabletop_macro_gesture(Gesture g) {
     tt::State&        t     = s_.tabletop;
     tabletop_used(t.device);   // the macro knobs are part of what it keeps
     tt::Device&       d     = t.rig.device[t.device];
@@ -1881,7 +1881,7 @@ void InputDispatcher::tabletop_macro_gesture(Gesture g) {
     }
 }
 
-void InputDispatcher::tabletop_table_gesture(Gesture g) {
+void TabletopController::tabletop_table_gesture(Gesture g) {
     tt::State& t     = s_.tabletop;
     const int  count = tt::table_count(t.rig);
     const auto onto  = [&](int cell) {
@@ -1933,7 +1933,7 @@ void InputDispatcher::tabletop_table_gesture(Gesture g) {
     }
 }
 
-void InputDispatcher::tabletop_shelf_gesture(Gesture g) {
+void TabletopController::tabletop_shelf_gesture(Gesture g) {
     tt::State&     t = s_.tabletop;
     tt::DeviceKind list[tt::KIND_COUNT];
     tt::shelf_list(t.tab, s_.caps.midi, list);
@@ -1980,7 +1980,7 @@ void InputDispatcher::tabletop_shelf_gesture(Gesture g) {
 }
 
 // The cables from the tracks into the mixer. A takes one up and plugs it in elsewhere.
-void InputDispatcher::tabletop_cable_gesture(Gesture g) {
+void TabletopController::tabletop_cable_gesture(Gesture g) {
     tt::State& t = s_.tabletop;
     if ((g == Gesture::DPAD_LEFT || g == Gesture::DPAD_RIGHT) && t.held < 0 && t.midiHeld < 0) {
         t.cablePage = 1 - t.cablePage;
@@ -2035,7 +2035,7 @@ void InputDispatcher::tabletop_cable_gesture(Gesture g) {
 }
 
 // The MIDI cables, from a sequencer's parts to the synths. A takes a part's cable and plugs it in.
-void InputDispatcher::tabletop_midi_gesture(Gesture g) {
+void TabletopController::tabletop_midi_gesture(Gesture g) {
     tt::State&  t = s_.tabletop;
     tt::PartRef parts[tt::SEQ_KINDS * tt::MAX_PARTS];
     int         targets[tt::MAX_DEVICES];
@@ -2110,7 +2110,7 @@ void InputDispatcher::tabletop_midi_gesture(Gesture g) {
 // ─── The sequencers ──────────────────────────────────────────────────────────────────────────────
 
 // The note of KNOB ROW's knob on the step under the cursor, whether the step is on or off.
-int InputDispatcher::tabletop_knob_at() {
+int TabletopController::tabletop_knob_at() {
     tt::State&           t = s_.tabletop;
     const tt::Device&    d = t.rig.device[t.device];
     const int            kept = t.knobNote[t.cursor().pattern][t.cursor().at()];
@@ -2119,7 +2119,7 @@ int InputDispatcher::tabletop_knob_at() {
 }
 
 // KNOB ROW's A: the step on with its knob's note, or off, and the knob keeps the note.
-void InputDispatcher::tabletop_knob_gate() {
+void TabletopController::tabletop_knob_gate() {
     tt::State& t    = s_.tabletop;
     const int  note = tabletop_knob_at();
     t.knobNote[t.cursor().pattern][t.cursor().at()] = note + 1;
@@ -2128,7 +2128,7 @@ void InputDispatcher::tabletop_knob_gate() {
 }
 
 // And its knob: `by` semitones, or back to the note a new step takes.
-void InputDispatcher::tabletop_knob_note(int by, bool reset) {
+void TabletopController::tabletop_knob_note(int by, bool reset) {
     tt::State&   t    = s_.tabletop;
     const int    was  = tabletop_knob_at();
     const int    def  = tt::kind_def(t.rig.device[t.device].kind).note;
@@ -2147,7 +2147,7 @@ void InputDispatcher::tabletop_knob_note(int by, bool reset) {
 }
 
 // A: the step's note off, with its gate, shift and chance, else a note on it.
-void InputDispatcher::tabletop_seq_note() {
+void TabletopController::tabletop_seq_note() {
     songcore::PhraseStep* own = tabletop_own_note();
     if (!own) {
         tabletop_note();
@@ -2171,7 +2171,7 @@ void InputDispatcher::tabletop_seq_note() {
 }
 
 // A knob of QUADKEY: `by` presses up or down on the step under the cursor, or back to its default.
-void InputDispatcher::tabletop_step_knob(tt::StepKnob knob, int by, bool reset) {
+void TabletopController::tabletop_step_knob(tt::StepKnob knob, int by, bool reset) {
     songcore::PhraseStep* step = tabletop_own_note();
     if (!step) {
         set_status(s_, "NO NOTE ON THIS STEP", false);
@@ -2225,7 +2225,7 @@ void InputDispatcher::tabletop_step_knob(tt::StepKnob knob, int by, bool reset) 
 }
 
 // MINIKEY's knobs: TYPE, the gate, and the settings of the arpeggio.
-void InputDispatcher::tabletop_mini_knob(int by, bool reset) {
+void TabletopController::tabletop_mini_knob(int by, bool reset) {
     tt::State&         t    = s_.tabletop;
     const tt::MiniKnob knob = static_cast<tt::MiniKnob>(t.seqView[t.seq].knob);
     if (knob == tt::MiniKnob::TYPE) {
@@ -2261,7 +2261,7 @@ void InputDispatcher::tabletop_mini_knob(int by, bool reset) {
 
 // A on a key. Stepping, the note goes on the step and the cursor moves on; arpeggiating, the key joins
 // the chord or leaves it. On WRITE, the arpeggio is written.
-void InputDispatcher::tabletop_mini_key() {
+void TabletopController::tabletop_mini_key() {
     tt::State&      t   = s_.tabletop;
     const int       key = t.seqView[t.seq].key;
     tt::Device&     d   = t.rig.device[t.device];
@@ -2336,7 +2336,7 @@ void InputDispatcher::tabletop_mini_key() {
 
 // WRITE: the arpeggio of the chord on the 16 steps of the page, as far as the pattern goes. It writes
 // over its own notes after asking, and not at all over another sound or another command.
-void InputDispatcher::tabletop_arp_write(bool confirmed) {
+void TabletopController::tabletop_arp_write(bool confirmed) {
     tt::State&      t = s_.tabletop;
     tt::Device&     d = t.rig.device[t.device];
     tt::DeviceView& v = t.cursor();
@@ -2421,7 +2421,7 @@ void InputDispatcher::tabletop_arp_write(bool confirmed) {
     set_status(s_, "WRITTEN, STEPS " + std::to_string(first + 1) + " TO " + std::to_string(first + rows), true);
 }
 
-void InputDispatcher::tabletop_seq_gesture(Gesture g) {
+void TabletopController::tabletop_seq_gesture(Gesture g) {
     tt::State&       t    = s_.tabletop;
     const tt::SeqKind kind = static_cast<tt::SeqKind>(t.seq);
     const tt::Seq&   seq  = t.rig.seq[t.seq];
@@ -2593,7 +2593,7 @@ void InputDispatcher::tabletop_seq_gesture(Gesture g) {
     }
 }
 
-GestureResult InputDispatcher::tabletop_layer(Gesture g) {
+GestureResult TabletopController::tabletop_layer(Gesture g) {
     // The manual covers the screen: it turns, plays and closes, and nothing under it moves.
     if (int& page = s_.tabletop.manual; page >= 0) {
         switch (g) {
@@ -2638,7 +2638,7 @@ GestureResult InputDispatcher::tabletop_layer(Gesture g) {
     return GestureResult::TAKEN;   // nothing reaches the screen behind
 }
 
-void InputDispatcher::tabletop_panel_gesture(Gesture g) {
+void TabletopController::tabletop_panel_gesture(Gesture g) {
     tt::DeviceView&   v    = s_.tabletop.cursor();
     const tt::Device& d    = s_.tabletop.rig.device[s_.tabletop.device];
     const bool        drum  = d.kind == tt::DeviceKind::DRUM;
