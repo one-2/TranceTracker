@@ -1,0 +1,29 @@
+--- a/native/synths/va/mono/mz101/Decimator.h
++++ b/native/synths/va/mono/mz101/Decimator.h
+@@ -78,13 +78,22 @@
+     float output() const
+     {
+         const float* p = buf.data() + pos;
+-        float acc = 0;
+-        for (int i = 0; i < taps; ++i)
+-            acc += h[(size_t) i] * p[i];
+-        return acc;
++        if (factor == 1) return p[0] * h[0];
++
++        // Independent sums, so that the compiler can add several taps at once (taps is 64 * factor).
++        float acc[lanes] = {};
++        for (int i = 0; i < taps; i += lanes)
++            for (int k = 0; k < lanes; ++k)
++                acc[k] += h[(size_t) (i + k)] * p[i + k];
++
++        float sum = 0;
++        for (const float a : acc) sum += a;
++        return sum;
+     }
+ 
+ private:
++    static constexpr int lanes = 16;
++
+     static double besselI0(double x)
+     {
+         double sum = 1, term = 1;
