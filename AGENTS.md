@@ -57,6 +57,7 @@ cmake -S tools/tests -B build/head -DCMAKE_BUILD_TYPE=Release -DPT_WERROR=ON
 cmake --build build/head -j 4
 (cd build && head/bus_tests ../tools/tests/fixtures/v2_basic.ptp)
 (cd build && head/alloc_test ../tools/tests/fixtures/v2_basic.ptp)
+(cd build && head/repeat_test ../tools/tests/fixtures/v2_basic.ptp)
 build/head/va_tests && (cd build && head/va_tracker_test)
 build/head/drive_test
 python3 tools/demo/make_demo.py build/demo.ptp && cmp build/demo.ptp shell/web/demo.ptp

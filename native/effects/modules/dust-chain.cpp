@@ -110,6 +110,7 @@ void DustChain::reset()
     compOutEnvSq = 0.0f;
     wowPhase     = 0.0f;
     driftLpZ     = 0.0f;
+    driftRng     = kDriftSeed;   // so a render repeats
     fresh        = true;
 }
 

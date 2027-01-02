@@ -22,6 +22,7 @@ pt_test_exe(project_io_test)     # what a save writes, and the project id of a t
 if(EXISTS "${PT_NATIVE_DIR}/songcore/bus_graph.h")
     pt_test_exe(bus_tests)
     pt_test_exe(alloc_test)
+    pt_test_exe(repeat_test)         # two exports of one song are the same bytes
 endif()
 if(EXISTS "${PT_NATIVE_DIR}/songcore/midi_feel.h")
     pt_test_exe(feel_test)

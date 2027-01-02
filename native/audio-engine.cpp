@@ -7,6 +7,7 @@
 #include "mods/modules/pitch-slide-module.h"
 #include "mods/modules/vibrato-module.h"
 #include <cstdint>
+#include <cstdlib>
 #include <vector>
 // MSVC signals x86/x64 only through _M_X64 / _M_IX86; without those arms it loses denormal protection.
 #if defined(__SSE2__) || defined(_M_X64) || (defined(_M_IX86) && _M_IX86_FP >= 2)
@@ -733,6 +734,7 @@ void AudioEngine::resetFrameCounter() {
 
 void AudioEngine::resetEffectState() {
     const float sr = (float)getSampleRate();
+    std::srand(1);          // ROOM's noise comes from rand(): 1 is a fresh process's seed
     reverbSend.reset(sr);   // also reseeds the reverb's LCG
     MacroBank::reseed();    // and the MACRO models' noise, so a render repeats
     for (auto& engine : vaCarry)

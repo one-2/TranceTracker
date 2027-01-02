@@ -74,6 +74,9 @@ jobs:
           head/bus_tests ../tools/tests/fixtures/v2_basic.ptp
           head/alloc_test ../tools/tests/fixtures/v2_basic.ptp
 
+      - name: Two exports of one song are the same bytes
+        run: cd build && head/repeat_test ../tools/tests/fixtures/v2_basic.ptp
+
       - name: Project writer tests
         run: cd build && head/project_io_test
 
