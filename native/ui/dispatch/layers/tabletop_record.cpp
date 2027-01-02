@@ -3,7 +3,7 @@
 // the chain each of the device's tracks played, a row a pass. A take stops at the end of one loop,
 // unless REC is set to go on, and undo puts back what it replaced.
 
-#include "ui/dispatch/dispatch_common.h"
+#include "ui/dispatch/tabletop_controller.h"
 
 #include "songcore/drum_steps.h"
 #include "tabletop/crate.h"
@@ -16,7 +16,7 @@ namespace pt::ui {
 
 namespace tt = pt::tabletop;
 
-int InputDispatcher::tabletop_record_device() const {
+int TabletopController::tabletop_record_device() const {
     const tt::State& t = s_.tabletop;
     if (!t.open) return -1;
     if (t.panel()) return t.device;
@@ -24,13 +24,13 @@ int InputDispatcher::tabletop_record_device() const {
     return -1;
 }
 
-void InputDispatcher::tabletop_record_end() {
+void TabletopController::tabletop_record_end() {
     tt::Recorder& r = s_.tabletop.rec;
     if (r.open && !r.wrote && !r.turned && !r.takes.empty()) r.takes.pop_back();   // chains made to record on only
     r.end();
 }
 
-void InputDispatcher::tabletop_record_add(const tt::Snapshot& was, bool note) {
+void TabletopController::tabletop_record_add(const tt::Snapshot& was, bool note) {
     tt::Recorder& r = s_.tabletop.rec;
     tt::Take      changes;
     tt::changes_since(host_.project(), was, changes);
@@ -41,7 +41,7 @@ void InputDispatcher::tabletop_record_add(const tt::Snapshot& was, bool note) {
     mark_modified();
 }
 
-tt::Take& InputDispatcher::tabletop_record_take() {
+tt::Take& TabletopController::tabletop_record_take() {
     tt::Recorder& r = s_.tabletop.rec;
     if (!r.open) {
         if (static_cast<int>(r.takes.size()) >= tt::MAX_TAKES) r.takes.erase(r.takes.begin());
@@ -51,7 +51,7 @@ tt::Take& InputDispatcher::tabletop_record_take() {
     return r.takes.back();
 }
 
-void InputDispatcher::tabletop_record_cells() {
+void TabletopController::tabletop_record_cells() {
     const int device = tabletop_record_device();
     if (device < 0) return;
     tt::State&        t       = s_.tabletop;
@@ -69,7 +69,7 @@ void InputDispatcher::tabletop_record_cells() {
     tabletop_record_add(was, /*note=*/false);
 }
 
-void InputDispatcher::tabletop_record_launch() {
+void TabletopController::tabletop_record_launch() {
     const int device = tabletop_record_device();
     if (device < 0 || !host_.playing_song()) return;
     tabletop_record_cells();
@@ -86,7 +86,7 @@ void InputDispatcher::tabletop_record_launch() {
     }
 }
 
-void InputDispatcher::tabletop_record_switch() {
+void TabletopController::tabletop_record_switch() {
     tt::State&    t = s_.tabletop;
     tt::Recorder& r = t.rec;
     tabletop_record_tick();   // what the buttons changed since the last frame comes first
@@ -114,7 +114,7 @@ void InputDispatcher::tabletop_record_switch() {
     set_status(s_, r.loop ? "REC ON, UNTIL STOPPED" : "REC ON, ONE LOOP", true);
 }
 
-void InputDispatcher::tabletop_undo() {
+void TabletopController::tabletop_undo() {
     tt::Recorder& r = s_.tabletop.rec;
     tabletop_record_end();
     r.armed = false;
@@ -131,7 +131,7 @@ void InputDispatcher::tabletop_undo() {
 
 // ─── Wipe and duplicate ──────────────────────────────────────────────────────────────────────────
 
-bool InputDispatcher::tabletop_on_steps() {
+bool TabletopController::tabletop_on_steps() {
     tt::State& t = s_.tabletop;
     if (t.screen == tt::Screen::SEQ && t.rig.seq[t.seq].placed) {
         tabletop_seq_sync();
@@ -146,7 +146,7 @@ bool InputDispatcher::tabletop_on_steps() {
     return row == tt::Row::STEPS || row == tt::Row::ACCENT || row == tt::Row::SLIDE || row == tt::Row::CHORD;
 }
 
-void InputDispatcher::tabletop_wipe() {
+void TabletopController::tabletop_wipe() {
     tt::State& t = s_.tabletop;
     const int  pattern = t.cursor().pattern;
     tabletop_record_end();
@@ -159,7 +159,7 @@ void InputDispatcher::tabletop_wipe() {
                wiped);
 }
 
-void InputDispatcher::tabletop_duplicate() {
+void TabletopController::tabletop_duplicate() {
     tt::State&        t    = s_.tabletop;
     const tt::Device& d    = t.rig.device[t.device];
     const int         from = t.cursor().pattern;
@@ -203,7 +203,7 @@ void InputDispatcher::tabletop_duplicate() {
     set_status(s_, "PATTERN " + std::to_string(from + 1) + " COPIED TO " + std::to_string(to + 1), true);
 }
 
-void InputDispatcher::tabletop_rec_gesture(Gesture g) {
+void TabletopController::tabletop_rec_gesture(Gesture g) {
     tt::Recorder& r = s_.tabletop.rec;
     switch (g) {
         case Gesture::A:
@@ -229,7 +229,7 @@ void InputDispatcher::tabletop_rec_gesture(Gesture g) {
 
 // The pattern that `track` plays and its step at `frame` (-1: now). With `round`, the step nearest to
 // the frame, and `round` says that it is the first step of the next loop. False: it plays no pattern.
-bool InputDispatcher::tabletop_record_position(int track, int64_t frame, int& pattern, int& step, bool* round) {
+bool TabletopController::tabletop_record_position(int track, int64_t frame, int& pattern, int& step, bool* round) {
     if (track < 0 || !host_.playing_song()) return false;
     const songcore::PlaybackPosition at = host_.playheads(track);
     if (at.songRow < 0 || at.songRow >= tt::PATTERNS || at.phraseStep < 0) return false;
@@ -258,7 +258,7 @@ bool InputDispatcher::tabletop_record_position(int track, int64_t frame, int& pa
 
 // One note of the device on the panel into step `at` of `pattern`. `key` is BOOM's voice, CRATE's pad,
 // or a MIDI note. `velocity` is -1 for a button. False: refused, and the status line says why.
-bool InputDispatcher::tabletop_record_note(int key, int velocity, int track, int pattern, int at) {
+bool TabletopController::tabletop_record_note(int key, int velocity, int track, int pattern, int at) {
     tt::State&        t     = s_.tabletop;
     const tt::Device& d     = t.rig.device[t.device];
     const bool        drum  = d.kind == tt::DeviceKind::DRUM;
@@ -332,7 +332,7 @@ bool InputDispatcher::tabletop_record_note(int key, int velocity, int track, int
     return true;
 }
 
-void InputDispatcher::tabletop_record_advance() {
+void TabletopController::tabletop_record_advance() {
     tt::State&        t    = s_.tabletop;
     tt::Recorder&     r    = t.rec;
     tt::DeviceView&   v    = t.cursor();
@@ -353,7 +353,7 @@ void InputDispatcher::tabletop_record_advance() {
     v.step = next % tt::BLOCK;
 }
 
-void InputDispatcher::tabletop_record_hit(int key, int velocity, int64_t frame, bool advance) {
+void TabletopController::tabletop_record_hit(int key, int velocity, int64_t frame, bool advance) {
     tt::State&    t = s_.tabletop;
     tt::Recorder& r = t.rec;
     tabletop_record_tick();
@@ -408,7 +408,7 @@ void InputDispatcher::tabletop_record_hit(int key, int velocity, int64_t frame, 
 // ─── The MIDI keyboard ───────────────────────────────────────────────────────────────────────────
 
 // What a live key plays while a device is on screen. A drum machine's pads are played by the table.
-void InputDispatcher::tabletop_play_keys(int& instrument, int& track, int& voices) const {
+void TabletopController::tabletop_play_keys(int& instrument, int& track, int& voices) const {
     const int device = tabletop_record_device();
     if (device < 0) return;
     const tt::Device& d = s_.tabletop.rig.device[device];
@@ -417,7 +417,7 @@ void InputDispatcher::tabletop_play_keys(int& instrument, int& track, int& voice
     voices     = 1;
 }
 
-void InputDispatcher::tabletop_midi_key(const songcore::MidiInMessage& msg, int64_t frame) {
+void TabletopController::tabletop_midi_key(const songcore::MidiInMessage& msg, int64_t frame) {
     if (!msg.is_note_on() && !msg.is_note_off()) return;
     tt::State&    t = s_.tabletop;
     tt::Recorder& r = t.rec;
@@ -475,7 +475,7 @@ void InputDispatcher::tabletop_midi_key(const songcore::MidiInMessage& msg, int6
 
 // ─── Each frame ──────────────────────────────────────────────────────────────────────────────────
 
-void InputDispatcher::tabletop_record_tick() {
+void TabletopController::tabletop_record_tick() {
     tt::State&    t = s_.tabletop;
     tt::Recorder& r = t.rec;
     if (!t.open) return;
@@ -543,7 +543,7 @@ void InputDispatcher::tabletop_record_tick() {
     if (r.armed) tabletop_lane_sync();   // after the loop's end: a take of one loop stops before it
 }
 
-void InputDispatcher::tabletop_record_song() {
+void TabletopController::tabletop_record_song() {
     tt::State&        t = s_.tabletop;
     tt::Recorder&     r = t.rec;
     const tt::Device& d = t.rig.device[r.device];

@@ -39,8 +39,8 @@ void InputDispatcher::set_now(long long now_ms) {
     int keysTrack = pointer_track(s_), keysVoices = s_.settings.midiInVoices;
     // TABLETOP's keys play the device on screen, and its REC watches the song.
     if (s_.tabletop.open) {
-        tabletop_play_keys(keysInstrument, keysTrack, keysVoices);
-        tabletop_record_tick();
+        tabletopController_.tabletop_play_keys(keysInstrument, keysTrack, keysVoices);
+        tabletopController_.tabletop_record_tick();
     }
     host_.set_midi_in_play(keysInstrument, keysTrack, keysVoices, s_.settings.midiVelocity);
     host_.set_midi_sync_in(s_.settings.midiSyncIn);
@@ -108,7 +108,7 @@ void InputDispatcher::run_instrument_entry_push() {
 // ─── The crash-recovery autosave ─────────────────────────────────────────────────────────────────
 
 void InputDispatcher::flush_autosave() {
-    tabletop_remember();
+    tabletopController_.tabletop_remember();
     autosave_.flush(s_.project_dirty());
 }
 

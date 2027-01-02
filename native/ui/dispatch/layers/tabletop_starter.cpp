@@ -2,7 +2,7 @@
 // a blank document, so no song of the user's is touched. ⚠️ No chiptune: BOOM plays recordings of a
 // TR-808, ACID and MONO are filtered saws.
 
-#include "ui/dispatch/dispatch_common.h"
+#include "ui/dispatch/tabletop_controller.h"
 
 #include "songcore/drum_steps.h"
 #include "songcore/project_io.h"
@@ -15,8 +15,8 @@ namespace pt::ui {
 
 namespace tt = pt::tabletop;
 
-void InputDispatcher::tabletop_first_steps() {
-    if (!offerStarter) return;
+void TabletopController::tabletop_first_steps() {
+    if (!app_.offer_starter()) return;
     const std::string seen = files_.parent_path(files_.settings_path()) + "/starter.seen";
     if (files_.file_exists(seen)) return;
     files_.write_file(seen, "1\n");   // the first opening only, whatever the song

@@ -2,7 +2,7 @@
 // PULSES, ROTATE, STEPS. A turn puts the ring's hits into the pattern, on that drum only. A lane with
 // hits no ring makes asks before the first turn writes over them.
 
-#include "ui/dispatch/dispatch_common.h"
+#include "ui/dispatch/tabletop_controller.h"
 
 #include "songcore/drum_steps.h"
 #include "tabletop/crate.h"
@@ -21,7 +21,7 @@ int pads_of(const tt::Device& d) { return d.kind == tt::DeviceKind::CRATE ? tt::
 }  // namespace
 
 // The lane's ring set to `ring`.
-void InputDispatcher::tabletop_orbit_write(int lane, tt::Ring ring, bool confirmed) {
+void TabletopController::tabletop_orbit_write(int lane, tt::Ring ring, bool confirmed) {
     tt::State&      t       = s_.tabletop;
     tt::Device&     d       = t.rig.device[t.device];
     const int       pad     = t.rig.seq[t.seq].voice[lane] % pads_of(d);
@@ -94,7 +94,7 @@ void InputDispatcher::tabletop_orbit_write(int lane, tt::Ring ring, bool confirm
     if (taken) set_status(s_, "SOME STEPS ARE TAKEN", false);
 }
 
-void InputDispatcher::tabletop_orbit_gesture(Gesture g) {
+void TabletopController::tabletop_orbit_gesture(Gesture g) {
     tt::State&   t     = s_.tabletop;
     tt::Seq&     seq   = t.rig.seq[t.seq];
     tt::SeqView& sv    = t.seqView[t.seq];

@@ -2,7 +2,7 @@
 // step that plays. OVERDUB adds to what the lane holds; without it the take clears the steps it passes,
 // and the knobs turned since REC came on are held. Per step, the same lane is written and cleared by hand.
 
-#include "ui/dispatch/dispatch_common.h"
+#include "ui/dispatch/tabletop_controller.h"
 
 #include "tabletop/knob_lanes.h"
 
@@ -25,20 +25,20 @@ std::string knob_key(const tt::Device& d, int knob) {
 
 }  // namespace
 
-void InputDispatcher::tabletop_overdub_switch() {
+void TabletopController::tabletop_overdub_switch() {
     tt::Recorder& r = s_.tabletop.rec;
     r.overdub = !r.overdub;
     r.knobs   = 0;   // a replacing take holds only what is turned while it replaces
     set_status(s_, r.overdub ? "OVERDUB ON" : "OVERDUB OFF", true);
 }
 
-bool InputDispatcher::tabletop_lane_records(int device) const {
+bool TabletopController::tabletop_lane_records(int device) const {
     const tt::State& t = s_.tabletop;
     return t.open && t.rec.armed && !t.rec.song && host_.playing_song() && device >= 0 &&
            device == tabletop_record_device() && tt::has_lane(t.rig.device[device]);
 }
 
-int InputDispatcher::tabletop_lane_step(int device) {
+int TabletopController::tabletop_lane_step(int device) {
     const tt::State& t = s_.tabletop;
     if (device < 0 || device >= t.rig.count || !tt::has_lane(t.rig.device[device])) return -1;
     const tt::Device& d       = t.rig.device[device];
@@ -51,7 +51,7 @@ int InputDispatcher::tabletop_lane_step(int device) {
 
 // ─── A take ──────────────────────────────────────────────────────────────────────────────────────
 
-void InputDispatcher::tabletop_lane_mark() {
+void TabletopController::tabletop_lane_mark() {
     tt::Recorder& r      = s_.tabletop.rec;
     const int     device = tabletop_record_device();
     if (device < 0 || !tt::has_lane(s_.tabletop.rig.device[device])) return;
@@ -62,7 +62,7 @@ void InputDispatcher::tabletop_lane_mark() {
     r.laneSeen = host_.playheads(track).laneCount;
 }
 
-void InputDispatcher::tabletop_lane_sync() {
+void TabletopController::tabletop_lane_sync() {
     tt::Recorder& r      = s_.tabletop.rec;
     const int     device = tabletop_record_device();
     if (r.song || device < 0 || !tt::has_lane(s_.tabletop.rig.device[device])) return;
@@ -105,7 +105,7 @@ void InputDispatcher::tabletop_lane_sync() {
     }
 }
 
-void InputDispatcher::tabletop_lane_play(int knob, int by, bool reset, int to) {
+void TabletopController::tabletop_lane_play(int knob, int by, bool reset, int to) {
     tt::State&        t      = s_.tabletop;
     tt::Recorder&     r      = t.rec;
     const int         device = tabletop_record_device();
@@ -145,7 +145,7 @@ void InputDispatcher::tabletop_lane_play(int knob, int by, bool reset, int to) {
 }
 
 // The one place a lane's step changes: empty `locks` clears it.
-void InputDispatcher::tabletop_lane_put(int track, int pattern, int step, const std::map<std::string, int>& locks,
+void TabletopController::tabletop_lane_put(int track, int pattern, int step, const std::map<std::string, int>& locks,
                                         bool take) {
     const songcore::KnobLane* has = songcore::find_lane(host_.project(), track, pattern);
     std::map<std::string, int> before;
@@ -173,7 +173,7 @@ void InputDispatcher::tabletop_lane_put(int track, int pattern, int step, const 
 
 // ─── By hand ─────────────────────────────────────────────────────────────────────────────────────
 
-bool InputDispatcher::tabletop_lane_turn(int step, int knob, int by, bool reset, int to) {
+bool TabletopController::tabletop_lane_turn(int step, int knob, int by, bool reset, int to) {
     tt::State& t = s_.tabletop;
     if (!t.panel() || !tt::has_lane(t.rig.device[t.device]) || step < 0 || step >= songcore::KNOB_LANE_STEPS ||
         knob < 0 || knob >= tt::knob_count(t.rig.device[t.device].kind) || tabletop_instrument() < 0)
@@ -211,7 +211,7 @@ bool InputDispatcher::tabletop_lane_turn(int step, int knob, int by, bool reset,
     return true;
 }
 
-void InputDispatcher::tabletop_lane_clear(int step, int knob) {
+void TabletopController::tabletop_lane_clear(int step, int knob) {
     tt::State& t = s_.tabletop;
     if (!t.panel() || !tt::has_lane(t.rig.device[t.device])) return;
     const tt::Device& d       = t.rig.device[t.device];
@@ -239,7 +239,7 @@ void InputDispatcher::tabletop_lane_clear(int step, int knob) {
 
 // ─── Setting a step ──────────────────────────────────────────────────────────────────────────────
 
-bool InputDispatcher::tabletop_lane_edit_gesture(Gesture g) {
+bool TabletopController::tabletop_lane_edit_gesture(Gesture g) {
     tt::State&      t      = s_.tabletop;
     tt::DeviceView& v      = t.cursor();
     const int       knobs  = tt::knob_count(t.rig.device[t.device].kind);
@@ -268,7 +268,7 @@ bool InputDispatcher::tabletop_lane_edit_gesture(Gesture g) {
     }
 }
 
-void InputDispatcher::tabletop_lane_lock(bool lock) {
+void TabletopController::tabletop_lane_lock(bool lock) {
     tt::State& t = s_.tabletop;
     if (!t.panel() || !tt::has_lane(t.rig.device[t.device])) return;
     const tt::Device& d       = t.rig.device[t.device];
@@ -284,7 +284,7 @@ void InputDispatcher::tabletop_lane_lock(bool lock) {
     set_status(s_, lock ? "LANE LOCKED" : "LANE UNLOCKED", true);
 }
 
-void InputDispatcher::tabletop_lane_length(int steps) {
+void TabletopController::tabletop_lane_length(int steps) {
     tt::State& t = s_.tabletop;
     if (!t.panel() || tt::lane_locked(host_.project(), t.rig.device[t.device], t.cursor().pattern)) return;
     songcore::KnobLane& lane = songcore::make_lane(host_.edit_project(), t.rig.device[t.device].tracks[0],
