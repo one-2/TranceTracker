@@ -1,6 +1,7 @@
 // Mz101 - Created by Simon Moscrop
 // Free software under the GNU AGPL v3; see LICENSE.
 // Changed for trance-mono and TranceTracker, 2026-12-29 (AGPL-3.0 section 5a, see ../README.md): clear() added.
+// Changed for TranceTracker, 2027-01-02: output() adds the taps in 16 independent sums.
 
 #pragma once
 
@@ -78,13 +79,22 @@ public:
     float output() const
     {
         const float* p = buf.data() + pos;
-        float acc = 0;
-        for (int i = 0; i < taps; ++i)
-            acc += h[(size_t) i] * p[i];
-        return acc;
+        if (factor == 1) return p[0] * h[0];
+
+        // Independent sums, so that the compiler can add several taps at once (taps is 64 * factor).
+        float acc[lanes] = {};
+        for (int i = 0; i < taps; i += lanes)
+            for (int k = 0; k < lanes; ++k)
+                acc[k] += h[(size_t) (i + k)] * p[i + k];
+
+        float sum = 0;
+        for (const float a : acc) sum += a;
+        return sum;
     }
 
 private:
+    static constexpr int lanes = 16;
+
     static double besselI0(double x)
     {
         double sum = 1, term = 1;

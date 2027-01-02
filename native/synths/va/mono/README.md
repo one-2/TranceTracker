@@ -31,6 +31,8 @@ Not copied: the plugin, the editor, the presets, the installers, the build files
 ## Changes to the copied files
 
 - `Decimator.h`: `clear()` added, so that a reset does not allocate.
+- `Decimator.h` (2027-01-02, #97): `output()` adds the taps into 16 sums, then adds the sums. The compiler
+  can then use vector instructions. The order of additions differs: `docs/perf/audio-diff.md`.
 - `Engine.h`, `Engine.cpp`: the CPU board is removed (key queue, 1.5 to 3.5 ms loop, arpeggiator, sequencer,
   host clock, MODULATOR sync). The gate and the pitch are driven directly. The pitch takes fractions, for slides
   and vibrato. `reset()`, `idle()`, `envelope()`, `state()`, `setState()` added. The arithmetic in `tick()` and
