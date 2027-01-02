@@ -306,16 +306,14 @@ class InputDispatcher {
     // For the top-strip readout ("PHR:2x3").
     const Clipboard& clipboard() const { return clip_; }
 
-    // ── TABLETOP's knob lanes (layers/tabletop_lanes.cpp): the synth on screen and the pattern its panel shows.
-    // tabletop/knob_lanes.h has what to draw.
-    void tabletop_overdub_switch();
-    void tabletop_lane_lock(bool lock);      // locked: the pattern's length
-    void tabletop_lane_length(int steps);    // 1..64, of an unlocked lane
-    // One step by hand, on that step only: the next one goes back to what it had. `to` >= 0: that value.
-    bool tabletop_lane_turn(int step, int knob, int by, bool reset, int to = -1);
-    void tabletop_lane_clear(int step, int knob = -1);        // -1: every knob
-    int  tabletop_lane_step(int device);     // the step of the lane that plays, -1: none
-    bool tabletop_lane_records(int device) const;   // a knob turn goes on the step
+    // TABLETOP's knob lanes, by hand. The controller does it (ui/dispatch/tabletop_controller.h).
+    void tabletop_overdub_switch() { tabletopController_.tabletop_overdub_switch(); }
+    void tabletop_lane_lock(bool lock) { tabletopController_.tabletop_lane_lock(lock); }
+    void tabletop_lane_length(int steps) { tabletopController_.tabletop_lane_length(steps); }
+    bool tabletop_lane_turn(int step, int knob, int by, bool reset, int to = -1) { return tabletopController_.tabletop_lane_turn(step, knob, by, reset, to); }
+    void tabletop_lane_clear(int step, int knob = -1) { tabletopController_.tabletop_lane_clear(step, knob); }
+    int tabletop_lane_step(int device) { return tabletopController_.tabletop_lane_step(device); }
+    bool tabletop_lane_records(int device) const { return tabletopController_.tabletop_lane_records(device); }
 
     // ── Opening the sub-screens (the shell uses these at start-up too) ───────────────────────────
 
@@ -1255,13 +1253,6 @@ class InputDispatcher {
     void          tabletop_record_advance();
     tabletop::Take& tabletop_record_take();          // the take running, begun where there is none
 
-    // Knob lanes, a take's part of it (layers/tabletop_lanes.cpp).
-    void          tabletop_lane_play(int knob, int by, bool reset, int to = -1);   // and this is it
-    void          tabletop_lane_mark();
-    bool          tabletop_lane_edit_gesture(Gesture g);   // while a step is set; false: it ends that
-    void          tabletop_lane_sync();               // each frame of a take
-    void          tabletop_lane_put(int track, int pattern, int step, const std::map<std::string, int>& locks,
-                                    bool take);
     void          tabletop_midi_key(const songcore::MidiInMessage& msg, int64_t frame);
     void          tabletop_undo();
     bool          tabletop_on_steps();   // the cursor is on steps; sets the device they belong to
@@ -1319,6 +1310,7 @@ class InputDispatcher {
         int tabletop_instrument(int device) override { return owner.tabletop_instrument(device); }
         void tabletop_hear() override { owner.tabletop_hear(); }
         songcore::PhraseStep* tabletop_hit_step(int device, int slot, int voice, int pattern, int at, int length) override { return owner.tabletop_hit_step(device, slot, voice, pattern, at, length); }
+        void tabletop_knob(int by, bool reset) override { owner.tabletop_knob(by, reset); }
         void tabletop_to_table() override { owner.tabletop_to_table(); }
         void tabletop_open_desk() override { owner.tabletop_open_desk(); }
         bool tabletop_common(Gesture g) override { return owner.tabletop_common(g); }
@@ -1327,8 +1319,11 @@ class InputDispatcher {
         void tabletop_swing(int by, bool reset) override { owner.tabletop_swing(by, reset); }
         void tabletop_set_length(int length) override { owner.tabletop_set_length(length); }
         void tabletop_pattern(int pattern) override { owner.tabletop_pattern(pattern); }
+        int tabletop_record_device() const override { return owner.tabletop_record_device(); }
         void tabletop_record_switch() override { owner.tabletop_record_switch(); }
         void tabletop_rec_gesture(Gesture g) override { owner.tabletop_rec_gesture(g); }
+        bool tabletop_record_position(int track, int64_t frame, int& pattern, int& step, bool* round) override { return owner.tabletop_record_position(track, frame, pattern, step, round); }
+        tabletop::Take& tabletop_record_take() override { return owner.tabletop_record_take(); }
         void tabletop_undo() override { owner.tabletop_undo(); }
     } tabletopHost_{*this};
     TabletopController tabletopController_{tabletopHost_};
@@ -1343,6 +1338,10 @@ class InputDispatcher {
     void tabletop_take_insert() { tabletopController_.tabletop_take_insert(); }
     void tabletop_insert_gesture(Gesture g) { tabletopController_.tabletop_insert_gesture(g); }
     void tabletop_box_turn(int by, bool reset) { tabletopController_.tabletop_box_turn(by, reset); }
+    void tabletop_lane_play(int knob, int by, bool reset, int to = -1) { tabletopController_.tabletop_lane_play(knob, by, reset, to); }
+    void tabletop_lane_mark() { tabletopController_.tabletop_lane_mark(); }
+    bool tabletop_lane_edit_gesture(Gesture g) { return tabletopController_.tabletop_lane_edit_gesture(g); }
+    void tabletop_lane_sync() { tabletopController_.tabletop_lane_sync(); }
     void tabletop_orbit_gesture(Gesture g) { tabletopController_.tabletop_orbit_gesture(g); }
     void tabletop_orbit_write(int lane, pt::tabletop::Ring ring, bool confirmed) { tabletopController_.tabletop_orbit_write(lane, ring, confirmed); }
 
