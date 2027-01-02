@@ -13,7 +13,7 @@ namespace pt::ui {
 
 enum class Overlay {
     LOADING, CONFIRM, SAMPLE_CLOSE, TAKE, RENDER_DIALOG, HELP_FULL, QWERTY, THEME, EQ, SEND, STRETCH, FX_HELPER,
-    MAP_PICKER, FOLDER_PICKER, INSTRUMENT_PICKER, SF_PRESET_PICKER, MACRO_MODEL_PICKER, ARP, TABLETOP,
+    MAP_PICKER, FOLDER_PICKER, INSTRUMENT_PICKER, SF_PRESET_PICKER, MACRO_MODEL_PICKER, ARP, PAGE,
 };
 
 struct OverlayRow {
@@ -52,7 +52,7 @@ inline constexpr OverlayRow OVERLAYS[] = {
     {Overlay::SF_PRESET_PICKER,  [](const AppState& s) { return s.sfPresetPicker.isOpen; },   true, false, false},
     {Overlay::MACRO_MODEL_PICKER, [](const AppState& s) { return s.macroModelPicker.isOpen; }, true, false, false},
     // The whole screen, so no dim. Last: CONFIRM, help and the keyboard stay above it.
-    {Overlay::TABLETOP,      [](const AppState& s) { return s.tabletop.open; },            false, false, false},
+    {Overlay::PAGE,          [](const AppState& s) { return s.page->open(); },             false, false, false},
 };
 
 // The one on top, or null.

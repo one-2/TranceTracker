@@ -469,7 +469,7 @@ SliderMap InputDispatcher::slider_target_here() const {
     }
     if (s_.eq.isOpen) return make(SliderKind::EQ, s_.eq.slotIndex, s_.eq.cursorRow);
 
-    if (const OverlayRow* top = top_overlay(s_); top && top->id == Overlay::TABLETOP) {
+    if (const OverlayRow* top = top_overlay(s_); top && top->id == Overlay::PAGE) {
         const tt::State& t = s_.tabletop;
         if (t.screen == tt::Screen::MACRO && t.device < t.rig.count) {
             const tt::Macro& macro = t.rig.device[t.device].macro[t.cursor().macro];

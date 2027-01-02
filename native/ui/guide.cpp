@@ -112,9 +112,8 @@ void popup_lines(const AppState& s, const HelpEntry& cell, std::string& title, L
 // out; empty on a popup and under a layer, where none does. Asked of the functions that move.
 std::string screen_moves(const AppState& s) {
     if (top_overlay(s) != nullptr) return {};
-    // Above TABLETOP, the moves are its map's (dispatch/chords.cpp).
-    if (s.tabletop.away && s.currentScreen == ScreenType::PROJECT) return "↑SETTINGS ↓TABLETOP";
-    if (s.tabletop.away && s.currentScreen == ScreenType::SETTINGS) return "↓PROJECT";
+    // Above a page, the moves are its own.
+    if (const char* moves = s.page->moves_above(s.currentScreen)) return moves;
     NavState from = nav_state_of(s);
     // BOOM's panel is off the grid: R+D-PAD leaves it as from INSTRUMENT, where it was opened.
     if (from.currentScreen == ScreenType::BOOM) from.currentScreen = ScreenType::INSTRUMENT;
@@ -164,7 +163,7 @@ const GuideScreenLines* l_lines_for(HelpTopic screen) {
 }  // namespace
 
 bool guide_held(const AppState& s) {
-    if (s.tabletop.open && s.tabletop.manual >= 0) return false;   // the manual prints its buttons
+    if (s.page->manual_up()) return false;
     const OverlayRow* top = top_overlay(s);
     // These popups name a held button here; the others print their buttons themselves.
     if (top != nullptr) {
@@ -178,7 +177,7 @@ bool guide_held(const AppState& s) {
             case Overlay::STRETCH:
             case Overlay::FX_HELPER:
             case Overlay::MAP_PICKER:
-            case Overlay::TABLETOP: break;
+            case Overlay::PAGE: break;
             default: return false;
         }
     }
@@ -192,7 +191,7 @@ bool guide_held(const AppState& s) {
 }
 
 bool guide_up(const AppState& s) {
-    if (s.tabletop.open && s.tabletop.manual >= 0) return false;
+    if (s.page->manual_up()) return false;
     return s.theme.visualizerType == VisualizerType::GUIDE || guide_held(s);
 }
 
@@ -231,7 +230,7 @@ GuideLines guide_lines(const Canvas& c, const AppState& s) {
         // a popup it does nothing.
         // TABLETOP's and ARP's own R+arrows move between panels and phrases, so they count there too.
         const Lines chord = chord_lines(cell, screen, "R+", moves.empty() ? 2 : 1,
-                                        moves.empty() && (top_overlay(s) == nullptr || s.tabletop.open || s.arp.isOpen));
+                                        moves.empty() && (top_overlay(s) == nullptr || s.page->open() || s.arp.isOpen));
         if (!moves.empty()) {
             title = GUIDE_R_TITLE;
             keys  = {moves, live ? GUIDE_LIVE_R : chord[0]};

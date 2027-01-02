@@ -113,7 +113,7 @@ std::string perf_record_json(const PerfRecord& r) {
 }
 
 std::string perf_screen_name(const AppState& s) {
-    if (s.tabletop.open) return "TABLETOP";
+    if (s.page->open()) return s.page->name();
     return screen_label(s.currentScreen);
 }
 

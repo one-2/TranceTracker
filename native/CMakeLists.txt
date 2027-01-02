@@ -458,10 +458,12 @@ add_library(pt-ui STATIC
         ui/dispatch/layers/tabletop.cpp
         ui/dispatch/layers/tabletop_lanes.cpp
         ui/dispatch/layers/tabletop_record.cpp
+        ui/dispatch/layers/tabletop_page.cpp
         ui/dispatch/layers/tabletop_boxes.cpp
         ui/dispatch/layers/tabletop_orbit.cpp
         tabletop/draw.cpp
         tabletop/manual.cpp
+        tabletop/page.cpp
         ui/dispatch/layers/tabletop_starter.cpp
         ui/dispatch/layers/theme.cpp
         ui/dispatch/preset_rows.cpp

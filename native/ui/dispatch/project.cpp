@@ -18,9 +18,7 @@ namespace pt::ui {
  * chain number from the previous song.
  */
 void InputDispatcher::reset_editing_context() {
-    s_.tabletop.rec.forget();
-    for (auto& pattern : s_.tabletop.knobNote)
-        for (int& note : pattern) note = 0;   // the takes were of the last song
+    s_.page->new_song();
     s_.currentPhrase = s_.currentChain = s_.currentInstrument = 0;
     s_.currentTable  = s_.currentGroove = s_.currentScale = 0;
     s_.lastEditedPhrase = s_.lastEditedChain = s_.lastEditedTable = 0;
