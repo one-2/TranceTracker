@@ -405,26 +405,33 @@ inline Portrait2Skin portrait2_skin_bare(int deviceW, int deviceH) {
     return s;
 }
 
-// ─── The three faders: in the room the buttons leave, box-local ──────────────────────────────────
+// ─── The two faders: in the room the buttons leave, box-local ────────────────────────────────────
 // PORTRAIT2: the empty slots right of → and START. LEFT/RIGHT: right of B and START in the right box.
 // The screen gives up nothing.
 
-inline constexpr int FADERS = 3;
+inline constexpr int FADERS = 2;
 struct FaderRects {
+    LayoutRect panel;           // what the two stand on
     LayoutRect fader[FADERS];   // the whole of each one's slot: what a finger takes hold of
 };
 
+// The thickness of the panel's drawn edge.
+inline int fader_edge(const LayoutRect& panel) { return std::max(2, panel.w / 64); }
+
 inline FaderRects split_faders(const LayoutRect& area) {
     FaderRects out;
+    out.panel = area;
+    const int m = 3 * fader_edge(area);   // the panel's edge and a gap inside it
+    const int x = area.x + m, w = area.w - 2 * m;
     for (int i = 0; i < FADERS; ++i) {
-        const int x0 = area.x + area.w * i / FADERS, x1 = area.x + area.w * (i + 1) / FADERS;
-        out.fader[i] = {x0, area.y, x1 - x0, area.h};
+        const int x0 = x + w * i / FADERS, x1 = x + w * (i + 1) / FADERS;
+        out.fader[i] = {x0, area.y + m, x1 - x0, area.h - 2 * m};
     }
     return out;
 }
 
 // A fader's cap, and how far its top moves.
-inline int fader_cap_height(const LayoutRect& r) { return std::max(4, std::min(r.w, r.h / 4)); }
+inline int fader_cap_height(const LayoutRect& r) { return std::max(4, std::min(r.w * 3 / 4, r.h / 5)); }
 inline int fader_travel(const LayoutRect& r) { return std::max(1, r.h - fader_cap_height(r)); }
 
 inline FaderRects portrait2_faders(int available_width, int available_height) {

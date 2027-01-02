@@ -1,4 +1,4 @@
-// The three faders on the case: hold R to map, hold L to free, the pick-up, what each writes, and the
+// The two faders on the case: hold R to map, hold L to free, the pick-up, what each writes, and the
 // song's file. On the real buttons; a fader is moved as the shell moves it.
 #include "common.h"
 
@@ -132,22 +132,22 @@ void test_instrument_and_rack() {
         a.s.instrumentCursor = {row, 0};
         for (int col = 0; col < 3; ++col) {
             a.s.instrumentCursor.column = col;
-            a.map(2);
-            if (a.map_of(2).kind == SliderKind::INSTRUMENT) break;
+            a.map(0);
+            if (a.map_of(0).kind == SliderKind::INSTRUMENT) break;
         }
-        if (a.map_of(2).kind == SliderKind::INSTRUMENT) break;
+        if (a.map_of(0).kind == SliderKind::INSTRUMENT) break;
     }
-    CHECK(a.map_of(2).kind == SliderKind::INSTRUMENT);
+    CHECK(a.map_of(0).kind == SliderKind::INSTRUMENT);
     const std::string was = songcore::serialize_project(a.p());
-    a.sweep(2);
-    a.d->slider_move(2, 77);
+    a.sweep(0);
+    a.d->slider_move(0, 77);
     CHECK(songcore::serialize_project(a.p()) != was);
-    CHECK(a.reread().sliders[2] == a.map_of(2));
+    CHECK(a.reread().sliders[0] == a.map_of(0));
     // The instrument changes type: the fader has no knob, and writes nothing.
     a.r.host.set_instrument_type(1, InstrumentType::MONO, false);
     const std::string mono = songcore::serialize_project(a.p());
-    a.sweep(2);
-    CHECK(songcore::serialize_project(a.p()) == mono && a.d->slider_face(2).name.empty() && a.d->slider_face(2).mapped);
+    a.sweep(0);
+    CHECK(songcore::serialize_project(a.p()) == mono && a.d->slider_face(0).name.empty() && a.d->slider_face(0).mapped);
     std::printf("ok: a synth panel's control and an INSTRUMENT value are mapped and written\n");
 }
 
@@ -192,11 +192,11 @@ void test_table() {
     CHECK(a.d->slider_face(1).value == "00");
 
     t.deskRow = tt::DeskRow::FILTER;
-    a.map(2);
-    a.sweep(2);
-    CHECK(a.d->slider_face(2).value == "FF");
-    a.d->slider_move(2, 0);
-    CHECK(a.d->slider_face(2).value == "00");
+    a.map(1);
+    a.sweep(1);
+    CHECK(a.d->slider_face(1).value == "FF");
+    a.d->slider_move(1, 0);
+    CHECK(a.d->slider_face(1).value == "00");
 
     // The faders work with the table closed, and are saved.
     while (t.open) a.tap(Button::B);
@@ -204,7 +204,7 @@ void test_table() {
     a.sweep(0);
     CHECK(a.d->slider_face(0).value == top);
     const Project saved = a.reread();
-    for (int i = 0; i < 3; ++i) CHECK(saved.sliders[i] == a.map_of(i));
+    for (int i = 0; i < songcore::SLIDERS; ++i) CHECK(saved.sliders[i] == a.map_of(i));
 
     // A device taken off frees its fader; a later one's follows it down.
     a.s.currentScreen = ScreenType::PROJECT;
@@ -219,26 +219,32 @@ void test_table() {
     std::printf("ok: the table's knobs and mixer are mapped, saved and follow their devices\n");
 }
 
-// A song with the three front knobs that the faders replace.
+// A song with the three front knobs that the faders replace, or with three faders: the first two stay.
 void test_old_song() {
     App a;
     Project p = a.p();
     auto    j = nlohmann::json::parse(songcore::serialize_project(p));
-    j["tabletop"] = {{"devices", nlohmann::json::array()}, {"front", {1, 2, -1, 0, 3, 100}}};
+    j["tabletop"] = {{"devices", nlohmann::json::array()}, {"front", {1, 2, 3, 100, 4, 5}}};
     const Project old = songcore::parse_project(j);
     CHECK((old.sliders[0] == SliderMap{SliderKind::TT_KNOB, 1, 2, 0, ""}));
-    CHECK(old.sliders[1].kind == SliderKind::NONE);
-    CHECK((old.sliders[2] == SliderMap{SliderKind::TT_KNOB, 3, tt::KNOB_MACRO, 0, ""}));
+    CHECK((old.sliders[1] == SliderMap{SliderKind::TT_KNOB, 3, tt::KNOB_MACRO, 0, ""}));
     const std::string again = songcore::serialize_project(old);
     CHECK(again.find("\"front\"") == std::string::npos);
-    CHECK(songcore::parse_project(nlohmann::json::parse(again)).sliders[2] == old.sliders[2]);
+    CHECK(songcore::parse_project(nlohmann::json::parse(again)).sliders[1] == old.sliders[1]);
+
+    // A saved setup with three faders.
+    j["sliders"] = {{{"kind", 9}, {"a", 1}}, {{"kind", 9}, {"a", 2}}, {{"kind", 9}, {"a", 3}}};
+    const Project three = songcore::parse_project(j);
+    CHECK(three.sliders[0].a == 1 && three.sliders[1].a == 2);
+    const auto saved = nlohmann::json::parse(songcore::serialize_project(three));
+    CHECK(saved.at("sliders").size() == 2 && saved.at("sliders")[1].at("a") == 2);
 
     // Nonsense in the file maps nothing that can write.
     j["sliders"] = {{{"kind", 99}}, {{"kind", 1}, {"a", 200}, {"b", 7}}, {{"kind", 9}, {"a", 40}}};
     a.p() = songcore::parse_project(j);
     CHECK(a.p().sliders[0].kind == SliderKind::NONE);
     const std::string before = songcore::serialize_project(a.p());
-    for (int i = 0; i < 3; ++i) a.sweep(i);
+    for (int i = 0; i < songcore::SLIDERS; ++i) a.sweep(i);
     CHECK(songcore::serialize_project(a.p()) == before);
     std::printf("ok: a song's front knobs are its faders now; a bad file writes nothing\n");
 }

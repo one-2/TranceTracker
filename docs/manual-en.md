@@ -258,7 +258,7 @@ Both keyboard and gamepad work simultaneously.
 
 ### Case sliders
 
-The touch skin and the web page have 3 sliders next to the keys. The touch screen area has no sliders.
+The touch skin and the web page have 2 sliders next to the keys. The touch screen area has no sliders.
 
 | Do this | Result |
 |---|---|
@@ -269,6 +269,7 @@ The touch skin and the web page have 3 sliders next to the keys. The touch scree
 - It does not work with a choice from a list, such as a preset, a file or a note.
 - A slider uses pick-up. It writes nothing until it passes the value of the setting.
 - The song keeps the connections. It does not keep the slider positions.
+- A song with 3 connections loads. It keeps the first 2.
 - A desktop without a touch screen, a handheld and a gamepad setup show no sliders.
 
 ### 5.2 Basic Actions

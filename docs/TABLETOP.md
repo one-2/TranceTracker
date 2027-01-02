@@ -283,7 +283,7 @@ This applies to ACID, MONO and every sound that KNOB ROW plays (ticket #87, fact
 
 ### Case sliders
 
-The case has 3 sliders next to the keys. They replace the 3 front knobs of the table.
+The case has 2 sliders next to the keys. They replace the front knobs of the table.
 
 | Do this | Result |
 |---|---|
@@ -292,7 +292,8 @@ The case has 3 sliders next to the keys. They replace the 3 front knobs of the t
 
 - A slider uses pick-up. It writes nothing until it passes the value of the knob.
 - The song keeps the connections (`sliders`). A removed device takes its connections with it.
-- A song with front knobs loads. Its connections move to the sliders.
+- A song with front knobs loads. Its first 2 connections move to the sliders.
+- A song with 3 slider connections loads. It keeps the first 2.
 - A build without on-screen buttons has no sliders.
 
 ### Macro knobs

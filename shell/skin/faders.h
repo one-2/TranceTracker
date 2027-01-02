@@ -1,5 +1,6 @@
-// The three faders on the case: a dark well in the plastic with a rim, and in it a slot, a scale and a
-// tall cap for each that stands out, with a shadow. Both touch layouts draw them, from touch_layout's rects and the dispatcher's faces.
+// The two faders on the case, drawn as an early Amiga or PC program draws a fader: a grey panel, a
+// sunken track for each and a raised knob, in flat colours with hard two-colour bevels. Both touch
+// layouts draw them, from touch_layout's rects and the dispatcher's faces.
 
 #ifndef POCKETTRACKER_FADERS_H
 #define POCKETTRACKER_FADERS_H
@@ -26,63 +27,51 @@ inline uint64_t fader_signature(const FaderFaces& faces) {
     return h;
 }
 
-inline void fader_fill(SDL_Renderer* r, int x, int y, int w, int h, uint32_t rgb, uint8_t alpha = 255) {
+// The same on every case: Workbench's grey, black, white and blue.
+inline constexpr uint32_t FADER_CAP   = 0xAAAAAA;   // the panel and the knobs
+inline constexpr uint32_t FADER_TRACK = 0x555555;
+inline constexpr uint32_t FADER_LIGHT = 0xFFFFFF;
+inline constexpr uint32_t FADER_DARK  = 0x000000;
+inline constexpr uint32_t FADER_LINE  = 0x6688BB;   // the finger line across a knob
+
+inline void fader_fill(SDL_Renderer* r, int x, int y, int w, int h, uint32_t rgb) {
     SDL_SetRenderDrawColor(r, static_cast<Uint8>((rgb >> 16) & 0xFF), static_cast<Uint8>((rgb >> 8) & 0xFF),
-                           static_cast<Uint8>(rgb & 0xFF), alpha);
-    SDL_SetRenderDrawBlendMode(r, alpha == 255 ? SDL_BLENDMODE_NONE : SDL_BLENDMODE_BLEND);
+                           static_cast<Uint8>(rgb & 0xFF), 255);
     const SDL_Rect rc{x, y, std::max(w, 1), std::max(h, 1)};
     SDL_RenderFillRect(r, &rc);
-    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
 }
 
-// The finger line across a cap, and the plastic of the caps on a case that has art.
-inline constexpr uint32_t FADER_LINE = 0xFF6A00;
-inline constexpr uint32_t FADER_CAP  = 0xE6E8EA;
+// A face with an edge `b` thick: `top` on the upper and left sides, `bottom` on the other two.
+inline void fader_bevel(SDL_Renderer* r, int x, int y, int w, int h, int b, uint32_t face, uint32_t top,
+                        uint32_t bottom) {
+    fader_fill(r, x, y, w, h, bottom);
+    fader_fill(r, x, y, w - b, h - b, top);
+    fader_fill(r, x + b, y + b, w - 2 * b, h - 2 * b, face);
+}
 
-// `ox`, `oy`: the box the rects are local to. `plastic` colours the caps, `ink` the pick-up mark.
+// `ox`, `oy`: the box the rects are local to.
 // No text: the owner wants none on the case. The status line names what a fader moves.
 inline void draw_faders(SDL_Renderer* r, const pt::ui::touch_layout::FaderRects& rects, int ox, int oy,
-                        const FaderFaces& faces, uint32_t plastic, uint32_t ink) {
+                        const FaderFaces& faces) {
     namespace tl = pt::ui::touch_layout;
-    const auto shade = [](uint32_t c, int percent) {
-        uint32_t out = 0;
-        for (int s = 0; s < 24; s += 8) out |= static_cast<uint32_t>(std::min(255, static_cast<int>(c >> s & 0xFF) * percent / 100)) << s;
-        return out;
-    };
-    // The well the three stand in, like the buttons' own. Its rim shows on a black case.
-    const tl::LayoutRect &first = rects.fader[0], &last = rects.fader[tl::FADERS - 1];
-    if (!first.empty()) {
-        const int x = ox + first.x, y = oy + first.y, w = last.x + last.w - first.x;
-        const int h = first.h + tl::fader_cap_height(first) / 4;   // room under a cap at the bottom
-        const int rim = std::max(2, w / 80);
-        fader_fill(r, x, y, w, h, 0x8A8E94);
-        fader_fill(r, x + rim, y + rim, w - 2 * rim, h - 2 * rim, 0x0B0B0D);
-    }
+    if (rects.panel.empty()) return;
+    const int b = tl::fader_edge(rects.panel);   // one pixel of the drawing
+    fader_bevel(r, ox + rects.panel.x, oy + rects.panel.y, rects.panel.w, rects.panel.h, b, FADER_CAP,
+                FADER_LIGHT, FADER_DARK);
     for (int i = 0; i < tl::FADERS; ++i) {
         const tl::LayoutRect& at = rects.fader[i];
-        if (at.empty()) continue;
         const pt::ui::SliderFace& f = faces[static_cast<size_t>(i)];
-        const int x = ox + at.x, y = oy + at.y, cap = tl::fader_cap_height(at), travel = tl::fader_travel(at);
-        const int slot = std::max(3, at.w / 7), mid = x + at.w / 2;
-        // The scale, then the slot.
-        for (int t = 0; t <= 4; ++t)
-            fader_fill(r, x + at.w / 8, y + cap / 2 + travel * t / 4 - 1, at.w * 3 / 4, 2, 0x70747A);
-        fader_fill(r, mid - slot / 2 - 1, y + cap / 2 - 1, slot + 2, travel + 2, 0x50545A);
-        fader_fill(r, mid - slot / 2, y + cap / 2, slot, travel, 0x000000);
+        const int y = oy + at.y, cap = tl::fader_cap_height(at), travel = tl::fader_travel(at);
+        const int w = at.w * 3 / 4, x = ox + at.x + (at.w - w) / 2;
+        fader_bevel(r, x, y, w, at.h, b, FADER_TRACK, FADER_DARK, FADER_LIGHT);
         // Where the value stands, while the fader has not picked it up.
         if (f.pickup >= 0) {
             const int py = y + cap / 2 + travel * (pt::ui::SLIDER_TOP - f.pickup) / pt::ui::SLIDER_TOP;
-            fader_fill(r, x + at.w / 10, py - 2, at.w * 8 / 10, 5, ink);
+            fader_fill(r, x + b, py - b, w - 2 * b, 2 * b, FADER_LIGHT);
         }
-        // The cap: its shadow in the well, then its side, its top and the finger line.
-        const int w  = std::max(8, at.w * 4 / 5), cx = mid - w / 2;
         const int cy = y + travel * (pt::ui::SLIDER_TOP - f.pos) / pt::ui::SLIDER_TOP;
-        const int lift = std::max(2, cap / 5);
-        fader_fill(r, cx + lift / 2, cy + lift, w, cap, 0x000000, 150);
-        fader_fill(r, cx, cy, w, cap, shade(plastic, 55));
-        fader_fill(r, cx, cy, w, cap - lift, plastic);
-        fader_fill(r, cx, cy, w, std::max(1, cap / 12), shade(plastic, 150) | 0x202020);
-        fader_fill(r, cx, cy + (cap - lift) / 2 - cap / 12, w, std::max(2, cap / 6), FADER_LINE);
+        fader_bevel(r, x, cy, w, cap, b, FADER_CAP, FADER_LIGHT, FADER_DARK);
+        fader_fill(r, x + 2 * b, cy + cap / 2 - b, w - 4 * b, 2 * b, FADER_LINE);
     }
 }
 
