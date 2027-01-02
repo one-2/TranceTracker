@@ -435,26 +435,107 @@ add_custom_command(
         COMMENT "Packing the FM patch files"
         VERBATIM)
 
-add_library(pt-ui STATIC
+# Three libraries (docs/SPLIT-TABLETOP.md). pt-tracker and pt-tabletop do not include each other
+# (tools/ci/split_check.py); both use pt-kit and the engine.
+# pt-kit: what both apps have.
+add_library(pt-kit STATIC
         ui/canvas.cpp
-        ui/clipboard.cpp
         ui/input_dispatcher.cpp
         ui/dispatch/buttons.cpp
         ui/dispatch/chords.cpp
         ui/dispatch/route.cpp
         ui/dispatch/layers/take.cpp
         ui/dispatch/sliders.cpp
-        ui/dispatch/layers/arp.cpp
         ui/dispatch/layers/confirm.cpp
+        ui/dispatch/layers/qwerty.cpp
+        ui/dispatch/layers/render_dialog.cpp
+        ui/dispatch/layers/theme.cpp
+        ui/dispatch/preset_rows.cpp
+        ui/dispatch/project.cpp
+        ui/dispatch/screens/file_browser.cpp
+        ui/dispatch/screens/project.cpp
+        ui/guide.cpp
+        ui/help_topic.cpp
+        ui/layout.cpp
+        ui/autosave.cpp
+        ui/value_hint.cpp
+        ui/midi_ports.cpp
+        ui/std_filesystem.cpp
+        ui/settings_store.cpp
+        ui/folder_config.cpp
+        ui/input_config.cpp
+        ui/project_actions.cpp
+        ui/modules/confirm_dialog.cpp
+        ui/modules/file_browser.cpp
+        ui/modules/help_overlay.cpp
+        ui/modules/help_panel.cpp
+        ui/modules/loading_strip.cpp
+        ui/modules/navigation_map.cpp
+        ui/modules/oscilloscope.cpp
+        ui/modules/project_editor.cpp
+        ui/modules/qwerty_keyboard.cpp
+        ui/modules/render_dialog.cpp
+        ui/modules/take_dialog.cpp
+        ui/modules/settings_editor.cpp
+        ui/modules/theme_editor.cpp
+        ui/factory_files.cpp
+        ui/perf_log.cpp
+        ${FM_BANK_HEADER}
+)
+target_include_directories(pt-kit PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
+
+# pt-tracker: SONG, CHAIN, PHRASE and the other tracker screens.
+add_library(pt-tracker STATIC
+        ui/clipboard.cpp
+        ui/dispatch/layers/arp.cpp
         ui/dispatch/layers/eq.cpp
         ui/dispatch/layers/fx_helper.cpp
         ui/dispatch/layers/map_picker.cpp
         ui/dispatch/layers/folder_picker.cpp
         ui/dispatch/layers/instrument_picker.cpp
-        ui/dispatch/layers/qwerty.cpp
-        ui/dispatch/layers/render_dialog.cpp
         ui/dispatch/layers/send_editor.cpp
         ui/dispatch/layers/stretch_editor.cpp
+        ui/dispatch/screens/drums.cpp
+        ui/dispatch/screens/instrument.cpp
+        ui/dispatch/screens/midi.cpp
+        ui/dispatch/screens/midi_feel.cpp
+        ui/dispatch/screens/mixer.cpp
+        ui/dispatch/screens/rack.cpp
+        ui/dispatch/screens/param.cpp
+        ui/dispatch/screens/sample_editor.cpp
+        ui/dispatch/screens/scale_groove.cpp
+        ui/dispatch/screens/sequencer.cpp
+        ui/dispatch/sub_screens.cpp
+        ui/sample_edit_session.cpp
+        ui/modules/chain_editor.cpp
+        ui/modules/drum_panel.cpp
+        ui/modules/effects_editor.cpp
+        ui/modules/eq_editor.cpp
+        ui/modules/fx_helper_overlay.cpp
+        ui/modules/map_picker_overlay.cpp
+        ui/modules/folder_picker_overlay.cpp
+        ui/modules/instrument_picker_overlay.cpp
+        ui/modules/groove_editor.cpp
+        ui/modules/instrument_editor.cpp
+        ui/modules/instrument_pool.cpp
+        ui/modules/midi_map_editor.cpp
+        ui/modules/midi_feel_editor.cpp
+        ui/modules/midi_settings.cpp
+        ui/modules/mixer.cpp
+        ui/modules/modulation.cpp
+        ui/modules/phrase_editor.cpp
+        ui/modules/rack.cpp
+        ui/modules/param_editor.cpp
+        ui/modules/arp_editor.cpp
+        ui/modules/scale_editor.cpp
+        ui/modules/sample_editor.cpp
+        ui/modules/song_editor.cpp
+        ui/modules/synth_art.cpp
+        ui/modules/table_editor.cpp
+)
+
+# pt-tabletop: TABLETOP's pages and its controller.
+add_library(pt-tabletop STATIC
         ui/dispatch/layers/tabletop.cpp
         ui/dispatch/layers/tabletop_lanes.cpp
         ui/dispatch/layers/tabletop_record.cpp
@@ -465,109 +546,52 @@ add_library(pt-ui STATIC
         tabletop/manual.cpp
         tabletop/page.cpp
         ui/dispatch/layers/tabletop_starter.cpp
-        ui/dispatch/layers/theme.cpp
-        ui/dispatch/preset_rows.cpp
-        ui/dispatch/project.cpp
-        ui/dispatch/screens/file_browser.cpp
-        ui/dispatch/screens/drums.cpp
-        ui/dispatch/screens/instrument.cpp
-        ui/dispatch/screens/midi.cpp
-        ui/dispatch/screens/midi_feel.cpp
-        ui/dispatch/screens/mixer.cpp
-        ui/dispatch/screens/project.cpp
-        ui/dispatch/screens/rack.cpp
-        ui/dispatch/screens/param.cpp
-        ui/dispatch/screens/sample_editor.cpp
-        ui/dispatch/screens/scale_groove.cpp
-        ui/dispatch/screens/sequencer.cpp
-        ui/dispatch/sub_screens.cpp
-        ui/guide.cpp
-        ui/help_topic.cpp
-        ui/layout.cpp
-        ui/autosave.cpp
-        ui/value_hint.cpp
-        ui/midi_ports.cpp
-        ui/sample_edit_session.cpp
-        ui/std_filesystem.cpp
-        ui/settings_store.cpp
-        ui/folder_config.cpp
-        ui/input_config.cpp
-        ui/project_actions.cpp
-        ui/modules/chain_editor.cpp
-        ui/modules/confirm_dialog.cpp
-        ui/modules/drum_panel.cpp
-        ui/modules/effects_editor.cpp
-        ui/modules/eq_editor.cpp
-        ui/modules/file_browser.cpp
-        ui/modules/fx_helper_overlay.cpp
-        ui/modules/map_picker_overlay.cpp
-        ui/modules/folder_picker_overlay.cpp
-        ui/modules/instrument_picker_overlay.cpp
-        ui/modules/groove_editor.cpp
-        ui/modules/help_overlay.cpp
-        ui/modules/help_panel.cpp
-        ui/modules/instrument_editor.cpp
-        ui/modules/instrument_pool.cpp
-        ui/modules/loading_strip.cpp
-        ui/modules/midi_map_editor.cpp
-        ui/modules/midi_feel_editor.cpp
-        ui/modules/midi_settings.cpp
-        ui/modules/mixer.cpp
-        ui/modules/modulation.cpp
-        ui/modules/navigation_map.cpp
-        ui/modules/oscilloscope.cpp
-        ui/modules/phrase_editor.cpp
-        ui/modules/project_editor.cpp
-        ui/modules/rack.cpp
-        ui/modules/param_editor.cpp
-        ui/modules/qwerty_keyboard.cpp
-        ui/modules/arp_editor.cpp
-        ui/modules/render_dialog.cpp
-        ui/modules/take_dialog.cpp
-        ui/modules/scale_editor.cpp
-        ui/modules/sample_editor.cpp
-        ui/modules/settings_editor.cpp
-        ui/modules/song_editor.cpp
-        ui/modules/synth_art.cpp
-        ui/modules/table_editor.cpp
-        ui/modules/theme_editor.cpp
-        ui/factory_files.cpp
-        ui/perf_log.cpp
-        ${FM_BANK_HEADER}
 )
-target_include_directories(pt-ui PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
+
+# ⚠️ pt-kit still calls into both: the dispatcher (input_dispatcher.h) holds every screen and TABLETOP's
+# controller, and layout.cpp draws every screen. So the three link in a circle, and the TABLETOP app
+# cannot leave pt-tracker out yet.
+target_link_libraries(pt-kit PRIVATE pt-tracker pt-tabletop)
+target_link_libraries(pt-tracker PUBLIC pt-kit)
+target_link_libraries(pt-tabletop PUBLIC pt-kit)
+
+# pt-ui: all three under one name, for the apps, the tests and the stream page.
+add_library(pt-ui INTERFACE)
+target_link_libraries(pt-ui INTERFACE pt-kit pt-tracker pt-tabletop)
 
 # ⚠️ gcc 8 and older keep std::filesystem in a separate stdc++fs; a cross-toolchain can be that old.
 # A version test, not a compile probe: the probe ignores CMAKE_CXX_STANDARD, compiles as C++14 on MSVC
 # and would ask for a stdc++fs that does not exist there.
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 9.0)
-    target_link_libraries(pt-ui PUBLIC stdc++fs)
+    target_link_libraries(pt-kit PUBLIC stdc++fs)
 endif()
 
-# PUBLIC: pt-ui's headers include songcore's, so a consumer gets the sequencer and the engine with it.
-target_link_libraries(pt-ui PUBLIC songcore)
+# PUBLIC: the UI's headers include songcore's, so a consumer gets the sequencer and the engine with it.
+target_link_libraries(pt-kit PUBLIC songcore)
 
 # ui/platform_caps.h: the handhelds' bus budget. The option is shell/CMakeLists.txt's.
 if(PT_HANDHELD)
-    target_compile_definitions(pt-ui PUBLIC PT_HANDHELD=1)
+    target_compile_definitions(pt-kit PUBLIC PT_HANDHELD=1)
 endif()
 
 # std_filesystem.cpp asks Windows where `Documents` is (shell32, ole32). MSVC links both by default;
 # MinGW does not.
 if(WIN32)
-    target_link_libraries(pt-ui PUBLIC shell32 ole32)
+    target_link_libraries(pt-kit PUBLIC shell32 ole32)
 endif()
 
-# ⚠️ IEEE-exact, as songcore: it includes songcore's headers, and the EQ editor steps FREQ until the
+# ⚠️ IEEE-exact, as songcore: the UI includes songcore's headers, and the EQ editor steps FREQ until the
 # formatted readout changes, so rounding decides the value stored in the project.
-if(MSVC)
-    target_compile_options(pt-ui PRIVATE /fp:precise)
-    target_compile_options(pt-ui PRIVATE /W4 $<$<BOOL:${PT_WERROR}>:/WX>)   # see the engine's note
-    target_compile_definitions(pt-ui PRIVATE _CRT_SECURE_NO_WARNINGS _CRT_NONSTDC_NO_WARNINGS)
-else()
-    target_compile_options(pt-ui PRIVATE -fno-fast-math -ffp-contract=off)
-    target_compile_options(pt-ui PRIVATE -Wall -Wextra -Wshadow $<$<BOOL:${PT_WERROR}>:-Werror>)
-endif()
+foreach(lib pt-kit pt-tracker pt-tabletop)
+    if(MSVC)
+        target_compile_options(${lib} PRIVATE /fp:precise)
+        target_compile_options(${lib} PRIVATE /W4 $<$<BOOL:${PT_WERROR}>:/WX>)   # see the engine's note
+        target_compile_definitions(${lib} PRIVATE _CRT_SECURE_NO_WARNINGS _CRT_NONSTDC_NO_WARNINGS)
+    else()
+        target_compile_options(${lib} PRIVATE -fno-fast-math -ffp-contract=off)
+        target_compile_options(${lib} PRIVATE -Wall -Wextra -Wshadow $<$<BOOL:${PT_WERROR}>:-Werror>)
+    endif()
+endforeach()
 
 # ─── The Android app ───────────────────────────────────────────────────────────────────────────
 # ⚠️ THIS LIBRARY IS THE APP, on every build type: the manifest's one activity is an SDLActivity.

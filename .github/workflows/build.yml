@@ -103,12 +103,12 @@ jobs:
 
           exit $FAIL
 
-      # ─── pt-ui compiles with the NDK, and is never packaged as its own .so ─────────────────────
-      # ⚠️ AGP compiles only what it packages and what that links. pt-ui is named explicitly, per ABI,
+      # ─── The UI libraries compile with the NDK, and are never their own .so ─────────────────────
+      # ⚠️ AGP compiles only what it packages and what that links. The three are named explicitly, per ABI,
       # in AGP's own configure directory — the shipping toolchain and flags, not a second
       # configuration. Never externalNativeBuild.cmake.targets: a whitelist silently stops packaging
       # the first .so left off it.
-      - name: Compile pt-ui with the shipping NDK configuration
+      - name: Compile the UI libraries with the shipping NDK configuration
         run: |
           # ⚠️ Every check fails explicitly and prints the number it rests on.
           FAIL=0
@@ -125,35 +125,37 @@ jobs:
             fi
             DIR=$(ls -d app/.cxx/Debug/*/"$ABI")
 
-            if ! "$NINJA" -C "$DIR" pt-ui; then
-              echo "FAIL  pt-ui did not compile for $ABI"; FAIL=1; continue
-            fi
+            for LIB in pt-kit pt-tracker pt-tabletop; do
+              if ! "$NINJA" -C "$DIR" $LIB; then
+                echo "FAIL  $LIB did not compile for $ABI"; FAIL=1; continue
+              fi
 
-            # Every translation unit of the target, counted from its own ninja file, has an object.
-            AR="$DIR/libpt-ui.a"
-            WANT=$("$NINJA" -C "$DIR" -t targets all | grep -c '^CMakeFiles/pt-ui\.dir/.*\.o:')
-            OBJS=$(find "$DIR/CMakeFiles/pt-ui.dir" -name '*.o' 2>/dev/null | wc -l)
-            if [ -f "$AR" ] && [ "$WANT" -gt 0 ] && [ "$OBJS" -eq "$WANT" ]; then
-              echo "ok    $ABI: libpt-ui.a $(stat -c%s "$AR") bytes, from $OBJS of $WANT objects"
-            else
-              echo "FAIL  $ABI: libpt-ui.a exists=$([ -f "$AR" ] && echo yes || echo no), objects=$OBJS (want $WANT)"
-              FAIL=1
-            fi
+              # Every translation unit of the target, counted from its own ninja file, has an object.
+              AR="$DIR/lib$LIB.a"
+              WANT=$("$NINJA" -C "$DIR" -t targets all | grep -c "^CMakeFiles/$LIB\.dir/.*\.o:")
+              OBJS=$(find "$DIR/CMakeFiles/$LIB.dir" -name '*.o' 2>/dev/null | wc -l)
+              if [ -f "$AR" ] && [ "$WANT" -gt 0 ] && [ "$OBJS" -eq "$WANT" ]; then
+                echo "ok    $ABI: lib$LIB.a $(stat -c%s "$AR") bytes, from $OBJS of $WANT objects"
+              else
+                echo "FAIL  $ABI: lib$LIB.a exists=$([ -f "$AR" ] && echo yes || echo no), objects=$OBJS (want $WANT)"
+                FAIL=1
+              fi
+            done
           done
 
-          # pt-ui reaches the APK inside libpockettracker-sdl.so; a libpt-ui.so would be a second,
+          # The UI reaches the APK inside libpockettracker-sdl.so; a .so of its own would be a second,
           # dead copy of the UI.
           APK=$(ls app/build/outputs/apk/debug/*.apk)
-          if unzip -l "$APK" | grep -q 'libpt-ui\.so'; then
-            echo "FAIL  libpt-ui.so is in the APK - pt-ui is linked into the shell .so, not shipped alone"
+          if unzip -l "$APK" | grep -qE 'libpt-(ui|kit|tracker|tabletop)\.so'; then
+            echo "FAIL  a UI .so is in the APK - the UI is linked into the shell .so, not shipped alone"
             FAIL=1
           else
-            echo "ok    no libpt-ui.so in the APK (static archive, linked into the shell .so)"
+            echo "ok    no UI .so in the APK (static archives, linked into the shell .so)"
           fi
 
           exit $FAIL
 
-      - name: Assert the SDL app links pt-ui and is reachable
+      - name: Assert the SDL app links the UI and is reachable
         run: |
           # A link line proves nothing about what ended up in the .so: every check reads the artifact.
           FAIL=0
@@ -186,15 +188,15 @@ jobs:
               FAIL=1
             fi
 
-            # ── 3. Is pt-ui actually INSIDE it? ──────────────────────────────────────────────────
+            # ── 3. Is the UI actually INSIDE it? ────────────────────────────────────────────────
             # ⚠️ The unstripped intermediate: pt::ui symbols are internal, and the APK copy is
-            # stripped. Compared against libpt-ui.a's own symbol list, not hand-picked names.
+            # stripped. Compared against the three libraries' own symbol list, not hand-picked names.
             D=$(ls -d app/.cxx/Debug/*/"$ABI")
             OBJ=$(ls app/build/intermediates/cxx/Debug/*/obj/"$ABI"/libpockettracker-sdl.so 2>/dev/null | head -1)
             if [ ! -f "$OBJ" ]; then
               echo "FAIL  $ABI: no unstripped libpockettracker-sdl.so to inspect"; FAIL=1; continue
             fi
-            "$NM" --defined-only "$D/libpt-ui.a" 2>/dev/null | grep ' T ' | awk '{print $3}' \
+            "$NM" --defined-only "$D"/libpt-{kit,tracker,tabletop}.a 2>/dev/null | grep ' T ' | awk '{print $3}' \
               | grep '^_ZN2pt2ui' | sort -u > /tmp/ptui-$ABI.txt
             "$NM" --defined-only "$OBJ" 2>/dev/null | awk '{print $3}' | sort -u > /tmp/so-$ABI.txt
             TOTAL=$(wc -l < /tmp/ptui-$ABI.txt)

@@ -251,6 +251,11 @@ void test_random(unsigned seed, int presses) {
 // ─── Help ────────────────────────────────────────────────────────────────────────────────────────
 
 void test_help() {
+    // TABLETOP's own table (tabletop/help_text.h): each entry sits at its topic in the joined one.
+    for (const pt::tabletop::TopicHelp& t : pt::tabletop::HELP) {
+        const HelpEntry& e = help_entry(t.topic);
+        EXPECT(e.line1 == t.entry.line1 && e.keys[0] == t.entry.keys[0]);
+    }
     for (const TabletopOnlyLine& r : TABLETOP_ONLY_LINES) {
         const HelpEntry& e = help_entry(r.topic);
         bool found = false;
