@@ -16,17 +16,23 @@
         border-radius: 4px; text-align: center; background: #1c1c22; font: 12px ui-monospace, monospace; }
   kbd.on { background: #ffd84d; border-color: #ffd84d; color: #000; }
   #reload { margin-left: 12px; }
-  /* The case's two faders, as skin/faders.h draws them: flat colours, hard two-colour bevels. */
-  #faders { display: flex; gap: 6px; padding: 8px; width: 174px; background: #aaa;
-            border: 2px solid; border-color: #fff #000 #000 #fff; }
+  /* The case's two faders, as skin/faders.h draws them on the DARK case: a slot cut into the plastic and a
+     moulded cap, lit from the upper left. */
+  #faders { display: flex; gap: 6px; padding: 10px; width: 174px; background: #56606c; border-radius: 10px;
+            box-shadow: inset 1px 1px 0 #8d9aa9, inset -2px -2px 0 #3a424b; }
   .fader { width: 84px; text-align: center; user-select: none; }
   .track { position: relative; height: 160px; touch-action: none; cursor: grab; }
-  .slot { position: absolute; left: 20px; width: 40px; top: 3px; bottom: 3px; background: #555;
-          border: 2px solid; border-color: #000 #fff #fff #000; }
-  .mark { position: absolute; left: 22px; width: 40px; height: 4px; margin-top: -2px; background: #fff; }
-  .cap { position: absolute; left: 22px; width: 36px; height: 18px; margin-top: -4px; background: #aaa;
-         border: 2px solid; border-color: #fff #000 #000 #fff; }
-  .cap::after { content: ""; position: absolute; left: 4px; right: 4px; top: 7px; height: 4px; background: #68b; }
+  .slot { position: absolute; left: 36px; width: 12px; top: 3px; bottom: 3px; background: #050607;
+          border-radius: 6px; box-shadow: 1px 1px 0 1px #8d9aa9, -1px -1px 0 #30363d, inset 2px 3px 3px #000; }
+  .mark { position: absolute; left: 14px; width: 56px; height: 3px; margin-top: -1px;
+          background: linear-gradient(to right, #fff 16px, transparent 16px, transparent 40px, #fff 40px); }
+  .cap { position: absolute; left: 20px; width: 44px; height: 27px; margin-top: -5px; border-radius: 7px;
+         background: #24292e; box-shadow: 2px 4px 5px rgba(0, 0, 0, .55); }
+  .cap::before { content: ""; position: absolute; left: 2px; right: 3px; top: 1px; bottom: 5px; border-radius: 6px;
+         border-left: 1px solid #dce5ee; border-bottom: 1px solid #aab6c2;
+         background: repeating-linear-gradient(to bottom, transparent 0 2px, rgba(0, 0, 0, .4) 2px 3px,
+                     rgba(220, 229, 238, .45) 3px 4px), linear-gradient(to right, #545d67, #798899); }
+  .cap::after { content: ""; position: absolute; left: 4px; right: 5px; top: 10px; height: 3px; background: #fff; }
   #faders-help { width: 280px; }
   /* Fixed heights above the screen: a line that empties or a button that appears must not move it. */
   #build-line { min-height: 24px; }

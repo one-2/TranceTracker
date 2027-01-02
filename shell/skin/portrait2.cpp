@@ -174,7 +174,8 @@ void PortraitSkin::draw_buttons(SDL_Renderer* r, const Skin& skin, Font& font,
         font.draw_text(lab.text, dst.x + offX, dst.y + offY, px, ink);
     }
 
-    draw_faders(r, faders_, ox, oy, faces_);
+    draw_faders(r, faders_, ox, oy, faces_,
+                chromeless() ? fader_line_art(themeBg_ & 0x00FFFFFFu, ink) : look_);
 }
 
 uint64_t PortraitSkin::signature(const SdlInput& input, const pt::ui::StickyButtons& sticky) const {

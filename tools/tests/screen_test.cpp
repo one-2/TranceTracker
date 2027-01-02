@@ -314,7 +314,7 @@ const Size PHONES[] = {{720, 1600},  {800, 1280},  {1008, 2244}, {1080, 2340}, {
 bool same(const SDL_Rect& a, const SDL_Rect& b) { return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h; }
 
 void set_skin(ptshell::PortraitSkin& portrait, const ptshell::DeviceSkinDef& d) {
-    portrait.set_skin(d.casingFillArgb, d.labelRgb, d.bezelThicknessX, d.art);
+    portrait.set_skin(d.casingFillArgb, d.labelRgb, d.bezelThicknessX, d.art, d.faders);
 }
 
 // The portrait skins: the screen's size depends on the output and SCALING only.
@@ -633,27 +633,34 @@ void test_faders(const songcore::Project& project) {
     std::printf("ok: two faders clear of the buttons; only a finger on a cap moves one\n");
 }
 
-// The case as the app draws it, read back: each fader has a grey knob with its blue line, on a dark track,
-// clear of the screen's edges. Every skin, upright and on its side.
-void check_drawn(SDL_Surface* surface, const tl::FaderRects& faders, int ox, int oy) {
+// The case as the app draws it, read back: each fader has its slot and, where its value is, a cap with a
+// position line in the skin's colours, clear of the screen's edges. No panel of its own stands behind
+// them. `faces` is what the faders show.
+void check_drawn(SDL_Surface* surface, const tl::FaderRects& faders, int ox, int oy,
+                 const ptshell::FaderFaces& faces, const ptshell::FaderLook& look, uint32_t ground) {
     const auto at = [&](int x, int y) {
         return static_cast<const uint32_t*>(surface->pixels)[y * surface->pitch / 4 + x] & 0xFFFFFFu;
     };
-    for (const tl::LayoutRect& r : faders.fader) {
+    CHECK(at(ox + faders.panel.x, oy + faders.panel.y) == ground);
+    for (int i = 0; i < tl::FADERS; ++i) {
+        const tl::LayoutRect&     r = faders.fader[i];
+        const ui::SliderFace&     f = faces[static_cast<size_t>(i)];
         CHECK(!r.empty());
         CHECK(ox + r.x >= 0 && ox + r.x + r.w <= surface->w && oy + r.y + r.h <= surface->h);
-        int line = 0, knob = 0, track = 0;
-        for (int y = oy + r.y; y < oy + r.y + r.h; ++y)
-            for (int x = ox + r.x; x < ox + r.x + r.w; ++x) {
-                const uint32_t c = at(x, y);
-                if (c == ptshell::FADER_LINE) ++line;
-                else if (c == ptshell::FADER_CAP) ++knob;
-                else if (c == ptshell::FADER_TRACK) ++track;
-            }
-        const int cap = r.w * tl::fader_cap_height(r);
-        CHECK(line > cap / 30);
-        CHECK(knob > cap / 3);
-        CHECK(track > r.w * r.h / 3);
+        const int cap = tl::fader_cap_height(r), travel = tl::fader_travel(r);
+        const int x = ox + r.x + r.w / 2, cy = oy + r.y + travel * (ui::SLIDER_TOP - f.pos) / ui::SLIDER_TOP;
+        int line = 0;   // rows of the position line, in the upper three quarters of the cap: the top face
+        for (int y = cy + cap / 5; y < cy + cap * 3 / 5; ++y) line += at(x, y) == look.mark;
+        CHECK(line >= 3);
+        // The slot, left of its middle, half the travel from the cap.
+        const int sw = std::max(2 * tl::fader_edge(faders.panel) + 2, r.w / 4);
+        const int sx = ox + r.x + (r.w - sw) / 2 + sw / 4;
+        const int away = f.pos > ui::SLIDER_TOP / 2 ? oy + r.y + r.h * 7 / 8 : oy + r.y + r.h / 8;
+        CHECK(at(sx, away) == look.hole);
+        if (f.pickup >= 0) {
+            const int py = oy + r.y + cap / 2 + travel * (ui::SLIDER_TOP - f.pickup) / ui::SLIDER_TOP;
+            CHECK(at(ox + r.x + r.w / 8, py) == look.mark);
+        }
     }
 }
 
@@ -670,26 +677,35 @@ void test_faders_drawn() {
             const ui::Theme    theme = ui::theme_builtins().front();
             SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
             SDL_RenderClear(r);
+            // One at the foot, one at the top with a value to pick up in the middle.
+            ptshell::FaderFaces faces{};
+            faces[1].pos    = ui::SLIDER_TOP;
+            faces[1].pickup = ui::SLIDER_TOP / 2;
             if (out.h > out.w) {
                 ptshell::PortraitSkin portrait;
                 set_skin(portrait, d);
                 portrait.set_theme(theme.background, theme.textValue);
                 portrait.layout(out.w, out.h, true, false);
-                portrait.set_faders(ptshell::FaderFaces{});
+                portrait.set_faders(faces);
                 portrait.draw_buttons(r, skin, font, input, sticky);
                 const SDL_Rect c = portrait.cluster_rect();
                 SDL_RenderPresent(r);
-                check_drawn(surface, portrait.fader_rects(), c.x, c.y);
+                check_drawn(surface, portrait.fader_rects(), c.x, c.y, faces,
+                            d.art == ptshell::SkinArt::Transparent
+                                ? ptshell::fader_line_art(theme.background & 0xFFFFFFu, theme.textValue & 0xFFFFFFu)
+                                : d.faders,
+                            0);
             } else {
                 const SDL_Rect frame{(out.w - 1280) / 2, (out.h - 960) / 2, 1280, 960};
                 SdlTouch       touch;
                 touch.set_enabled(true);
                 touch.layout(frame, out.w, out.h);
-                touch.set_faders(ptshell::FaderFaces{});
+                touch.set_faders(faces);
                 touch.draw(r, input, sticky);
                 SDL_RenderPresent(r);
                 const int x = frame.x + frame.w;
-                check_drawn(surface, tl::right_faders(out.w - x, out.h), x, 0);
+                check_drawn(surface, tl::right_faders(out.w - x, out.h), x, 0, faces, ptshell::FADER_DARK,
+                            0x1A1A1A);   // the side box
             }
             SDL_DestroyRenderer(r);
             SDL_FreeSurface(surface);

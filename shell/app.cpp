@@ -880,7 +880,7 @@ void FrameLoop::update_skin(bool useTouch, bool padChoice) {
 
         if (state.settings.skinIndex != loadedSkinIdx) {
             screen.skin.load(screen.video.renderer(), d.id, cfg.console, d.art);
-            screen.portrait.set_skin(d.casingFillArgb, d.labelRgb, d.bezelThicknessX, d.art);
+            screen.portrait.set_skin(d.casingFillArgb, d.labelRgb, d.bezelThicknessX, d.art, d.faders);
             loadedSkinIdx = state.settings.skinIndex;
         }
 
