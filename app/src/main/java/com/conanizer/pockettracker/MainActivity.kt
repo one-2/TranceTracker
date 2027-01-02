@@ -22,7 +22,6 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import androidx.annotation.Keep
-import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
@@ -150,24 +149,7 @@ class MainActivity : SDLActivity() {
         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFICATIONS)
     }
 
-    // ── A song left playing keeps playing ────────────────────────────────────────────────────────
-    //
-    // ⚠️ The service starts here, before `super.onPause()`: Android refuses one started from the
-    // background, and the native loop asks at `super.onPause()` whether it came up. If not, the
-    // song stops.
     override fun onPause() {
-        var started = false
-        try {
-            if (nativeIsPlaying()) {
-                ContextCompat.startForegroundService(this, Intent(this, PlaybackService::class.java))
-                started = true
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "playback service refused: $e")
-        } catch (e: UnsatisfiedLinkError) {
-            Log.w(TAG, "native library not loaded - no background playback")
-        }
-        try { nativeSetServiceStarted(started) } catch (_: UnsatisfiedLinkError) {}
         unwatchScreenRecording()
         super.onPause()
     }
@@ -176,7 +158,6 @@ class MainActivity : SDLActivity() {
         // Before the native loop is told it is back, so the sound reopens on the right path at once.
         watchScreenRecording()
         super.onResume()
-        stopPlaybackService()
     }
 
     // ⚠️ Some pad drivers send the D-pad as BTN_DPAD keys that the system's key map for that pad
@@ -199,16 +180,14 @@ class MainActivity : SDLActivity() {
         else           -> 0
     }
 
-    // Harmless when not running. Also called from native when a song stops in the background, so
-    // `@Keep` and a `-keep` in `proguard-rules.pro`, like every JNI method resolved by name.
+    // ── A playing song is the phone's media ──────────────────────────────────────────────────────
+    //
+    // Called from native when the transport starts or stops: with the start, not on leaving the screen,
+    // when Android may refuse it. JNI by name: `@Keep` and a `-keep` in `proguard-rules.pro`.
     @Keep
-    fun stopPlaybackService() {
-        try { nativeSetServiceStarted(false) } catch (_: UnsatisfiedLinkError) {}
-        stopService(Intent(this, PlaybackService::class.java))
+    fun setMediaPlaying(playing: Boolean) {
+        runOnUiThread { PlaybackService.setPlaying(this, playing) }
     }
-
-    private external fun nativeIsPlaying(): Boolean
-    private external fun nativeSetServiceStarted(started: Boolean)
 
     // ── A screen recording hears the app ─────────────────────────────────────────────────────────
     //
@@ -287,6 +266,7 @@ class MainActivity : SDLActivity() {
         // ⚠️ Same for input: an open port keeps the device from every other app.
         midiIn?.close()
         midiIn       = null
+        PlaybackService.setPlaying(this, false)
         super.onDestroy()
     }
 

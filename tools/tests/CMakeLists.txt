@@ -19,6 +19,7 @@ endfunction()
 
 pt_test_exe(render_ptp)          # uses only what upstream has, so it builds against either tree
 pt_test_exe(project_io_test)     # what a save writes, and the project id of a trace
+pt_test_exe(media_test)          # the system's media control and the transport (shell/)
 if(EXISTS "${PT_NATIVE_DIR}/songcore/bus_graph.h")
     pt_test_exe(bus_tests)
     pt_test_exe(alloc_test)

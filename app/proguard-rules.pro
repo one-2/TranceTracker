@@ -39,7 +39,7 @@
     boolean safSetHomeRoot(java.lang.String);
     boolean safForgetRoot(java.lang.String);
     boolean safRequestRoot();
-    void stopPlaybackService();
+    void setMediaPlaying(boolean);
     void perfPost(java.lang.String, byte[]);
     int perfResult();
 }

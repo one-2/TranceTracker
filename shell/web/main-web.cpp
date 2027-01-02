@@ -63,6 +63,8 @@ namespace {
 
 constexpr const char* kAppRoot = "/pt/PocketTracker";
 
+ptshell::MediaRequest g_mediaRequest = ptshell::MediaRequest::NONE;
+
 void push_app_event(Uint32 type) {
     SDL_Event e{};
     e.type = type;
@@ -85,6 +87,10 @@ extern "C" {
 // app.cpp's background watcher writes the autosave and settings at once. A playing song goes on.
 EMSCRIPTEN_KEEPALIVE void ptweb_hide() { push_app_event(SDL_APP_WILLENTERBACKGROUND); }
 EMSCRIPTEN_KEEPALIVE void ptweb_show() { push_app_event(SDL_APP_DIDENTERFOREGROUND); }
+// The browser's media control (media.js): true = play, false = stop.
+EMSCRIPTEN_KEEPALIVE void ptweb_media(int play) {
+    g_mediaRequest = play ? ptshell::MediaRequest::PLAY : ptshell::MediaRequest::STOP;
+}
 // A fader of the page moved: 0..255 from the bottom.
 EMSCRIPTEN_KEEPALIVE void ptweb_fader(int fader, int pos) {
     SDL_Event e{};
@@ -153,6 +159,13 @@ int main(int, char**) {
     // A hidden tab keeps its audio, so the song goes on. The browser slows its timers to about 1 s.
     cfg.background.serviceStarted = [] { return true; };
     cfg.background.aheadMs        = 2000;
+    // The song is the browser's media from START to STOP (media.js).
+    cfg.background.publishPlaying = [](bool playing) { EM_ASM({ window.ptPlaying($0); }, playing ? 1 : 0); };
+    cfg.background.takeRequest    = [] {
+        const ptshell::MediaRequest r = g_mediaRequest;
+        g_mediaRequest = ptshell::MediaRequest::NONE;
+        return r;
+    };
 
     // The page draws the faders: what each moves, its value, and where to pick it up.
     cfg.showFader = [](int fader, const pt::ui::SliderFace& f) {

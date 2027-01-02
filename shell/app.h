@@ -10,6 +10,7 @@
 #include "ui/slider_state.h"
 
 #include "factory-sounds.h"
+#include "media-transport.h"
 
 #include <cstdint>
 #include <functional>
@@ -137,16 +138,15 @@ struct AppConfig {
     // (SDL freezes the native thread on pause).
     std::function<bool()> terminate_requested;
 
-    // Android: a song playing when the app leaves the screen keeps playing under a notification.
-    // Web: a playing song goes on in a hidden tab. Null elsewhere. ⚠️ Java starts the service in `onPause` (Android refuses one started from the
-    // background); the shell only publishes whether it plays and asks whether the service came up.
+    // Android and web: a playing song is the system's media, with its own control, and goes on off the
+    // screen. Null elsewhere. Android's service starts with the song: one started from the background
+    // is refused.
     struct BackgroundPlayback {
-        std::function<void(bool)> publishPlaying;   // every tick: is the transport running
-        std::function<bool()>     serviceStarted;   // did onPause bring the playback service up
-        std::function<bool()>     takeStopRequest;  // the notification's STOP, once per press
-        std::function<void()>     end;              // the song has stopped: take the service down
-        // > 0: the lookahead while off the screen. A browser can wake a hidden tab only once a second.
-        int                       aheadMs = 0;
+        std::function<void(bool)>     publishPlaying;   // on each change: the transport runs or not
+        std::function<bool()>         serviceStarted;   // is the playback service up
+        std::function<MediaRequest()> takeRequest;      // from the control, once per press
+        // > 0: the lookahead while off the screen. A hidden tab or a phone off the screen can wake late.
+        int                           aheadMs = 0;
     } background;
 };
 

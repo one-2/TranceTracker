@@ -80,6 +80,9 @@ jobs:
       - name: Project writer tests
         run: cd build && head/project_io_test
 
+      - name: The media control and the transport
+        run: build/head/media_test && node tools/tests/web_media_test.js
+
       - name: MIDI FEEL tests
         run: cd build && head/feel_test && head/feel_ui_test
 

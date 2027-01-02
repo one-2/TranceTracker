@@ -109,7 +109,6 @@ int SDLCALL on_app_event(void* userdata, SDL_Event* e) {
         if (bp->aheadMs > 0) c->host->keep_walking(bp->aheadMs);
         if (c->console) std::printf("lifecycle: backgrounded - still playing, under the service\n");
     } else {
-        if (bp && bp->end) bp->end();   // a service onPause started for a song that has since stopped
         c->dispatch->finish_tape("");   // the process may not live to close the file
         if (c->host->is_playing()) {
             c->host->stop();
@@ -566,6 +565,7 @@ class FrameLoop {
 
     Uint64 lastStatus = 0;
     bool      loggedPlaying = false;   // what the last status line said
+    bool      mediaPlaying  = false;   // what the media control last heard
     long long loggedLate    = -1;
 
     // The red status lines as last logged, so each failure is written once.
@@ -1130,12 +1130,9 @@ void FrameLoop::handle_sdl_event(const SDL_Event& e, Uint64 now) {
     // The folder on screen may have changed while away (Android's ADD FOLDER… returns this way).
     if (e.type == SDL_APP_DIDENTERFOREGROUND) {
         browserRefreshOwed = true;
-        // Back on screen; a song that played on no longer needs the service.
-        bg.backgrounded = false;
-        if (bg.playingInBackground) {
-            bg.playingInBackground = false;
-            if (cfg.background.end) cfg.background.end();
-        }
+        // Back on screen. A playing song keeps its media control.
+        bg.backgrounded        = false;
+        bg.playingInBackground = false;
     }
 
     if (e.type == SDL_QUIT) {
@@ -1269,17 +1266,18 @@ void FrameLoop::pump_midi_and_sequencer(Uint64 now) {
     }
 }
 
-// Android: the notification's STOP is acted on here; a song that stops in the background ends the
-// service and releases the device.
+// The media control's presses are acted on here, and it hears of each start and stop. A song that stops
+// off the screen releases the device.
 void FrameLoop::play_on_in_background() {
-    if (cfg.background.takeStopRequest && cfg.background.takeStopRequest() && host.is_playing())
-        host.stop();
-    if (cfg.background.publishPlaying) cfg.background.publishPlaying(host.is_playing());
+    const MediaRequest request = cfg.background.takeRequest ? cfg.background.takeRequest()
+                                                            : MediaRequest::NONE;
+    media_tick(
+        request, mediaPlaying, [this] { return host.is_playing(); }, [this] { dispatch.on_start(); },
+        [this] { host.stop(); }, cfg.background.publishPlaying);
     if (bg.backgrounded) {
         state.isPlaying = host.is_playing();   // draw_frame is skipped
         if (bg.playingInBackground && !state.isPlaying) {
             bg.playingInBackground = false;
-            if (cfg.background.end) cfg.background.end();
             audio.closeStream();
             bg.audioClosed = true;
             std::printf("lifecycle: stopped in the background - audio device released\n");
@@ -1642,6 +1640,7 @@ int run(const AppConfig& cfg) {
     perf.flush();
 
     host.stop();
+    if (cfg.background.publishPlaying) cfg.background.publishPlaying(false);   // no control left over
 
     // After the stop's panic has left. ⚠️ `senderOn` was latched: stop() has cleared running().
     if (jitterOn) {

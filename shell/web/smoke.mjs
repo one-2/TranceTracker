@@ -264,6 +264,9 @@ async function run() {
   await tap('space');   // START
   await until('sound from the demo song', `window.ptPeak > 0.001`, 15000);
   check(true, 'the demo song makes sound');
+  await until('the media element', `window.ptMediaElement && !window.ptMediaElement.paused &&
+    navigator.mediaSession.playbackState === 'playing'`, 10000);
+  check(true, 'START makes the song the browser\'s media');
 
   // A hidden tab: the song goes on. (Headless Chromium does not slow the timers as a real one does.)
   const visibility = (state) => evaluate(`(() => { Object.defineProperty(document, 'visibilityState',
@@ -287,6 +290,9 @@ async function run() {
   await shootScreen('effects.png');
   await checkScreenHeld('on other screens');
   await tap('space');
+  await until('the media control to go', `window.ptMediaElement === null && navigator.mediaSession.playbackState === 'none'`,
+    10000);
+  check(true, 'STOP leaves no media control');
 
   // A file that the user chooses lands in the app's folder.
   const wav = join(shots, 'picked.wav');
