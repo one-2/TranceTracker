@@ -1,4 +1,5 @@
-// render_ptp <project.ptp> <out.wav> [stemsMode] — the project's whole song, as an export makes it.
+// render_ptp <project.ptp> <out.wav> [stemsMode [sounds dir]] — the project's whole song, as an export
+// makes it. With the sounds dir, the factory samples and BOOM's drums load.
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
@@ -7,11 +8,12 @@
 
 int main(int argc, char** argv) {
     if (argc < 3) {
-        std::fprintf(stderr, "usage: render_ptp <project.ptp> <out.wav> [stemsMode]\n");
+        std::fprintf(stderr, "usage: render_ptp <project.ptp> <out.wav> [stemsMode [sounds dir]]\n");
         return 2;
     }
     auto engine = std::make_unique<AudioEngine>();
     songcore::SongcoreHost host(engine.get(), AudioEngine::SAMPLE_RATE);
+    if (argc > 4) host.set_app_root(argv[4]);
     if (!host.load_project_file(argv[1], "")) {
         std::fprintf(stderr, "cannot load %s\n", argv[1]);
         return 1;
