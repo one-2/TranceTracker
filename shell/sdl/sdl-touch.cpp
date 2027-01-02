@@ -174,7 +174,8 @@ void SdlTouch::draw(SDL_Renderer* r, const SdlInput& input, const pt::ui::Sticky
     };
     draw_box(left_, leftBox_.x, leftBox_.y);
     draw_box(right_, rightBox_.x, rightBox_.y);
-    ptshell::draw_faders(r, faders_, faderX_, faderY_, faces_);
+    // The side boxes have no skin: the default one's material.
+    ptshell::draw_faders(r, faders_, faderX_, faderY_, faces_, ptshell::FADER_DARK);
 }
 
 uint64_t SdlTouch::signature(const SdlInput& input, const pt::ui::StickyButtons& sticky) const {

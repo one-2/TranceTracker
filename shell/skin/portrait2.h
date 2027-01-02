@@ -64,12 +64,14 @@ public:
     const pt::ui::touch_layout::FaderRects& fader_rects() const { return faders_; }
     void set_faders(const FaderFaces& faces) { faces_ = faces; }
 
-    // The selected skin's casing, label colour, bezel border (skin X-units) and art; defaults are amiga-2.
-    void set_skin(uint32_t casingArgb, uint32_t labelRgb, float bezelThicknessX, SkinArt art) {
+    // The selected skin's casing, label colour, bezel border (skin X-units), art and faders; defaults are amiga-2.
+    void set_skin(uint32_t casingArgb, uint32_t labelRgb, float bezelThicknessX, SkinArt art,
+                  const FaderLook& faders) {
         casing_   = casingArgb;
         labelRgb_ = labelRgb;
         bezelX_   = bezelThicknessX;
         art_      = art;
+        look_     = faders;
     }
 
     // The live theme's two colours, pushed every frame: a chromeless skin draws its ground in
@@ -110,6 +112,7 @@ private:
     uint32_t labelRgb_ = 0xFFFFFF;
     float    bezelX_   = 3.0f;
     SkinArt  art_      = SkinArt::Chrome;
+    FaderLook look_    = FADER_DARK;
 
     // Used only by a chromeless skin; white on black until the first `set_theme`.
     uint32_t themeBg_  = 0xFF000000;
