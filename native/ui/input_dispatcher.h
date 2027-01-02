@@ -1239,18 +1239,6 @@ class InputDispatcher {
     void          tabletop_queue_row();            // L+START
     void          tabletop_midi_gesture(Gesture g);      // the cable screen's MIDI page
     void          tabletop_place_seq(tabletop::SeqKind kind);
-    // The effect boxes (layers/tabletop_boxes.cpp).
-    void          tabletop_place_box(int type);
-    void          tabletop_rack_gesture(Gesture g);
-    void          tabletop_box_gesture(Gesture g);
-    void          tabletop_box_eq(int by, bool reset, bool step);
-    void          tabletop_open_insert();             // A on a strip's insert jack
-    void          tabletop_fit_insert(int type);      // from the shelf into the jack
-    void          tabletop_take_insert();             // the box out of the jack under the cursor
-    void          tabletop_write_insert(int at, const songcore::Insert& box);
-    void          tabletop_insert_turn(int by, bool reset);
-    void          tabletop_insert_gesture(Gesture g);
-    void          tabletop_box_turn(int by, bool reset);
     // Recording (layers/tabletop_record.cpp). The device on screen is the one armed.
     int           tabletop_record_device() const;    // -1: none on screen
     void          tabletop_record_switch();          // REC on or off
@@ -1330,8 +1318,22 @@ class InputDispatcher {
         void give_factory_soundfont(int id) override { owner.give_factory_soundfont(id); }
         void sliders_drop_device(int device) override { owner.sliders_drop_device(device); }
         bool offer_starter() const override { return owner.offerStarter; }
+        void tabletop_to_project() override { owner.tabletop_to_project(); }
+        void tabletop_open_desk() override { owner.tabletop_open_desk(); }
+        bool tabletop_common(Gesture g) override { return owner.tabletop_common(g); }
+        void tabletop_save_layout() override { owner.tabletop_save_layout(); }
     } tabletopHost_{*this};
     TabletopController tabletopController_{tabletopHost_};
+
+    // Moved to the controller, and still called here by what has not.
+    void tabletop_place_box(int type) { tabletopController_.tabletop_place_box(type); }
+    void tabletop_rack_gesture(Gesture g) { tabletopController_.tabletop_rack_gesture(g); }
+    void tabletop_box_gesture(Gesture g) { tabletopController_.tabletop_box_gesture(g); }
+    void tabletop_open_insert() { tabletopController_.tabletop_open_insert(); }
+    void tabletop_fit_insert(int type) { tabletopController_.tabletop_fit_insert(type); }
+    void tabletop_take_insert() { tabletopController_.tabletop_take_insert(); }
+    void tabletop_insert_gesture(Gesture g) { tabletopController_.tabletop_insert_gesture(g); }
+    void tabletop_box_turn(int by, bool reset) { tabletopController_.tabletop_box_turn(by, reset); }
 
     // ── BOOM's panel (ui/dispatch/screens/drums.cpp) ─────────────────────────────────────────────
     void          open_drum_panel();   // INSTRUMENT's PANEL button
