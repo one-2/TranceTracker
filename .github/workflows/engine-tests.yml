@@ -147,6 +147,9 @@ jobs:
       - name: Every help line does what it says
         run: build/head/keys_test
 
+      - name: The TABLETOP app reaches no tracker screen
+        run: build/head/tabletop_app_test
+
       - name: Theme, button skin and synth drawing tests
         run: cd build && head/look_tests
 

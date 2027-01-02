@@ -143,6 +143,10 @@ class InputDispatcher {
     // — where that one is asking, this waits for its answer.
     void boot_ask_top_panel();
 
+    // The TABLETOP app starts on TABLETOP, over PROJECT. Call after `boot_recovery()`: where that one
+    // is asking, this waits for its answer, so that the table is laid for the song that is kept.
+    void boot_tabletop();
+
     // Write the autosave now if there is unsaved work — the app is leaving.
     // ⚠️ From the frame loop's exit path, never a signal handler: it allocates and writes a file.
     void flush_autosave();
@@ -702,6 +706,8 @@ class InputDispatcher {
     void ask_top_panel_if_owed();
     void top_panel_answered();
     bool topPanelAskOwed_ = false;
+    void open_tabletop_if_owed();
+    bool tabletopOwed_ = false;
 
     // ── The EQ editor (ui/dispatch/layers/eq.cpp) — an overlay: `currentScreen` is still the one under ──
 

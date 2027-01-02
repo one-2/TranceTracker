@@ -35,6 +35,9 @@ struct PlatformCaps {
     // LAYOUT, and the portrait layout's skin column.
     bool touchLayouts = false;
 
+    // The TABLETOP app (docs/SPLIT-TABLETOP.md): it starts on TABLETOP and no tracker screen opens.
+    bool tabletopOnly = false;
+
     // A pad is attached right now — the ABXY row's gate.
     bool padAttached = false;
 

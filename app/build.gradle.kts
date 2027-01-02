@@ -32,7 +32,9 @@ android {
     defaultConfig {
         // Plain HTTP only for an http:// server, such as one on a private network.
         manifestPlaceholders["ptCleartext"] = perfUrl.startsWith("http://").toString()
-        applicationId = "com.conanizer.pockettracker"
+        // `-PptTabletop` builds the TABLETOP app: the same code under its own ID, name and icon.
+        applicationId = "com.conanizer.pockettracker" +
+            if (providers.gradleProperty("ptTabletop").isPresent) ".tabletop" else ""
         minSdk = 26
         // Phone test builds target 35: Android 17 then lets Obtainium install an update without a tap.
         targetSdk = if (providers.gradleProperty("ptTestBuild").isPresent) 35 else 34
@@ -75,6 +77,13 @@ android {
     // SDL2's Java half, compiled from the vendored tree. ⚠️ Not copied: SDLActivity refuses a
     // libSDL2.so of another version, and one directory keeps the Java and C halves the same release
     // (native/CMakeLists.txt checks it too — SDL_VERSION_LOCK).
+    // The TABLETOP app's name and icons. A build type's resources win over main's, and its folder
+    // takes the place of src/debug/res, which names TranceTracker.
+    if (providers.gradleProperty("ptTabletop").isPresent) {
+        sourceSets.getByName("debug").res.setSrcDirs(listOf("src/tabletop/res"))
+        sourceSets.getByName("release").res.setSrcDirs(listOf("src/tabletop/res"))
+    }
+
     sourceSets {
         getByName("main") {
             java.srcDir("../native/vendor/SDL2/android/java")

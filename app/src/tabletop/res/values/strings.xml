@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The TABLETOP app (app/build.gradle.kts, -PptTabletop). -->
+    <string name="app_name">TABLETOP</string>
+</resources>

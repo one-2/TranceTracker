@@ -193,7 +193,8 @@ static_assert(detail::help_overlay_fits(
 class HelpOverlayModule {
   public:
     // The backdrop, the box and `topic`; the caller decides whether it is up.
-    void draw(Canvas& c, HelpTopic topic, const Theme& t, bool manual = false) const;
+    // `tabletopOnly`: the TABLETOP app's words (`help_entry_tabletop_only`).
+    void draw(Canvas& c, HelpTopic topic, const Theme& t, bool manual = false, bool tabletopOnly = false) const;
 };
 
 }  // namespace pt::ui

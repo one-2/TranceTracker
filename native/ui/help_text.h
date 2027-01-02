@@ -4740,6 +4740,8 @@ inline constexpr GuideScreenLines GUIDE_L[] = {
 };
 // …and on every other screen: where L does work.
 inline constexpr GuidePair GUIDE_L_ELSEWHERE = {"L: copy, paste on SONG, CHAIN,", "PHRASE and TABLE"};
+// …and in the TABLETOP app, which has none of those screens.
+inline constexpr GuidePair GUIDE_L_NOWHERE = {"L: no job on this screen", ""};
 
 // While SELECT is held and the screen lists no SELECT+ control.
 inline constexpr GuidePair GUIDE_SELECT = {"SELECT: help on this cell", ""};
@@ -4851,7 +4853,7 @@ constexpr bool help_table_ok() {
         return false;
     for (const GuideScreenLines& l : GUIDE_L)
         if (!help_line_ok(l.line[0]) || !help_line_ok(l.line[1])) return false;
-    for (const char* const* pair : {GUIDE_R_NOWHERE, GUIDE_L_ELSEWHERE, GUIDE_SELECT, GUIDE_SELECTION,
+    for (const char* const* pair : {GUIDE_R_NOWHERE, GUIDE_L_ELSEWHERE, GUIDE_L_NOWHERE, GUIDE_SELECT, GUIDE_SELECTION,
                                     GUIDE_LIVE, GUIDE_LIVE_L, GUIDE_RENDER, GUIDE_RENDER_A, GUIDE_RENDER_R,
                                     GUIDE_PICK, GUIDE_STRETCH, GUIDE_TAKE, GUIDE_TAKE_BUSY})
         if (!help_line_ok(pair[0]) || !help_line_ok(pair[1])) return false;
@@ -4942,6 +4944,67 @@ inline const HelpEntry& help_entry(HelpTopic topic) {
     const size_t i = static_cast<size_t>(topic);
     if (i >= static_cast<size_t>(HelpTopic::COUNT)) return HELP_ENTRIES[0];
     return HELP_ENTRIES[i];
+}
+
+// ─── The TABLETOP app ────────────────────────────────────────────────────────────────────────────
+//
+// It has no tracker screens, so a line that sends the reader to one says this there. `line` is the
+// entry's own line, word for word (tabletop_app_test fails where none matches).
+struct TabletopOnlyLine {
+    HelpTopic   topic;
+    const char* line;
+    const char* says;
+};
+inline constexpr TabletopOnlyLine TABLETOP_ONLY_LINES[] = {
+    {HelpTopic::PROJECT_TABLETOP, "Its steps go into phrases, so", "Its steps go into the song."},
+    {HelpTopic::PROJECT_TABLETOP, "SONG and PHRASE show the same", "TranceTracker opens the same"},
+    {HelpTopic::PROJECT_TABLETOP, "notes. B on the table comes", "file. B on the table comes"},
+    {HelpTopic::SCREEN_TT_DRUM, "PHRASE does not show every", "Older songs may use more"},
+    {HelpTopic::SCREEN_TT_DRUM, "drum. Older songs may use", "tracks."},
+    {HelpTopic::SCREEN_TT_DRUM, "more tracks. Knobs stand over", "Knobs stand over"},
+    {HelpTopic::TT_DRUM_STEP, "step. A / means PHRASE put", "step. A / means the step has"},
+    {HelpTopic::TT_DRUM_STEP, "another sound there.", "another sound."},
+    {HelpTopic::TT_CRATE_STEP, "A / on a step means PHRASE", "A / on a step means it has"},
+    {HelpTopic::TT_CRATE_STEP, "put another sound there.", "another sound."},
+    {HelpTopic::SCREEN_TT_SYNTH, "The notes go into the song, so", "The notes go into the song."},
+    {HelpTopic::SCREEN_TT_SYNTH, "PHRASE shows the same steps.", "TranceTracker opens the same"},
+    {HelpTopic::SCREEN_TT_SYNTH, "A knob changes the instrument:", "file. A knob changes the"},
+    {HelpTopic::SCREEN_TT_SYNTH, "INSTRUMENT shows it too.", "sound of this synth."},
+    {HelpTopic::SCREEN_TT_RACK, "instruments send into it. A box", "instruments send into it."},
+    {HelpTopic::SCREEN_TT_RACK, "you add here shows on MIXER and", "A box you add here shows on"},
+    {HelpTopic::SCREEN_TT_RACK, "EFFECTS too.", "the mixer too."},
+    {HelpTopic::TT_DESK_EQ, "own EQ, see INSTRUMENT.", "own EQ, made in TranceTracker."},
+    {HelpTopic::TT_LIVE_EQ, "number: see INSTRUMENT.", "number: from TranceTracker."},
+    {HelpTopic::TT_DESK_NO_KNOB, "it on INSTRUMENT.", "it in TranceTracker."},
+    {HelpTopic::TT_LIVE_NO_KNOB, "it on INSTRUMENT.", "it in TranceTracker."},
+    {HelpTopic::TT_INS_DIST, "As DRIVE on INSTRUMENT, on the", "Distortion on the"},
+    {HelpTopic::MIDI_KEYS, "instrument under the PHRASE", "device on screen. Off the"},
+    {HelpTopic::MIDI_KEYS, "cursor, or the last one used, on", "table it plays instrument 00 on"},
+    {HelpTopic::MIDI_KEYS, "the track of the SONG cursor.", "track 1."},
+    {HelpTopic::MIDI_MAPPING, "Or put the cursor on a value on", "TranceTracker can add one too:"},
+    {HelpTopic::MIDI_MAPPING, "MIXER, EFFECTS or INSTRUMENT,", "with the cursor on a value,"},
+    {HelpTopic::SCREEN_MIDI_MAP, "Holding R on a value and turning", "TranceTracker also adds a line"},
+    {HelpTopic::SCREEN_MIDI_MAP, "a knob also adds a line.", "for R held and a knob turned."},
+};
+
+constexpr bool help_same_line(const char* a, const char* b) {
+    for (; *a != '\0' && *a == *b; ++a, ++b) {}
+    return *a == *b;
+}
+
+// `help_entry` as the TABLETOP app writes it.
+inline HelpEntry help_entry_tabletop_only(HelpTopic topic) {
+    HelpEntry e = help_entry(topic);
+    for (const TabletopOnlyLine& r : TABLETOP_ONLY_LINES) {
+        if (r.topic != topic) continue;
+        const auto put = [&r](const char*& line) {
+            if (line != nullptr && help_same_line(line, r.line)) line = r.says;
+        };
+        put(e.line2);
+        put(e.line3);
+        for (const char*& line : e.body) put(line);
+    }
+    return e;
 }
 
 }  // namespace pt::ui

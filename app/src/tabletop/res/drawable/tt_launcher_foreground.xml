@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Original art: a table with two boxes and the cable between them. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#B9793E" android:pathData="M24,34h60a4,4 0,0 1,4 4v32a4,4 0,0 1,-4 4h-60a4,4 0,0 1,-4 -4v-32a4,4 0,0 1,4 -4z"/>
+    <path android:fillColor="#8A5528" android:pathData="M26,74h6v8h-6zM76,74h6v8h-6z"/>
+    <path android:fillColor="#E8E2D4" android:pathData="M26,42h25v24h-25zM57,42h25v24h-25z"/>
+    <path android:fillColor="#E0452F" android:pathData="M33,46a5,5 0,1 0,0.1 0zM44,46a5,5 0,1 0,0.1 0z"/>
+    <path android:fillColor="#2B2B33" android:pathData="M29,59h4v4h-4zM35,59h4v4h-4zM41,59h4v4h-4zM46,59h3v4h-3zM61,46h17v8h-17z"/>
+    <path android:fillColor="#F2B134" android:pathData="M64,57a3.5,3.5 0,1 0,0.1 0zM75,57a3.5,3.5 0,1 0,0.1 0z"/>
+    <path android:strokeColor="#1A1A1A" android:strokeWidth="2.5" android:pathData="M39,42C39,24 69,24 69,42"/>
+</vector>

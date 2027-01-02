@@ -79,6 +79,9 @@ if(EXISTS "${PT_NATIVE_DIR}/tabletop/rig.h")
     pt_test_exe(onestep_test)        # TABLETOP: every voice of a full table on one step
     target_include_directories(onestep_test PRIVATE "${PT_NATIVE_DIR}")
     target_link_libraries(onestep_test PRIVATE pt-ui)
+    pt_test_exe(tabletop_app_test)   # the TABLETOP app: no press reaches a tracker screen
+    target_include_directories(tabletop_app_test PRIVATE "${PT_NATIVE_DIR}")
+    target_link_libraries(tabletop_app_test PRIVATE pt-ui)
     pt_test_exe(slider_test)         # the two faders on the case
     target_include_directories(slider_test PRIVATE "${PT_NATIVE_DIR}")
     target_link_libraries(slider_test PRIVATE pt-ui)
