@@ -38,6 +38,12 @@ It adds send buses, effects, synth engines, a web preview and a phone test chann
 14. **Hardware facts come from manuals.** A fact about a real unit comes from its manual, service notes
     or an official page that you read, with a citation (document, page, URL). Never from a search
     summary or from memory.
+15. **Scope: we rebuild real hardware.** A new instrument or effect is a model of a named hardware unit,
+    in code that runs on an Android phone. General software synths (Surge XT, Vital and the like), plugin
+    hosts and plugouts are out of scope. Check a request against these orders before any design or
+    research. "Do not build" is a valid result: if the real unit cannot be modelled (ROM, licence,
+    processor load), say so and stop. Do not propose a substitute. Close a ticket that a new order puts
+    out of scope.
 
 ## Branches
 
