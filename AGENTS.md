@@ -76,6 +76,7 @@ build/head/tabletop_app_test          # the TABLETOP app reaches no tracker scre
 (cd build && head/desk_test ../sounds)
 (cd build && head/tape_test)
 python3 tools/ci/input_check.py
+python3 tools/ci/split_check.py         # pt-tracker and pt-tabletop do not include each other
 python3 tools/ci/phone_flags.py
 ```
 
