@@ -1285,8 +1285,6 @@ class InputDispatcher {
     int           tabletop_knob_at();                    // KNOB ROW's knob under the cursor, and its gate
     void          tabletop_knob_gate();
     void          tabletop_knob_note(int by, bool reset);
-    void          tabletop_orbit_gesture(Gesture g);
-    void          tabletop_orbit_write(int lane, pt::tabletop::Ring ring, bool confirmed);
     // What the shared files ask of TABLETOP (ui/page.h, layers/tabletop_page.cpp).
     struct TabletopInput final : PageInput {
         explicit TabletopInput(InputDispatcher& o) : owner(o) {}
@@ -1318,9 +1316,20 @@ class InputDispatcher {
         void sliders_drop_device(int device) override { owner.sliders_drop_device(device); }
         bool offer_starter() const override { return owner.offerStarter; }
         void tabletop_to_project() override { owner.tabletop_to_project(); }
+        int tabletop_instrument(int device) override { return owner.tabletop_instrument(device); }
+        void tabletop_hear() override { owner.tabletop_hear(); }
+        songcore::PhraseStep* tabletop_hit_step(int device, int slot, int voice, int pattern, int at, int length) override { return owner.tabletop_hit_step(device, slot, voice, pattern, at, length); }
+        void tabletop_to_table() override { owner.tabletop_to_table(); }
         void tabletop_open_desk() override { owner.tabletop_open_desk(); }
         bool tabletop_common(Gesture g) override { return owner.tabletop_common(g); }
         void tabletop_save_layout() override { owner.tabletop_save_layout(); }
+        int tabletop_pad_instrument(int pad, int device, const std::string& file) override { return owner.tabletop_pad_instrument(pad, device, file); }
+        void tabletop_swing(int by, bool reset) override { owner.tabletop_swing(by, reset); }
+        void tabletop_set_length(int length) override { owner.tabletop_set_length(length); }
+        void tabletop_pattern(int pattern) override { owner.tabletop_pattern(pattern); }
+        void tabletop_record_switch() override { owner.tabletop_record_switch(); }
+        void tabletop_rec_gesture(Gesture g) override { owner.tabletop_rec_gesture(g); }
+        void tabletop_undo() override { owner.tabletop_undo(); }
     } tabletopHost_{*this};
     TabletopController tabletopController_{tabletopHost_};
 
@@ -1334,6 +1343,8 @@ class InputDispatcher {
     void tabletop_take_insert() { tabletopController_.tabletop_take_insert(); }
     void tabletop_insert_gesture(Gesture g) { tabletopController_.tabletop_insert_gesture(g); }
     void tabletop_box_turn(int by, bool reset) { tabletopController_.tabletop_box_turn(by, reset); }
+    void tabletop_orbit_gesture(Gesture g) { tabletopController_.tabletop_orbit_gesture(g); }
+    void tabletop_orbit_write(int lane, pt::tabletop::Ring ring, bool confirmed) { tabletopController_.tabletop_orbit_write(lane, ring, confirmed); }
 
     // ── BOOM's panel (ui/dispatch/screens/drums.cpp) ─────────────────────────────────────────────
     void          open_drum_panel();   // INSTRUMENT's PANEL button
