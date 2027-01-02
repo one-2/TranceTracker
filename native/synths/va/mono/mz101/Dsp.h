@@ -1,5 +1,6 @@
 // Mz101 - Created by Simon Moscrop
 // Free software under the GNU AGPL v3; see LICENSE.
+// Changed for TranceTracker, 2027-01-02 (AGPL-3.0 section 5a, see ../README.md): tanPrewarp() added.
 
 #pragma once
 
@@ -31,6 +32,14 @@ inline float softClip(float x)
     if (x < -3.0f) return -1.0f;
     const float x2 = x * x;
     return x * (27.0f + x2) / (27.0f + 9.0f * x2);
+}
+
+// tan, close enough for the filter's prewarp and a good deal cheaper. A [5/4] Pade
+// approximant: within 1e-6 relative up to 0.35 pi, the highest cutoff the engine asks for.
+inline float tanPrewarp(float x)
+{
+    const float x2 = x * x;
+    return x * (945.0f - 105.0f * x2 + x2 * x2) / (945.0f - 420.0f * x2 + 15.0f * x2 * x2);
 }
 
 // softClip(x) / x - the small-signal gain of a saturating stage at the point it is working,
