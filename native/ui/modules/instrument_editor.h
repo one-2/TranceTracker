@@ -20,6 +20,7 @@
 #include "songcore/model.h"
 #include "ui/canvas.h"
 #include "ui/cursor.h"
+#include "ui/filter_types.h"
 #include "ui/instrument_row_layout.h"
 #include "ui/modules/rack.h"
 #include "ui/theme.h"
@@ -29,10 +30,6 @@ namespace pt::ui {
 // The model stores the string (filter, loop) or its index (slice).
 inline const std::vector<std::string>& slice_modes() {
     static const std::vector<std::string> v{"OFF", "CUT", "TRU"};
-    return v;
-}
-inline const std::vector<std::string>& filter_types() {
-    static const std::vector<std::string> v{"off", "lp", "ld", "k35", "bp", "nt", "hp"};
     return v;
 }
 inline const std::vector<std::string>& loop_modes() {

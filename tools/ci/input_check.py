@@ -13,7 +13,8 @@ import sys
 # Where each kind of event may be named: (file glob, what finds a handler, the lines that are allowed).
 RULES = [
     # SDL: the finger goes to the simulated buttons (sdl-touch.cpp). No mouse, no gesture.
-    (("shell/**/*.cpp", "shell/**/*.h", "native/ui/**/*.cpp", "native/ui/**/*.h", "native/*.cpp", "native/*.h"),
+    (("shell/**/*.cpp", "shell/**/*.h", "native/ui/**/*.cpp", "native/ui/**/*.h", "native/*.cpp", "native/*.h",
+      "native/tabletop/**/*.cpp", "native/tabletop/**/*.h"),
      r"SDL_(MOUSE|FINGER|TOUCH|MULTIGESTURE|DOLLAR)|SDL_Get\w*(Mouse|Touch)|SDL_HINT_\w*(MOUSE|TOUCH)|"
      r"emscripten_set_(mouse|touch|click|dblclick|wheel|pointer)\w*_callback",
      {"shell/sdl/sdl-touch.cpp": None, "shell/sdl/sdl-touch.h": None,   # None: the whole file

@@ -16,6 +16,7 @@
 #include "ui/canvas.h"
 #include "ui/cursor.h"
 #include "ui/help_topic.h"
+#include "ui/knob.h"
 #include "ui/theme.h"
 
 namespace pt::ui {
@@ -51,9 +52,6 @@ struct RackPanel {
     int                sectionCount;
     int                rows;
 };
-
-// A knob of radius `r`; `turn` 0..1. The tabletop draws it too.
-void draw_knob(Canvas& c, int cx, int cy, int r, double turn, bool centre_mark, const Theme& t);
 
 // `engine` is songcore::va_engine_index.
 const RackPanel& rack_panel(int engine);

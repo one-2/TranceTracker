@@ -5,7 +5,6 @@
 #include <cstdio>
 #include <ctime>
 
-#include "tabletop/rig.h"
 #include "ui/app_state.h"
 #include "vendor/nlohmann/json.hpp"
 
@@ -116,26 +115,6 @@ std::string perf_record_json(const PerfRecord& r) {
 std::string perf_screen_name(const AppState& s) {
     if (s.tabletop.open) return "TABLETOP";
     return screen_label(s.currentScreen);
-}
-
-std::vector<std::pair<std::string, int>> perf_tabletop_counts(const AppState& s) {
-    namespace tt = pt::tabletop;
-    int n[tt::KIND_COUNT] = {};
-    if (s.tabletop.open) {
-        for (int i = 0; i < s.tabletop.rig.count; ++i) ++n[static_cast<int>(s.tabletop.rig.device[i].kind)];
-    } else if (s.project && s.project->tabletop.present) {
-        // ⚠️ `type` is text from the file: only its match in KINDS is counted, never the text itself.
-        for (const songcore::TableDevice& d : s.project->tabletop.devices)
-            for (int k = 0; k < tt::KIND_COUNT; ++k)
-                if (d.type == tt::stored_name(static_cast<tt::DeviceKind>(k))) {
-                    ++n[k];
-                    break;
-                }
-    }
-    std::vector<std::pair<std::string, int>> out;
-    for (int k = 0; k < tt::KIND_COUNT; ++k)
-        if (n[k] > 0) out.emplace_back(tt::KINDS[k].name, n[k]);
-    return out;
 }
 
 int perf_bus_count(const AppState& s) {
@@ -338,7 +317,7 @@ bool PerfMonitor::tick(const PerfNow& now, const AppState& state) {
             r.frameMedian = record_.frame_median();
             r.frameWorst  = record_.frame_worst();
             r.screen   = perf_screen_name(state);
-            r.tabletop = perf_tabletop_counts(state);
+            if (info_.tabletopCounts) r.tabletop = info_.tabletopCounts(state);
             log_.add(perf_record_json(r));
         }
         record_.reset();

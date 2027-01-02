@@ -114,6 +114,8 @@ void test_starter() {
     const songcore::Project& p = a.r.host.project();
     CHECK(p.masterInsert.type == songcore::INSERT_LIMIT && p.tempo == 138 && a.s.project_dirty());
     CHECK(a.s.tabletop.manual == 0);
+    // The starter song, for tools/ci/same_check.sh.
+    if (!g_shots.empty()) std::ofstream(g_shots + "/starter.ptp", std::ios::binary) << a.blob();
     a.shot("starter-manual-opens");
     a.tap(Button::START);   // plays from the manual
     CHECK(a.r.host.is_playing());

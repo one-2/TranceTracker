@@ -12,9 +12,9 @@
 #include "tabletop/step_edit.h"
 #include "tabletop/synth.h"
 #include "ui/helpers.h"
+#include "ui/knob.h"
 #include "ui/layout.h"
-#include "ui/modules/mixer.h"
-#include "ui/modules/rack.h"
+#include "ui/meter.h"
 
 namespace pt::tabletop {
 
