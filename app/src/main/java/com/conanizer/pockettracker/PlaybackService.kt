@@ -5,8 +5,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.drawable.Icon
 import android.media.AudioAttributes
@@ -35,6 +37,12 @@ class PlaybackService : Service() {
     private lateinit var session: MediaSession
     private var focus: AudioFocusRequest? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private var watchingPlug = false
+
+    // Headphones pulled out or a speaker gone: stop, as media players do, and do not play aloud.
+    private val unplugged = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = nativeMediaRequest(false)
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -105,6 +113,11 @@ class PlaybackService : Service() {
                 .setState(PlaybackState.STATE_PLAYING, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f)
                 .build()
         )
+        if (!watchingPlug) {
+            ContextCompat.registerReceiver(this, unplugged, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+                                           ContextCompat.RECEIVER_NOT_EXPORTED)
+            watchingPlug = true
+        }
         session.isActive = true
         nativeSetServiceStarted(true)
     }
@@ -134,6 +147,10 @@ class PlaybackService : Service() {
         if (running === this) running = null
         nativeSetServiceStarted(false)
         session.isActive = false
+        if (watchingPlug) {
+            unregisterReceiver(unplugged)
+            watchingPlug = false
+        }
         focus?.let { getSystemService(AudioManager::class.java).abandonAudioFocusRequest(it) }
         focus = null
         wakeLock?.release()
