@@ -74,17 +74,20 @@ echo "pixels: $count screens compared"
 count=0
 for song in tools/tests/fixtures/*.ptp shell/web/demo.ptp "$work"/out/songs/*.ptp; do
     name=$(basename "$song" .ptp)
-    for mode in 0 1 2; do
+    for mode in 0 1 2 9 10; do   # the mix, tracks 1 and 2, the REV and DEL returns
         for side in parent head; do
             "$work/$side/tests/render_ptp" "$song" "$work/out/$side/$name-$mode.wav" "$mode" "$root/sounds" \
                 >>"$work/$side.log" 2>&1 || { echo "$side: render of $name, mode $mode, failed"; exit 1; }
         done
-        # Two silent files compare equal and prove nothing.
-        if [ "$(tail -c +45 "$work/out/head/$name-$mode.wav" | tr -d '\0' | head -c 1 | wc -c)" -eq 0 ]; then
+        # Two silent files compare equal and prove nothing. A stem may be silent: an empty track, a return.
+        if [ "$mode" -eq 0 ] && [ "$(tail -c +45 "$work/out/head/$name-$mode.wav" | tr -d '\0' | head -c 1 | wc -c)" -eq 0 ]; then
             echo "$name, mode $mode: silent"; status=1
         fi
-        cmp "$work/out/parent/$name-$mode.wav" "$work/out/head/$name-$mode.wav" >>"$work/out/differ.txt" || status=1
-        rm "$work/out/parent/$name-$mode.wav" "$work/out/head/$name-$mode.wav"
+        if cmp "$work/out/parent/$name-$mode.wav" "$work/out/head/$name-$mode.wav" >>"$work/out/differ.txt"; then
+            rm "$work/out/parent/$name-$mode.wav" "$work/out/head/$name-$mode.wav"
+        else
+            status=1
+        fi
         count=$((count + 1))
     done
 done
@@ -92,7 +95,7 @@ echo "audio: $count renders compared"
 
 if [ "$status" -ne 0 ]; then
     head -40 "$work/out/differ.txt"
-    echo "DIFFERENT from $parent (see $work/out/)"
+    echo "FAILED against $parent: different or silent (see $work/out/)"
     exit 1
 fi
 rm -rf "$work/out" "$work/tmp" "$work/src"
