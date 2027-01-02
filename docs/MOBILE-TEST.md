@@ -21,8 +21,8 @@ TranceTracker, with the same test key. Each release holds its APK inside `tablet
 TranceTracker entry above needs no change.
 
 1. In Obtainium, add `https://github.com/one-2/TranceTracker` a second time.
-2. Turn on "Include prereleases" and "Include zips".
-3. Set the APK filter to `^tabletop-`. Then add the app.
+2. Turn on "Include prereleases" and "Include ZIP files".
+3. Set "Filter links by regex" to `^tabletop-`. Then add the app.
 
 Both apps open the same `.ptp` files. Give each app the same folder (PROJECT > LOAD). Do not edit one song
 in both at the same time.
