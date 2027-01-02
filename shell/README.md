@@ -166,7 +166,7 @@ Three decisions worth knowing:
 - **The icon is a resource, and that is also the window icon.** SDL takes the first `RT_GROUP_ICON`
   out of the exe when no hint is set, so there is no `SDL_SetWindowIcon` call and no PNG decoder in
   the C++ tree. `shell/windows/make-icon.ps1` regenerates the `.ico` from
-  `docs/images/logo-app.png`; no build runs it.
+  `docs/images/icon-app.png`; no build runs it.
 
 ## Run
 
