@@ -1159,7 +1159,6 @@ class InputDispatcher {
     void          tabletop_to_project();   // R+up: closed, and remembered
     void          tabletop_return();       // R+down on PROJECT: as it was left
     bool          tabletop_away() const;   // on PROJECT or SETTINGS, above TABLETOP
-    void          tabletop_first_steps();
     GestureResult tabletop_layer(Gesture g);
     int           tabletop_track() const;    // the track under the cursor, or -1
     int           tabletop_instrument(int device = -1);   // the device's, made on first use; -1: on screen
@@ -1326,6 +1325,7 @@ class InputDispatcher {
     TabletopController tabletopController_{tabletopHost_};
 
     // Moved to the controller, and still called here by what has not.
+    void tabletop_first_steps() { tabletopController_.tabletop_first_steps(); }
     void tabletop_place_box(int type) { tabletopController_.tabletop_place_box(type); }
     void tabletop_rack_gesture(Gesture g) { tabletopController_.tabletop_rack_gesture(g); }
     void tabletop_box_gesture(Gesture g) { tabletopController_.tabletop_box_gesture(g); }

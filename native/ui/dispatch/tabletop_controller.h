@@ -43,6 +43,8 @@ class TabletopController {
     bool tabletop_common(Gesture g) { return app_.tabletop_common(g); }
     void tabletop_save_layout() { app_.tabletop_save_layout(); }
 
+    void          tabletop_first_steps();
+
     // The effect boxes (layers/tabletop_boxes.cpp).
     void          tabletop_place_box(int type);
     void          tabletop_rack_gesture(Gesture g);
