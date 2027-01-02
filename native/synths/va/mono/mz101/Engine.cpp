@@ -4,7 +4,8 @@
 // Changed for trance-mono and TranceTracker, 2026-12-29 (AGPL-3.0 section 5a, see ../README.md): the CPU board (key queue,
 // arpeggiator, sequencer, host clock, MODULATOR sync) is removed; the gate and the pitch are driven
 // directly, with a fractional pitch; reset(), idle(), envelope() and the carried state are added.
-// The sound arithmetic in tick() and render() is upstream's.
+// The sound arithmetic in tick() and render() is upstream's, except that since 2027-01-02 the filter's
+// prewarp in tick() uses tanPrewarp() instead of std::tan.
 
 #include "Engine.h"
 
@@ -296,7 +297,7 @@ float Engine::tick()
                      - 0.03f * rail;
 
     const float fc = clamp(std::exp2(fLog), 5.0f, maxFc);
-    const float g = std::tan((float) pi * fc / rateInt);
+    const float g = tanPrewarp((float) pi * fc / rateInt);
 
     // A trace of thermal noise at the input, so the filter can start to self-oscillate
     // from silence as the real one does.

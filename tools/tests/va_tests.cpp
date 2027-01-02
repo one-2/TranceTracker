@@ -1,6 +1,7 @@
 // Every built engine under synths/va, on its own: it sounds, repeats exactly, stops, stays finite at the
 // ends of every parameter, and allocates nothing after prepare().
 #include "../../native/synths/va/va-voice.h"
+#include "../../native/synths/va/mono/mz101/Decimator.h"
 
 #include <algorithm>
 #include <atomic>
@@ -372,7 +373,34 @@ static void test_steps() {
     CHECK(snap(0x75, 0x65, 0x75) == 0x65, "snap");
 }
 
+// MONO's filter uses a ratio of polynomials for tan (#101), and its decimator adds the taps in 16 sums
+// (#97). Both stay close to the plain forms.
+static void test_mono_math() {
+    double worst = 0.0;
+    for (int i = 1; i <= 100000; ++i) {
+        const float x = static_cast<float>(0.35 * sh101::pi * i / 100000);
+        worst = std::max(worst, std::fabs(sh101::tanPrewarp(x) / std::tan(static_cast<double>(x)) - 1.0));
+    }
+    CHECK(worst < 1.0e-6, "MONO tan");
+
+    for (const int factor : {2, 4}) {
+        sh101::Decimator d;
+        d.prepare(factor, RATE);
+        const int taps = 64 * factor;
+        std::vector<float> h(taps);
+        d.push(1.0f);                       // the impulse response is the taps, newest first
+        for (int n = 0; n < taps; ++n) { h[n] = d.output(); d.push(0.0f); }
+        d.clear();
+        std::vector<float> in(taps);
+        for (int n = 0; n < taps; ++n) d.push(in[n] = static_cast<float>(std::sin(0.7 * n * n)));
+        double sum = 0.0;
+        for (int n = 0; n < taps; ++n) sum += static_cast<double>(h[n]) * in[taps - 1 - n];
+        CHECK(std::fabs(d.output() - sum) < 1.0e-5, "MONO decimator");
+    }
+}
+
 int main() {
+    test_mono_math();
     test_steps();
     test_acid_carry();
     test_mono_carry();

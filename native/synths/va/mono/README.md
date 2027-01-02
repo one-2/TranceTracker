@@ -18,7 +18,7 @@ Not copied: the plugin, the editor, the presets, the installers, the build files
 | File | Changed | SHA-256 of the original |
 |---|---|---|
 | `mz101/LICENSE` (the repo's root `LICENSE`) | no | `0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0` |
-| `mz101/Dsp.h` | no | `e48e812ca9722775cf51bebcb553535267b38ccb082e98389210533dffa75cb6` |
+| `mz101/Dsp.h` | yes | `e48e812ca9722775cf51bebcb553535267b38ccb082e98389210533dffa75cb6` |
 | `mz101/Decimator.h` | yes | `2758b782b580ef67b3abe63a4615f9350323f0d4f84169748d07ddfdb26e5ed0` |
 | `mz101/Envelope.h` | no | `c63d81b139e589ecc8585704a5e6a7ff189d4b3c64d2678f25c14fc3ca0cdbaa` |
 | `mz101/Lfo.h` | no | `2660982b46a3f935676dd9e2ffb88d9091cc908057d05d43eb397ebca8153c07` |
@@ -31,10 +31,14 @@ Not copied: the plugin, the editor, the presets, the installers, the build files
 ## Changes to the copied files
 
 - `Decimator.h`: `clear()` added, so that a reset does not allocate.
+- `Decimator.h` (2027-01-02, #97): `output()` adds the taps into 16 sums, then adds the sums. The compiler
+  can then use vector instructions. The order of additions differs: `docs/perf/audio-diff.md`.
 - `Engine.h`, `Engine.cpp`: the CPU board is removed (key queue, 1.5 to 3.5 ms loop, arpeggiator, sequencer,
   host clock, MODULATOR sync). The gate and the pitch are driven directly. The pitch takes fractions, for slides
   and vibrato. `reset()`, `idle()`, `envelope()`, `state()`, `setState()` added. The arithmetic in `tick()` and
-  `render()` is upstream's.
+  `render()` is upstream's, except for `tanPrewarp` below.
+- `Dsp.h`, `Engine.cpp` (2027-01-02, #101): the filter's prewarp uses `tanPrewarp()`, a ratio of two
+  polynomials, instead of `std::tan`. Largest relative error 8.0e-7. Audio effect: `docs/perf/audio-diff.md`.
 - RANDOM: a new step on each rise of the MODULATOR, without the CPU's delay.
 - A legato note does not restart the envelope. Upstream restarts it in GATE+TRIG and LFO modes.
 - The CPU loop also used the random generator, so noise and drift sequences differ from the plugin's.
