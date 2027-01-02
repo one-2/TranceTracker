@@ -50,7 +50,7 @@ void TrackerLayout::draw(Canvas& c, const AppState& s) {
     if (s.settings.loadView && s.project) draw_load_view(c, s);
 
     // These two are outside `draw_frame`, which the full-screen modules return from early.
-    if (s.helpFull && s.project) helpOverlay_.draw(c, help_topic(s), s.theme, s.page->open());
+    if (s.helpFull && s.project) helpOverlay_.draw(c, help_topic(s), s.theme, s.page->open(), s.caps.tabletopOnly);
     draw_loading_strip(c, s.loading, s.theme);
 }
 
@@ -669,9 +669,11 @@ void TrackerLayout::draw_right_bar(Canvas& c, const AppState& s) const {
     ns.instrumentFromPool = s.instrumentFromPool;
     ns.rHeld              = s.rHeld;
     ns.theme              = t;
-    // A page's own letters: on its screens, and on PROJECT when R+D-PAD went there from it.
+    // A page's own letters: on its screens, and on PROJECT when R+D-PAD went there from it. The TABLETOP
+    // app has no other map: it has them on every screen above.
     MapLetters letters;
-    if (s.page->open() || (s.page->letters_above() && s.currentScreen == ScreenType::PROJECT)) {
+    if (s.page->open() ||
+        (s.page->letters_above() && (s.currentScreen == ScreenType::PROJECT || s.caps.tabletopOnly))) {
         letters    = s.page->map_letters(s);
         ns.letters = &letters;
     }

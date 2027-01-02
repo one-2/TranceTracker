@@ -1,5 +1,5 @@
 // The Android entry point. `app.cpp` boots, runs and tears down as on desktop; what differs from
-// `main.cpp`: argv is the media root then `filesDir` (from SDLActivity), no signal handlers,
+// `main.cpp`: argv is the media root, `filesDir` and, in the TABLETOP app, "tabletop" (from SDLActivity), no signal handlers,
 // SDLActivity owns the surface, Oboe for audio, `SafFileSystem` (no storage permission), and
 // `PlatformCaps::converged`.
 //
@@ -62,7 +62,8 @@ FILE*       g_logFile     = nullptr;   // null = logcat alone
 size_t      g_logFileSize = 0;
 std::string g_logPath;            // what g_logFile is open on; "" = nothing open
 constexpr size_t      kLogFileCap  = 512 * 1024;
-constexpr const char* kLogFileName = "pockettracker-log.txt";
+// The TABLETOP app has its own: both apps may be given the same folder.
+const char*           kLogFileName = "pockettracker-log.txt";
 bool                  g_logPumpStarted = false;   // once per process; stdout stays on its pipe
 
 // Everything written so far, for the relocation to carry across. ⚠️ Held in memory, not re-read
@@ -435,6 +436,9 @@ int main(int argc, char** argv) {
     const std::string privateRoot =
         (argc > 2 && argv[2] && argv[2][0]) ? std::string(argv[2]) : appRoot;
 
+    const bool tabletopOnly = argc > 3 && argv[3] && std::string(argv[3]) == "tabletop";
+    if (tabletopOnly) kLogFileName = "tabletop-log.txt";
+
     // The private root: the media tree is unwritable until a folder is granted.
     redirect_stdio_to_logcat(privateRoot);
 
@@ -540,9 +544,11 @@ int main(int argc, char** argv) {
     }
 
 #ifndef NDEBUG
-    // Sets nothing when unsaved work waits: the start is then the same as in a release build.
-    ptshell::boot_demo(filesystem, ptshell::sdl_sound_reader(cfg.factorySoundsDir), mediaRoot != "pt://roots",
-                       cfg.projectBlob, cfg.projectPath);
+    // Sets nothing when unsaved work waits: the start is then the same as in a release build. Not in the
+    // TABLETOP app: on a blank song its first start lays a ready table.
+    if (!tabletopOnly)
+        ptshell::boot_demo(filesystem, ptshell::sdl_sound_reader(cfg.factorySoundsDir), mediaRoot != "pt://roots",
+                           cfg.projectBlob, cfg.projectPath);
 #endif
 
     // `converged()`: the touch layouts, BTN SOUND/VIBRO and overlay rows, plus `sdl()`'s exit and
@@ -552,6 +558,8 @@ int main(int argc, char** argv) {
 #else
     cfg.caps = ui::PlatformCaps::converged(/*debug_build=*/true);
 #endif
+
+    cfg.caps.tabletopOnly = tabletopOnly;
 
     // With the pump above, the banner and status line reach logcat.
     cfg.console = true;

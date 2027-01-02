@@ -48,8 +48,9 @@ void draw_prose_word(Canvas& c, const char* word, int bytes, int x, int y, bool 
 
 }  // namespace
 
-void HelpOverlayModule::draw(Canvas& c, HelpTopic topic, const Theme& t, bool manual) const {
-    const HelpEntry& e = help_entry(topic);
+void HelpOverlayModule::draw(Canvas& c, HelpTopic topic, const Theme& t, bool manual,
+                             bool tabletopOnly) const {
+    const HelpEntry e = tabletopOnly ? help_entry_tabletop_only(topic) : help_entry(topic);
 
     const int boxH = box_h(help_overlay_flow(e, detail::HelpFlowNoEmit{}));
     const int boxY = box_y(boxH);

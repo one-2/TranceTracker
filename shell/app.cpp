@@ -1593,6 +1593,8 @@ int run(const AppConfig& cfg) {
         case BR::DROPPED:  std::printf("autosave: FOUND but UNREADABLE - dropped\n"); break;
     }
 
+    if (state.caps.tabletopOnly) dispatch.boot_tabletop();
+
     // Once per install, behind RECOVER WORK? where that is up.
     dispatch.boot_ask_top_panel();
 

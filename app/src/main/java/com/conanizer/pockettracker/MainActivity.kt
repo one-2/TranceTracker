@@ -63,7 +63,10 @@ class MainActivity : SDLActivity() {
     // argv[1]: the media root — not the user's files, which are in the granted folder, over SAF.
     // argv[2]: `filesDir`, for settings.json, the template and the autosave: read at boot, before
     // any folder can be picked.
-    override fun getArguments(): Array<String> = arrayOf(appRoot(), privateRoot())
+    // The TABLETOP app is this code under its own application ID (app/build.gradle.kts).
+    override fun getArguments(): Array<String> =
+        if (packageName.startsWith(TABLETOP_ID)) arrayOf(appRoot(), privateRoot(), "tabletop")
+        else arrayOf(appRoot(), privateRoot())
 
     private fun appRoot(): String =
         File(
@@ -744,6 +747,7 @@ class MainActivity : SDLActivity() {
 
     private companion object {
         const val TAG = "PocketTrackerSDL"
+        const val TABLETOP_ID = "com.conanizer.pockettracker.tabletop"
 
         // Linux input codes (`input-event-codes.h`).
         const val BTN_DPAD_UP    = 0x220

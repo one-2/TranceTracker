@@ -70,6 +70,7 @@ python3 tools/demo/make_demo.py build/demo.ptp && cmp build/demo.ptp shell/web/d
 build/head/demo_test shell/web/demo.ptp build/demo.wav build/demo-resaved.json
 python3 tools/ci/demo_check.py shell/web/demo.ptp build/demo-resaved.json build/demo.wav
 (cd build && head/keys_test && head/look_tests && head/screen_test)
+build/head/tabletop_app_test          # the TABLETOP app reaches no tracker screen
 (cd build && head/perf_test)          # docs/perf-log.md
 (cd build && head/send_test ../sounds)
 (cd build && head/desk_test ../sounds)

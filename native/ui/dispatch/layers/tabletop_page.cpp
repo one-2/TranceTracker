@@ -10,6 +10,19 @@ GestureResult InputDispatcher::TabletopInput::handle(Gesture g) { return owner.t
 bool InputDispatcher::TabletopInput::above() const { return owner.tabletopController_.tabletop_away(); }
 void InputDispatcher::TabletopInput::come_back() { owner.tabletopController_.tabletop_return(); }
 
+void InputDispatcher::boot_tabletop() {
+    s_.currentScreen = ScreenType::PROJECT;
+    s_.tabletop.away = true;
+    tabletopOwed_    = true;
+    open_tabletop_if_owed();
+}
+
+void InputDispatcher::open_tabletop_if_owed() {
+    if (!tabletopOwed_ || (s_.confirm.is_open() && s_.confirm.kind == ConfirmDialogState::Kind::RECOVER)) return;
+    tabletopOwed_ = false;
+    tabletopController_.open_tabletop();
+}
+
 void InputDispatcher::TabletopInput::help_manual() {
     if (owner.s_.tabletop.open) owner.s_.tabletop.manual = static_cast<int>(tabletop::page_of(owner.s_.tabletop));
 }

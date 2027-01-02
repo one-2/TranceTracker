@@ -134,6 +134,7 @@ void InputDispatcher::confirm_accept() {
         case ConfirmDialogState::Kind::NONE:
             break;
     }
+    open_tabletop_if_owed();
     ask_top_panel_if_owed();
 }
 
@@ -146,6 +147,7 @@ void InputDispatcher::confirm_cancel() {
     // dismissed unread.
     if (kind == ConfirmDialogState::Kind::RECOVER) autosave_clear(fs_);
     if (kind == ConfirmDialogState::Kind::TOP_PANEL) top_panel_answered();
+    open_tabletop_if_owed();
     ask_top_panel_if_owed();
 }
 

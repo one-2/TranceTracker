@@ -243,7 +243,9 @@ GuideLines guide_lines(const Canvas& c, const AppState& s) {
         const GuideScreenLines* row = l_lines_for(screenTopic);
         if (row == nullptr) {
             const Lines chord = chord_lines(cell, screen, "L+");
-            keys = chord[0].empty() ? lines_of(GUIDE_L_ELSEWHERE) : chord;
+            keys = !chord[0].empty()    ? chord
+                   : s.caps.tabletopOnly ? lines_of(GUIDE_L_NOWHERE)
+                                         : lines_of(GUIDE_L_ELSEWHERE);
         } else {
             if (row->clipboard) title = "CLIPBOARD: " + clipboard_words(s.clipboard);
             keys = lines_of(live ? GUIDE_LIVE_L : row->line);

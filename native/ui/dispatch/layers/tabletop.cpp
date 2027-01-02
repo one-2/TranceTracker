@@ -101,7 +101,8 @@ void TabletopController::tabletop_return() {
 }
 
 bool TabletopController::tabletop_away() const {
-    return s_.tabletop.away && !s_.tabletop.open &&
+    // In the TABLETOP app PROJECT and SETTINGS are always above it.
+    return (s_.tabletop.away || s_.caps.tabletopOnly) && !s_.tabletop.open &&
            (s_.currentScreen == ScreenType::PROJECT || s_.currentScreen == ScreenType::SETTINGS);
 }
 
@@ -1928,7 +1929,10 @@ void TabletopController::tabletop_table_gesture(Gesture g) {
         case Gesture::R_LEFT: t.screen = tt::Screen::RACK; break;
         case Gesture::R_DOWN: tabletop_open_desk(); break;
         case Gesture::R_UP:   tabletop_to_project(); break;
-        case Gesture::B:      close_tabletop(); break;
+        case Gesture::B:
+            if (s_.caps.tabletopOnly) tabletop_to_project();   // R+down comes back, as the map says
+            else close_tabletop();
+            break;
         default:              tabletop_common(g); break;
     }
 }

@@ -59,6 +59,10 @@ jobs:
           APK=$(find app/build -name '*.apk' | head -1)
           unzip -l "$APK" | grep -q 'lib/arm64-v8a/libpockettracker-sdl.so'
           mkdir -p out && cp "$APK" out/
+          # The TABLETOP app, over the same output file.
+          ./gradlew assembleDebug -PptWerror -Pandroid.injected.build.abi=arm64-v8a -PptTabletop --no-daemon
+          unzip -l "$APK" | grep -q 'lib/arm64-v8a/libpockettracker-sdl.so'
+          mkdir -p out-tabletop && cp "$APK" out-tabletop/tabletop-debug.apk
       # Only a good build: a cache saved after a refused download stays incomplete under its key.
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: steps.apk.outcome == 'success' && steps.gradle.outputs.cache-hit != 'true'
@@ -79,6 +83,12 @@ jobs:
         with:
           name: apk-arm64
           path: out/*.apk
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.apk.outcome == 'success'
+        with:
+          name: apk-arm64-tabletop
+          path: out-tabletop/*.apk
           retention-days: 7
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.bench.outcome == 'success'
