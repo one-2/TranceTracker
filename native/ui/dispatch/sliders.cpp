@@ -1,4 +1,4 @@
-// The three faders on the case. Hold R and move one: it moves the parameter under the cursor from then
+// The two faders on the case. Hold R and move one: it moves the parameter under the cursor from then
 // on. Hold L and move one: it is free again. A fader picks its value up: it writes nothing until it
 // passes where the parameter stands, so the value never jumps.
 

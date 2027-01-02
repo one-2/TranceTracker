@@ -79,7 +79,7 @@ if(EXISTS "${PT_NATIVE_DIR}/tabletop/rig.h")
     pt_test_exe(onestep_test)        # TABLETOP: every voice of a full table on one step
     target_include_directories(onestep_test PRIVATE "${PT_NATIVE_DIR}")
     target_link_libraries(onestep_test PRIVATE pt-ui)
-    pt_test_exe(slider_test)         # the three faders on the case
+    pt_test_exe(slider_test)         # the two faders on the case
     target_include_directories(slider_test PRIVATE "${PT_NATIVE_DIR}")
     target_link_libraries(slider_test PRIVATE pt-ui)
 endif()

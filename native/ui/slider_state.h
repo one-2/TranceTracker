@@ -1,6 +1,6 @@
 #pragma once
 
-// The three faders on the case (songcore's SliderMap says what each moves). Where they stand, and
+// The two faders on the case (songcore's SliderMap says what each moves). Where they stand, and
 // whether each has picked its value up. Not saved: a fader's place is the hardware's, not the song's.
 
 #include <string>

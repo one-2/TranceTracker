@@ -812,7 +812,7 @@ struct TableFilter {
     }
 };
 
-// One of the three faders on the case, and the parameter it moves (ui/dispatch/sliders.cpp).
+// One of the two faders on the case, and the parameter it moves (ui/dispatch/sliders.cpp).
 // ⚠️ A project file stores the numbers: append only. What a, b, c and key mean is each kind's own.
 enum class SliderKind {
     NONE,
@@ -829,7 +829,7 @@ enum class SliderKind {
     TT_LIVE,     // a: channel, or 4 for MIX; b: LiveRow, or MixRow
     TT_BOX,      // a: bus, b: 0 knob or 1 send, c: knob or device
 };
-inline constexpr int SLIDERS = 3;
+inline constexpr int SLIDERS = 2;
 struct SliderMap {
     SliderKind  kind = SliderKind::NONE;
     int         a = 0, b = 0, c = 0;

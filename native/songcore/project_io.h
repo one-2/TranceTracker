@@ -609,7 +609,7 @@ inline void parse_midi_feel(const json& j, Project& p) {
 
 // Optional. What does not fit the model is left out; the rest of the song is not touched.
 // The faders on the case. A song from before them had three knobs on the table's front, a device and a
-// knob each in tabletop.front: they are the sliders now.
+// knob each in tabletop.front: they are the sliders now. A third is dropped: the case has two.
 inline void parse_sliders(const json& j, Project& p) {
     using detail::get_int;
     using detail::get_str;

@@ -401,7 +401,7 @@ struct AppState {
     bool lHeld = false;
     bool rHeld = false;
 
-    SliderState sliders;   // the three faders on the case
+    SliderState sliders;   // the two faders on the case
     // SELECT and START, likewise.
     bool selectHeld = false;
     bool startHeld  = false;

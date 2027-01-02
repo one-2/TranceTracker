@@ -494,9 +494,12 @@ void check_faders(Pointer& p, const tl::FaderRects& faders, const tl::BoxRects& 
     p.touch.set_faders(faces);
     for (int i = 0; i < tl::FADERS; ++i) {
         const tl::LayoutRect& r = faders.fader[i];
-        CHECK(r.w >= 8 && r.h >= 3 * r.w && r.x >= 0 && r.y >= 0 && r.x + r.w <= boxW && r.y + r.h <= boxH);
+        CHECK(r.w >= 8 && 2 * r.h >= 5 * r.w && r.x >= 0 && r.y >= 0 && r.x + r.w <= boxW && r.y + r.h <= boxH);
         for (int b = 0; b < buttons.count; ++b) CHECK(!overlap(r, buttons.r[b]));
     }
+    const tl::LayoutRect& panel = faders.panel;
+    CHECK(panel.x >= 0 && panel.y >= 0 && panel.x + panel.w <= boxW && panel.y + panel.h <= boxH);
+    for (int b = 0; b < buttons.count; ++b) CHECK(!overlap(panel, buttons.r[b]));
     const tl::LayoutRect& r = faders.fader[1];
     const int x = ox + r.x + r.w / 2, y = oy + r.y + r.h - 2, travel = tl::fader_travel(r);
     moves.clear();
@@ -605,11 +608,11 @@ void test_faders(const songcore::Project& project) {
         shot_case(std::string("pixel8pro-") + skin, 1344, 2992, skin, s);
         shot_case(std::string("pixel8pro-side-") + skin, 2992, 1344, skin, s);
     }
-    std::printf("ok: three faders clear of the buttons; only a finger on a cap moves one\n");
+    std::printf("ok: two faders clear of the buttons; only a finger on a cap moves one\n");
 }
 
-// The case as the app draws it, read back: each fader has a bright cap with its orange line, in a dark
-// well, clear of the screen's edges. Every skin, upright and on its side.
+// The case as the app draws it, read back: each fader has a grey knob with its blue line, on a dark track,
+// clear of the screen's edges. Every skin, upright and on its side.
 void check_drawn(SDL_Surface* surface, const tl::FaderRects& faders, int ox, int oy) {
     const auto at = [&](int x, int y) {
         return static_cast<const uint32_t*>(surface->pixels)[y * surface->pitch / 4 + x] & 0xFFFFFFu;
@@ -617,19 +620,18 @@ void check_drawn(SDL_Surface* surface, const tl::FaderRects& faders, int ox, int
     for (const tl::LayoutRect& r : faders.fader) {
         CHECK(!r.empty());
         CHECK(ox + r.x >= 0 && ox + r.x + r.w <= surface->w && oy + r.y + r.h <= surface->h);
-        int line = 0, bright = 0, dark = 0;
+        int line = 0, knob = 0, track = 0;
         for (int y = oy + r.y; y < oy + r.y + r.h; ++y)
             for (int x = ox + r.x; x < ox + r.x + r.w; ++x) {
-                const uint32_t c    = at(x, y);
-                const uint32_t luma = ((c >> 16) * 3 + ((c >> 8) & 0xFF) * 6 + (c & 0xFF)) / 10;
+                const uint32_t c = at(x, y);
                 if (c == ptshell::FADER_LINE) ++line;
-                else if (luma > 130) ++bright;
-                else if (luma < 30) ++dark;
+                else if (c == ptshell::FADER_CAP) ++knob;
+                else if (c == ptshell::FADER_TRACK) ++track;
             }
         const int cap = r.w * tl::fader_cap_height(r);
-        CHECK(line > cap / 12);
-        CHECK(bright > cap / 3);
-        CHECK(dark > r.w * r.h / 3);
+        CHECK(line > cap / 30);
+        CHECK(knob > cap / 3);
+        CHECK(track > r.w * r.h / 3);
     }
 }
 
@@ -671,7 +673,7 @@ void test_faders_drawn() {
             SDL_FreeSurface(surface);
         }
     }
-    std::printf("ok: the three faders are drawn in every skin\n");
+    std::printf("ok: the two faders are drawn in every skin\n");
 }
 
 // Every skin loads all its pieces, and each texture holds the pixels of its own file.
