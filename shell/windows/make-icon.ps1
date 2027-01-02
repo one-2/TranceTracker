@@ -1,4 +1,4 @@
-# Regenerate PocketTracker.ico from docs/images/logo-app.png.
+# Regenerate PocketTracker.ico from docs/images/icon-app.png.
 #
 #     powershell -ExecutionPolicy Bypass -File shell/windows/make-icon.ps1
 #
@@ -7,14 +7,8 @@
 # the tree, which is the same reason `docs/licenses/THIRD-PARTY-NOTICES.md` is the source of truth for
 # the notices instead of a folder of files.
 #
-# The source is logo-app.png — the full-bleed device-shot mark (the rainbow grille + "pocket
-# TRACKER") that is PocketTracker's icon across every platform. Cross-platform consistency is the
-# reason it is used here rather than logo-plain.png: the app should show ONE icon whether it is on a
-# phone's launcher, a handheld's game list, or a Windows taskbar. An earlier version of this script
-# preferred logo-plain (the chunky PT blocks) on the argument that a detailed device shot turns to
-# mush at 16px — that tradeoff is real and is accepted here in favour of the single recognisable
-# mark. logo-app.png is a 256×256 export of the master icon (docs/internal/images/logo-500.ico,
-# frame 0), extracted lossless; keep them in step if the master ever changes.
+# The source is icon-app.png, the TT mark on the start-up screen's dark background, 256x256.
+# shell/make-trance-logo.py makes it, and the .ico too.
 #
 # ⚠️ No ImageMagick, no Pillow, no conversion site. Python on this box needs elevation and a build
 # asset should not depend on a tool the next person has to install, so the ICO container is written
@@ -24,7 +18,7 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 
 $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$src  = Join-Path $repo 'docs\images\logo-app.png'
+$src  = Join-Path $repo 'docs\images\icon-app.png'
 $out  = Join-Path $PSScriptRoot 'PocketTracker.ico'
 
 # 16..128 are written as DIBs and 256 as an embedded PNG. That split is the convention every icon
@@ -38,10 +32,7 @@ $source = New-Object System.Drawing.Bitmap($src)
 Write-Output ("source: {0}  {1}x{2}  {3}" -f (Split-Path -Leaf $src), $source.Width, $source.Height, $source.PixelFormat)
 
 # ─── Render the whole source once per size ──────────────────────────────────────────────────────
-# No crop: logo-app.png is a full-bleed square — the device fills the frame edge to edge, so there
-# is no dead margin to reclaim the way logo-plain (the PT mark floating in background) had. Scaling
-# the entire image into each n×n frame is the whole job. HighQualityBicubic is what keeps the small
-# sizes as legible as this detailed source allows.
+# No crop: the source is a full square. HighQualityBicubic keeps the small sizes legible.
 $frames = @{}
 foreach ($n in $sizes) {
     $bmp = New-Object System.Drawing.Bitmap($n, $n, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)

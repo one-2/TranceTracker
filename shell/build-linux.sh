@@ -88,7 +88,7 @@ echo "############ 3/4  stage ############"
 install -m 755 "$BIN" "$STAGE/PocketTracker"
 # The application-menu entry: the script writes a .desktop file pointing at wherever this folder is.
 install -m 755 "$SRC/shell/linux/install-desktop.sh" "$STAGE/install-desktop.sh"
-cp "$SRC/docs/images/logo-app.png"                 "$STAGE/pockettracker.png"
+cp "$SRC/docs/images/icon-app.png"                 "$STAGE/pockettracker.png"
 
 cp -r "$SRC/sounds" "$STAGE/factory-sounds"
 cp "$SRC/shell/web/demo.ptp" "$STAGE/factory-sounds/"   # shell/demo-song.h
