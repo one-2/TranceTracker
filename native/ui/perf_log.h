@@ -63,9 +63,8 @@ std::string perf_record_json(const PerfRecord& r);
 // Only letters, digits, space and . _ ( ) + - are kept, 40 at most; "unknown" if nothing is left.
 std::string perf_clean(const std::string& text);
 
-// The screen on show, the TABLETOP devices by kind, and the optional send buses in use.
+// The screen on show and the optional send buses in use.
 std::string perf_screen_name(const AppState& s);
-std::vector<std::pair<std::string, int>> perf_tabletop_counts(const AppState& s);
 int perf_bus_count(const AppState& s);
 
 // The records on the device: the oldest go first when the file is full.
@@ -115,6 +114,8 @@ struct PerfInfo {
     std::string path;                // the log file; "" = in memory only
     uint64_t    flushMs = 0;         // how often the file is written; 0 = at every record
     PerfSender* sender = nullptr;    // borrowed
+    // TABLETOP's devices by kind, for a record (tabletop/perf_counts.h); null: a record lists none.
+    std::vector<std::pair<std::string, int>> (*tabletopCounts)(const AppState&) = nullptr;
 };
 
 // What the shell reads off the engine and the app at one tick.

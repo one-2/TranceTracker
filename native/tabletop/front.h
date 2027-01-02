@@ -13,7 +13,7 @@
 #include "tabletop/crate.h"
 #include "tabletop/rig.h"
 #include "tabletop/synth.h"
-#include "ui/modules/instrument_editor.h"   // filter_types
+#include "ui/filter_types.h"
 
 namespace pt::tabletop {
 

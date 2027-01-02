@@ -13,6 +13,7 @@
 #include "common/load_progress.h"   // set_load_tick
 #include "mp3/lame-encoder.h"
 #include "songcore/host.h"
+#include "tabletop/perf_counts.h"
 #include "ui/app_state.h"
 #include "ui/button_mapper.h"
 #include "ui/sticky_buttons.h"
@@ -1543,6 +1544,7 @@ int run(const AppConfig& cfg) {
     perfInfo.path     = cfg.perfPath;
     perfInfo.flushMs  = cfg.perfFlushMs;
     perfInfo.sender   = cfg.perfSender;
+    perfInfo.tabletopCounts = pt::tabletop::perf_counts;
     ui::PerfMonitor perf(std::move(perfInfo));
 
     BackgroundContext bg{&host, &dispatch, &filesystem, &state, &audio, cfg.console, &cfg.background, &perf};

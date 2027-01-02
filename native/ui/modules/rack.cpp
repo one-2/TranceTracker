@@ -267,15 +267,6 @@ void centred(Canvas& c, const std::string& text, int cx, int y, Argb color, Text
     c.label(text, cx - c.text_width(c.cased(text), size) / 2, y, color, size);
 }
 
-// A disc of PX squares.
-void disc(Canvas& c, int cx, int cy, int r, Argb color) {
-    for (int dy = -r; dy < r; dy += PX) {
-        const double mid  = dy + PX / 2.0;
-        const int    half = static_cast<int>(std::sqrt(std::max(0.0, r * static_cast<double>(r) - mid * mid)) / PX + 0.5) * PX;
-        c.fill_rect(cx - half, cy + dy, 2 * half, PX, color);
-    }
-}
-
 // A slot `h` high with its cap; `pos` 0..1 from the bottom.
 void draw_slider(Canvas& c, int cx, int y, int h, double pos, const Theme& t) {
     constexpr int CAP_H = 9;
@@ -360,29 +351,13 @@ void draw_ears(Canvas& c, const Theme& t) {
         c.fill_rect(x, 0, 18, DESIGN_H, t.rowEvery4th);
         c.fill_rect(x == 0 ? 17 : x, 0, 1, DESIGN_H, t.textParam);
         for (const int y : {18, 150, DESIGN_H - 165, DESIGN_H - 33}) {   // the screws
-            disc(c, x + 9, y + 6, 6, t.textParam);
+            draw_disc(c, x + 9, y + 6, 6, t.textParam);
             c.fill_rect(x + 5, y + 5, 9, 2, t.background);
         }
     }
 }
 
 }  // namespace
-
-// `turn` 0..1, over 270 degrees from the lower left.
-void draw_knob(Canvas& c, int cx, int cy, int r, double turn, bool centre_mark, const Theme& t) {
-    constexpr double PI = 3.14159265358979323846;
-    disc(c, cx, cy, r, t.textParam);
-    disc(c, cx, cy, r - PX, t.textValue);
-    const auto dot = [&](double at, int radius, Argb color) {
-        const double a = (-135.0 + 270.0 * at) * PI / 180.0;
-        c.fill_rect(cx + static_cast<int>(std::lround(std::sin(a) * radius)) - 1,
-                    cy - static_cast<int>(std::lround(std::cos(a) * radius)) - 1, PX, PX, color);
-    };
-    for (int d = r / 4; d < r - 1; d += 2) dot(turn, d, t.background);
-    dot(0.0, r + 2 * PX, t.textEmpty);
-    dot(1.0, r + 2 * PX, t.textEmpty);
-    if (centre_mark) dot(0.5, r + 2 * PX, t.textEmpty);
-}
 
 const RackPanel& rack_panel(int engine) {
     static const RackPanel PANELS[] = {panel("BASS LINE", ACID, ACID_SECTIONS),

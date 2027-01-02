@@ -9,7 +9,7 @@
 #include "songcore/effect_codes.h"
 #include "songcore/model.h"
 #include "tabletop/rig.h"
-#include "ui/modules/instrument_editor.h"   // filter_types
+#include "ui/filter_types.h"
 
 namespace pt::tabletop {
 

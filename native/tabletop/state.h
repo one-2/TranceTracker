@@ -12,7 +12,7 @@
 #include "tabletop/rig.h"
 #include "tabletop/strip.h"
 #include "tabletop/synth.h"
-#include "ui/modules/drum_panel.h"   // drum_knob_at
+#include "ui/drum_knobs.h"
 #include "tabletop/patches.h"
 
 namespace pt::tabletop {

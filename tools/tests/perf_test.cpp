@@ -15,6 +15,7 @@
 #include <thread>
 
 #include "perf-http.h"
+#include "tabletop/perf_counts.h"
 #include "ui/input_dispatcher.h"
 #include "ui/layout.h"
 #include "ui/perf_log.h"
@@ -133,6 +134,7 @@ void test_nothing_personal() {
 
     PerfInfo info;
     info.build = "abc", info.platform = "linux", info.device = "board";
+    info.tabletopCounts = pt::tabletop::perf_counts;
     PerfMonitor m(info);
     PerfNow     now;
     now.rate = 44100;
@@ -155,7 +157,16 @@ void test_nothing_personal() {
     state->tabletop.rig.count           = 1;
     state->tabletop.rig.device[0].kind  = pt::tabletop::DeviceKind::MONO;
     CHECK(perf_screen_name(*state) == "TABLETOP");
-    CHECK(perf_tabletop_counts(*state) == (std::vector<std::pair<std::string, int>>{{"MONO", 1}}));
+    CHECK(pt::tabletop::perf_counts(*state) == (std::vector<std::pair<std::string, int>>{{"MONO", 1}}));
+
+    // With no callback a record lists no device.
+    info.tabletopCounts = nullptr;
+    PerfMonitor none(info);
+    now.ms = 0;
+    none.tick(now, *state);
+    now.ms = PERF_RECORD_MS;
+    none.tick(now, *state);
+    CHECK(json::parse(split(none.log().batch(end))[0])["tabletop"] == json::object());
 }
 
 void test_bound() {
