@@ -532,7 +532,6 @@ int main(int argc, char** argv) {
     cfg.perfPlatform = "android";
     cfg.perfDevice   = model;
 
-#ifndef NDEBUG
     // No folder yet: the demo's sounds go to the app's own files, so that it plays in full.
     if (mediaRoot == "pt://roots") {
         pt::ui::StdFileSystem own(privateRoot);
@@ -540,6 +539,7 @@ int main(int argc, char** argv) {
         cfg.mediaBaseDir = privateRoot;
     }
 
+#ifndef NDEBUG
     // Sets nothing when unsaved work waits: the start is then the same as in a release build.
     ptshell::boot_demo(filesystem, ptshell::sdl_sound_reader(cfg.factorySoundsDir), mediaRoot != "pt://roots",
                        cfg.projectBlob, cfg.projectPath);

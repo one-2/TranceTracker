@@ -41,6 +41,8 @@ const Mount MOUNTS[] = {
     {"FM/2OP", "2OP", &FileSystem::fm_directory},
 };
 
+std::string demo_path() { return std::string(FACTORY_PRESET_PREFIX) + DEMO_FILE_NAME; }
+
 std::string shown_in(FileSystem& fs, const Mount& m) { return (fs.*m.parent)() + "/" + m.folder; }
 
 }  // namespace
@@ -58,6 +60,10 @@ std::string factory_shown_path(FileSystem& fs, const std::string& path) {
 
 bool FactoryFileSystem::read_file(const std::string& path, std::string& out) {
     if (!is_factory_path(path)) return fs_.read_file(path, out);
+    if (path == demo_path() && !demo_.empty()) {
+        out = demo_;
+        return true;
+    }
     const std::string rel = under_prefix(path);
     for (const FactoryFile& f : factory_files()) {
         if (f.path != rel) continue;
@@ -71,6 +77,16 @@ std::vector<FileInfo> FactoryFileSystem::list_files(const std::string& directory
     std::vector<FileInfo> out;
     if (!is_factory_path(directory)) {
         out = fs_.list_files(directory);
+        if (!demo_.empty() && directory == demoFolder_ &&
+            std::none_of(out.begin(), out.end(), [this](const FileInfo& o) { return o.path == demoInstalled_; })) {
+            FileInfo f;
+            f.path      = demo_path();
+            f.name      = DEMO_FILE_NAME;
+            f.extension = "ptp";
+            f.size      = static_cast<int64_t>(demo_.size());
+            f.isFactory = true;
+            out.push_back(std::move(f));
+        }
         // By its last name first: asking for the app's folders costs a lookup on Android.
         const std::string name = path_name(directory);
         for (const Mount& m : MOUNTS) {
@@ -109,6 +125,7 @@ std::vector<FileInfo> FactoryFileSystem::list_files(const std::string& directory
 
 bool FactoryFileSystem::file_exists(const std::string& path) {
     if (!is_factory_path(path)) return fs_.file_exists(path);
+    if (path == demo_path()) return !demo_.empty();
     const std::string rel = under_prefix(path);
     const std::vector<FactoryFile>& files = factory_files();
     return is_directory(path) ||

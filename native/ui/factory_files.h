@@ -3,6 +3,8 @@
 // The FACTORY folders: the ready-made FM patches (native/presets/fm/), carried inside the app and shown as
 // read-only folders at the top of `<FM>/6OP`, `4OP` and `2OP`.
 // A path there is `factory:FM/6OP/…` — the same on every device, so a song finds its patch on any of them.
+// The demo song is here too, as `factory:DEMO.ptp`: PROJECT's LOAD shows it when it cannot list the
+// installed file (Android with no folder chosen, or a folder that lists empty).
 
 #include <string>
 #include <vector>
@@ -12,6 +14,7 @@
 namespace pt::ui {
 
 inline constexpr const char* FACTORY_FOLDER_NAME = "FACTORY";
+inline constexpr const char* DEMO_FILE_NAME      = "DEMO.ptp";
 
 // A FACTORY path as the user sees it: `<FM>/6OP/FACTORY/…`. Any other path as it is.
 std::string factory_shown_path(FileSystem& fs, const std::string& path);
@@ -20,6 +23,15 @@ std::string factory_shown_path(FileSystem& fs, const std::string& path);
 class FactoryFileSystem final : public FileSystem {
   public:
     explicit FactoryFileSystem(FileSystem& inner) : fs_(inner) {}
+
+    // The demo the app carries, and the file the shell installed it as ("" = none).
+    void set_demo(std::string song, std::string installed) {
+        demo_          = std::move(song);
+        demoInstalled_ = std::move(installed);
+    }
+    // The folder PROJECT's LOAD starts in ("" = another browser). Its listing gets the app's demo, unless
+    // the installed file is in it.
+    void show_demo_in(std::string folder) { demoFolder_ = std::move(folder); }
 
     std::string projects_directory() override    { return fs_.projects_directory(); }
     std::string samples_directory() override     { return fs_.samples_directory(); }
@@ -77,6 +89,7 @@ class FactoryFileSystem final : public FileSystem {
 
   private:
     FileSystem& fs_;
+    std::string demo_, demoInstalled_, demoFolder_;
 };
 
 }  // namespace pt::ui
