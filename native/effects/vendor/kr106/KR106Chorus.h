@@ -1,5 +1,8 @@
 #pragma once
 
+// Changed for TranceTracker, 2027-01-02 (GPL-3.0 section 5a, see README.md): noise, clicks and mains
+// ripple are not computed while their multiplier is 0.
+
 #include <cmath>
 #include <algorithm>
 #include <vector>
@@ -721,26 +724,32 @@ static constexpr float kCenterDelayMs = 3.30f;   // was 3.20f
     // charge-transfer noise: midband-peaked, with limited LF and HF content.
     // Injected into the BBD input so it inherits the pre-filter, CTE gain,
     // saturation, and 256-stage smearing on the way out.
-    float noiseN0 = mLeakNoise0.Process();
-    float noiseN1 = mLeakNoise1.Process();
+    // The noise below is all scaled by mClockMul: skip generating it when muted.
+    float bbdIn0 = 0.f, bbdIn1 = 0.f;
+    float click0Pri = 0.f, click1Pri = 0.f;
+    if (mClockMul != 0.f)
+    {
+      float noiseN0 = mLeakNoise0.Process();
+      float noiseN1 = mLeakNoise1.Process();
 
-    // Continuous wet noise (compander + BBD output-stage floor) — broadband,
-    // constant amplitude. Provides the noise floor that's present even at
-    // the LFO trough.
-    float wetPink0 = mWetPink0.Process() * kr106::analog_noise::kWetBroadbandGain * mAnalogMul;
-    float wetPink1 = mWetPink1.Process() * kr106::analog_noise::kWetBroadbandGain * mAnalogMul;
+      // Continuous wet noise (compander + BBD output-stage floor) — broadband,
+      // constant amplitude. Provides the noise floor that's present even at
+      // the LFO trough.
+      float wetPink0 = mWetPink0.Process() * kr106::analog_noise::kWetBroadbandGain * mAnalogMul;
+      float wetPink1 = mWetPink1.Process() * kr106::analog_noise::kWetBroadbandGain * mAnalogMul;
 
-    // Compute click signals once — used both for BBD injection (signal path)
-    // and for the per-channel ClickRing resonator (output-stage path).
-    float click0Pri = mClick0.Process(-lfo) * kBBDClickGain * mGainModScale;
-    float click1Pri = mClick1.Process(lfo) * kBBDClickGain * mGainModScale;
-    float click0Slo = mSlowClick0.Process(lfo) * kBBDSlowClickGain * mGainModScale;
-    float click1Slo = mSlowClick1.Process(-lfo) * kBBDSlowClickGain * mGainModScale;
+      // Compute click signals once — used both for BBD injection (signal path)
+      // and for the per-channel ClickRing resonator (output-stage path).
+      click0Pri = mClick0.Process(-lfo) * kBBDClickGain * mGainModScale;
+      click1Pri = mClick1.Process(lfo) * kBBDClickGain * mGainModScale;
+      float click0Slo = mSlowClick0.Process(lfo) * kBBDSlowClickGain * mGainModScale;
+      float click1Slo = mSlowClick1.Process(-lfo) * kBBDSlowClickGain * mGainModScale;
 
-    float bbdIn0 =
-        (wetPink0 + noiseN0 * kBBDLeakageGain * leakAmount0 + click0Pri - click0Slo) * mClockMul;
-    float bbdIn1 =
-        (wetPink1 + noiseN1 * kBBDLeakageGain * leakAmount1 + click1Pri - click1Slo) * mClockMul;
+      bbdIn0 =
+          (wetPink0 + noiseN0 * kBBDLeakageGain * leakAmount0 + click0Pri - click0Slo) * mClockMul;
+      bbdIn1 =
+          (wetPink1 + noiseN1 * kBBDLeakageGain * leakAmount1 + click1Pri - click1Slo) * mClockMul;
+    }
 
     float wet0 = mLine0.Process(input, delay0samp, bbdIn0);
     float wet1 = mLine1.Process(input, delay1samp, bbdIn1);
@@ -758,15 +767,19 @@ static constexpr float kCenterDelayMs = 3.30f;   // was 3.20f
     // Per-channel LF ringing: each output stage has a local resonance
     // (~30 Hz, Q≈18) excited by its own click signal. Cross-channel
     // rejection on hardware is 15-20 dB, so NOT common-mode.
-    float clickSum0 = click0Pri;
-    float clickSum1 = click1Pri;
-    wet0 += mClickRing0.Process(clickSum0) * kClickRingGain * mClockMul;
-    wet1 += mClickRing1.Process(clickSum1) * kClickRingGain * mClockMul;
+    if (mClockMul != 0.f)
+    {
+      wet0 += mClickRing0.Process(click0Pri) * kClickRingGain * mClockMul;
+      wet1 += mClickRing1.Process(click1Pri) * kClickRingGain * mClockMul;
+    }
 
     // Mains ripple (post-BBD, shared on hardware).
-    const float ripple = mWetRipple.Process() * mMainsMul;
-    wet0 += ripple;
-    wet1 += ripple;
+    if (mMainsMul != 0.f)
+    {
+      const float ripple = mWetRipple.Process() * mMainsMul;
+      wet0 += ripple;
+      wet1 += ripple;
+    }
 
     // Inverting summer per channel: L = dry + wet0, R = dry + wet1.
     float dryMix = 1.f - mFade * (1.f - kDryGain);

@@ -1,6 +1,6 @@
 #pragma once
 
-// The KR-106 chorus, its files unchanged, with their warnings off.
+// The KR-106 chorus, its files as listed in README.md, with their warnings off.
 
 #include <algorithm>
 #include <cmath>
