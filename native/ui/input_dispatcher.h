@@ -22,6 +22,7 @@
 #include "ui/param_history.h"
 #include "ui/cursor.h"
 #include "ui/dispatch/gesture.h"
+#include "ui/dispatch/tabletop_controller.h"
 #include "ui/grid_cursor.h"
 #include "ui/overlays.h"
 #include "ui/song_pointer.h"     // NAV = SONG — the ctor clamps the pointer onto a real cell
@@ -1311,6 +1312,26 @@ class InputDispatcher {
         void          confirmed(ConfirmDialogState::Kind kind) override;
     } tabletopInput_{*this};
     PageInput&    page_ = tabletopInput_;
+
+    // TABLETOP's controller, and what it asks of this class (ui/dispatch/tabletop_host.h).
+    struct TabletopHost final : Host {
+        explicit TabletopHost(InputDispatcher& o) : owner(o) {}
+        InputDispatcher& owner;
+        AppState&               state() override { return owner.s_; }
+        songcore::SongcoreHost& song() override { return owner.host_; }
+        FileSystem&             files() override { return owner.fs_; }
+        void mark_modified() override { owner.mark_modified(); }
+        void before_long_operation() override { owner.before_long_operation(); }
+        void toggle_mute_solo(bool solo) override { owner.toggle_mute_solo(solo); }
+        void toggle_tape() override { owner.toggle_tape(); }
+        bool live_row_armed(int songRow) const override { return owner.live_row_armed(songRow); }
+        void restore_full_playback() override { owner.restore_full_playback(); }
+        void on_r_combo_commit() override { owner.on_r_combo_commit(); }
+        void give_factory_soundfont(int id) override { owner.give_factory_soundfont(id); }
+        void sliders_drop_device(int device) override { owner.sliders_drop_device(device); }
+        bool offer_starter() const override { return owner.offerStarter; }
+    } tabletopHost_{*this};
+    TabletopController tabletopController_{tabletopHost_};
 
     // ── BOOM's panel (ui/dispatch/screens/drums.cpp) ─────────────────────────────────────────────
     void          open_drum_panel();   // INSTRUMENT's PANEL button
