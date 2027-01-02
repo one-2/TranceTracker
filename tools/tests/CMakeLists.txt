@@ -153,6 +153,7 @@ if(TARGET pt-ui AND PT_TESTED_NATIVE STREQUAL PT_HERE_NATIVE)
             "${PT_SHELL_DIR}/skin/font.cpp" "${PT_SHELL_DIR}/skin/font_raster.cpp")
     target_include_directories(screen_test PRIVATE "${PT_SHELL_DIR}" "${PT_NATIVE_DIR}")
     target_link_libraries(screen_test PRIVATE pt-ui SDL2::SDL2-static)
+    target_compile_definitions(screen_test PRIVATE "PT_REPO_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/../..\"")
 
     # SETTINGS > BUFFER: the SDL audio backend on SDL's dummy driver, no sound device.
     pt_test_exe(buffer_test)

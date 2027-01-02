@@ -4,6 +4,7 @@
 #include "skin/image.h"
 
 #include <cstdio>
+#include <future>
 
 namespace ptshell {
 namespace {
@@ -53,24 +54,39 @@ int Skin::load(SDL_Renderer* renderer, const std::string& theme, bool log, SkinA
     const uint8_t want   = art_bit(art);
     int           wanted = 0;
 
+    // Decoding the PNGs is most of the time here and no file needs another, so they are decoded at the same
+    // time. The textures are made on this thread, which owns the renderer.
+#ifdef __EMSCRIPTEN__
+    constexpr auto policy = std::launch::deferred;   // no threads: each one decodes at get(), in turn
+#else
+    constexpr auto policy = std::launch::async | std::launch::deferred;
+#endif
+    constexpr int             kPieces = static_cast<int>(SkinPiece::COUNT);
+    std::vector<std::uint8_t> files[kPieces];
+    std::future<Image>        decoded[kPieces];
+
     const std::string dir = "themes/" + theme + "/";
-    for (int i = 0; i < static_cast<int>(SkinPiece::COUNT); ++i) {
+    for (int i = 0; i < kPieces; ++i) {
         // Only this art set's files — another set's are not missing, and a MISS line must be real.
+        if ((kFiles[i].sets & want) == 0) continue;
+        files[i] = read_asset(dir + kFiles[i].name);
+        if (!files[i].empty())
+            decoded[i] = std::async(policy, decode_png, files[i].data(), files[i].size());
+    }
+
+    for (int i = 0; i < kPieces; ++i) {
         if ((kFiles[i].sets & want) == 0) continue;
         ++wanted;
 
-        const char*       name = kFiles[i].name;
-        const std::string rel  = dir + name;
-
-        const std::vector<std::uint8_t> bytes = read_asset(rel);
-        if (bytes.empty()) {
+        const char* name = kFiles[i].name;
+        if (files[i].empty()) {
             if (log) std::printf("skin:    %-28s MISS (not found / unreadable)\n", name);
             continue;
         }
 
-        Image img = decode_png(bytes.data(), bytes.size());
+        const Image img = decoded[i].get();
         if (!img.ok()) {
-            if (log) std::printf("skin:    %-28s DECODE FAILED (%zu bytes)\n", name, bytes.size());
+            if (log) std::printf("skin:    %-28s DECODE FAILED (%zu bytes)\n", name, files[i].size());
             continue;
         }
 

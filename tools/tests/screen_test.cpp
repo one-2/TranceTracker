@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <filesystem>
 
 #include "sdl/sdl-input.h"
 #include "sdl/sdl-touch.h"
@@ -14,6 +15,7 @@
 #include "skin/device_skin.h"
 #include "skin/portrait2.h"
 #include "skin/font.h"
+#include "skin/image.h"
 #include "skin/skin.h"
 #include "ui/guide.h"
 #include "ui/help_topic.h"
@@ -672,6 +674,46 @@ void test_faders_drawn() {
     std::printf("ok: the three faders are drawn in every skin\n");
 }
 
+// Every skin loads all its pieces, and each texture holds the pixels of its own file.
+void test_skin_pieces() {
+    namespace fs = std::filesystem;
+    char*         base   = SDL_GetBasePath();
+    const fs::path themes = fs::path(base ? base : ".") / "themes";   // where the app reads them from
+    SDL_free(base);
+    fs::remove_all(themes);   // left by a run that failed
+    fs::copy(PT_REPO_DIR "/app/src/main/assets/themes", themes, fs::copy_options::recursive);
+
+    SDL_Surface*  surface = SDL_CreateRGBSurfaceWithFormat(0, 1200, 1200, 32, SDL_PIXELFORMAT_ARGB8888);
+    SDL_Renderer* r       = SDL_CreateSoftwareRenderer(surface);
+    CHECK(surface && r);
+    const char* const names[] = {"bg_top_panel", "bg_branding_panel", "bg_button_backing", "bg_screen_bezel",
+                                 "btn_square_normal", "btn_square_pressed", "btn_square_normal_dark",
+                                 "btn_square_pressed_dark", "btn_wide_normal", "btn_wide_pressed"};
+    for (const ptshell::DeviceSkinDef& d : ptshell::kDeviceSkins) {
+        ptshell::Skin skin;
+        const int     loaded = skin.load(r, d.id, false, d.art);
+        CHECK(loaded == (d.art == ptshell::SkinArt::Chrome ? 10 : 4));
+        for (int i = 0; i < static_cast<int>(ptshell::SkinPiece::COUNT); ++i) {
+            const ptshell::SkinTexture& t = skin.piece(static_cast<ptshell::SkinPiece>(i));
+            if (!t) continue;
+            const ptshell::Image file =
+                ptshell::decode_png_file((themes / d.id / (std::string(names[i]) + ".png")).string());
+            CHECK(file.ok() && t.width == file.width && t.height == file.height);
+            CHECK(t.width <= surface->w && t.height <= surface->h);
+            const SDL_Rect at{0, 0, t.width, t.height};
+            std::vector<uint32_t> drawn(file.pixels.size());
+            SDL_SetTextureBlendMode(t.tex, SDL_BLENDMODE_NONE);   // the texture itself, not a blend
+            CHECK(SDL_RenderCopy(r, t.tex, nullptr, &at) == 0);
+            CHECK(SDL_RenderReadPixels(r, &at, SDL_PIXELFORMAT_ARGB8888, drawn.data(), t.width * 4) == 0);
+            CHECK(drawn == file.pixels);
+        }
+    }
+    SDL_DestroyRenderer(r);
+    SDL_FreeSurface(surface);
+    fs::remove_all(themes);
+    std::printf("ok: every skin loads all its pieces, pixel for pixel\n");
+}
+
 // SETTINGS > BUILD: the last row, read only, drawn, and SELECT explains it.
 void test_build_row(songcore::Project& project) {
     CHECK(ui::SETTINGS_DISPLAY_ORDER[ui::SETTINGS_ROW_COUNT - 1] == ui::SettingsRow::BUILD);
@@ -719,6 +761,7 @@ int main(int argc, char** argv) {
     test_faders(project);
     test_faders_drawn();
     test_build_row(project);
+    test_skin_pieces();   // last: it puts the skins beside the program, and takes them away
     SDL_Quit();
     return 0;
 }
