@@ -222,19 +222,17 @@ void android_set_landscape_allowed(bool allowed) {
 
 // ─── PLAYING ON IN THE BACKGROUND ────────────────────────────────────────────────────────────────
 //
-// What crosses between the frame loop and Kotlin's UI thread. The service itself is Kotlin's,
-// started in `onPause` (MainActivity.kt).
-std::atomic<bool> g_bgPlaying{false};          // the transport, published by the loop every tick
-std::atomic<bool> g_bgServiceStarted{false};   // onPause brought the playback service up
-std::atomic<bool> g_bgStopRequested{false};    // the notification's STOP, waiting for the loop
+// What crosses between the frame loop and Kotlin's UI thread. The service itself is Kotlin's
+// (PlaybackService.kt), up while a song plays.
+std::atomic<bool> g_bgServiceStarted{false};   // the playback service is in the foreground
+std::atomic<int>  g_mediaRequest{0};           // a MediaRequest waiting for the loop
 
 // A screen recording shows the app (Android 15+); the audio backend reopens its stream around one.
 std::atomic<bool> g_playbackCaptured{false};
 
-// The song stopped in the background (or never played on): Kotlin takes the service down.
-void android_stop_playback_service() {
-    g_bgServiceStarted.store(false);
-    ptshell::call_activity<void>("stopPlaybackService", "()V", "the service stays up");
+// A song started or stopped: Kotlin brings the playback service up, or takes it down.
+void android_set_media_playing(bool playing) {
+    ptshell::call_activity<void>("setMediaPlaying", "(Z)V", "no background playback", playing);
 }
 
 // ─── the input-device enumeration, once at boot ──────────────────────────────────────────────────
@@ -387,19 +385,15 @@ void query_device_audio_defaults(int& sampleRate, int& framesPerBurst) {
 }  // namespace
 
 // ─── called by Java, so OUTSIDE the anonymous namespace — a name in there is not exported ────────
-extern "C" JNIEXPORT jboolean JNICALL
-Java_com_conanizer_pockettracker_MainActivity_nativeIsPlaying(JNIEnv*, jobject) {
-    return g_bgPlaying.load() ? JNI_TRUE : JNI_FALSE;
-}
-
 extern "C" JNIEXPORT void JNICALL
-Java_com_conanizer_pockettracker_MainActivity_nativeSetServiceStarted(JNIEnv*, jobject, jboolean started) {
+Java_com_conanizer_pockettracker_PlaybackService_nativeSetServiceStarted(JNIEnv*, jclass, jboolean started) {
     g_bgServiceStarted.store(started == JNI_TRUE);
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_conanizer_pockettracker_PlaybackService_nativeRequestStop(JNIEnv*, jclass) {
-    g_bgStopRequested.store(true);
+Java_com_conanizer_pockettracker_PlaybackService_nativeMediaRequest(JNIEnv*, jclass, jboolean play) {
+    g_mediaRequest.store(static_cast<int>(play == JNI_TRUE ? ptshell::MediaRequest::PLAY
+                                                           : ptshell::MediaRequest::STOP));
 }
 
 // Kotlin's `Log` reaches logcat only; this is its way into the log file.
@@ -595,10 +589,11 @@ int main(int argc, char** argv) {
     // unplugging a pad confuse there as well. On desktop: POCKETTRACKER_TOUCH=1 and a wide window.
     cfg.allowLandscape = [](bool allowed) { android_set_landscape_allowed(allowed); };
 
-    cfg.background.publishPlaying  = [](bool playing) { g_bgPlaying.store(playing); };
-    cfg.background.serviceStarted  = [] { return g_bgServiceStarted.load(); };
-    cfg.background.takeStopRequest = [] { return g_bgStopRequested.exchange(false); };
-    cfg.background.end             = [] { android_stop_playback_service(); };
+    cfg.background.publishPlaying = [](bool playing) { android_set_media_playing(playing); };
+    cfg.background.serviceStarted = [] { return g_bgServiceStarted.load(); };
+    cfg.background.takeRequest    = [] { return static_cast<ptshell::MediaRequest>(g_mediaRequest.exchange(0)); };
+    // Off the screen the loop's thread gets less CPU: notes are placed further ahead than on screen.
+    cfg.background.aheadMs        = 1000;
 
     // ⚠️ Null: off the screen the process is frozen or killed without notice, so a polled flag never
     // runs. The autosave is an event watcher instead (app.cpp).
