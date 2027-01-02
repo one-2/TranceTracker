@@ -13,7 +13,7 @@ extern "C" {
 // refuses, so the kernel kills the process when the pages are written. It measures free memory when
 // a large block is taken (TSF_MALLOC / REALLOC / FREE), so a refusal lands on tsf's own null checks.
 // ⚠️ That makes tsf's untaken error paths reachable — its double free in `tsf_decode_ogg` is one of
-// the THREE local changes to vendored tsf to re-apply on any update.
+// the local changes to vendored tsf to re-apply on any update.
 // ⚠️ A realloc costs `old + new`, not `new`. Free memory reading 0 means unknown and never refuses.
 #include "common/platform_memory.h"
 #include "common/load_progress.h"

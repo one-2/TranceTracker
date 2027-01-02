@@ -1400,6 +1400,22 @@ static void tsf_voice_render(tsf* f, struct tsf_voice* v, float* outputBuffer, i
 		{
 			case TSF_STEREO_INTERLEAVED:
 				gainLeft = gainMono * v->panFactorLeft, gainRight = gainMono * v->panFactorRight;
+			{
+				/* PocketTracker local addition (EIGHTH, 2027-01-02, #107), re-apply on any tsf update. Our copy
+				   only: do not send upstream, TinySoundFont bans AI-written contributions.
+				   The samples certainly short of the loop end, the sample end and the fade need none of those tests. */
+				double limit = (isLooping && tmpLoopEnd < tmpEndFadeFrom ? (double)tmpLoopEnd : tmpEndFadeFrom);
+				double room = (limit - tmpSourceSamplePosition) / pitchRatio;
+				int plain = (room > blockSamples ? blockSamples : room > 1.0 ? (int)room - 1 : 0);
+				for (; plain > 0; plain--, blockSamples--)
+				{
+					unsigned int pos = (unsigned int)tmpSourceSamplePosition;
+					float alpha = (float)(tmpSourceSamplePosition - pos), val = (input[pos] * (1.0f - alpha) + input[pos + 1] * alpha);
+					if (tmpLowpass.active) val = tsf_voice_lowpass_process(&tmpLowpass, val);
+					*outL++ += val * gainLeft;
+					*outL++ += val * gainRight;
+					tmpSourceSamplePosition += pitchRatio;
+				}
 				while (blockSamples-- && tmpSourceSamplePosition < tmpSampleEndDbl)
 				{
 					unsigned int pos = (unsigned int)tmpSourceSamplePosition, nextPos = (pos >= tmpLoopEnd && isLooping ? tmpLoopStart : pos + 1);
@@ -1419,6 +1435,7 @@ static void tsf_voice_render(tsf* f, struct tsf_voice* v, float* outputBuffer, i
 					if (tmpSourceSamplePosition >= tmpLoopEndDbl && isLooping) tmpSourceSamplePosition -= (tmpLoopEnd - tmpLoopStart + 1.0);
 				}
 				break;
+			}
 
 			case TSF_STEREO_UNWEAVED:
 				gainLeft = gainMono * v->panFactorLeft, gainRight = gainMono * v->panFactorRight;
