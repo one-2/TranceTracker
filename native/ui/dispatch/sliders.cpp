@@ -395,14 +395,15 @@ void InputDispatcher::slider_write_table(const SliderMap& m, const SliderCell& c
     if (m.kind == SliderKind::TT_KNOB) {
         const tt::DeviceKind kind = t.rig.device[m.a].kind;
         if (kind == tt::DeviceKind::CRATE)
-            tabletop_turn_crate(m.a, m.b / tt::KNOB_PER_PAD, static_cast<tt::CrateKnob>(m.b % tt::KNOB_PER_PAD), by, 0,
-                                /*reset=*/false);
+            tabletopController_.tabletop_turn_crate(m.a, m.b / tt::KNOB_PER_PAD,
+                                                    static_cast<tt::CrateKnob>(m.b % tt::KNOB_PER_PAD), by, 0,
+                                                    /*reset=*/false);
         else if (m.b >= tt::KNOB_MACRO)
-            tabletop_macro_turn(m.a, m.b - tt::KNOB_MACRO, by, /*reset=*/false);
+            tabletopController_.tabletop_macro_turn(m.a, m.b - tt::KNOB_MACRO, by, /*reset=*/false);
         else
-            tabletop_turn_knob(m.a, m.b, by, /*reset=*/false, /*to=*/value);
+            tabletopController_.tabletop_turn_knob(m.a, m.b, by, /*reset=*/false, /*to=*/value);
         if (!t.open) {   // with TABLETOP shut the knob is kept at once
-            tabletop_remember();
+            tabletopController_.tabletop_remember();
             t.used = -1;
         }
         return;
@@ -415,9 +416,9 @@ void InputDispatcher::slider_write_table(const SliderMap& m, const SliderCell& c
     const tt::LiveRow liveRow = t.liveRow;
     const tt::MixRow  mixRow  = t.mixRow;
     const auto        turn    = [&](int step) {
-        if (m.kind == SliderKind::TT_DESK) tabletop_desk_turn(step, false);
-        else if (m.kind == SliderKind::TT_LIVE) tabletop_live_turn(step, false);
-        else tabletop_box_turn(step, false);
+        if (m.kind == SliderKind::TT_DESK) tabletopController_.tabletop_desk_turn(step, false);
+        else if (m.kind == SliderKind::TT_LIVE) tabletopController_.tabletop_live_turn(step, false);
+        else tabletopController_.tabletop_box_turn(step, false);
     };
     bool there = true;
     if (m.kind == SliderKind::TT_DESK) {
@@ -548,7 +549,7 @@ void InputDispatcher::slider_move(int i, int pos) {
         // BOOM's knobs on the table, before a turn has made its instrument: mapping one makes it.
         if (s_.tabletop.open && s_.tabletop.panel() && s_.tabletop.cursor().row == tt::Row::KNOBS &&
             s_.tabletop.rig.device[s_.tabletop.device].kind == tt::DeviceKind::DRUM)
-            tabletop_instrument();
+            tabletopController_.tabletop_instrument();
         const SliderMap target = slider_target_here();
         if (target.kind == SliderKind::NONE || !slider_cell(target).ok) {
             set_status(s_, "NOTHING HERE TO MAP", false);
@@ -557,7 +558,7 @@ void InputDispatcher::slider_move(int i, int pos) {
         st.engaged[i] = false;
         if (target == m) return;
         // The table's targets name its devices, so the song keeps the table with them.
-        if (s_.tabletop.open && target.kind >= SliderKind::TT_KNOB) tabletop_save_layout();
+        if (s_.tabletop.open && target.kind >= SliderKind::TT_KNOB) tabletopController_.tabletop_save_layout();
         host_.edit_project().sliders[i] = target;
         set_status(s_, who + ": " + slider_cell(target).name, true);
         mark_dirty_and_arm_autosave();
@@ -590,7 +591,7 @@ void InputDispatcher::slider_move(int i, int pos) {
     }
     const int want = cell.lo + (pos * (cell.hi - cell.lo) + SLIDER_TOP / 2) / SLIDER_TOP;
     // While a knob lane records, the step may hold another value than the knob.
-    const bool lane = m.kind == SliderKind::TT_KNOB && tabletop_lane_records(m.a);
+    const bool lane = m.kind == SliderKind::TT_KNOB && tabletopController_.tabletop_lane_records(m.a);
     if (want != cell.value || lane) slider_write(m, cell, want);
     cell       = slider_cell(m);
     st.last[i] = cell.value;

@@ -310,7 +310,9 @@ class InputDispatcher {
     void tabletop_overdub_switch() { tabletopController_.tabletop_overdub_switch(); }
     void tabletop_lane_lock(bool lock) { tabletopController_.tabletop_lane_lock(lock); }
     void tabletop_lane_length(int steps) { tabletopController_.tabletop_lane_length(steps); }
-    bool tabletop_lane_turn(int step, int knob, int by, bool reset, int to = -1) { return tabletopController_.tabletop_lane_turn(step, knob, by, reset, to); }
+    bool tabletop_lane_turn(int step, int knob, int by, bool reset, int to = -1) {
+        return tabletopController_.tabletop_lane_turn(step, knob, by, reset, to);
+    }
     void tabletop_lane_clear(int step, int knob = -1) { tabletopController_.tabletop_lane_clear(step, knob); }
     int tabletop_lane_step(int device) { return tabletopController_.tabletop_lane_step(device); }
     bool tabletop_lane_records(int device) const { return tabletopController_.tabletop_lane_records(device); }
@@ -968,7 +970,6 @@ class InputDispatcher {
     bool instrument_is_untouched() const;
     // For a slot just made SOUNDFONT: the factory SoundFont, when the file is there.
     void give_factory_soundfont(int id);
-    void tabletop_factory_sample(int slot, pt::tabletop::DeviceKind kind);
     // FM: entry `index` of the PATCH row's list, or the first patch of the instrument's mode.
     bool fm_select_patch(int index);
     void fm_select_first_patch();
@@ -1151,109 +1152,7 @@ class InputDispatcher {
     // INSTRUMENT's EDIT button. Samplers only.
     void open_sample_editor();
 
-    // ── TABLETOP (ui/dispatch/layers/tabletop.cpp) ───────────────────────────────────────────────
-    void          open_tabletop();    // PROJECT's TABLETOP button
-    void          close_tabletop();
-    void          tabletop_to_project();   // R+up: closed, and remembered
-    void          tabletop_return();       // R+down on PROJECT: as it was left
-    bool          tabletop_away() const;   // on PROJECT or SETTINGS, above TABLETOP
-    GestureResult tabletop_layer(Gesture g);
-    int           tabletop_track() const;    // the track under the cursor, or -1
-    int           tabletop_instrument(int device = -1);   // the device's, made on first use; -1: on screen
-    void          tabletop_hear();           // the drum under the cursor
-    // The devices' memory (tabletop/memory.h).
-    std::string   tabletop_memory(tabletop::DeviceKind kind, int pad = -1);   // its file
-    void          tabletop_recall(int device);   // the instrument of a device with a memory
-    void          tabletop_recall_sound(int slot, tabletop::DeviceKind kind, const std::string& path);
-    void          tabletop_recall_macros(tabletop::Device& d);
-    void          tabletop_used(int device);     // its knobs changed
-    void          tabletop_remember();           // and go into the file
-    void          tabletop_reset();              // RESET, after the yes
-    void          tabletop_toggle(bool remove);
-    // BOOM's knobs, its AC column and accent track. True: the gesture was one of theirs.
-    bool tabletop_boom_gesture(Gesture g);
-    void tabletop_boom_turn(int small, int big, bool reset);
-    void tabletop_boom_accent(bool remove);
-    bool tabletop_drum_accent(int device, int pattern, int at) const;
-    songcore::PhraseStep* tabletop_step(int track, int length);   // the step under the cursor, to write
-    bool          tabletop_step_fits(int track, int length);      // false says why on the status line
-    void          tabletop_note();                 // A on ACID's or MONO's step
-    void          tabletop_erase();                // A+B on it
-    void          tabletop_pitch(int semitones);
-    void          tabletop_accent();
-    void          tabletop_slide();
-    void          tabletop_chord(int by, bool reset);   // the CHD of the step under the cursor
-    // A drum or pad machine's hit: the step it goes on, on a track the machine takes when its own are full.
-    songcore::PhraseStep* tabletop_hit_step(int device, int slot, int voice, int pattern, int at, int length);
-    int           tabletop_focus() const;   // the device of the panel or the cabled part, or -1
-    void          tabletop_knob(int by, bool reset);
-    // `to`: the value a fader stands on, for a turn that goes on a step.
-    void          tabletop_turn_knob(int device, int knob, int by, bool reset, int to = -1);
-    // A device's macro knob: turned, or put at 00; and its screen's buttons.
-    void          tabletop_macro_turn(int device, int macro, int by, bool reset);
-    void          tabletop_macro_gesture(Gesture g);
-    songcore::PhraseStep* tabletop_own_note();     // the cursor's step when it has the device's note
-    void          tabletop_device(int by);
-    void          tabletop_place(tabletop::DeviceKind kind);   // from the shelf onto the table
-    void          tabletop_remove();                 // the device under the table's cursor
-    void          tabletop_to_table();
-    void          tabletop_open_desk();
-    void          tabletop_all_show(int pattern);
-    bool          tabletop_common(Gesture g);        // START, SELECT, the mutes
-    void          tabletop_table_gesture(Gesture g);
-    void          tabletop_shelf_gesture(Gesture g);
-    void          tabletop_cable_gesture(Gesture g);
-    void          tabletop_save_layout();            // the table into the song, when it differs
-    void          tabletop_panel_gesture(Gesture g);
-    void          tabletop_desk_turn(int by, bool reset);   // the knob or fader under the cursor
-    // A mixer's knob on `sounds`, into the song and the engine; `together`: tabletop/strip.h.
-    void          tabletop_strip_knob(const std::vector<int>& sounds, tabletop::StripKnob knob, int by, bool reset,
-                                      bool together, bool step = false);
-    // The knob, fader or switch under the cursor on a return's strip or MIX; `step`: A on it.
-    void          tabletop_return_turn(int by, bool reset, bool step);
-    void          tabletop_desk_gesture(Gesture g);
-    void          tabletop_set_send(unsigned tracks, bool post);   // PRE / POST of these tracks
-    // CRATE's, made on first use with `file`, else the first kit's sample.
-    int           tabletop_pad_instrument(int pad, int device = -1, const std::string& file = {});
-    void          tabletop_crate_toggle(bool remove);
-    void          tabletop_crate_accent();
-    void          tabletop_crate_knob(int small, int big, bool reset);
-    void          tabletop_turn_crate(int device, int pad, tabletop::CrateKnob knob, int small, int big, bool reset);
-    void          tabletop_crate_sample(int small, int big, bool reset);
-    void          tabletop_crate_kit(int by, bool reset);
-    void          tabletop_patch(int by, bool again);
-    void          tabletop_place_mixer(tabletop::MixerKind kind);
-    void          tabletop_live_turn(int by, bool reset);   // LIVE 4's knob or fader under the cursor
-    void          tabletop_live_gesture(Gesture g);
-    void          tabletop_live_cable_gesture(Gesture g);
-    void          tabletop_start();
-    void          tabletop_clamp_page(int device);
-    bool          tabletop_length_fits(int track, int length);   // false says why on the status line
-    void tabletop_swing(int by, bool reset);
-    bool tabletop_click_gesture(Gesture g);
-    void          tabletop_set_length(int length);
-    void          tabletop_pattern(int pattern);   // show it, and queue it while the song plays
-    void          tabletop_queue_row();            // L+START
-    void          tabletop_midi_gesture(Gesture g);      // the cable screen's MIDI page
-    void          tabletop_place_seq(tabletop::SeqKind kind);
-    bool          tabletop_rests() const;
-
-    struct TabletopKeys : songcore::IMidiInObserver {
-        InputDispatcher* owner = nullptr;
-        void on_midi_in(const songcore::MidiInMessage& msg, const songcore::Event* events, int count) override {
-            owner->tabletop_midi_key(msg, count > 0 ? events[0].frame : -1);
-        }
-    } tabletopKeys_;
-    void          tabletop_seq_sync();                   // the panel's device is the part's
-    void          tabletop_seq_gesture(Gesture g);
-    void          tabletop_seq_note();                   // A on a sequencer's step
-    void          tabletop_step_knob(tabletop::StepKnob knob, int by, bool reset);
-    void          tabletop_mini_knob(int by, bool reset);
-    void          tabletop_mini_key();                   // A on MINIKEY's keys
-    void          tabletop_arp_write(bool confirmed);
-    int           tabletop_knob_at();                    // KNOB ROW's knob under the cursor, and its gate
-    void          tabletop_knob_gate();
-    void          tabletop_knob_note(int by, bool reset);
+    // ── TABLETOP (ui/dispatch/tabletop_controller.h) ────────────────────────────────────────────
     // What the shared files ask of TABLETOP (ui/page.h, layers/tabletop_page.cpp).
     struct TabletopInput final : PageInput {
         explicit TabletopInput(InputDispatcher& o) : owner(o) {}
@@ -1284,54 +1183,8 @@ class InputDispatcher {
         void give_factory_soundfont(int id) override { owner.give_factory_soundfont(id); }
         void sliders_drop_device(int device) override { owner.sliders_drop_device(device); }
         bool offer_starter() const override { return owner.offerStarter; }
-        void tabletop_to_project() override { owner.tabletop_to_project(); }
-        int tabletop_instrument(int device) override { return owner.tabletop_instrument(device); }
-        void tabletop_hear() override { owner.tabletop_hear(); }
-        bool tabletop_drum_accent(int device, int pattern, int at) const override { return owner.tabletop_drum_accent(device, pattern, at); }
-        songcore::PhraseStep* tabletop_hit_step(int device, int slot, int voice, int pattern, int at, int length) override { return owner.tabletop_hit_step(device, slot, voice, pattern, at, length); }
-        void tabletop_knob(int by, bool reset) override { owner.tabletop_knob(by, reset); }
-        void tabletop_to_table() override { owner.tabletop_to_table(); }
-        void tabletop_open_desk() override { owner.tabletop_open_desk(); }
-        bool tabletop_common(Gesture g) override { return owner.tabletop_common(g); }
-        void tabletop_save_layout() override { owner.tabletop_save_layout(); }
-        int tabletop_pad_instrument(int pad, int device, const std::string& file) override { return owner.tabletop_pad_instrument(pad, device, file); }
-        void tabletop_clamp_page(int device) override { owner.tabletop_clamp_page(device); }
-        void tabletop_swing(int by, bool reset) override { owner.tabletop_swing(by, reset); }
-        void tabletop_set_length(int length) override { owner.tabletop_set_length(length); }
-        void tabletop_pattern(int pattern) override { owner.tabletop_pattern(pattern); }
-        bool tabletop_rests() const override { return owner.tabletop_rests(); }
-        void tabletop_seq_sync() override { owner.tabletop_seq_sync(); }
     } tabletopHost_{*this};
     TabletopController tabletopController_{tabletopHost_};
-
-    // Moved to the controller, and still called here by what has not.
-    void tabletop_first_steps() { tabletopController_.tabletop_first_steps(); }
-    void tabletop_place_box(int type) { tabletopController_.tabletop_place_box(type); }
-    void tabletop_rack_gesture(Gesture g) { tabletopController_.tabletop_rack_gesture(g); }
-    void tabletop_box_gesture(Gesture g) { tabletopController_.tabletop_box_gesture(g); }
-    void tabletop_open_insert() { tabletopController_.tabletop_open_insert(); }
-    void tabletop_fit_insert(int type) { tabletopController_.tabletop_fit_insert(type); }
-    void tabletop_take_insert() { tabletopController_.tabletop_take_insert(); }
-    void tabletop_insert_gesture(Gesture g) { tabletopController_.tabletop_insert_gesture(g); }
-    void tabletop_box_turn(int by, bool reset) { tabletopController_.tabletop_box_turn(by, reset); }
-    void tabletop_record_switch() { tabletopController_.tabletop_record_switch(); }
-    void tabletop_rec_gesture(Gesture g) { tabletopController_.tabletop_rec_gesture(g); }
-    void tabletop_record_tick() { tabletopController_.tabletop_record_tick(); }
-    void tabletop_record_end() { tabletopController_.tabletop_record_end(); }
-    void tabletop_record_cells() { tabletopController_.tabletop_record_cells(); }
-    void tabletop_record_add(const tabletop::Snapshot& was, bool note) { tabletopController_.tabletop_record_add(was, note); }
-    void tabletop_record_hit(int key, int velocity, int64_t frame, bool advance) { tabletopController_.tabletop_record_hit(key, velocity, frame, advance); }
-    void tabletop_record_advance() { tabletopController_.tabletop_record_advance(); }
-    void tabletop_lane_play(int knob, int by, bool reset, int to = -1) { tabletopController_.tabletop_lane_play(knob, by, reset, to); }
-    bool tabletop_lane_edit_gesture(Gesture g) { return tabletopController_.tabletop_lane_edit_gesture(g); }
-    void tabletop_midi_key(const songcore::MidiInMessage& msg, int64_t frame) { tabletopController_.tabletop_midi_key(msg, frame); }
-    void tabletop_undo() { tabletopController_.tabletop_undo(); }
-    bool tabletop_on_steps() { return tabletopController_.tabletop_on_steps(); }
-    void tabletop_duplicate() { tabletopController_.tabletop_duplicate(); }
-    void tabletop_wipe() { tabletopController_.tabletop_wipe(); }
-    void tabletop_play_keys(int& instrument, int& track, int& voices) const { tabletopController_.tabletop_play_keys(instrument, track, voices); }
-    void tabletop_orbit_gesture(Gesture g) { tabletopController_.tabletop_orbit_gesture(g); }
-    void tabletop_orbit_write(int lane, pt::tabletop::Ring ring, bool confirmed) { tabletopController_.tabletop_orbit_write(lane, ring, confirmed); }
 
     // ── BOOM's panel (ui/dispatch/screens/drums.cpp) ─────────────────────────────────────────────
     void          open_drum_panel();   // INSTRUMENT's PANEL button

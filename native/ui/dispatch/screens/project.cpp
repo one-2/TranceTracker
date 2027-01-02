@@ -107,7 +107,7 @@ void InputDispatcher::project_action() {
             break;
 
         case ProjectRow::TABLETOP:
-            open_tabletop();
+            tabletopController_.open_tabletop();
             break;
 
         case ProjectRow::FEEL:
