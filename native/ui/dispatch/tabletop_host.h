@@ -39,6 +39,7 @@ class Host {
     virtual void tabletop_to_project() = 0;
     virtual int tabletop_instrument(int device) = 0;
     virtual void tabletop_hear() = 0;
+    virtual bool tabletop_drum_accent(int device, int pattern, int at) const = 0;
     virtual songcore::PhraseStep* tabletop_hit_step(int device, int slot, int voice, int pattern, int at, int length) = 0;
     virtual void tabletop_knob(int by, bool reset) = 0;
     virtual void tabletop_to_table() = 0;
@@ -46,15 +47,12 @@ class Host {
     virtual bool tabletop_common(Gesture g) = 0;
     virtual void tabletop_save_layout() = 0;
     virtual int tabletop_pad_instrument(int pad, int device, const std::string& file) = 0;
+    virtual void tabletop_clamp_page(int device) = 0;
     virtual void tabletop_swing(int by, bool reset) = 0;
     virtual void tabletop_set_length(int length) = 0;
     virtual void tabletop_pattern(int pattern) = 0;
-    virtual int tabletop_record_device() const = 0;
-    virtual void tabletop_record_switch() = 0;
-    virtual void tabletop_rec_gesture(Gesture g) = 0;
-    virtual bool tabletop_record_position(int track, int64_t frame, int& pattern, int& step, bool* round) = 0;
-    virtual tabletop::Take& tabletop_record_take() = 0;
-    virtual void tabletop_undo() = 0;
+    virtual bool tabletop_rests() const = 0;
+    virtual void tabletop_seq_sync() = 0;
 
   protected:
     ~Host() = default;

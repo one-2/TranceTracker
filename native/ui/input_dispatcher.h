@@ -1236,29 +1236,7 @@ class InputDispatcher {
     void          tabletop_queue_row();            // L+START
     void          tabletop_midi_gesture(Gesture g);      // the cable screen's MIDI page
     void          tabletop_place_seq(tabletop::SeqKind kind);
-    // Recording (layers/tabletop_record.cpp). The device on screen is the one armed.
-    int           tabletop_record_device() const;    // -1: none on screen
-    void          tabletop_record_switch();          // REC on or off
-    void          tabletop_rec_gesture(Gesture g);   // the REC button's own
-    void          tabletop_record_tick();            // each frame: the loop's end, the take to SONG
-    void          tabletop_record_song();
-    void          tabletop_record_end();             // the take running ends
-    void          tabletop_record_cells();           // the armed pattern gets its chains
-    void          tabletop_record_launch();          // and plays, while the song does
     bool          tabletop_rests() const;
-    void          tabletop_record_add(const tabletop::Snapshot& was, bool note);
-    bool          tabletop_record_position(int track, int64_t frame, int& pattern, int& step, bool* round);
-    bool          tabletop_record_note(int key, int velocity, int track, int pattern, int at);
-    void          tabletop_record_hit(int key, int velocity, int64_t frame, bool advance);
-    void          tabletop_record_advance();
-    tabletop::Take& tabletop_record_take();          // the take running, begun where there is none
-
-    void          tabletop_midi_key(const songcore::MidiInMessage& msg, int64_t frame);
-    void          tabletop_undo();
-    bool          tabletop_on_steps();   // the cursor is on steps; sets the device they belong to
-    void          tabletop_duplicate();  // L+A: the shown pattern to the next empty one
-    void          tabletop_wipe();       // SELECT+B, after its question
-    void          tabletop_play_keys(int& instrument, int& track, int& voices) const;
 
     struct TabletopKeys : songcore::IMidiInObserver {
         InputDispatcher* owner = nullptr;
@@ -1309,6 +1287,7 @@ class InputDispatcher {
         void tabletop_to_project() override { owner.tabletop_to_project(); }
         int tabletop_instrument(int device) override { return owner.tabletop_instrument(device); }
         void tabletop_hear() override { owner.tabletop_hear(); }
+        bool tabletop_drum_accent(int device, int pattern, int at) const override { return owner.tabletop_drum_accent(device, pattern, at); }
         songcore::PhraseStep* tabletop_hit_step(int device, int slot, int voice, int pattern, int at, int length) override { return owner.tabletop_hit_step(device, slot, voice, pattern, at, length); }
         void tabletop_knob(int by, bool reset) override { owner.tabletop_knob(by, reset); }
         void tabletop_to_table() override { owner.tabletop_to_table(); }
@@ -1316,15 +1295,12 @@ class InputDispatcher {
         bool tabletop_common(Gesture g) override { return owner.tabletop_common(g); }
         void tabletop_save_layout() override { owner.tabletop_save_layout(); }
         int tabletop_pad_instrument(int pad, int device, const std::string& file) override { return owner.tabletop_pad_instrument(pad, device, file); }
+        void tabletop_clamp_page(int device) override { owner.tabletop_clamp_page(device); }
         void tabletop_swing(int by, bool reset) override { owner.tabletop_swing(by, reset); }
         void tabletop_set_length(int length) override { owner.tabletop_set_length(length); }
         void tabletop_pattern(int pattern) override { owner.tabletop_pattern(pattern); }
-        int tabletop_record_device() const override { return owner.tabletop_record_device(); }
-        void tabletop_record_switch() override { owner.tabletop_record_switch(); }
-        void tabletop_rec_gesture(Gesture g) override { owner.tabletop_rec_gesture(g); }
-        bool tabletop_record_position(int track, int64_t frame, int& pattern, int& step, bool* round) override { return owner.tabletop_record_position(track, frame, pattern, step, round); }
-        tabletop::Take& tabletop_record_take() override { return owner.tabletop_record_take(); }
-        void tabletop_undo() override { owner.tabletop_undo(); }
+        bool tabletop_rests() const override { return owner.tabletop_rests(); }
+        void tabletop_seq_sync() override { owner.tabletop_seq_sync(); }
     } tabletopHost_{*this};
     TabletopController tabletopController_{tabletopHost_};
 
@@ -1338,10 +1314,22 @@ class InputDispatcher {
     void tabletop_take_insert() { tabletopController_.tabletop_take_insert(); }
     void tabletop_insert_gesture(Gesture g) { tabletopController_.tabletop_insert_gesture(g); }
     void tabletop_box_turn(int by, bool reset) { tabletopController_.tabletop_box_turn(by, reset); }
+    void tabletop_record_switch() { tabletopController_.tabletop_record_switch(); }
+    void tabletop_rec_gesture(Gesture g) { tabletopController_.tabletop_rec_gesture(g); }
+    void tabletop_record_tick() { tabletopController_.tabletop_record_tick(); }
+    void tabletop_record_end() { tabletopController_.tabletop_record_end(); }
+    void tabletop_record_cells() { tabletopController_.tabletop_record_cells(); }
+    void tabletop_record_add(const tabletop::Snapshot& was, bool note) { tabletopController_.tabletop_record_add(was, note); }
+    void tabletop_record_hit(int key, int velocity, int64_t frame, bool advance) { tabletopController_.tabletop_record_hit(key, velocity, frame, advance); }
+    void tabletop_record_advance() { tabletopController_.tabletop_record_advance(); }
     void tabletop_lane_play(int knob, int by, bool reset, int to = -1) { tabletopController_.tabletop_lane_play(knob, by, reset, to); }
-    void tabletop_lane_mark() { tabletopController_.tabletop_lane_mark(); }
     bool tabletop_lane_edit_gesture(Gesture g) { return tabletopController_.tabletop_lane_edit_gesture(g); }
-    void tabletop_lane_sync() { tabletopController_.tabletop_lane_sync(); }
+    void tabletop_midi_key(const songcore::MidiInMessage& msg, int64_t frame) { tabletopController_.tabletop_midi_key(msg, frame); }
+    void tabletop_undo() { tabletopController_.tabletop_undo(); }
+    bool tabletop_on_steps() { return tabletopController_.tabletop_on_steps(); }
+    void tabletop_duplicate() { tabletopController_.tabletop_duplicate(); }
+    void tabletop_wipe() { tabletopController_.tabletop_wipe(); }
+    void tabletop_play_keys(int& instrument, int& track, int& voices) const { tabletopController_.tabletop_play_keys(instrument, track, voices); }
     void tabletop_orbit_gesture(Gesture g) { tabletopController_.tabletop_orbit_gesture(g); }
     void tabletop_orbit_write(int lane, pt::tabletop::Ring ring, bool confirmed) { tabletopController_.tabletop_orbit_write(lane, ring, confirmed); }
 

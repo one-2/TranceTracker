@@ -35,6 +35,9 @@ class TabletopController {
     int  tabletop_lane_step(int device);     // the step of the lane that plays, -1: none
     bool tabletop_lane_records(int device) const;   // a knob turn goes on the step
     void          tabletop_box_turn(int by, bool reset);
+    void          tabletop_record_tick();            // each frame: the loop's end, the take to SONG
+    void          tabletop_wipe();       // SELECT+B, after its question
+    void          tabletop_play_keys(int& instrument, int& track, int& voices) const;
     void          tabletop_orbit_write(int lane, pt::tabletop::Ring ring, bool confirmed);
 
   private:
@@ -53,6 +56,7 @@ class TabletopController {
     void tabletop_to_project() { app_.tabletop_to_project(); }
     int tabletop_instrument(int device = -1) { return app_.tabletop_instrument(device); }
     void tabletop_hear() { app_.tabletop_hear(); }
+    bool tabletop_drum_accent(int device, int pattern, int at) const { return app_.tabletop_drum_accent(device, pattern, at); }
     songcore::PhraseStep* tabletop_hit_step(int device, int slot, int voice, int pattern, int at, int length) { return app_.tabletop_hit_step(device, slot, voice, pattern, at, length); }
     void tabletop_knob(int by, bool reset) { app_.tabletop_knob(by, reset); }
     void tabletop_to_table() { app_.tabletop_to_table(); }
@@ -60,15 +64,12 @@ class TabletopController {
     bool tabletop_common(Gesture g) { return app_.tabletop_common(g); }
     void tabletop_save_layout() { app_.tabletop_save_layout(); }
     int tabletop_pad_instrument(int pad, int device = -1, const std::string& file = {}) { return app_.tabletop_pad_instrument(pad, device, file); }
+    void tabletop_clamp_page(int device) { app_.tabletop_clamp_page(device); }
     void tabletop_swing(int by, bool reset) { app_.tabletop_swing(by, reset); }
     void tabletop_set_length(int length) { app_.tabletop_set_length(length); }
     void tabletop_pattern(int pattern) { app_.tabletop_pattern(pattern); }
-    int tabletop_record_device() const { return app_.tabletop_record_device(); }
-    void tabletop_record_switch() { app_.tabletop_record_switch(); }
-    void tabletop_rec_gesture(Gesture g) { app_.tabletop_rec_gesture(g); }
-    bool tabletop_record_position(int track, int64_t frame, int& pattern, int& step, bool* round) { return app_.tabletop_record_position(track, frame, pattern, step, round); }
-    tabletop::Take& tabletop_record_take() { return app_.tabletop_record_take(); }
-    void tabletop_undo() { app_.tabletop_undo(); }
+    bool tabletop_rests() const { return app_.tabletop_rests(); }
+    void tabletop_seq_sync() { app_.tabletop_seq_sync(); }
 
     void          tabletop_first_steps();
 
@@ -84,6 +85,21 @@ class TabletopController {
     void          tabletop_insert_turn(int by, bool reset);
     void          tabletop_insert_gesture(Gesture g);
 
+    // Recording (layers/tabletop_record.cpp). The device on screen is the one armed.
+    int           tabletop_record_device() const;    // -1: none on screen
+    void          tabletop_record_switch();          // REC on or off
+    void          tabletop_rec_gesture(Gesture g);   // the REC button's own
+    void          tabletop_record_song();
+    void          tabletop_record_end();             // the take running ends
+    void          tabletop_record_cells();           // the armed pattern gets its chains
+    void          tabletop_record_launch();          // and plays, while the song does
+    void          tabletop_record_add(const tabletop::Snapshot& was, bool note);
+    bool          tabletop_record_position(int track, int64_t frame, int& pattern, int& step, bool* round);
+    bool          tabletop_record_note(int key, int velocity, int track, int pattern, int at);
+    void          tabletop_record_hit(int key, int velocity, int64_t frame, bool advance);
+    void          tabletop_record_advance();
+    tabletop::Take& tabletop_record_take();          // the take running, begun where there is none
+
     // Knob lanes, a take's part of it (layers/tabletop_lanes.cpp).
     void          tabletop_lane_play(int knob, int by, bool reset, int to = -1);   // and this is it
     void          tabletop_lane_mark();
@@ -91,6 +107,10 @@ class TabletopController {
     void          tabletop_lane_sync();               // each frame of a take
     void          tabletop_lane_put(int track, int pattern, int step, const std::map<std::string, int>& locks,
                                     bool take);
+    void          tabletop_midi_key(const songcore::MidiInMessage& msg, int64_t frame);
+    void          tabletop_undo();
+    bool          tabletop_on_steps();   // the cursor is on steps; sets the device they belong to
+    void          tabletop_duplicate();  // L+A: the shown pattern to the next empty one
     void          tabletop_orbit_gesture(Gesture g);
 };
 
