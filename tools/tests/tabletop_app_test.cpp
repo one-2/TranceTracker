@@ -164,12 +164,13 @@ void test_every_cell() {
         row = settings_next_visible_row(row, 1, a.s.caps);
     }
     for (const SettingsRow gone : {SettingsRow::CURSOR, SettingsRow::NOTE_PREV, SettingsRow::NAV,
-                                   SettingsRow::FOLDER, SettingsRow::GET_ROW, SettingsRow::SYNTH_ART,
+                                   SettingsRow::GET_ROW, SettingsRow::SYNTH_ART,
                                    SettingsRow::ARP}) {
         EXPECT(seen.count(static_cast<int>(gone)) == 0);
         EXPECT(settings_row_visible(gone, PlatformCaps::converged(true)));
     }
     EXPECT(seen.count(static_cast<int>(SettingsRow::THEME)) == 1);
+    EXPECT(seen.count(static_cast<int>(SettingsRow::FOLDER)) == 1);   // LOAD's browser
 }
 
 // PROJECT > LOAD takes a song that TranceTracker wrote, and stays inside.

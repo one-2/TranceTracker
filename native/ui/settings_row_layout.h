@@ -95,7 +95,7 @@ inline bool settings_row_visible(SettingsRow row, const PlatformCaps& caps) {
     // The TABLETOP app has none of the screens these rows work on.
     if (caps.tabletopOnly &&
         (row == SettingsRow::CURSOR || row == SettingsRow::NOTE_PREV || row == SettingsRow::NAV ||
-         row == SettingsRow::FOLDER || row == SettingsRow::GET_ROW || row == SettingsRow::SYNTH_ART ||
+         row == SettingsRow::GET_ROW || row == SettingsRow::SYNTH_ART ||
          row == SettingsRow::ARP))
         return false;
     switch (row) {
