@@ -143,6 +143,6 @@ A 16-bit export of the demo changes by 1 step in: #95 592, #97 2.3e6, #101 2.3e6
 
 ## Files
 
-- Run all: `sh docs/perf/audio-diff/run.sh` from the repo root. Scripts and the four patches are in `audio-diff/`. The product does not change.
+- Run all: `sh docs/perf/audio-diff/run.sh` from the repo root. Scripts and the four patches are in `audio-diff/`. The report changed no product code. The four patches are applied since 2027-01-02 (`speed-held.md`): to run the scripts again, use a tree before that.
 - Clips and plots (not committed): `agent-out/audio-diff/`. Per change: before, after, difference (gain in the file name) and a PNG. The #97 and #101 clips are the desktop demo, #95 the standard load, #107 the phone demo.
 - Also there: the worst #101 setting, and the one-float-step control (2 s each).
