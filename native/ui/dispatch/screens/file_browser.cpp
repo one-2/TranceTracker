@@ -149,6 +149,7 @@ void InputDispatcher::open_file_browser(AppState::BrowserPurpose purpose, const 
     // FOLDER = REMEMBER: a browse starts where the last one from the same folder was left, if that
     // folder still exists. Keyed by `directory`, so every caller gets it without asking.
     s_.browserHome    = directory;
+    files_.show_demo_in(purpose == AppState::BrowserPurpose::LOAD_PROJECT ? directory : std::string());
     std::string start = directory;
     if (s_.settings.rememberFolder) {
         const auto it = s_.settings.lastFolders.find(directory);
@@ -327,6 +328,16 @@ constexpr PresetFile PRESET_FILES[] = {
 
 }  // namespace
 
+bool InputDispatcher::load_project(const std::string& path) {
+    if (!is_factory_path(path)) return host_.load_project_file(path, fs_.samples_directory());
+    std::string blob;
+    if (!fs_.read_file(path, blob)) return false;
+    // With no folder (Android) every app folder is one place, and the sounds are in the app's own files.
+    const std::string samples = fs_.samples_directory();
+    const std::string root    = samples == fs_.soundfonts_directory() ? demoRoot_ : fs_.parent_path(samples);
+    return host_.load_project_data(std::move(blob), "", root);
+}
+
 void InputDispatcher::browser_load(const BrowserItem& item) {
     FileBrowserState& b    = s_.fileBrowser;
     const int         id   = s_.currentInstrument;
@@ -380,7 +391,7 @@ void InputDispatcher::browser_load(const BrowserItem& item) {
 
         case AppState::BrowserPurpose::LOAD_PROJECT:
             // ⚠️ The whole document, returning early: load_project_file is parse, push, media and params.
-            if (!host_.load_project_file(path, fs_.samples_directory())) {
+            if (!load_project(path)) {
                 set_status(b, "LOAD FAILED", false);
                 return;
             }

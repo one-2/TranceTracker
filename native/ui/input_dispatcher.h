@@ -120,6 +120,13 @@ class InputDispatcher {
     // ⚠️ The wrong folder recovers a portable project that plays silence while looking correct.
     void set_media_base_dir(std::string dir) { mediaBaseDir_ = std::move(dir); }
 
+    // The demo song the app carries (ui/factory_files.h), so that PROJECT's LOAD always has it.
+    // `ownRoot` holds its sounds while there is no folder of the user's.
+    void set_demo(std::string song, std::string installed, std::string ownRoot) {
+        files_.set_demo(std::move(song), std::move(installed));
+        demoRoot_ = std::move(ownRoot);
+    }
+
     enum class BootRecovery {
         NONE,      // no autosave — the last session ended cleanly
         ASKED,     // RESUME=ASK: the RECOVER WORK? dialog is up
@@ -427,6 +434,10 @@ class InputDispatcher {
 
     // Empty means relative paths stay relative.
     std::string mediaBaseDir_{};
+    std::string demoRoot_{};
+
+    // PROJECT's LOAD of `path`; the app's own demo is not a file on the disk.
+    bool load_project(const std::string& path);
 
     // ⚠️ A handler here is one step, always. A held direction arrives from the shell as more presses,
     // closer together — never a bigger step.

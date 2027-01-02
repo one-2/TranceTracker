@@ -191,6 +191,14 @@ bool open_boot_project(const AppConfig& cfg, SongcoreHost& host) {
     return true;
 }
 
+// Installs the demo song where there is a folder, and hands it to PROJECT's LOAD, which shows it either way.
+void offer_demo(const AppConfig& cfg, ui::FileSystem& filesystem, ui::InputDispatcher& dispatch) {
+    const SoundReader read = sdl_sound_reader(cfg.factorySoundsDir);
+    const DemoSong    demo = install_demo_song(filesystem, read);
+    std::string       song;
+    if (read("demo.ptp", song)) dispatch.set_demo(std::move(song), demo.path, cfg.mediaBaseDir);
+}
+
 // Creates the app folders at boot: a handheld user's first move is copying samples onto the card.
 void make_app_folders(const AppConfig& cfg, ui::FileSystem& filesystem) {
     if (const int moved = ui::move_old_preset_folders(filesystem); moved > 0)
@@ -1037,8 +1045,8 @@ void FrameLoop::handle_input(Uint64 now) {
         // for a folder that already had the sounds.
         host.set_app_root(cfg.filesystem->parent_path(cfg.filesystem->samples_directory()));
         if (installed > 0) dispatch.refresh_browser_on_foreground();
-        if (install_demo_song(*cfg.filesystem, sdl_sound_reader(cfg.factorySoundsDir)).fresh)
-            dispatch.refresh_browser_on_foreground();
+        offer_demo(cfg, *cfg.filesystem, dispatch);
+        dispatch.refresh_browser_on_foreground();
     }
 
     dispatch.set_now(static_cast<long long>(now));
@@ -1474,7 +1482,6 @@ int run(const AppConfig& cfg) {
 
     // Before the project: its instruments may use them.
     install_factory_sounds(filesystem, sdl_sound_reader(cfg.factorySoundsDir));
-    install_demo_song(filesystem, sdl_sound_reader(cfg.factorySoundsDir));   // so that LOAD shows it
 
     if (!open_boot_project(cfg, host)) return 1;
 
@@ -1572,6 +1579,7 @@ int run(const AppConfig& cfg) {
 
     // ⚠️ Never empty — it would resolve against the working directory. Absolute paths ignore it.
     dispatch.set_media_base_dir(cfg.mediaBaseDir);
+    offer_demo(cfg, filesystem, dispatch);
 
     // An autosave at launch means the last session ended badly; SETTINGS > RESUME asks or restores.
     // ⚠️ After load_settings and push_params. Printed — a handheld in bring-up may have no screen.

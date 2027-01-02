@@ -37,9 +37,20 @@ std::string unique_render_path(FileSystem& fs, const std::string& dir, const std
 // ─── SAVE ────────────────────────────────────────────────────────────────────────────────────────
 
 ActionResult save_project(songcore::SongcoreHost& host, FileSystem& fs, AppState& s) {
-    const std::string path =
-        fs.projects_directory() + "/" + songcore::project_file_name(host.project().name) + ".ptp";
+    const std::string dir    = fs.projects_directory();
+    const auto        at     = [&dir](const std::string& name) { return dir + "/" + name + ".ptp"; };
+    const std::string wanted = songcore::project_file_name(host.project().name);
+    std::string       name   = wanted;
 
+    // The demo (DEMO, DEMO-2, ...) never writes over a file that it was not opened from: the one the app
+    // carries may meet a DEMO of the user's.
+    const bool demo = name == "DEMO" || name.rfind("DEMO-", 0) == 0;
+    if (demo && at(name) != s.projectPath)
+        for (int n = 2; n < 100 && fs.file_exists(at(name)); ++n) name = "DEMO-" + std::to_string(n);
+    if (demo && at(name) != s.projectPath && fs.file_exists(at(name))) return ActionResult{false, "SAVE FAILED"};
+    if (name != wanted) host.edit_project().name = name;
+
+    const std::string path = at(name);
     if (!write_project(host, fs, path)) return ActionResult{false, "SAVE FAILED"};
 
     // Clean, and the autosave goes with it (its pending deadline re-checks the dirty flag).
@@ -47,7 +58,7 @@ ActionResult save_project(songcore::SongcoreHost& host, FileSystem& fs, AppState
     s.projectPath         = path;
     autosave_clear(fs);
 
-    return ActionResult{true, "SAVED"};
+    return ActionResult{true, name == wanted ? "SAVED" : "SAVED AS " + name};
 }
 
 // ─── COLLECT ─────────────────────────────────────────────────────────────────────────────────────

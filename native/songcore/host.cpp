@@ -371,14 +371,18 @@ void SongcoreHost::poll_sf_load() {
 bool SongcoreHost::load_project_file(const std::string& path, const std::string& baseDir) {
     std::string blob;
     if (!pt_read_file(path.c_str(), blob)) return false;
+    return load_project_data(std::move(blob), path_dir(path), baseDir);
+}
 
+bool SongcoreHost::load_project_data(std::string blob, const std::string& projectDir,
+                                     const std::string& baseDir) {
     // ⚠️ Stop BEFORE the document is replaced, or the walk runs the old position through new data.
     const bool wasPlaying = seq_.is_playing();
     stop();
 
     if (!push_project(std::move(blob))) return false;
 
-    mediaRoots_.projectDir = path_dir(path);
+    mediaRoots_.projectDir = projectDir;
 
     // ⚠️ Both, in this order, or the project you hear is not the one you loaded.
     load_media(baseDir);

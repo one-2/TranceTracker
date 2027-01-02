@@ -301,6 +301,8 @@ class SongcoreHost {
 
     // Replace the project from a .ptp: stop → parse → push → load its media → push its params.
     bool load_project_file(const std::string& path, const std::string& baseDir);
+    // The same from bytes already read; `projectDir` is "" for a song that is no file.
+    bool load_project_data(std::string blob, const std::string& projectDir, const std::string& baseDir);
 
     // ⚠️ songcore writes no user file: every save goes through `ui::FileSystem::write_file` (temp +
     // rename + checked close). A truncating `ofstream` here would destroy the old file at open.
